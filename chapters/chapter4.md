@@ -36,14 +36,7 @@ The biological world generates diverse data types, each with unique structural p
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
-
-- [ ] Explain why different biological data types require different neural network architectures
-- [ ] Describe how convolutional neural networks (CNNs) detect patterns in sequences and images
-- [ ] Understand how recurrent neural networks (RNNs) process sequential data with temporal dependencies
-- [ ] Explain the "vanishing gradient problem" and how LSTMs solve it
-- [ ] Describe how Transformers use attention mechanisms to capture long-range dependencies
-- [ ] Choose the appropriate architecture for different biological problems
+Different biological data types call for different neural network architectures, and the chapter starts by working out why. Convolutional neural networks (CNNs) come first, detecting patterns in sequences and images. Recurrent neural networks (RNNs) follow, processing sequential data with temporal dependencies. The vanishing gradient problem shows up as soon as those sequences get long, and LSTMs are the answer to it. Transformers use attention mechanisms instead, capturing long-range dependencies without the recurrence. Choosing among these architectures for a given biological problem is the skill the chapter is ultimately after.
 
 ---
 
@@ -817,19 +810,7 @@ Final prediction
 
 ## What's Next?
 
-You now understand the three major neural network architectures and when to use each!
-
-**You've learned:**
-- CNNs detect local patterns efficiently  
-- LSTMs handle sequential dependencies with memory  
-- Transformers capture long-range interactions through attention  
-- How to choose the right architecture for biological problems
-
-**Before moving on, make sure you can:**
-- [ ] Explain how CNNs use filters to detect motifs
-- [ ] Describe why LSTMs solve the vanishing gradient problem
-- [ ] Explain attention mechanism in simple terms
-- [ ] Choose appropriate architecture for a biological problem
+Three architectures have now been covered: CNNs detect local patterns efficiently, LSTMs hold sequential dependencies in memory, and Transformers capture long-range interactions through attention.
 
 **Self-check:**
 1. What's the key advantage of CNNs over fully-connected networks for sequence data?

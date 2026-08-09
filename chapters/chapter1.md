@@ -16,19 +16,13 @@ Three days later, using an AI-powered variant prioritization model trained on mi
 
 Within two months, functional experiments confirm the noncoding variant as causative—it disrupts an enhancer driving expression of a gene essential for both skeletal and neural development.
 
-This is one example of how we can leverage the power of AI in genomics: not replacing scientific intuition, but dramatically amplifying it to navigate the vast search space of human genetic variation.
+This is one example of what AI does in genomics: it amplifies scientific intuition so that a researcher can navigate the vast search space of human genetic variation.
 
 ---
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
-
-- [ ] Describe the data scale problem facing modern genomics and the bottleneck in hypothesis validation
-- [ ] Distinguish the conceptual hierarchy of AI, machine learning, and deep learning, and give examples of each
-- [ ] Explain the difference between correlation and causation, and discuss why AI cannot establish causation
-- [ ] Describe at least three real-world examples where AI has been successfully applied in genomic science
-- [ ] Distinguish situations where AI tools should be used appropriately from situations requiring experimental validation
+This chapter starts from the data scale problem facing modern genomics and the bottleneck it creates in hypothesis validation. From there it sets out the conceptual hierarchy of AI, machine learning, and deep learning, with examples of each, so the terms stop being interchangeable. The distinction between correlation and causation runs through the rest of the chapter, and it explains why AI cannot establish causation on its own. At least three real-world cases where AI has been successfully applied in genomic science follow, each with the data and the model that made it work. The chapter closes on the practical judgment call: which situations call for AI tools, and which still require experimental validation.
 
 ---
 

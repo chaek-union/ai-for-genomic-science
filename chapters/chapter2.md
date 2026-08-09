@@ -29,13 +29,7 @@ By understanding this connection, neural networks will transform from mysterious
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
-
-- [ ] Explain the concepts of prior and posterior probability and apply them to biological reasoning
-- [ ] Describe with concrete examples how Bayesian reasoning connects to everyday scientific judgment
-- [ ] Understand that biological measurements follow probability distributions rather than fixed values
-- [ ] Explain how Maximum A Posteriori (MAP) estimation corresponds to minimizing the loss function in deep learning
-- [ ] Critically evaluate uncertainty and training data bias inherent in deep learning model predictions
+Prior and posterior probability come first, along with how to apply them to biological reasoning. Concrete examples then connect Bayesian reasoning to the everyday judgment calls scientists already make at the bench. The chapter treats biological measurements as probability distributions rather than fixed values, which changes what a single number from an experiment is allowed to tell you. Maximum A Posteriori (MAP) estimation turns out to correspond to minimizing the loss function in deep learning, and that correspondence is worked through step by step. The last section is about evaluating the uncertainty and the training data bias built into any deep learning prediction.
 
 ---
 

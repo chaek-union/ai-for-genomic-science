@@ -32,15 +32,7 @@ The experimental solution exists: single-cell RNA sequencing (scRNA-seq) and rel
 
 ## Learning Objectives
 
-After completing this chapter, you will be able to:
-
-- [ ] Explain the fundamental difference between bulk and single-cell measurements and when each is appropriate
-- [ ] Describe how droplet-based scRNA-seq works at a technical level
-- [ ] Understand the structure and unique characteristics of single-cell data matrices
-- [ ] Identify the major computational challenges in single-cell analysis (sparsity, scale, batch effects)
-- [ ] Outline the standard single-cell analysis pipeline from raw counts to biological interpretation
-- [ ] Recognize the trade-offs between different single-cell technologies
-- [ ] Explain how scATAC-seq complements scRNA-seq for understanding gene regulation
+Bulk and single-cell measurements answer different questions, and the chapter begins by separating them and saying when each is appropriate. Droplet-based scRNA-seq is then described at the technical level, down to how a cell and a barcoded bead end up in the same droplet. The data matrix that comes out has properties no bulk matrix has, and those properties drive the computational challenges that follow: sparsity, scale, and batch effects. The standard analysis pipeline runs from raw counts through to biological interpretation, with each step given its purpose. Different single-cell technologies trade off against each other on cell number, depth, and cost. The chapter ends with scATAC-seq, which complements scRNA-seq by measuring accessibility rather than transcription.
 
 ---
 
@@ -795,9 +787,4 @@ In **Chapter 16: Single-Cell Foundation Models**, we'll explore how deep learnin
 - Generate hypotheses about gene regulation
 - Enable zero-shot cell type identification
 
-These foundation models represent a paradigm shift: rather than analyzing each dataset independently, we can build upon comprehensive cell atlases to understand new data.
-
-**Before moving to Chapter 16, make sure you can:**
-- [ ] Explain the key differences between bulk and single-cell measurements
-- [ ] Describe how droplet-based scRNA-seq works technically
-- [ ] Understand why single-cell data is sparse and what this means computationally
+These foundation models change the unit of analysis: rather than analyzing each dataset independently, we build on comprehensive cell atlases to interpret new data.

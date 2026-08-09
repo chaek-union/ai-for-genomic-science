@@ -12,9 +12,7 @@ The deep learning models we've encountered so far — DeepSEA, Basenji, Enformer
 
 ## The Biological Challenge
 
-The deep learning models we've encountered so far—DeepSEA, Basenji, Enformer—are powerful but face a critical limitation: they require task-specific training data. DeepSEA needs chromatin accessibility measurements. Basenji needs expression data across tissues. Each model must be trained from scratch on labeled examples for its specific task.
-
-This creates several problems for biological research:
+DeepSEA needs chromatin accessibility measurements. Basenji needs expression data across tissues. Each model must be trained from scratch on labeled examples for its own task, and that requirement creates several problems for biological research:
 
 **The Data Scarcity Problem:** Many important biological questions involve rare cell types, rare conditions, or novel experimental contexts where labeled training data is limited or nonexistent. You might have RNA-seq from 30 patients with a rare disorder, or ATAC-seq from 100 cells of a newly discovered cell type. Traditional supervised learning fails here—you can't train a deep neural network with 30 examples.
 
@@ -26,17 +24,9 @@ These challenges highlight a fundamental inefficiency: we're asking each model t
 
 The experimental alternative—generating comprehensive labeled data for every possible biological question—would cost billions of dollars and take decades. A model trained to predict chromatin states in one cell type can't simply be asked "What about this other cell type?" without retraining.
 
-What we need is a different approach: models that learn general genomic principles from massive unlabeled data, then transfer that knowledge to specific tasks with minimal additional training. This is the promise of foundation models.
-
 ## Learning Objectives
 
-- [ ] Understand the concept of transfer learning and why it's crucial for genomics with limited labeled data
-- [ ] Explain the two-stage process of pretraining and fine-tuning in foundation models
-- [ ] Describe what zero-shot and few-shot learning mean and how they address data scarcity
-- [ ] Recognize the difference between task-specific models and foundation models in genomics
-- [ ] Identify biological scenarios where foundation models offer advantages over training from scratch
-- [ ] Understand how self-supervised learning enables training on unlabeled genomic sequences
-- [ ] Evaluate the trade-offs between model size, training cost, and transfer learning performance
+Labeled data is scarce in genomics, and transfer learning is the chapter's response to that scarcity. Foundation models get there in two stages, pretraining and then fine-tuning, and both stages are worked through. Zero-shot and few-shot learning push the same idea further, down to a handful of labeled examples or none. Setting foundation models against task-specific models shows where the difference actually shows up in genomics, and the chapter names the biological scenarios in which pretraining beats training from scratch. Self-supervised learning is what makes pretraining possible on unlabeled genomic sequence in the first place. The trade-offs among model size, training cost, and transfer performance close the chapter.
 
 ## 12.1 Introduction: The Foundation Model Revolution
 
@@ -958,7 +948,7 @@ Exciting developments on the horizon:
 
 1. **Bommasani, R., et al. (2021).** "On the Opportunities and Risks of Foundation Models." *arXiv:2108.07258.*  
    - Comprehensive overview of the foundation model concept across AI domains
-   - Essential reading for understanding the paradigm shift
+   - Essential reading for understanding the shift to pretrained models
    - [https://arxiv.org/abs/2108.07258](https://arxiv.org/abs/2108.07258)
 
 2. **Devlin, J., et al. (2019).** "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding." *NAACL.*  
@@ -1018,7 +1008,7 @@ In the next three chapters, we'll examine specific genomic foundation models in 
 - Nucleotide Transformer: Scaling to billions of parameters
 - GROVER: Multi-task pretraining on diverse genomic tasks
 
-**Chapter 14: Next-Generation DNA Models** will explore cutting-edge architectures that address current limitations:
+**Chapter 14: Next-Generation DNA Models** will explore architectures that address these limitations directly:
 - HyenaDNA: Processing sequences up to 1 million bp
 - Mamba: Efficient long-context modeling with state-space models
 - Caduceus: Bidirectional Mamba for genomics
@@ -1027,17 +1017,7 @@ In the next three chapters, we'll examine specific genomic foundation models in 
 **Chapter 15: Introduction to Single-Cell Omics** will shift from DNA sequences to gene expression, preparing for:
 - **Chapter 16: Single-Cell Foundation Models** covering models like Geneformer and scGPT
 
-Before proceeding, make sure you're comfortable with:
-- [ ] The concept of transfer learning and why pretrained knowledge helps with limited data
-- [ ] How self-supervised learning (masked language modeling) works for DNA sequences
-- [ ] The difference between pretraining and fine-tuning
-- [ ] What zero-shot and few-shot learning mean
-- [ ] When to use foundation models versus task-specific models
-- [ ] How to evaluate whether a foundation model is effective
-
-If any of these concepts are unclear, review the relevant sections in this chapter. The specific models in Chapters 13-14 all build on these foundational concepts, so understanding them now will make the next chapters much easier to follow.
-
-Ready to dive into specific DNA language models? Let's explore how BERT-style transformers have been adapted for genomic sequences in Chapter 13!
+The specific models in Chapters 13 and 14 all build on the concepts introduced here, so any section of this chapter that stayed unclear is worth rereading before continuing. Chapter 13 turns to how BERT-style transformers have been adapted for genomic sequences.
 
 ---
 

@@ -32,15 +32,7 @@ This gap between what we want to know (regulatory activity genome-wide, across a
 
 ## Learning Objectives
 
-After completing this chapter, you will be able to:
-
-- [ ] Explain the key types of epigenomic data (ChIP-seq, DNase-seq, ATAC-seq) and what they measure
-- [ ] Articulate why experimental approaches are insufficient for genome-wide regulatory prediction
-- [ ] Describe how DNA sequence can be encoded as input for neural networks
-- [ ] Understand the conceptual shift from conservation-based to sequence-based prediction
-- [ ] Identify what makes deep learning particularly suited for genomic sequence analysis
-- [ ] Recognize the basic architecture of sequence-to-function models
-- [ ] Evaluate when sequence-based prediction is appropriate versus when experiments are needed
+The chapter opens on the main types of epigenomic data, ChIP-seq, DNase-seq, and ATAC-seq, and what each of them actually measures. Their coverage limits explain why experimental approaches alone cannot deliver genome-wide regulatory prediction. Encoding DNA sequence as input for a neural network is the technical move that follows, and it marks the conceptual shift from conservation-based to sequence-based prediction. What makes deep learning well suited to genomic sequence gets a section of its own, followed by the basic architecture shared by sequence-to-function models. The chapter ends by weighing sequence-based prediction against the experiments it does not replace.
 
 ---
 
@@ -459,7 +451,7 @@ The journey from sequence to function is just beginning.
 
 - Experimental testing of variant effects is prohibitively expensive: testing 4-5 million variants per genome across 200+ cell types would require billions of experiments
 
-- Sequence-based deep learning offers a paradigm shift: instead of hand-crafting features based on conservation or motifs (as in Chapters 6-7), neural networks learn regulatory patterns directly from DNA sequence
+- Sequence-based deep learning changes where the features come from: instead of hand-crafting them from conservation or motifs (as in Chapters 6-7), neural networks learn regulatory patterns directly from DNA sequence
 
 - DNA sequences are encoded as one-hot matrices (4 rows for A/C/G/T, sequence length columns) for input to neural networks — this avoids false numerical relationships between nucleotides
 

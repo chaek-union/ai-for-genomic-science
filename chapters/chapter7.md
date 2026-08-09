@@ -26,7 +26,7 @@ This is the variant interpretation problem at its most honest — and it plays o
 
 Genetic variant interpretation faces a fundamental problem: no single feature perfectly predicts functional impact. Conservation matters, but not all conserved positions are functionally critical. Predicted protein changes matter, but not all amino acid substitutions affect function. Allele frequency matters, but rare variants aren't always disorder-causing.
 
-In Chapter 6, we explored individual prediction tools—each capturing one aspect of variant biology. But variants are complex, multifaceted entities. A variant in a highly conserved residue might still be neutral if it preserves chemical properties. A variant at a poorly conserved position might still have functional impact if it disrupts a critical binding site.
+In Chapter 6, we explored individual prediction tools—each capturing one aspect of variant biology. But a variant's effect depends on several properties at once. A variant in a highly conserved residue might still be neutral if it preserves chemical properties. A variant at a poorly conserved position might still have functional impact if it disrupts a critical binding site.
 
 **Why we can't just pick the "best" tool:**
 
@@ -53,15 +53,7 @@ This approach, called **ensemble learning**, treats each prediction tool as a "v
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
-
-- [ ] Explain the concept of ensemble learning and why it improves variant prediction
-- [ ] Describe how CADD integrates 63 annotations into a single deleteriousness score
-- [ ] Understand the difference between linear models (CADD) and neural networks (DANN)
-- [ ] Compare meta-predictors (MetaLR, MetaSVM) that combine existing tools
-- [ ] Evaluate the specialized design of REVEL for rare missense variants
-- [ ] Interpret ensemble scores in clinical contexts and understand their limitations
-- [ ] Apply ensemble methods to prioritize variants in whole-exome sequencing data
+Ensemble learning is introduced first, along with the reason combining predictors improves variant prediction. CADD is the worked example: 63 annotations collapsed into a single deleteriousness score. Setting CADD's linear model against the neural network in DANN shows what the choice of model buys and costs. The meta-predictors MetaLR and MetaSVM go a step further and combine existing tools rather than raw annotations. REVEL is treated separately because it was designed for rare missense variants specifically. Reading any of these scores in a clinical context requires knowing their limitations, which the chapter states plainly before applying ensemble methods to prioritize variants in whole-exome sequencing data.
 
 ---
 

@@ -40,13 +40,7 @@ This is precisely what language models were designed to do with text. Can we app
 
 After completing this chapter, you will be able to:
 
-- [ ] Explain why DNA sequences can be treated as a "language" and what this analogy means
-- [ ] Describe how k-mer tokenization works and why it's used for DNA instead of single nucleotides
-- [ ] Understand the BERT pretraining approach (masked language modeling) applied to genomic sequences
-- [ ] Compare different DNA language models (DNABERT, DNABERT2, Nucleotide Transformer) in terms of architecture and capabilities
-- [ ] Explain how these models generate embeddings that capture regulatory context
-- [ ] Apply pre-trained DNA language models to predict variant effects and regulatory function
-- [ ] Evaluate the limitations of current DNA language models and what they can't yet capture
+Treating DNA as a "language" is an analogy, and the chapter starts by stating exactly how far it holds. K-mer tokenization is the first practical consequence, and it explains why models read DNA in short overlapping chunks rather than single nucleotides. The BERT pretraining approach, masked language modeling, then transfers to genomic sequence essentially unchanged. DNABERT, DNABERT2, and the Nucleotide Transformer are compared on architecture and on what each can do. All three produce embeddings that carry regulatory context, and the chapter shows how those embeddings are generated and then applied to variant effect and regulatory function prediction. What current DNA language models still cannot capture is the note the chapter ends on.
 
 ## 13.1 DNA as a Language: More Than a Metaphor
 
@@ -970,11 +964,7 @@ These models address key limitations of current transformers:
 - ✅ More efficient training and inference
 - ✅ Better capture of long-range regulatory interactions
 
-**Prerequisites for Chapter 14:**
-- [ ] Understand transformer self-attention (Chapter 10)
-- [ ] Familiar with DNA language model applications (this chapter)
-- [ ] Comfortable with trade-offs between model complexity and performance
-- [ ] Basic understanding of computational complexity (quadratic vs. linear)
+Chapter 14 assumes transformer self-attention from Chapter 10, the DNA language model applications covered here, the trade-off between model complexity and performance, and enough computational complexity to tell quadratic scaling from linear.
 
 **Coming up:** We'll see how alternative architectures can capture chromosome-scale context while remaining computationally tractable—opening new possibilities for understanding long-range gene regulation and structural variant effects.
 

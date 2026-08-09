@@ -18,13 +18,7 @@ The key insight: neural networks aren't magic. They're built from the simplest p
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
-
-- [ ] Describe the structure of an artificial neuron (perceptron) and the process of computing a weighted sum
-- [ ] Discuss the role of activation functions (ReLU, sigmoid, tanh) and why nonlinearity is necessary
-- [ ] Trace through how a neural network computes predictions via forward propagation
-- [ ] Explain the principle by which neural networks learn using loss functions and backpropagation
-- [ ] Identify the causes of overfitting and apply mitigation strategies such as regularization and dropout
+The chapter opens with the structure of an artificial neuron, the perceptron, and the weighted sum it computes. Activation functions come next, ReLU, sigmoid, and tanh, along with the reason nonlinearity is necessary at all. Forward propagation is then traced end to end, so a prediction can be followed from input to output without any step left as a black box. Loss functions and backpropagation explain how the network learns from that prediction. Overfitting closes the chapter, with its causes and the mitigation strategies that work against it, including regularization and dropout.
 
 ---
 

@@ -47,15 +47,7 @@ The challenge is to build models that can learn the "regulatory code"—the rule
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
-
-- [ ] Explain how convolutional neural networks recognize sequence motifs and patterns in DNA
-- [ ] Describe the architecture and capabilities of DeepSEA for predicting chromatin features from DNA sequence
-- [ ] Understand how Basenji models predict gene expression across multiple cell types and conditions
-- [ ] Calculate and interpret variant effect predictions using in silico mutagenesis
-- [ ] Compare the strengths and limitations of different CNN architectures for genomic sequence analysis
-- [ ] Evaluate when CNN-based approaches are appropriate for regulatory sequence analysis
-- [ ] Apply pre-trained models to predict the functional impact of noncoding variants
+Convolutional neural networks recognize sequence motifs and patterns in DNA, and the chapter starts by showing how the convolution does it. DeepSEA is the first full architecture examined, predicting chromatin features directly from DNA sequence. Basenji extends the same idea to gene expression across multiple cell types and conditions. In silico mutagenesis is then introduced as the way to turn any of these models into a variant effect predictor, with the calculation and its interpretation worked through. Comparing the CNN architectures against each other exposes what each one gives up. The chapter finishes by judging when a CNN-based approach fits a regulatory sequence question, and by applying pre-trained models to predict the functional impact of noncoding variants.
 
 ## 9.1 Why CNNs for DNA Sequences?
 

@@ -48,15 +48,7 @@ By the end, you'll understand how Dr. Chen can narrow down 2,500 candidates to p
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
-
-- [ ] Explain why evolutionary conservation indicates functional importance
-- [ ] Interpret conservation scores (PhyloP, PhastCons, GERP++) for DNA sequences
-- [ ] Use SIFT and PolyPhen-2 to predict the impact of amino acid changes
-- [ ] Describe how multiple sequence alignments reveal conserved positions
-- [ ] Apply conservation-based filtering to prioritize variants in a diagnostic setting
-- [ ] Recognize the limitations of conservation-based predictions
-- [ ] Understand when conservation-based tools work well and when they fail
+Evolutionary conservation is the chapter's starting point, and the first job is explaining why conservation indicates functional importance in the first place. The scores that quantify it follow, PhyloP, PhastCons, and GERP++, with what each number means for a stretch of DNA. SIFT and PolyPhen-2 then take the same logic to the protein level, predicting the impact of amino acid changes. Multiple sequence alignments are the machinery underneath all of it, revealing which positions have stayed fixed. Conservation-based filtering is applied to a diagnostic case, prioritizing variants the way a clinical pipeline would. The chapter ends on the failure modes: where conservation-based prediction works well, and where it breaks down.
 
 ---
 

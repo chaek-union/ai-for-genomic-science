@@ -37,14 +37,7 @@ This is why we need whole-cell computational models: frameworks that integrate m
 
 ## Learning Objectives
 
-After completing this chapter, you will be able to:
-
-- [ ] Explain why whole-cell modeling requires integrating multiple omics data types rather than studying individual pathways
-- [ ] Describe how the whole-cell *Mycoplasma genitalium* model combines genomics, transcriptomics, proteomics, and metabolomics into a unified simulation
-- [ ] Understand the Human Cell Atlas initiative and how single-cell omics data enables cell-type-specific modeling
-- [ ] Evaluate trade-offs between mechanistic models (detailed but limited in scope) and data-driven models (comprehensive but less interpretable)
-- [ ] Recognize current limitations in whole-cell modeling and major challenges that remain unsolved
-- [ ] Anticipate how foundation models might enable next-generation cellular simulations
+Studying pathways one at a time leaves out the couplings between them, which is why whole-cell modeling has to integrate multiple omics data types. The whole-cell *Mycoplasma genitalium* model is the worked case, combining genomics, transcriptomics, proteomics, and metabolomics into a single simulation. The Human Cell Atlas takes the same ambition to human tissue, where single-cell omics data makes cell-type-specific modeling possible. Mechanistic models are detailed but narrow, data-driven models broad but harder to interpret, and the chapter weighs that trade-off explicitly. Current whole-cell modeling has limits worth naming, and several of the hardest problems remain open. Foundation models are the chapter's closing subject, as the most likely route to the next generation of cellular simulations.
 
 ---
 

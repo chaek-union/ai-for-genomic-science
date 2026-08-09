@@ -8,7 +8,7 @@ But until recently, most AI models could only see a few hundred to a few thousan
 
 This collision between biological necessity and computational constraint has driven a new wave of architectural innovation. Researchers have asked: what if we could capture long-range dependencies without computing all pairwise attention? What if the architecture scaled *linearly* with sequence length instead of quadratically? The answer has come from an unlikely direction — state space models and convolution operators originally developed for signal processing, now repurposed to read DNA at scales transformers cannot reach.
 
-This chapter is about models that finally open the door: HyenaDNA, Mamba, and Caduceus. They represent not just engineering improvements but a genuine expansion in what questions genomics AI can ask.
+This chapter is about models that finally open the door: HyenaDNA, Mamba, and Caduceus. They expand what questions genomics AI can ask, not only how efficiently it can answer the old ones.
 
 ---
 
@@ -16,7 +16,7 @@ This chapter is about models that finally open the door: HyenaDNA, Mamba, and Ca
 
 The human genome contains regulatory elements that operate across vast genomic distances. Enhancers can regulate genes located hundreds of thousands of base pairs away. Topologically associating domains (TADs) span megabase-scale regions. Structural variants can affect expression of genes located far from the breakpoint. Understanding these long-range interactions requires analyzing DNA sequences at scales that were previously computationally prohibitive.
 
-Standard Transformer models face a fundamental limitation: their attention mechanism has **quadratic complexity**—the computational cost scales with the square of the sequence length. This means:
+Put numbers on the quadratic scaling and the barrier becomes concrete:
 
 - **10,000 bp sequence:** 100 million attention computations
 - **100,000 bp sequence:** 10 billion attention computations (100× increase)
@@ -36,15 +36,7 @@ This chapter explores next-generation DNA models that overcome the quadratic com
 
 ## Learning Objectives
 
-After completing this chapter, you will be able to:
-
-- [ ] Explain why Transformer models have quadratic complexity and how this limits genomic analysis
-- [ ] Describe the key architectural innovations that enable linear-time sequence modeling
-- [ ] Compare the tradeoffs between attention-based and state space-based models for DNA
-- [ ] Understand how convolutional operators can approximate attention at lower computational cost
-- [ ] Apply long-context DNA models to analyze regulatory variants and structural variation
-- [ ] Evaluate when to use Transformer models versus next-generation architectures
-- [ ] Interpret results from models that analyze sequences at megabase scale
+Attention costs quadratic time in sequence length, and that cost is what caps how much genome a Transformer can read at once. The chapter lays out the architectural innovations that get sequence modeling back to linear time. State space models are the main alternative to attention for DNA, and the trade-offs between the two families are set out side by side. Convolutional operators offer a third route, approximating attention at lower computational cost. Long-context DNA models are then applied to regulatory variants and structural variation, where the extra context earns its keep. The chapter closes on when a Transformer is still the right choice, and on how to read results from models that work at megabase scale.
 
 ---
 
@@ -793,13 +785,9 @@ You'll learn:
 - Dimensionality reduction and cell type identification
 - How AI models learn gene expression patterns
 
-**Prerequisites for Chapter 15:**
-- [ ] Understand neural network basics (Chapter 2)
-- [ ] Familiar with representation learning concepts
-- [ ] Basic knowledge of gene expression
-- [ ] Comfortable with high-dimensional data concepts
+Chapter 15 assumes the neural network basics from Chapter 2, familiarity with representation learning, some background in gene expression, and comfort working with high-dimensional data.
 
 **Connection to Chapter 15:**
 Just as long-context models capture dependencies across genomic distances, single-cell models capture dependencies across gene regulatory networks. Both deal with "long-range" interactions—spatial in genomics, network-based in transcriptomics.
 
-Ready to explore how cells differ at the molecular level? **→ [Continue to Chapter 15: Introduction to Single-Cell Omics]**
+**→ [Continue to Chapter 15: Introduction to Single-Cell Omics]**

@@ -66,15 +66,7 @@ But this approach costs **$10,000-$50,000 per variant** and takes weeks to month
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
-
-- [ ] Distinguish between SNVs, indels, and structural variants and explain their relative frequencies
-- [ ] Describe the major genome sequencing technologies and their advantages for variant detection
-- [ ] Explain why noncoding variants are harder to interpret than coding variants
-- [ ] Identify the key functional categories of noncoding regulatory elements
-- [ ] Understand how variant allele frequency relates to functional impact
-- [ ] Explain why experimental validation cannot scale to millions of variants
-- [ ] Describe the concept of variant pathogenicity and why it's complex for noncoding variants
+SNVs, indels, and structural variants are separated first, along with their relative frequencies in a genome. The major sequencing technologies follow, each with the kinds of variant it detects well. Noncoding variants then become the chapter's real subject, starting with why they are harder to interpret than coding variants and moving through the key functional categories of noncoding regulatory elements. Allele frequency enters as a proxy for functional impact, with the limits of that proxy spelled out. The arithmetic of experimental validation explains why it cannot scale to millions of variants. Variant pathogenicity closes the chapter, and the noncoding case is where the concept gets genuinely complicated.
 
 ---
 
@@ -782,13 +774,6 @@ Now that you understand the scale and complexity of genetic variation, we're rea
 - How these approaches prioritize variants for clinical investigation
 - The limitations that motivate machine learning approaches
 
-**Before moving on**, make sure you:
-- [ ] Understand the differences between SNVs, indels, and SVs
-- [ ] Can explain why rare variants are enriched for functional impacts
-- [ ] Know the major types of noncoding regulatory elements
-- [ ] Appreciate the scale challenge (millions of variants per genome)
-- [ ] Have explored the gnomAD or ENCODE websites
-
-Ready? Let's see how conservation analysis and traditional tools approach variant interpretation!
+The gnomAD and ENCODE websites are worth opening before continuing, since Chapter 6 assumes some familiarity with what each one holds.
 
 ---

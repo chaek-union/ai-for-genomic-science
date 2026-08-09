@@ -30,14 +30,7 @@ But this wealth of data creates new challenges:
 
 ## Learning Objectives
 
-By the end of this chapter, you should be able to:
-
-- [ ] Explain how transfer learning applies to single-cell data analysis
-- [ ] Describe how transformer architectures are adapted for gene expression data
-- [ ] Compare and contrast different single-cell foundation models (scBERT, Geneformer, scGPT)
-- [ ] Understand how these models create meaningful gene and cell embeddings
-- [ ] Evaluate the appropriate use cases for different foundation model approaches
-- [ ] Interpret model predictions in terms of biological mechanisms
+Transfer learning carries over to single-cell data, and the chapter starts with what that transfer looks like when the input is an expression matrix rather than a sequence. Adapting a transformer to gene expression takes real modification, since genes have no natural order the way tokens in a sentence do. Three single-cell foundation models are then compared, scBERT, Geneformer, and scGPT, on architecture and on training data. All three produce gene and cell embeddings, and the chapter shows what makes those embeddings biologically meaningful rather than merely low-dimensional. Which model suits which analysis follows from those differences. Reading any of their predictions back to a biological mechanism is where the chapter ends.
 
 ---
 
@@ -658,10 +651,3 @@ In **Chapter 17: Toward Whole-Cell Modeling**, we'll explore how foundation mode
 - Spatial models represent tissue architecture and cell-cell interactions
 - The *Mycoplasma genitalium* whole-cell model demonstrates feasibility of comprehensive modeling
 - The Human Cell Atlas aims to create a reference map of all human cell types
-
-Before moving on, make sure you can:
-
-- [ ] Explain the key differences between scBERT, Geneformer, and scGPT
-- [ ] Describe when to use pre-trained models vs training from scratch
-- [ ] Interpret cell and gene embeddings from foundation models
-- [ ] Critically evaluate model predictions and identify when experimental validation is needed

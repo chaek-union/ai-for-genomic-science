@@ -37,16 +37,7 @@ Think of it this way: a transcription factor doesn't just check its immediate ne
 
 ## Learning Objectives
 
-By the end of this chapter, you will be able to:
-
-- [ ] Explain why CNNs struggle with long-range genomic interactions and what limits their receptive field
-- [ ] Describe how the attention mechanism works and why it enables modeling arbitrary distances
-- [ ] Understand the transformer architecture and its key components (self-attention, positional encoding, feedforward layers)
-- [ ] Compare transformer-based genomic models such as Enformer with related sequence-to-chromatin models such as Sei
-- [ ] Explain how SpliceAI uses dilated convolutions to achieve long-range predictions for splicing
-- [ ] Interpret attention weights to understand which genomic positions influence predictions
-- [ ] Apply transformer-based models to predict variant effects on gene expression and splicing
-- [ ] Recognize when long-range sequence context matters for a biological question
+The receptive field is what limits a CNN, and the chapter begins by tracing that limit to the trouble CNNs have with long-range genomic interactions. The attention mechanism removes the limit by letting any position attend to any other, whatever the distance between them. From there the transformer architecture is assembled from its components, self-attention, positional encoding, and feedforward layers. Enformer is the transformer-based genomic model examined in depth, set alongside the related sequence-to-chromatin model Sei. SpliceAI reaches long-range predictions for splicing by a different route, using dilated convolutions instead of attention. Attention weights can be read back to see which genomic positions drove a prediction, and the chapter applies these models to variant effects on gene expression and splicing before asking when long-range sequence context matters for a biological question at all.
 
 ---
 

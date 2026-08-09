@@ -2,37 +2,23 @@
 
 **[Interactive: Chapter 11](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter11.html)**
 
-Thirty million. That's the number of biomedical research articles indexed in PubMed. If you read one paper per hour, eight hours a day, five days a week, it would take you over 14,000 years to read them all. And while you're reading, another 3,000 papers are published every single day. No human can keep up. The knowledge exists — it's just distributed across a library so vast that no individual scientist can ever walk its full length.
+Thirty-five million. That's the number of biomedical abstracts indexed in PubMed. If you read one paper per hour, eight hours a day, five days a week, it would take you over 16,000 years to read them all. And while you're reading, another 4,000 papers are added every single day. No human can keep up. The knowledge exists — it's just distributed across a library so vast that no individual scientist can ever walk its full length.
 
-But what if a computer could read all 30 million papers and actually *understand* them — not just search for keywords, but comprehend that "APOE ε4," "rs429358," and "the Cys130Arg variant" all refer to the same thing? That "upregulated" and "overexpressed" mean the same phenomenon? That a sentence about TP53 in a breast cancer paper is relevant to a lung cancer study? This is precisely the gap between keyword search engines and language models. One matches strings. The other understands meaning.
+But what if a computer could read all 35 million of them and actually *understand* them — not just search for keywords, but comprehend that "APOE ε4," "rs429358," and "the Cys130Arg variant" all refer to the same thing? That "upregulated" and "overexpressed" mean the same phenomenon? That a sentence about TP53 in a breast cancer paper is relevant to a lung cancer study? This is precisely the gap between keyword search engines and language models. One matches strings. The other understands meaning.
 
 The challenge isn't unique to literature. UniProt holds functional annotations for over 200 million protein sequences written in natural language. Clinical databases store millions of patient records with textual descriptions of symptoms, treatments, and outcomes. Connecting a GWAS hit to its biological mechanism means linking variant databases to clinical literature to mechanistic papers — all written in the messy, synonym-rich, context-dependent language that humans use. Traditional keyword search fails at every step of that chain.
 
-This is what language models do: they learn the statistical structure of language well enough to understand it — synonyms, entity types, relational context, and all. Before we can apply these ideas to DNA sequences in the chapters ahead, we need to understand how they work on human language first. That understanding will make the leap to genomics feel not like a leap at all, but like an obvious next step.
+This is what language models do: they learn the statistical structure of language well enough to understand it — synonyms, entity types, relational context, and all. Before we can apply these ideas to DNA sequences (Chapters 12-13), we need to understand how they work on human language first.
 
 ## The Biological Challenge
 
-Biological research generates not just experimental data, but enormous amounts of text. The PubMed database contains over 35 million biomedical abstracts, with approximately 4,000 new papers added every day. The UniProt protein database has detailed functional annotations for over 200 million protein sequences. Clinical databases store millions of patient records with textual descriptions of symptoms, treatments, and outcomes.
+A single researcher studying a gene family might need to review thousands of papers. Annotating the function of newly discovered genes requires reading hundreds of studies. Understanding drug-gene interactions means parsing clinical trial reports, case studies, and mechanism descriptions. Connecting genotype to phenotype requires linking variant databases (with text descriptions) to clinical literature. Every one of these tasks is a reading task, and every one of them is already past the scale a person can handle.
 
-A single researcher studying a gene family might need to review thousands of papers. Annotating the function of newly discovered genes requires reading hundreds of studies. Understanding drug-gene interactions means parsing clinical trial reports, case studies, and mechanism descriptions. Connecting genotype to phenotype requires linking variant databases (with text descriptions) to clinical literature.
-
-Traditional keyword search isn't enough. Searching for "BRCA1" won't find papers that only mention "breast cancer 1" or "RING finger protein 53." Simple text matching can't understand that "increased expression" and "upregulated" mean the same thing, or that "T cell activation" and "lymphocyte stimulation" might be related concepts.
-
-We need computers that can read biological text the way biologists do—understanding synonyms, recognizing entities (genes, proteins, disorders), extracting relationships, and making inferences. The volume of text is too large for humans to process manually, but the information within is too valuable to ignore.
-
-This is where natural language processing (NLP) and language models become essential tools. Before we can understand how language models work on DNA sequences (Chapters 12-13), we first need to understand how they work on human language.
+Searching for "BRCA1" won't find papers that only mention "breast cancer 1" or "RING finger protein 53." Simple text matching can't understand that "increased expression" and "upregulated" mean the same thing, or that "T cell activation" and "lymphocyte stimulation" might be related concepts. What the task requires is a computer that reads biological text the way biologists do, understanding synonyms, recognizing entities (genes, proteins, disorders), extracting relationships, and making inferences. Natural language processing (NLP) is the field that supplies those methods, and language models are its current form.
 
 ## Learning Objectives
 
-After completing this chapter, you will be able to:
-
-- [ ] Explain why biological text analysis requires more than simple keyword matching
-- [ ] Describe how words are converted into numerical representations (embeddings) that computers can process
-- [ ] Understand the concept of semantic similarity and how it applies to biological terms
-- [ ] Explain the attention mechanism and why it's crucial for understanding context in text
-- [ ] Describe the transformer architecture and how it processes sequences
-- [ ] Apply pre-trained language models to extract biological entities and relationships from text
-- [ ] Recognize the parallels between processing text and processing DNA sequences
+Keyword matching is where biological text analysis starts and where it fails, and the chapter opens on that gap. Words become numerical representations, embeddings, that a computer can work with. Semantic similarity follows, applied to biological terms where synonyms and aliases are everywhere. The attention mechanism is what lets a model read context rather than isolated tokens, and it is the piece the transformer architecture is built around. Pre-trained language models are then applied to real text, extracting biological entities and the relationships between them. The chapter closes on the parallel that carries into the next two: processing DNA sequence looks a great deal like processing text.
 
 ## 11.1 From Text to Numbers: The Challenge of Language
 
