@@ -1,4 +1,5 @@
 {
     "title": "AI for Genomic Science",
-    "root": "."
+    "root": ".",
+    "cover": "assets/figures/front-cover.jpg"
 }
