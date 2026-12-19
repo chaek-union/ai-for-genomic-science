@@ -982,5 +982,5 @@ These models address key limitations of current transformers:
 
 ---
 
-*This chapter is part of "AI for Biologists: From Genomic Variants to Cellular Models"*  
+*This chapter is part of "AI for Genomic Science"*  
 *Licensed under CC BY-NC-SA 4.0*
