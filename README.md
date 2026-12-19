@@ -151,7 +151,7 @@ No software installation required. We'll walk you through everything in Chapter 
 
 ## License
 
-This book is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). You may share and adapt it for non-commercial purposes if you give credit and release your version under the same license. See [LICENSE](LICENSE) for details.
+This book is licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). You may share and adapt it for non-commercial purposes if you give credit. Commercial use is not permitted. See [LICENSE](LICENSE) for details.
 
 Figures and other material from third parties keep their original licenses, as noted in their captions.
 

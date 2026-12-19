@@ -983,4 +983,4 @@ These models address key limitations of current transformers:
 ---
 
 *This chapter is part of "AI for Genomic Science"*  
-*Licensed under CC BY-NC-SA 4.0*
+*Licensed under CC BY-NC 4.0*
