@@ -29,7 +29,7 @@ After completing this chapter, you will be able to:
 - [ ] Explain why biological text analysis requires more than simple keyword matching
 - [ ] Describe how words are converted into numerical representations (embeddings) that computers can process
 - [ ] Understand the concept of semantic similarity and how it applies to biological terms
-- [ ] Explain the attention mechanism and why it's crucial for understanding context in text
+- [ ] Explain the attention mechanism and why it's essential for understanding context in text
 - [ ] Describe the transformer architecture and how it processes sequences
 - [ ] Apply pre-trained language models to extract biological entities and relationships from text
 - [ ] Recognize the parallels between processing text and processing DNA sequences
@@ -50,7 +50,7 @@ Worse, simple encoding can't handle new words. If your encoding has 10,000 words
 
 ### 11.1.2 Word Embeddings: Capturing Meaning
 
-The breakthrough came from a simple idea: **words that appear in similar contexts probably have similar meanings**. This is called the distributional hypothesis.
+The solution came from a simple idea: **words that appear in similar contexts probably have similar meanings**. This is called the distributional hypothesis.
 
 Consider these sentences from biology papers:
 - "We measured *insulin* levels in blood samples"
@@ -141,7 +141,7 @@ How does the model know which vector to use? By looking at the entire sentence a
 
 ### 11.2.2 The Attention Mechanism in Text
 
-The breakthrough that enabled context-dependent understanding is called attention. When processing a word, attention lets the model look at all other words in the sentence and decide which ones are most relevant.
+The method that enabled context-dependent understanding is called attention. When processing a word, attention lets the model look at all other words in the sentence and decide which ones are most relevant.
 
 Let's walk through a biological example:
 
@@ -195,7 +195,7 @@ protein pays attention to:
 > Output includes 0.45 × V_TP53 (incorporating TP53 information)
 > ```
 >
-> The beauty is that this is computed in parallel for all word pairs simultaneously, making it efficient.
+> The advantage is that this is computed in parallel for all word pairs simultaneously, making it efficient.
 
 ## 11.3 The Transformer Architecture
 
@@ -224,7 +224,7 @@ For the sentence "TP53 mutations increase cancer risk":
 - **Head 3** might focus on: relationships (mutations cause risk)
 - **Head 4** might focus on: broader context (clinical implications)
 
-Each head learns to capture different types of information. The outputs are combined to form a rich, multi-faceted representation.
+Each head learns to capture different types of information. The outputs are combined to form a rich, varied representation.
 
 ### 11.3.3 Stacking Transformer Layers
 
@@ -322,7 +322,7 @@ BioBERT is BERT pre-trained on PubMed abstracts and PMC articles. Compared to ge
 - Recognizes thousands of gene names, variants, proteins
 - Understands relationships: "EGFR mutations confer resistance to gefitinib"
 
-For tasks like extracting gene-disorder relationships from papers, BioBERT dramatically outperforms general BERT—even with the same architecture and same amount of fine-tuning data. The difference is the pre-training corpus.
+For tasks like extracting gene-disorder relationships from papers, BioBERT greatly outperforms general BERT—even with the same architecture and same amount of fine-tuning data. The difference is the pre-training corpus.
 
 ### 11.4.4 Fine-tuning for Specific Tasks
 
@@ -422,7 +422,7 @@ This structured data enables large-scale analyses: How do APOE genotypes correla
 
 You might wonder: why are we learning about processing human language in a book about AI for biology?
 
-Here's the key insight: **DNA sequences and text sequences have surprising similarities**.
+Here's the key point: **DNA sequences and text sequences have surprising similarities**.
 
 ### 11.6.1 Sequences Are Sequences
 
@@ -466,17 +466,17 @@ The same attention mechanism that helps understand "The *protein* encoded by *TP
 
 This connection means we can apply decades of NLP research to genomics:
 - Pre-training strategies
-- Architecture innovations
+- Architecture designs
 - Optimization techniques
 - Evaluation methods
 
-Models like BERT revolutionized NLP in 2018. By 2020, researchers were applying BERT-style models to DNA (DNABERT). The transformer architecture introduced in 2017 for language now powers genomic models analyzing sequences millions of bases long.
+Models like BERT changed NLP in 2018. By 2020, researchers were applying BERT-style models to DNA (DNABERT). The transformer architecture introduced in 2017 for language now powers genomic models analyzing sequences millions of bases long.
 
 Understanding language models isn't a detour—it's the foundation for understanding modern genomic AI.
 
 ## 11.7 Limitations and Challenges
 
-Language models are powerful but not perfect. Understanding their limitations helps us use them appropriately.
+Language models are useful but not perfect. Understanding their limitations helps us use them appropriately.
 
 ### 11.7.1 Data Quality Issues
 
@@ -506,9 +506,9 @@ Training large language models is expensive. For most biological applications, y
 
 Why did the model predict a specific gene-disorder association? With neural networks, it's hard to say. Attention weights provide some insight—we can see which words the model focused on—but this doesn't fully explain the decision.
 
-For clinical applications, interpretability is crucial. Regulatory agencies require explanations for AI-assisted diagnoses. "The model said so" isn't sufficient.
+For clinical applications, interpretability is essential. Regulatory agencies require explanations for AI-assisted diagnoses. "The model said so" isn't sufficient.
 
-## 11.8 Best Practices for Biological Text Analysis
+## 11.8 Good Practices for Biological Text Analysis
 
 Based on lessons learned across thousands of studies, here are guidelines for using language models in biology:
 
@@ -517,7 +517,7 @@ Based on lessons learned across thousands of studies, here are guidelines for us
 - Use **BioBERT** for biomedical text, not general BERT
 - Use **SciBERT** for scientific papers
 - Use **ClinicalBERT** for clinical notes
-- Pre-training on relevant text dramatically improves performance
+- Pre-training on relevant text greatly improves performance
 
 ### 11.8.2 Curate Your Training Data
 
@@ -545,7 +545,7 @@ For critical applications (clinical decisions, drug development):
 
 ## Summary
 
-### Key Takeaways
+### Main Points
 
 - **Biological research generates enormous amounts of text** that contains valuable information but requires computational methods to process at scale.
 
@@ -553,13 +553,13 @@ For critical applications (clinical decisions, drug development):
 
 - **Context matters in language**: The same word can mean different things in different contexts, requiring context-dependent representations.
 
-- **Attention mechanisms allow models to focus** on relevant parts of the input when processing each word, enabling sophisticated context understanding.
+- **Attention mechanisms allow models to focus** on relevant parts of the input when processing each word, enabling detailed context understanding.
 
 - **Transformers use multi-head attention** and stacked layers to build rich, hierarchical representations of text.
 
 - **Pre-training on large text corpora** creates foundation models that understand general language, which can then be fine-tuned for specific biological tasks.
 
-- **BioBERT and similar models pre-trained on biomedical text** dramatically outperform general language models for biological applications.
+- **BioBERT and similar models pre-trained on biomedical text** greatly outperform general language models for biological applications.
 
 - **Language models enable entity recognition, relationship extraction, and literature-based discovery** at scales impossible for manual analysis.
 

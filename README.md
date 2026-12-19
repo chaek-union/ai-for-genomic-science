@@ -12,9 +12,9 @@ Author: [*Joon-Yong An*, Korea University](https://joonanlab.github.io/team/)
 
 ## About This Book
 
-This textbook introduces how artificial intelligence is revolutionizing biological research — from analyzing genetic variants to modeling entire cells. It is designed specifically for **3rd-year (junior/senior) biology undergraduates** who want to understand the computational approaches that are transforming genomics, without requiring prior experience in AI or advanced programming.
+This textbook introduces how artificial intelligence is changing biological research — from analyzing genetic variants to modeling entire cells. It is designed specifically for **3rd-year (junior/senior) biology undergraduates** who want to understand the computational approaches that are transforming genomics, without requiring prior experience in AI or advanced programming.
 
-The field of genomics has been rapidly transformed by machine learning, deep learning, and large-scale computational methods. These advances now allow us to analyze massive genomic datasets, predict functional impacts of variants, and model complex biological systems with unprecedented accuracy. This textbook takes a biology-first approach to cover the essential AI concepts and methods that undergraduate students need to master, integrating computational techniques with genomic applications.
+The field of genomics has been rapidly transformed by machine learning, deep learning, and large-scale computational methods. These advances now allow us to analyze massive genomic datasets, predict functional impacts of variants, and model complex biological systems with higher accuracy than ever before. This textbook takes a biology-first approach to cover the essential AI concepts and methods that undergraduate students need to master, integrating computational techniques with genomic applications.
 
 This book is written for **biology majors** who have a solid foundation in molecular biology and genetics, are curious about computational approaches, want to understand the **why** and **how** behind AI methods in genomics, and are comfortable with basic mathematics. Rather than assuming extensive programming background, we start from the basics and build up gradually, emphasizing conceptual understanding alongside practical applications.
 

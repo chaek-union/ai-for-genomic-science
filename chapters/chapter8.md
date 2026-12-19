@@ -4,9 +4,9 @@
 
 For decades, computational biologists wrote rules by hand. They cataloged the DNA sequences where transcription factors were known to bind, assembled them into databases like JASPAR, and built scoring algorithms that measured how closely a new sequence matched these curated patterns. If a sequence looked like a known binding site, it probably was one. The approach had a real logic to it, and it worked — for the patterns that were already known.
 
-But the genome kept producing surprises. Enhancers that drove powerful tissue-specific expression without matching any motif in any database. Regulatory elements that functioned only at a specific developmental stage, or only in one of two otherwise identical cell types. Noncoding variants that disrupted gene regulation through mechanisms that nobody had articulated, let alone cataloged. The rule-based approach was not wrong so much as incomplete: it could recognize what researchers had already described, but it had no way to discover what they had not yet thought to look for.
+But the genome kept producing surprises. Enhancers that drove strong tissue-specific expression without matching any motif in any database. Regulatory elements that functioned only at a specific developmental stage, or only in one of two otherwise identical cell types. Noncoding variants that disrupted gene regulation through mechanisms that nobody had articulated, let alone cataloged. The rule-based approach was not wrong so much as incomplete: it could recognize what researchers had already described, but it had no way to discover what they had not yet thought to look for.
 
-Somewhere around 2015, a quiet revolution began. A handful of groups — working mostly on chromatin accessibility and transcription factor binding — asked a different question. Instead of telling a computer which patterns to look for, what if you showed it millions of sequences with known regulatory activity and let it find the patterns itself? No curated motif database. No manually encoded rules. Just raw DNA sequence as input, experimental measurements as output, and a deep neural network tasked with finding whatever structure connected the two.
+Somewhere around 2015, a quiet shift began. A handful of groups — working mostly on chromatin accessibility and transcription factor binding — asked a different question. Instead of telling a computer which patterns to look for, what if you showed it millions of sequences with known regulatory activity and let it find the patterns itself? No curated motif database. No manually encoded rules. Just raw DNA sequence as input, experimental measurements as output, and a deep neural network tasked with finding whatever structure connected the two.
 
 The results were striking. These models learned motifs that matched known transcription factor binding sites — validating that they were capturing real biology — but they also learned patterns that had no name in any database, combinations and spacings and contextual dependencies that rule-based systems had never formalized. The field had a new instrument, and like all new instruments, it was about to reveal things that previous tools simply could not see.
 
@@ -14,7 +14,7 @@ The results were striking. These models learned motifs that matched known transc
 
 ## The Biological Challenge
 
-For decades, molecular biologists have known that gene expression is controlled by regulatory elements scattered throughout the genome: enhancers, promoters, silencers, and insulators. These elements don't encode proteins; instead, they serve as binding platforms for transcription factors that orchestrate when, where, and how much a gene is expressed.
+For decades, molecular biologists have known that gene expression is controlled by regulatory elements scattered throughout the genome: enhancers, promoters, silencers, and insulators. These elements don't encode proteins; instead, they are binding platforms for transcription factors that control when, where, and how much a gene is expressed.
 
 Here's the fundamental challenge: **the human genome contains approximately 1 million candidate regulatory regions**, but we have experimental data for perhaps 1-2% of them, and mostly in just a few cell types. Techniques like ChIP-seq (chromatin immunoprecipitation sequencing) can map where specific proteins bind, DNase-seq and ATAC-seq reveal accessible chromatin, and reporter assays measure regulatory activity. But these experiments face severe limitations:
 
@@ -26,7 +26,7 @@ Here's the fundamental challenge: **the human genome contains approximately 1 mi
 
 **Perturbation Testing:** Testing how individual genetic variants affect regulatory activity requires creating hundreds of cell lines or using reporter assays, each taking weeks to months.
 
-This gap between what we want to know (regulatory activity genome-wide, across all cell types and conditions) and what we can measure creates a perfect opening for computational prediction. If we can train models on available experimental data, perhaps they can predict regulatory activity directly from DNA sequence.
+This gap between what we want to know (regulatory activity genome-wide, across all cell types and conditions) and what we can measure creates a clear opening for computational prediction. If we can train models on available experimental data, perhaps they can predict regulatory activity directly from DNA sequence.
 
 ---
 
@@ -46,11 +46,11 @@ After completing this chapter, you will be able to:
 
 ## 8.1 The Epigenomic Landscape
 
-To understand why deep learning revolutionized genomics, we first need to understand what epigenomics measures and why it matters.
+To understand why deep learning changed genomics, we first need to understand what epigenomics measures and why it matters.
 
 ### 8.1.1 What is Epigenomics?
 
-The term "epigenome" refers to chemical modifications and structural changes to DNA and histones that affect gene expression without changing the DNA sequence itself. While your genome is essentially the same in every cell, your epigenome differs dramatically between cell types—it's why a neuron and a liver cell can have identical DNA but completely different functions.
+The term "epigenome" refers to chemical modifications and structural changes to DNA and histones that affect gene expression without changing the DNA sequence itself. While your genome is nearly the same in every cell, your epigenome differs dramatically between cell types—it's why a neuron and a liver cell can have identical DNA but completely different functions.
 
 Key epigenomic features include:
 
@@ -103,7 +103,7 @@ The human genome is approximately 3 billion base pairs. If we consider a typical
 
 **Developmental stages:** Activity changes during development—embryonic, fetal, neonatal, adult, aging.
 
-**Environmental conditions:** Nutrient availability, stress, signaling molecules, and disease states alter regulatory landscapes.
+**Environmental conditions:** Nutrient availability, stress, signaling molecules, and disease states alter regulatory activity.
 
 If we wanted to experimentally measure the activity of 1 million regulatory regions across just 200 cell types, that's 200 million experiments. At $500 per ChIP-seq experiment, the cost would be $100 billion—more than the entire Human Genome Project.
 
@@ -130,7 +130,7 @@ This is where deep learning enters the picture.
 
 ---
 
-## 8.3 Sequence-Based Prediction: A New Paradigm
+## 8.3 Sequence-Based Prediction: A New Approach
 
 ### 8.3.1 From Conservation to Sequence
 
@@ -162,13 +162,13 @@ This is a **supervised learning** problem:
 2. Train a neural network to predict activity from sequence
 3. Apply the trained model to new sequences
 
-The magic is that if the model learns generalizable patterns, it can predict activity for sequences never seen experimentally.
+The advantage is that if the model learns generalizable patterns, it can predict activity for sequences never seen experimentally.
 
 ---
 
 ## 8.4 Encoding DNA Sequence for Neural Networks
 
-Before we can train a neural network on DNA sequences, we need to convert them into a numerical format. This process, called **encoding**, is crucial for model performance.
+Before we can train a neural network on DNA sequences, we need to convert them into a numerical format. This process, called **encoding**, is important for model performance.
 
 ### 8.4.1 One-Hot Encoding
 
@@ -220,7 +220,7 @@ DNA is double-stranded, and regulatory elements can function on either strand. M
 
 ### 8.5.1 The Right Tool for the Right Job
 
-Several properties of genomic sequences make them ideal for deep learning:
+Several properties of genomic sequences make them well suited for deep learning:
 
 **1. Large training datasets exist:** ENCODE, Roadmap Epigenomics, and other consortia have generated millions of labeled examples (sequence + activity measurements).
 
@@ -260,7 +260,7 @@ The key enabler was the availability of large-scale, standardized epigenomic dat
 - ~300 RNA-seq experiments
 - Across ~100 cell types
 
-This provided millions of training examples: genomic regions with known epigenomic states. Previous machine learning approaches were limited by small datasets; deep learning thrives on this scale.
+This provided millions of training examples: genomic regions with known epigenomic states. Previous machine learning approaches were limited by small datasets; deep learning benefits from this scale.
 
 ---
 
@@ -286,7 +286,7 @@ Output: Chromatin features (e.g., DNase, H3K4me3, H3K27ac)
 
 ### 8.6.2 What Each Layer Does
 
-**Convolutional layers** scan the sequence with small "filters" (typically 4-20 bp wide) to detect motifs. Each filter learns to recognize a specific sequence pattern—essentially rediscovering transcription factor binding motifs automatically. Think of each filter as a molecular "antenna" tuned to a specific sequence signal.
+**Convolutional layers** scan the sequence with small "filters" (typically 4-20 bp wide) to detect motifs. Each filter learns to recognize a specific sequence pattern—in effect rediscovering transcription factor binding motifs automatically. Think of each filter as a molecular "antenna" tuned to a specific sequence signal.
 
 **Pooling layers** summarize information, reducing computational cost and helping the network focus on whether a motif is present rather than its exact position.
 
@@ -343,7 +343,7 @@ Predict binding sites for hundreds of transcription factors. This is particularl
 
 ### 8.7.4 Variant Effect Prediction
 
-Perhaps most exciting for clinical applications: predict how genetic variants alter regulatory activity. The approach:
+Perhaps most useful for clinical applications: predict how genetic variants alter regulatory activity. The approach:
 
 1. Input the reference sequence → get baseline predictions
 2. Input the variant sequence → get altered predictions
@@ -399,7 +399,7 @@ This approach transformed variant interpretation:
 
 **Scale:** Can predict for any genomic region, not just those with experimental data.
 
-**Cost-effective:** Training requires computational resources but no wet-lab experiments. Predictions are essentially free.
+**Cost-effective:** Training requires computational resources but no wet-lab experiments. Predictions are nearly free.
 
 **Hypothesis generation:** Identifies which sequence features matter, guiding mechanistic studies.
 
@@ -441,7 +441,7 @@ The best research combines both: computational predictions guide efficient exper
 
 This chapter introduced the conceptual foundation of sequence-based deep learning for regulatory genomics. We've seen why this approach emerged (experimental limitations), what it predicts (chromatin states from sequence), and how it helps (variant interpretation, hypothesis generation).
 
-In the next chapters, we'll dive deeper:
+In the next chapters, we'll go into more detail:
 
 **Chapter 9** will explore the architecture that made this possible: convolutional neural networks. You'll learn exactly how filters learn motifs, how pooling summarizes information, and how models like DeepSEA and Basenji work in detail.
 
@@ -453,13 +453,13 @@ The journey from sequence to function is just beginning.
 
 ## Summary
 
-**Key Takeaways:**
+**Main Points:**
 
 - The human genome contains ~1 million candidate regulatory regions, but experimental characterization is limited by cost ($500-1000 per experiment), time (weeks per experiment), and availability of biological material
 
 - Experimental testing of variant effects is prohibitively expensive: testing 4-5 million variants per genome across 200+ cell types would require billions of experiments
 
-- Sequence-based deep learning offers a paradigm shift: instead of hand-crafting features based on conservation or motifs (as in Chapters 6-7), neural networks learn regulatory patterns directly from DNA sequence
+- Sequence-based deep learning is a major shift: instead of hand-crafting features based on conservation or motifs (as in Chapters 6-7), neural networks learn regulatory patterns directly from DNA sequence
 
 - DNA sequences are encoded as one-hot matrices (4 rows for A/C/G/T, sequence length columns) for input to neural networks — this avoids false numerical relationships between nucleotides
 
@@ -473,7 +473,7 @@ The journey from sequence to function is just beginning.
 
 - Key advantages include speed (milliseconds per prediction), scale (genome-wide), and hypothesis generation; key limitations include inability to capture 3D structure, signaling context, and cell state
 
-- Best practice combines computational prediction (screening and hypothesis generation) with experimental validation (confirming mechanisms and clinical significance)
+- Good practice combines computational prediction (screening and hypothesis generation) with experimental validation (confirming mechanisms and clinical significance)
 
 ---
 
@@ -486,8 +486,8 @@ The journey from sequence to function is just beginning.
 | **ChIP-seq (Chromatin Immunoprecipitation Sequencing)** | A technique that identifies where proteins (like transcription factors or modified histones) bind to DNA genome-wide. |
 | **Chromatin accessibility** | The degree to which DNA is physically accessible to transcription factors and other regulatory proteins. |
 | **DNase-seq (DNase I hypersensitive sites sequencing)** | A technique that maps open chromatin regions by identifying where the DNase I enzyme can cut DNA. |
-| **ENCODE (Encyclopedia of DNA Elements)** | A large-scale research consortium that aims to identify all functional elements in the human genome through comprehensive experimental characterization. |
-| **Enhancer** | A regulatory DNA sequence that increases transcription of genes, often from a distance, by serving as a binding platform for transcription factors. |
+| **ENCODE (Encyclopedia of DNA Elements)** | A large-scale research consortium that aims to identify all functional elements in the human genome through broad experimental characterization. |
+| **Enhancer** | A regulatory DNA sequence that increases transcription of genes, often from a distance, by providing a binding platform for transcription factors. |
 | **Epigenome** | The complete set of chemical modifications to DNA and histones in a cell that affect gene expression without changing the DNA sequence itself. |
 | **In silico mutagenesis** | Computational testing of how sequence changes affect predictions, allowing systematic exploration of variant effects without experiments. |
 | **One-hot encoding** | A method of representing DNA sequences as binary matrices where each nucleotide is encoded as a vector with a single 1 and three 0s (A=[1,0,0,0], C=[0,1,0,0], G=[0,0,1,0], T=[0,0,0,1]). |

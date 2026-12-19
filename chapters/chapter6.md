@@ -6,7 +6,7 @@ In 1975, Mary-Claire King and Allan Wilson published a paper that would quietly 
 
 Yet the differences between a human and a chimpanzee — in cognition, in language, in anatomy, in the arc of development from embryo to adult — are not subtle. Something had to explain the gap between molecular similarity and biological divergence. King and Wilson proposed that the answer lay not in the proteins themselves but in *how* and *when* those proteins are expressed — in the regulatory sequences that control gene activity across development. The genes were the same; the instructions for using them were different.
 
-This paper planted a seed for a powerful idea that would take decades to fully germinate: **if a sequence is identical across species separated by millions of years of evolution, it must be doing something critically important.** Natural selection is conservative. Change costs something. Mutations that break essential functions disappear because organisms carrying them fail to reproduce. The sequences that persist unchanged across fish, mice, dogs, and humans do so because evolution has had millions of opportunities to alter them, and every time it tried, the result was worse. Unchanged means indispensable.
+This paper planted a seed for a central idea that would take decades to fully germinate: **if a sequence is identical across species separated by millions of years of evolution, it must be doing something critically important.** Natural selection is conservative. Change costs something. Mutations that break essential functions disappear because organisms carrying them fail to reproduce. The sequences that persist unchanged across fish, mice, dogs, and humans do so because evolution has had millions of opportunities to alter them, and every time it tried, the result was worse. Unchanged means indispensable.
 
 The converse also holds: sequences that vary freely across species are probably tolerant of change. They can be modified without consequence, and so they accumulate differences over time. This asymmetry — conservation as a signal of function, variability as a signal of flexibility — is the foundation of everything in this chapter. It gives us, without a single additional experiment, a way to read the functional importance of any nucleotide directly from the record of life's history.
 
@@ -14,7 +14,7 @@ The converse also holds: sequences that vary freely across species are probably 
 
 ## The Biological Challenge: Why We Need Conservation-Based Prediction
 
-The scale of modern genomics creates a fundamental problem: **we can sequence genomes faster than we can understand them**. A single whole-genome sequence generates millions of variants. Even after filtering by frequency and focusing on coding regions, we're left with thousands of candidate variants that could potentially cause disorders.
+The scale of modern genomics creates a fundamental problem: **we can sequence genomes faster than we can understand them**. A single whole-genome sequence generates millions of variants. Even after filtering by frequency and focusing on coding regions, we're left with thousands of candidate variants that could cause disorders.
 
 We can't functionally test every variant. Here's why:
 
@@ -26,9 +26,9 @@ We can't functionally test every variant. Here's why:
 
 **Phenotype complexity**: Even when we can test a variant, interpreting the results isn't straightforward. A protein might retain 80% of its normal function—is that enough? Does partial loss of function cause a disorder? The answer depends on the gene and the biological context.
 
-But here's the key insight that makes variant prioritization possible: **evolution has already done millions of experiments for us**.
+But here's the key point that makes variant prioritization possible: **evolution has already done millions of experiments for us**.
 
-Every species alive today represents a lineage that has survived millions of years of natural selection. Mutations that break critical biological functions tend to disappear because organisms carrying them don't survive to reproduce. Meanwhile, mutations in less important regions—or neutral changes that don't affect function—accumulate freely over time.
+Every species alive today is a lineage that has survived millions of years of natural selection. Mutations that break critical biological functions tend to disappear because organisms carrying them don't survive to reproduce. Meanwhile, mutations in less important regions—or neutral changes that don't affect function—accumulate freely over time.
 
 This means that if we compare a DNA sequence across many species and find that a particular nucleotide is identical (or nearly identical) in humans, chimpanzees, mice, dogs, chickens, and even fish, that nucleotide is probably doing something important. Any mutation at that position likely has functional consequences.
 
@@ -62,7 +62,7 @@ By the end of this chapter, you will be able to:
 
 ## 6.1 The Logic of Conservation
 
-Before we dive into specific tools and scores, let's make sure the underlying logic is crystal clear.
+Before we turn to specific tools and scores, let's make sure the underlying logic is clear.
 
 ### Why Conservation Matters
 
@@ -238,7 +238,7 @@ All three scores measure conservation, but with different approaches:
 | **PhastCons** | Conserved elements/regions | Finding regulatory regions | 0-1 probability scale |
 | **GERP++** | Rejected substitutions | Understanding selection strength | Number of rejected mutations |
 
-In practice, you'll often see all three scores reported for a variant. They usually agree—if one says "conserved," the others do too—but occasionally they differ, which can provide nuance.
+In practice, you'll often see all three scores reported for a variant. They usually agree—if one says "conserved," the others do too—but occasionally they differ, which can provide extra detail.
 
 ### Practical Application: Filtering Variants
 
@@ -503,7 +503,7 @@ This means even with perfect filtering, about half of patients don't get answers
 
 ## 6.5 Limitations and Caveats
 
-Conservation-based tools are powerful, but they're not perfect. It's critical to understand when they work well and when they fail.
+Conservation-based tools are effective, but they're not perfect. It's important to understand when they work well and when they fail.
 
 ### When Conservation Works Well
 
@@ -615,7 +615,7 @@ This question has led to **gene-level constraint metrics**—scores that summari
 - Why? Because losing one copy (or even both) doesn't harm fitness much
 - These genes are NOT under strong selective constraint
 
-The key insight: **Genes under strong constraint are more likely to cause disorders when mutated**.
+The key point: **Genes under strong constraint are more likely to cause disorders when mutated**.
 
 ### pLI (Probability of Loss-of-Function Intolerance)
 
@@ -776,7 +776,7 @@ Two strong candidates: *KCNQ2* and *SCN2A*. Both fit the phenotype. Both have hi
 **Lessons from This Case**:
 1. Conservation helped narrow candidates: From 22,000 variants to 2 strong candidates
 2. Conservation isn't perfect: *SCN2A* variant looked damaging by all predictions but turned out to be neutral
-3. Phenotype matching is crucial
+3. Phenotype matching is essential
 4. Functional validation matters when possible
 5. Clinical context wins: the combination provides confident diagnostic conclusions
 
@@ -784,9 +784,9 @@ Two strong candidates: *KCNQ2* and *SCN2A*. Both fit the phenotype. Both have hi
 
 ## Summary
 
-### Key Takeaways
+### Main Points
 
-**The power of evolutionary information:**
+**The value of evolutionary information:**
 - Evolution has tested billions of mutations over millions of years—we can use this information without doing experiments ourselves
 - High conservation = functional importance; positions that stay unchanged across species are probably doing something critical
 - Conservation works at multiple levels: nucleotides (PhyloP, GERP), amino acids (SIFT, PolyPhen-2), and genes (pLI, LOEUF)

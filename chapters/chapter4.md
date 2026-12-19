@@ -437,7 +437,7 @@ Input gate: "Remember this AG!"
 Output: "This AG pairs with the GT I saw earlier—it's an acceptor!"
 ```
 
-**The key insight:** The cell state carried "GT donor" information across 430 nucleotides—something basic RNNs can't do!
+**The key point:** The cell state carried "GT donor" information across 430 nucleotides—something basic RNNs can't do!
 
 ### Why LSTMs Solve Vanishing Gradients
 
@@ -506,9 +506,9 @@ Even LSTMs have limitations:
 - An enhancer at position 1 affects a gene at position 800
 - LSTM's memory weakens over long distances
 
-**3. No direct "importance" mechanism:** LSTM learns what's important implicitly, but can't explicitly say "position 500 is crucial for position 800"
+**3. No direct "importance" mechanism:** LSTM learns what's important implicitly, but can't explicitly say "position 500 is important for position 800"
 
-**Transformers solve all three problems with a revolutionary idea: attention.**
+**Transformers solve all three problems with a new idea: attention.**
 
 ### The Core Idea: Attention Mechanism
 
@@ -523,7 +523,7 @@ Instead of reading a sequence step-by-step, **look at all positions at once and 
 
 ### How Attention Works (Simplified)
 
-**The key insight:** Each position asks "Who should I pay attention to?" and gets answers from all other positions.
+**The key point:** Each position asks "Who should I pay attention to?" and gets answers from all other positions.
 
 **Three simple steps:**
 
@@ -547,7 +547,7 @@ Position 800: Pays 70% attention to position 500 (enhancer)
               Pays 25% to other positions
 ```
 
-**The beautiful part:** The Transformer learns which positions are relevant through training!
+**The best part:** The Transformer learns which positions are relevant through training!
 
 > **[Optional: The Math]**
 >
@@ -760,7 +760,7 @@ Final prediction
 
 2. **CNNs and weight sharing:** Explain why using the same filter at every position (weight sharing) is useful for finding motifs. What would happen if each position had its own unique filter?
 
-3. **Memory and biology:** LSTMs can "remember" information across long sequences. Give two biological examples where this long-term memory would be crucial for making accurate predictions.
+3. **Memory and biology:** LSTMs can "remember" information across long sequences. Give two biological examples where this long-term memory would be essential for making accurate predictions.
 
 4. **Attention visualization:** If you visualize attention weights from a Transformer trained on gene regulation, and you see strong attention between position 1000 and position 50000, what biological relationship might this reveal? How would you experimentally validate this?
 

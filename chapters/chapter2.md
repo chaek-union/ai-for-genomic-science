@@ -23,7 +23,7 @@ Your brain is already a sophisticated Bayesian inference machine. This chapter w
 2. **Biology itself operates on probability distributions** (not fixed values)
 3. **Deep learning formalizes this intuition** at massive scale
 
-By understanding this connection, neural networks will transform from mysterious black boxes into intuitive tools that amplify what you already do naturally.
+By understanding this connection, neural networks will transform from mysterious black boxes into intuitive tools that strengthen what you already do naturally.
 
 ---
 
@@ -231,7 +231,7 @@ Updated posterior:
 This is exactly what tools like DeepVariant do—but at genome-wide scale!
 ```
 
-**Key insight:** 
+**Key point:** 
 
 Variant calling is fundamentally a Bayesian problem:
 - **Prior:** Most positions match reference, true variants are rare
@@ -267,7 +267,7 @@ P(Hypothesis | Data) ∝ P(Data | Hypothesis) × P(Hypothesis)
 | Gene expression | Pathway expected to respond (60%) | Small fold-change, p=0.048 | Moderately confident (65%) |
 | Called variant | Most positions match reference (99.9%) | 8/10 reads + seen in gnomAD | Likely real (95%) |
 
-**The beautiful part:** Your brain weights evidence automatically. Strong evidence (makgeolli nights at Central Plaza, variant in gnomAD database) can overwhelm an optimistic or pessimistic prior. Weak evidence (professor says "easy") barely moves your belief.
+**The best part:** Your brain weights evidence automatically. Strong evidence (makgeolli nights at Central Plaza, variant in gnomAD database) can overwhelm an optimistic or pessimistic prior. Weak evidence (professor says "easy") barely moves your belief.
 
 ---
 
@@ -361,7 +361,7 @@ P(survive to reproduce | long neck) = 72%  ← Can reach most food
 
 ![Giraffe Neck Length — After Evolutionary Selection](../assets/figures/chapter2_giraffe_after.png)
 
-**Figure: Giraffe neck length distribution after natural selection**. *After multiple generations of selection for tall tree feeding, the distribution has dramatically shifted. Long necks increased from 5% to 60% (12× increase!), medium necks doubled from 15% to 28%, while short necks decreased from 80% to 12%. This is Bayesian updating in action: the population "learned" which trait is adaptive based on survival data.*
+**Figure: Giraffe neck length distribution after natural selection**. *After multiple generations of selection for tall tree feeding, the distribution has sharply shifted. Long necks increased from 5% to 60% (12× increase!), medium necks doubled from 15% to 28%, while short necks decreased from 80% to 12%. This is Bayesian updating in action: the population "learned" which trait is adaptive based on survival data.*
 
 **This is Bayesian updating!**
 
@@ -376,7 +376,7 @@ Evolution updates the population distribution based on environmental "evidence"!
 
 ### Example 4: Your Immune System Learns Like a Bayesian
 
-Your immune system is a beautiful example of Bayesian learning in action.
+Your immune system is a clear example of Bayesian learning in action.
 
 **First exposure to pathogen (Prior):**
 
@@ -439,7 +439,7 @@ Notice the theme?
 | Genetic penetrance | "Mutation causes disease" | P(disease &#124; genotype, background, environment) |
 | Transcription | "Gene is ON" | P(transcription event &#124; TF levels, chromatin state) |
 
-**Profound implication:** When we do biology, we're not discovering fixed truths—we're characterizing probability distributions over biological states!
+**Important implication:** When we do biology, we're not discovering fixed truths—we're characterizing probability distributions over biological states!
 
 **Why this matters for AI:**
 
@@ -454,7 +454,7 @@ Understanding this probabilistic foundation helps you use and interpret AI tools
 
 ## The Globe-Tossing Experiment: Learning from Data
 
-Now let's formalize these intuitions with a beautiful example from Richard McElreath's *Statistical Rethinking*.
+Now let's formalize these intuitions with a clear example from Richard McElreath's *Statistical Rethinking*.
 
 ### The Setup
 
@@ -518,7 +518,7 @@ This is the **likelihood**: P(data | hypothesis)
 
 #### Understanding Likelihood Through the "Garden of Forking Paths"
 
-This is Richard McElreath's brilliant intuitive explanation!
+This is Richard McElreath's clever intuitive explanation!
 
 Imagine each hypothesis as a bag of marbles:
 - **Blue marbles** = water
@@ -569,7 +569,7 @@ Can't produce both W and L from these bags
 Paths = 0
 ```
 
-**The key insight:**
+**The key point:**
 
 **Likelihood = Number of ways this hypothesis could produce your observed data**
 
@@ -586,7 +586,7 @@ Now we combine prior and likelihood using the Bayesian formula:
 **Result:** After seeing 6 W and 3 L:
 - 97.6% confidence that p ≈ 0.75
 - 2.3% confidence that p ≈ 0.25
-- Other values essentially ruled out
+- Other values nearly ruled out
 
 ### Visualizing Bayesian Updating
 
@@ -603,13 +603,13 @@ Let's see how beliefs evolve with each toss:
 3. **Evidence accumulates** - early random fluctuations smooth out
 4. **Never 100% certain** - there's always some uncertainty (the distribution has width)
 
-### The Power of More Data
+### The Value of More Data
 
 Let's continue tossing!
 
-![The Power of More Data - Posterior after 100 tosses](../assets/figures/chapter2_map_100tosses.png)
+![The Value of More Data - Posterior after 100 tosses](../assets/figures/chapter2_map_100tosses.png)
 
-**Figure: Posterior distribution sharpens dramatically with more data**. *After 100 tosses (71W, 29L), the posterior distribution becomes much narrower and taller. The MAP estimate shifts slightly to 0.71, and the 95% credible interval shrinks from (0.45-0.85) with 9 tosses to (0.62-0.79) with 100 tosses. This demonstrates a fundamental principle: more data reduces uncertainty, giving us sharper, more confident predictions.*
+**Figure: Posterior distribution sharpens greatly with more data**. *After 100 tosses (71W, 29L), the posterior distribution becomes much narrower and taller. The MAP estimate shifts slightly to 0.71, and the 95% credible interval shrinks from (0.45-0.85) with 9 tosses to (0.62-0.79) with 100 tosses. This demonstrates a fundamental principle: more data reduces uncertainty, giving us sharper, more confident predictions.*
 
 **With 100 tosses:**
 - Best estimate: p ≈ 0.71 (71%)
@@ -659,7 +659,7 @@ The exact calculations behind this (using the **binomial probability formula**) 
 
 ## From Bayesian Inference to Deep Learning
 
-Now for the crucial connection: **How does deep learning relate to all this Bayesian reasoning?**
+Now for the key connection: **How does deep learning relate to all this Bayesian reasoning?**
 
 ### The Ideal vs. The Practical
 
@@ -1238,7 +1238,7 @@ This is how your brain updates beliefs with each piece of evidence!
 
 ## Summary
 
-**Key Takeaways:**
+**Main Points:**
 
 1. **You already think like a Bayesian** - Your brain naturally combines prior beliefs with new evidence in daily situations: troubleshooting PCR, interpreting "easy exam" claims, evaluating gene expression changes, and determining if called variants are real
 
@@ -1263,7 +1263,7 @@ This is how your brain updates beliefs with each piece of evidence!
    - Combine evidence appropriately
    - Critically evaluate AI tools
 
-6. **Foundation models leverage Bayesian principles:**
+6. **Foundation models use Bayesian principles:**
    - Pre-training creates an informed prior
    - Fine-tuning updates with task-specific data
    - Enables learning from fewer examples
@@ -1284,7 +1284,7 @@ Deep learning isn't magic—it's a practical, scalable implementation of reasoni
 
 *"All models are wrong, but some are useful." - George Box*
 
-*In biology, we work with probability distributions, not certainties. Bayesian inference and deep learning help us navigate this uncertainty at the scale that modern genomics demands.*
+*In biology, we work with probability distributions, not certainties. Bayesian inference and deep learning help us handle this uncertainty at the scale that modern genomics demands.*
 
 ---
 
@@ -1333,7 +1333,7 @@ Additional checks needed:
 4. Does it segregate with disease in family? (genetic evidence)
 ```
 
-**The key insight:** "95% confidence" from the caller is just the **likelihood** (how well this hypothesis explains the read data). But your true confidence (posterior) must also consider how **rare** real variants are (prior). 
+**The key point:** "95% confidence" from the caller is just the **likelihood** (how well this hypothesis explains the read data). But your true confidence (posterior) must also consider how **rare** real variants are (prior). 
 
 A 95% likelihood × low prior (rare variants) might only give ~60-70% true posterior confidence. You need validation!
 

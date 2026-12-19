@@ -6,7 +6,7 @@ You press "Run." On your screen, a virtual *Mycoplasma genitalium* cell begins i
 
 This is the whole-cell model: biology's equivalent of a flight simulator. And just like a flight simulator lets engineers test "what if the left engine fails?" without crashing a real plane, the whole-cell model lets biologists ask "what if we knock out this gene?" without touching a real cell. The answer isn't just "expression of these 237 genes changes" — it's a mechanistic account of *why* they change. Reduced expression of Gene A causes metabolite X to accumulate. Metabolite X allosterically inhibits enzyme Y. Enzyme Y's reduced activity triggers the SOS stress response. The SOS response upregulates the 50 ribosomal genes you see in your RNA-seq data. The whole-cell model traces every link in that chain.
 
-We are not there yet for human cells. The landmark *M. genitalium* whole-cell model, published in 2012, required years of work and unusually comprehensive data on nearly every annotated gene product in a very small bacterium. Human cells are vastly more complex. But the trajectory is clear: as AI methods become more capable of integrating heterogeneous biological data — sequences, structures, expression profiles, interaction networks — the distance between today's modular pathway models and tomorrow's whole-cell simulations is shrinking.
+We are not there yet for human cells. The landmark *M. genitalium* whole-cell model, published in 2012, required years of work and unusually thorough data on nearly every annotated gene product in a very small bacterium. Human cells are vastly more complex. But the trajectory is clear: as AI methods become more capable of integrating heterogeneous biological data — sequences, structures, expression profiles, interaction networks — the distance between today's modular pathway models and tomorrow's whole-cell simulations is shrinking.
 
 This final chapter surveys where that frontier stands today: the existing whole-cell models, the AI methods being developed to extend them, and what it would mean for biology if we could eventually press "Run" on a human cell.
 
@@ -42,7 +42,7 @@ After completing this chapter, you will be able to:
 - [ ] Explain why whole-cell modeling requires integrating multiple omics data types rather than studying individual pathways
 - [ ] Describe how the whole-cell *Mycoplasma genitalium* model combines genomics, transcriptomics, proteomics, and metabolomics into a unified simulation
 - [ ] Understand the Human Cell Atlas initiative and how single-cell omics data enables cell-type-specific modeling
-- [ ] Evaluate trade-offs between mechanistic models (detailed but limited in scope) and data-driven models (comprehensive but less interpretable)
+- [ ] Evaluate trade-offs between mechanistic models (detailed but limited in scope) and data-driven models (broad but less interpretable)
 - [ ] Recognize current limitations in whole-cell modeling and major challenges that remain unsolved
 - [ ] Anticipate how foundation models might enable next-generation cellular simulations
 
@@ -52,7 +52,7 @@ After completing this chapter, you will be able to:
 
 ### Why Start with Bacteria?
 
-When building the first comprehensive model of a living cell, researchers did not begin with a human cell or even with the laboratory workhorse *E. coli*. They chose *Mycoplasma genitalium*, a bacterium with one of the smallest known genomes among free-living organisms. It offered a tractable starting point:
+When building the first complete model of a living cell, researchers did not begin with a human cell or even with the laboratory workhorse *E. coli*. They chose *Mycoplasma genitalium*, a bacterium with one of the smallest known genomes among free-living organisms. It offered a tractable starting point:
 
 - A compact genome: about 580,000 base pairs
 - A small gene set: roughly 525 genes rather than thousands
@@ -141,7 +141,7 @@ Despite its success, the model had clear limitations:
 - **Parameter uncertainty:** Many reaction rates and binding constants estimated from related organisms
 - **Regulatory networks incomplete:** Missing many post-transcriptional and post-translational controls
 
-Building the model required 10 person-years of effort, highlighting why whole-cell models remain rare even 12 years later.
+Building the model required 10 person-years of effort, which helps explain why whole-cell models remain rare even 12 years later.
 
 ---
 
@@ -160,7 +160,7 @@ This is where single-cell omics becomes essential for whole-cell modeling.
 
 ### The Human Cell Atlas Initiative
 
-Launched in 2016, the Human Cell Atlas (HCA) is an international collaboration to create comprehensive reference maps of human cell types. Because the portal is continually updated, exact counts should always be date-stamped. As of recent public portal snapshots, HCA-scale resources contain tens of millions of profiled cells across many organs and tissues, including:
+Launched in 2016, the Human Cell Atlas (HCA) is an international collaboration to create complete reference maps of human cell types. Because the portal is continually updated, exact counts should always be date-stamped. As of recent public portal snapshots, HCA-scale resources contain tens of millions of profiled cells across many organs and tissues, including:
 
 - **Tens of millions of cells** profiled using single-cell RNA-seq and related assays
 - **~37 organs and tissues** including brain, lung, heart, liver, immune system, and developmental samples
@@ -172,7 +172,7 @@ This data enables a new kind of whole-cell modeling: building cell-type-specific
 
 ### Integrating HCA Data into Models
 
-The HCA provides several critical inputs for whole-cell modeling:
+The HCA provides several key inputs for whole-cell modeling:
 
 **1. Cell Type Definitions**
 Single-cell transcriptomics reveals discrete cell types based on co-expressed gene programs. This allows models to be built for specific cell identities rather than mythical "average" cells.
@@ -316,7 +316,7 @@ No current model spans all scales simultaneously. Instead, researchers use scale
 
 1. **Parameter passing:** Tissue-level model sets constraints for cell-level model
 2. **Temporal separation:** Fast processes equilibrated before simulating slow processes
-3. **Hybrid methods:** Detailed models for critical components, coarse-grained models for context
+3. **Hybrid methods:** Detailed models for key components, coarse-grained models for context
 
 ---
 
@@ -336,7 +336,7 @@ No current model spans all scales simultaneously. Instead, researchers use scale
 >
 > The steady-state constraint: **S · v = 0**
 >
-> Additionally, each reaction has bounds: **v_min ≤ v ≤ v_max**
+> Also, each reaction has bounds: **v_min ≤ v ≤ v_max**
 >
 > FBA typically maximizes biomass production: **maximize: b = c^T · v**
 >
@@ -490,7 +490,7 @@ These predictions would guide experimental prioritization: test mitochondrial su
 
 ### Emerging Solutions: Foundation Models for Biology
 
-The success of language models (GPT, BERT) suggests a new approach: train large models on comprehensive biological data to learn general principles of cellular function.
+The success of language models (GPT, BERT) suggests a new approach: train large models on broad biological data to learn general principles of cellular function.
 
 **Concept:**
 - Pre-train on massive multi-omics datasets (millions of cells, thousands of conditions)
@@ -520,7 +520,7 @@ Such models might predict:
 
 ### The Path Forward
 
-Building truly comprehensive whole-cell models requires:
+Building full whole-cell models requires:
 
 **1. More complete biological data**
 - Continued single-cell omics across all human cell types (HCA)
@@ -547,11 +547,11 @@ The ultimate goal: **in silico cell lines** that accurately simulate any perturb
 
 ## Summary
 
-### Key Takeaways
+### Main Points
 
 - **Whole-cell modeling integrates multiple omics layers** (genomics, transcriptomics, proteomics, metabolomics) to simulate the dynamic, interconnected behavior of living cells rather than studying pathways in isolation
 
-- **The 2012 *M. genitalium* whole-cell model** demonstrated that comprehensive cellular simulation is possible, combining 28 submodels to simulate a full bacterial life cycle and predict phenotypes from genotype
+- **The 2012 *M. genitalium* whole-cell model** demonstrated that full cellular simulation is possible, combining 28 submodels to simulate a full bacterial life cycle and predict phenotypes from genotype
 
 - **Human Cell Atlas-scale resources provide cell-type-specific data** from tens of millions of human cells, enabling construction of specialized models that capture how different cells use the same genome to perform distinct functions
 
@@ -561,7 +561,7 @@ The ultimate goal: **in silico cell lines** that accurately simulate any perturb
 
 - **Whole-cell and cell-state models can make testable predictions** about antibiotic resistance evolution, diabetes pathophysiology, and drug responses that guide experimental validation and therapeutic development
 
-- **Current limitations include incomplete spatial organization**, stochastic effects, regulatory networks, parameter uncertainty, and evolutionary dynamics—but foundation models trained on comprehensive biological data offer promising solutions
+- **Current limitations include incomplete spatial organization**, stochastic effects, regulatory networks, parameter uncertainty, and evolutionary dynamics—but foundation models trained on broad biological data offer possible solutions
 
 - **The future involves multi-modal foundation models** that integrate genomic sequences, transcriptomic states, chromatin accessibility, protein structures, and spatial context to predict genotype-to-phenotype relationships for personalized medicine
 
@@ -578,14 +578,14 @@ The ultimate goal: **in silico cell lines** that accurately simulate any perturb
 | **Emergent Behavior** | Tissue- or system-level patterns that arise from interactions among individual components (cells) without being explicitly programmed, such as spatial organization or collective responses |
 | **Flux Balance Analysis (FBA)** | Mathematical method for predicting metabolic fluxes in cellular networks by optimizing an objective (typically growth) subject to mass balance constraints and reaction capacity limits |
 | **Hierarchical Modeling** | Approach that separates cellular processes into layers operating at different timescales (epigenetic, transcriptional, metabolic) with upper layers constraining lower layers |
-| **Human Cell Atlas (HCA)** | International collaboration to create comprehensive reference maps of human cell types using single-cell and spatial omics; portal counts change over time and should be cited with an access date |
+| **Human Cell Atlas (HCA)** | International collaboration to create complete reference maps of human cell types using single-cell and spatial omics; portal counts change over time and should be cited with an access date |
 | **Metabolic Flux** | The rate at which metabolites flow through a specific reaction or pathway in a metabolic network, typically measured in mmol per hour per gram of cells |
-| **Multi-Modal Foundation Model** | Machine learning model trained on multiple types of biological data (genomics, transcriptomics, proteomics, etc.) simultaneously to learn comprehensive relationships among cellular components |
+| **Multi-Modal Foundation Model** | Machine learning model trained on multiple types of biological data (genomics, transcriptomics, proteomics, etc.) simultaneously to learn broad relationships among cellular components |
 | **Multi-Scale Modeling** | Integration of models spanning different biological scales (molecular, subcellular, cellular, tissue, organism) to capture phenomena that emerge from cross-scale interactions |
 | **Spatial Transcriptomics** | Technology that measures gene expression while preserving spatial location information within tissues, revealing position-dependent cellular states |
 | **Stoichiometric Matrix** | Mathematical representation of a metabolic network where each row represents a metabolite and each column represents a reaction, with matrix entries indicating how many molecules are consumed or produced |
 | **Systems Biology** | Interdisciplinary field that studies biological systems as integrated networks of genes, proteins, and metabolites rather than as collections of isolated components |
-| **Whole-Cell Model** | Comprehensive computational simulation that integrates multiple cellular processes (DNA replication, transcription, translation, metabolism, regulation) into a unified framework |
+| **Whole-Cell Model** | Complete computational simulation that integrates multiple cellular processes (DNA replication, transcription, translation, metabolism, regulation) into a unified framework |
 
 </details>
 

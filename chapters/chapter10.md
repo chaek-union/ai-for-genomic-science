@@ -8,7 +8,7 @@ How? The convolutional networks we've studied so far struggle with that question
 
 Many enhancer-promoter interactions span tens to hundreds of kilobases, and some stretch beyond 1 million bases. These long-range interactions are not edge cases — they are fundamental to how gene regulation works, especially in development and tissue-specific contexts. A model that cannot see across these distances will always be missing part of the story.
 
-The answer involves an architectural innovation borrowed from machine translation: a mechanism called *attention* that lets a model look at every position in a sequence simultaneously and learn which distant positions talk to each other. This is exactly the problem transformers were designed to solve — not in genomics initially, but in natural language processing. Welcome to transformers.
+The answer involves an architectural idea borrowed from machine translation: a mechanism called *attention* that lets a model look at every position in a sequence simultaneously and learn which distant positions talk to each other. This is exactly the problem transformers were designed to solve — not in genomics initially, but in natural language processing. Welcome to transformers.
 
 ---
 
@@ -123,11 +123,11 @@ Enter transformers.
 
 ---
 
-## 10.2 The Transformer Revolution: From Language to DNA
+## 10.2 Transformers: From Language to DNA
 
 ### 10.2.1 Transformers in Natural Language Processing
 
-Transformers were introduced in the 2017 paper "Attention Is All You Need" by Vaswani et al. for machine translation. The key insight: replace sequential processing with parallel processing based on attention mechanisms.
+Transformers were introduced in the 2017 paper "Attention Is All You Need" by Vaswani et al. for machine translation. The key point: replace sequential processing with parallel processing based on attention mechanisms.
 
 **Why transformers work for language:**
 - Words far apart in a sentence can be deeply related
@@ -144,7 +144,7 @@ Transformers were introduced in the 2017 paper "Attention Is All You Need" by Va
 
 ### 10.2.2 The Self-Attention Mechanism
 
-Self-attention is the core innovation. Here's how it works:
+Self-attention is the core idea. Here's how it works:
 
 **The Basic Idea:**
 For each position in a sequence, attention computes how much to "attend to" every other position. Positions that are relevant get high attention scores; irrelevant positions get low scores.
@@ -190,7 +190,7 @@ Output for Position 1 = 0.2 × V₁ + 0.1 × V₂ + 0.7 × V₃
 
 Position 1's representation now incorporates strong information from Position 3 (the enhancer), weak information from Position 2.
 
-**The key insight:** This happens in parallel for ALL positions, and they can all attend to each other regardless of distance.
+**The key point:** This happens in parallel for ALL positions, and they can all attend to each other regardless of distance.
 
 > **[Optional: The Math]**
 >
@@ -234,12 +234,12 @@ Position 1's representation now incorporates strong information from Position 3 
 **Enformer (Avsec et al., 2021):**
 - Transformer-based architecture  
 - Input: 196,608 bp (~197 kb)
-- **Key innovation**: Attention mechanism for long-range interactions
+- **Key change**: Attention mechanism for long-range interactions
 - **Result**: higher prediction accuracy than Basenji2, especially for CAGE-based gene expression, with a larger effective receptive field for distal regulatory elements
 
 ### 10.3.2 Enformer Architecture
 
-Enformer combines the best of both worlds: CNNs for local patterns, transformers for long-range interactions.
+Enformer combines both approaches: CNNs for local patterns, transformers for long-range interactions.
 
 **Architecture overview:**
 
@@ -474,7 +474,7 @@ Precomputed SpliceAI annotations are commonly used through tools such as VEP plu
 
 ### 10.6.1 Visualizing Genomic Attention
 
-One of the most exciting aspects of transformer models is that we can visualize what they learn by examining attention weights.
+One of the most useful aspects of transformer models is that we can visualize what they learn by examining attention weights.
 
 **What are attention weights?**
 - Quantify how much each position "attends to" every other position
@@ -521,7 +521,7 @@ physical loop by itself.
 - May reflect correlation, not mechanism
 - Need experimental validation
 
-**Best practice:**
+**Good practice:**
 - Use attention as hypothesis-generating tool
 - Combine with other evidence (conservation, functional data)
 - Validate computationally-driven hypotheses experimentally
@@ -619,9 +619,9 @@ Variant sequence:
 
 ---
 
-## Summary: Key Takeaways
+## Summary: Main Points
 
-### Architectural Innovations
+### Model Architectures
 
 - **CNNs struggle with long-range interactions** due to limited receptive fields, typically <40 kb even in deep networks
 - **Transformers use self-attention** to relate any position to any other position, regardless of distance

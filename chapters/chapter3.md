@@ -12,7 +12,7 @@ After an hour, you have a messy decision tree with 12 rules that correctly class
 
 That's what this chapter is about. In Chapter 2, you learned that deep learning is a practical approximation of Bayesian inference—finding the best explanation (MAP) by minimizing a loss function. Now we'll open the box and see the actual machinery: **artificial neurons**, **layers**, **forward propagation**, and the remarkable algorithm called **backpropagation** that allows networks to learn from mistakes.
 
-The key insight: neural networks aren't magic. They're built from the simplest possible building block—a single artificial neuron that does weighted addition followed by a simple nonlinear function. Stack enough of these together, and they can learn almost any pattern.
+The key point: neural networks aren't magic. They're built from the simplest possible building block—a single artificial neuron that does weighted addition followed by a simple nonlinear function. Stack enough of these together, and they can learn almost any pattern.
 
 ---
 
@@ -103,7 +103,7 @@ Notice:
 | Long-term potentiation | Increasing weight during training | Learning from experience |
 | Long-term depression | Decreasing weight during training | Unlearning wrong patterns |
 
-**Important caveat:** This analogy is useful for intuition, but artificial neurons are a dramatic simplification. Real neurons communicate through complex temporal patterns of spikes, use dozens of neurotransmitters, and have intricate dendritic computation. The analogy helps you understand the *concept*, not the biology.
+**Important caveat:** This analogy is useful for intuition, but artificial neurons are a dramatic simplification. Real neurons communicate through complex temporal patterns of spikes, use dozens of neurotransmitters, and have elaborate dendritic computation. The analogy helps you understand the *concept*, not the biology.
 
 ---
 
@@ -312,7 +312,7 @@ Layer 4: Predicts function
 
 Each layer builds on the previous one, creating increasingly abstract representations. The first layer sees individual nucleotides; the last layer understands regulatory function.
 
-**This hierarchical feature learning is what makes deep learning so powerful for genomics.**
+**This hierarchical feature learning is what makes deep learning so effective for genomics.**
 
 ---
 
@@ -412,7 +412,7 @@ Where:
 - Predicted: 0.98 (confidently says pathogenic!)
 - Loss = -[0 × log(0.98) + 1 × log(0.02)] = -log(0.02) = 3.912
 
-**Key insight:** The loss is small when the prediction matches the truth, and large when it doesn't. Being **confidently wrong** is penalized most severely.
+**Key point:** The loss is small when the prediction matches the truth, and large when it doesn't. Being **confidently wrong** is penalized most severely.
 
 ### For Entire Training Set
 
@@ -675,13 +675,13 @@ b⁽²⁾ ← b⁽²⁾ - α × dL/db⁽²⁾
 Where α = learning rate
 ```
 
-The beauty of backpropagation: no matter how deep the network, the chain rule lets us compute gradients for every weight efficiently in a single backward pass.
+The advantage of backpropagation: no matter how deep the network, the chain rule lets us compute gradients for every weight efficiently in a single backward pass.
 
 ---
 
 ## Summary
 
-**Key Takeaways:**
+**Main Points:**
 
 1. **Artificial neurons mimic biological neurons** — weighted inputs, summation, nonlinear activation, output. But this is a simplification, not a biological model.
 

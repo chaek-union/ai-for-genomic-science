@@ -12,11 +12,11 @@ Any of these 10 variants could be causative. But which one?
 
 Each functional validation experiment takes 2–3 months and costs $8,000–15,000. Testing all 10 would take **2+ years** and over **$100,000**. Even then, the noncoding variants are particularly challenging—their effects on gene regulation are subtle and context-dependent, requiring cell-type-specific assays, enhancer reporter experiments, and potentially CRISPR editing in patient-derived cells.
 
-Three days later, using an AI-powered variant prioritization model trained on millions of variants and functional genomics data, Sarah narrows the list to **2 high-confidence candidates**: one coding variant in a gene involved in skeletal development, and one noncoding variant in an enhancer predicted to disrupt a transcription factor expressed in developing bone and neural tissue.
+Three days later, using an AI-based variant prioritization model trained on millions of variants and functional genomics data, Sarah narrows the list to **2 high-confidence candidates**: one coding variant in a gene involved in skeletal development, and one noncoding variant in an enhancer predicted to disrupt a transcription factor expressed in developing bone and neural tissue.
 
 Within two months, functional experiments confirm the noncoding variant as causative—it disrupts an enhancer driving expression of a gene essential for both skeletal and neural development.
 
-This is one example of how we can leverage the power of AI in genomics: not replacing scientific intuition, but dramatically amplifying it to navigate the vast search space of human genetic variation.
+This is one example of how we can use AI in genomics: not replacing scientific intuition, but dramatically strengthening it to work through the vast search space of human genetic variation.
 
 ---
 
@@ -40,7 +40,7 @@ Modern biology faces two unprecedented explosions.
 
 **Many Hypotheses to Explore**: Large-scale genomics studies don't just generate data but they also generate thousands of testable hypotheses. GWAS studies identify hundreds of loci associated with each complex trait, but most are in noncoding regions with unknown mechanisms. Genome sequencing in rare disease cohorts reveals dozens of candidate genes per patient, each requiring functional validation. Cancer genomics finds hundreds of somatic mutations per tumor, but only a subset are "driver" mutations versus neutral "passengers." Single-cell atlases reveal thousands of cell type-specific gene expression patterns, each suggesting regulatory hypotheses. Spatial transcriptomics shows genes co-expressed in tissue neighborhoods, implicating thousands of potential cell-cell interactions.
 
-**Systems-Level Complexity**: The challenge isn't just quantity but the complexity inherent in our cells and tissues. Genes operate in networks, not isolation, and a single phenotype often involves dozens to hundreds of genes working together. Context matters profoundly: the same variant can be benign in one genetic background but pathogenic in another, and gene function depends on cell type, developmental stage, and environmental conditions. Combinatorial interactions add another layer of complexity, where two variants individually benign might be harmful together, causing the number of possible combinations to explode exponentially. Pleiotropic effects further complicate the picture: one gene affects multiple phenotypes while one phenotype is affected by multiple genes, creating a many-to-many mapping rather than a simple one-to-one relationship.
+**Systems-Level Complexity**: The challenge isn't just quantity but the complexity inherent in our cells and tissues. Genes operate in networks, not isolation, and a single phenotype often involves dozens to hundreds of genes working together. Context matters a great deal: the same variant can be benign in one genetic background but pathogenic in another, and gene function depends on cell type, developmental stage, and environmental conditions. Combinatorial interactions add another layer of complexity, where two variants individually benign might be harmful together, causing the number of possible combinations to explode exponentially. Pleiotropic effects further complicate the picture: one gene affects multiple phenotypes while one phenotype is affected by multiple genes, creating a many-to-many mapping rather than a simple one-to-one relationship.
 
 The fundamental problem is that we can generate biological data and hypotheses far faster than we can experimentally test them. A single GWAS might implicate 500 genes, and testing each would take decades. AI helps us predict which experiments to prioritize and which hypotheses are most likely to be true.
 
@@ -87,7 +87,7 @@ This cycle—guess, compare, adjust, repeat—is how the algorithm "learns" from
 
 Each layer builds on the previous one, like a series of filters in a microscopy pipeline. The first layer might detect simple sequence motifs such as TATA or CAAT boxes. The second layer combines those motifs to detect larger regulatory modules. The third layer identifies context-dependent regulatory logic. The fourth layer predicts cell-type-specific enhancer activity.
 
-No one programs these layers to look for those patterns—the network discovers them by itself after seeing enough examples. This hierarchical feature learning is what makes deep learning so powerful for genomics.
+No one programs these layers to look for those patterns—the network discovers them by itself after seeing enough examples. This hierarchical feature learning is what makes deep learning so effective for genomics.
 
 ### The Hierarchy in Practice
 
@@ -112,7 +112,7 @@ No one programs these layers to look for those patterns—the network discovers 
 
 **AI models learn associations (correlations). They do not learn causation.**
 
-This is perhaps the most critical concept for biologists to understand.
+This is perhaps the most important concept for biologists to understand.
 
 ### A Concrete Example: Gene Expression and Disease
 
@@ -189,7 +189,7 @@ This distinction matters enormously for experiments. If you want to test whether
 
 Researchers in statistics and computer science call these pathway diagrams **Directed Acyclic Graphs (DAGs)**—a formal name for something biologists have always drawn intuitively.
 
-**The takeaway:** Before interpreting any AI prediction, draw out the causal pathway you believe is operating. This helps you design experiments that test the mechanism, not just the correlation.
+**The lesson:** Before interpreting any AI prediction, draw out the causal pathway you believe is operating. This helps you design experiments that test the mechanism, not just the correlation.
 
 ---
 
@@ -240,16 +240,16 @@ Deep learning screens 100+ million molecules virtually in days. Halicin—a nove
 These breakthroughs share key features:
 - **Massive datasets** for training
 - **Clear, measurable goals**
-- **Too expensive/slow** for comprehensive experimental testing
+- **Too expensive/slow** for full experimental testing
 - **Complex patterns** difficult to program explicitly
 - **Predictions guide** rather than replace experiments
 - **Rigorous experimental validation** of key predictions
 
 ---
 
-## The Paradigm Shift: How AI Changes Biology
+## The Major Shift: How AI Changes Biology
 
-Perhaps the most profound change AI brings isn't speed or scale—it's a fundamental transformation in how we do science.
+Perhaps the most important change AI brings isn't speed or scale—it's a fundamental shift in how we do science.
 
 ### From Linear to Iterative Discovery
 
@@ -273,7 +273,7 @@ From sequential testing to parallel exploration. AI generates thousands of hypot
 
 ### The Virtual Cell Vision
 
-Recent work envisions **AI Virtual Cells (AIVC)**—comprehensive computational models simulating cellular behavior across molecular, cellular, and tissue scales ([Bunne et al 2024, Cell](https://doi.org/10.1016/j.cell.2024.11.015)).
+Recent work envisions **AI Virtual Cells (AIVC)**—complete computational models simulating cellular behavior across molecular, cellular, and tissue scales ([Bunne et al 2024, Cell](https://doi.org/10.1016/j.cell.2024.11.015)).
 
 ![Bunne et al. 2024, Cell - Figure 1](../assets/figures/Bunne2024-Cell-Figure1.jpg)
 
@@ -293,7 +293,7 @@ This enables **in silico experimentation**:
 
 ### Active Learning: Scientists in the Loop
 
-The most powerful approach combines AI prediction with human expertise:
+The most effective approach combines AI prediction with human expertise:
 
 ```
 Scientist's Question → Virtual Cell Simulation →
@@ -301,7 +301,7 @@ Scientist's Question → Virtual Cell Simulation →
     Lab Experiments → Virtual Cell Learns → (Loop continues)
 ```
 
-AI amplifies—doesn't replace—biological expertise. Scientists still ask questions, interpret meaning, decide what to test, and validate results. But now they can explore vastly larger hypothesis spaces.
+AI strengthens—doesn't replace—biological expertise. Scientists still ask questions, interpret meaning, decide what to test, and validate results. But now they can explore vastly larger hypothesis spaces.
 
 ---
 
@@ -354,7 +354,7 @@ Need to prioritize/predict many things?
 
 ## Summary
 
-**Key Takeaways:**
+**Main Points:**
 
 1. **Biology's data explosion** outpaces experimental validation—AI helps prioritize what to test
 2. **AI ⊃ ML ⊃ DL** - Hierarchy from broad to specific, each with distinct use cases
@@ -363,9 +363,9 @@ Need to prioritize/predict many things?
 5. **Ask "which mechanism?" not "is there an effect?"** - Compare competing biological hypotheses rather than just testing "no effect"
 6. **Pathway diagrams are causal models** - The signaling cascades you already draw help distinguish direct causation from indirect correlation
 7. **Proven impact** - AlphaFold, DeepVariant, single-cell analysis, drug discovery all transform research
-8. **Paradigm shift** - From linear hypothesis-testing to iterative AI-augmented discovery loops
+8. **Major shift** - From linear hypothesis-testing to iterative AI-augmented discovery loops
 9. **Virtual cells and in silico experimentation** - AIVC enables computational simulation before physical testing
-10. **Human expertise essential** - AI amplifies biological insight rather than replacing it
+10. **Human expertise essential** - AI strengthens biological insight rather than replacing it
 11. **Strategic application** - Use for large datasets, complex patterns, expensive experiments; avoid for small data, causal mechanisms, simple problems
 12. **Critical evaluation needed** - Beware overfitting, bias, generalization failure, reproducibility issues
 

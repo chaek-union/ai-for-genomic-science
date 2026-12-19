@@ -19,7 +19,7 @@ Understanding regulatory variants requires knowing the context in which they app
 
 Traditional tools treat each position independently or use fixed-size windows. They can't capture long-range dependencies, tissue-specific effects, or the combinatorial logic of multiple regulatory elements working together.
 
-The scale of the problem is staggering:
+The scale of the problem is very large:
 - **3.2 billion base pairs** in the human genome
 - **98% non-coding**, most with unknown function  
 - **4-5 million variants** per individual genome
@@ -43,7 +43,7 @@ After completing this chapter, you will be able to:
 - [ ] Explain why DNA sequences can be treated as a "language" and what this analogy means
 - [ ] Describe how k-mer tokenization works and why it's used for DNA instead of single nucleotides
 - [ ] Understand the BERT pretraining approach (masked language modeling) applied to genomic sequences
-- [ ] Compare different DNA language models (DNABERT, DNABERT2, Nucleotide Transformer) in terms of architecture and capabilities
+- [ ] Compare different DNA language models (DNABERT, DNABERT2, Nucleotide Transformer) by architecture and capabilities
 - [ ] Explain how these models generate embeddings that capture regulatory context
 - [ ] Apply pre-trained DNA language models to predict variant effects and regulatory function
 - [ ] Evaluate the limitations of current DNA language models and what they can't yet capture
@@ -80,7 +80,7 @@ Early attempts to apply language models to DNA treated each nucleotide as a "let
 A C G T A A C G G T A C...
 ```
 
-But this misses crucial biological structure. Regulatory function emerges from groups of nucleotides:
+But this misses key biological structure. Regulatory function emerges from groups of nucleotides:
 - Transcription factor binding sites are typically 6-20bp
 - Splice sites have specific dinucleotide patterns (GT-AG)
 - Regulatory motifs show position-specific patterns
@@ -188,7 +188,7 @@ After pre-training, DNABERT's internal representations (embeddings) capture biol
 3. **Repetitive elements** group separately
 4. **Conserved motifs** have similar representations across contexts
 
-This is remarkable: DNABERT was never told "this is a promoter" or "this is a splice site." It discovered these patterns just by learning to predict masked nucleotides.
+This is surprising: DNABERT was never told "this is a promoter" or "this is a splice site." It discovered these patterns just by learning to predict masked nucleotides.
 
 ### Fine-tuning for Specific Tasks
 
@@ -270,7 +270,7 @@ This helps the model learn:
 - Trained on diverse genomes across many species
 - Uses large-scale unlabeled DNA sequence for self-supervised learning
 
-**Key insight:** Larger models trained on more diverse data capture more nuanced patterns.
+**Key insight:** Larger models trained on more diverse data capture more subtle patterns.
 
 **Novel feature: Cross-species embeddings**
 
@@ -670,7 +670,7 @@ This approach illustrates why multi-species pretraining is useful: embeddings ca
 
 ## 13.7 Limitations and Challenges
 
-Despite impressive performance, DNA language models have important limitations.
+Despite strong performance, DNA language models have important limitations.
 
 ### Challenge 1: Context Length Limitations
 
@@ -817,7 +817,7 @@ Validate in MPRA
 
 ## Summary
 
-**Key Takeaways:**
+**Main Points:**
 
 - DNA sequences can be treated as a language, with k-mers as "words" and regulatory elements as "grammar"
 - BERT-style masked language modeling successfully learns regulatory patterns from genomic sequences without explicit labels
@@ -895,7 +895,7 @@ Validate in MPRA
 Ji, Y., Zhou, Z., Liu, H., & Davuluri, R. V. (2021). DNABERT: pre-trained Bidirectional Encoder Representations from Transformers model for DNA-language in genome. *Bioinformatics*, 37(15), 2112-2120.
 - Original DNA language model paper
 - Introduces k-mer tokenization for genomics
-- Shows pre-training + fine-tuning paradigm works for DNA
+- Shows pre-training + fine-tuning approach works for DNA
 
 **Nucleotide Transformer (2023)**
 Dalla-Torre, H., Gonzalez, L., Mendoza-Revilla, J., et al. (2024). The Nucleotide Transformer: building and evaluating robust foundation models for human genomics. *Nature Methods*.
@@ -959,7 +959,7 @@ Durbin, R., Eddy, S. R., Krogh, A., & Mitchison, G. (1998). *Biological Sequence
 
 ## What's Next?
 
-In **Chapter 14: Next-Generation DNA Models**, we'll explore even more advanced architectures that push beyond the transformer paradigm:
+In **Chapter 14: Next-Generation DNA Models**, we'll explore even more advanced architectures that push beyond the transformer framework:
 
 - **HyenaDNA**: Long-convolution architecture for million-nucleotide contexts
 - **Mamba**: State space models for efficient long-range dependencies

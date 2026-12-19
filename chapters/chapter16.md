@@ -4,7 +4,7 @@
 
 The download progress bar reads: terabytes of data. Tens of millions of cells. About 20,000 genes per cell. Human Cell Atlas-scale efforts and related public atlases are steadily mapping cell types across the body, and the datasets keep growing. If you printed each cell's expression profile on a single sheet of paper, the stack would stretch across cities.
 
-The scale is not just logistically staggering — it breaks traditional analysis pipelines. No graduate student can manually annotate tens of millions of cells. No standard clustering algorithm scales elegantly to this size. Batch correction across dozens of labs, protocols, and patient cohorts becomes a combinatorial nightmare. And yet, buried somewhere in those expression profiles are undiscovered cell states, rare populations that appear in disease but not in health, and regulatory programs that no one has described. The data contains answers. The question is how to ask it.
+The scale is not just logistically staggering — it breaks traditional analysis pipelines. No graduate student can manually annotate tens of millions of cells. No standard clustering algorithm scales well to this size. Batch correction across dozens of labs, protocols, and patient cohorts becomes a hard combinatorial problem. And yet, buried somewhere in those expression profiles are undiscovered cell states, rare populations that appear in disease but not in health, and regulatory programs that no one has described. The data contains answers. The question is how to ask it.
 
 The solution mirrors what happened in natural language processing when the internet became too large for human curation: stop annotating everything manually, and instead train a model large enough to learn the structure of the data itself. GPT didn't need humans to label every sentence as grammatical or ungrammatical — it learned grammar by reading enough text. A single-cell foundation model doesn't need humans to annotate every cell — it learns what "normal" cell states look like by reading enough expression profiles, so it can spot what's abnormal, incomplete, or novel.
 
@@ -14,15 +14,15 @@ This is the shift this chapter describes: from analysis pipelines that require l
 
 ## The Biological Challenge
 
-Single-cell RNA-sequencing has generated an unprecedented explosion of data. By the mid-2020s, public repositories and atlas projects contained gene expression measurements from well over 100 million individual cells. The Human Cell Atlas aims to create reference maps of human cell types across tissues, while related portals such as CELLxGENE aggregate standardized datasets at even larger scale.
+Single-cell RNA-sequencing has generated a rapidly growing volume of data. By the mid-2020s, public repositories and atlas projects contained gene expression measurements from well over 100 million individual cells. The Human Cell Atlas aims to create reference maps of human cell types across tissues, while related portals such as CELLxGENE aggregate standardized datasets at even larger scale.
 
-But this wealth of data creates new challenges:
+But this volume of data creates new challenges:
 
 **The Scale Problem**: Each scRNA-seq experiment generates a matrix with 20,000–30,000 genes (rows) and 10,000–500,000 cells (columns). That's up to 15 billion measurements per experiment. Training a model on even a fraction of published datasets requires processing tens of billions of data points.
 
 **The Integration Problem**: Cells sequenced in different labs, using different protocols, from different individuals show substantial technical variation. A beta cell from Lab A looks different from a beta cell from Lab B, even though they're biologically similar. Integrating data across studies requires sophisticated methods to separate biological variation from technical noise.
 
-**The Annotation Problem**: Manually identifying cell types requires expert knowledge and is incredibly time-consuming. The same cell type may have different names in different papers (pancreatic beta cell = β-cell = insulin-producing cell = INS+ cell). Creating consistent annotations across millions of cells is impossible without automation.
+**The Annotation Problem**: Manually identifying cell types requires expert knowledge and is very time-consuming. The same cell type may have different names in different papers (pancreatic beta cell = β-cell = insulin-producing cell = INS+ cell). Creating consistent annotations across millions of cells is impossible without automation.
 
 **The Generalization Problem**: Traditional machine learning models trained on one tissue or condition often fail when applied to new contexts. A model trained on healthy pancreatic tissue may not recognize stressed beta cells from patients with diabetes. We need models that capture fundamental principles of cellular biology that transfer across contexts.
 
@@ -41,23 +41,23 @@ By the end of this chapter, you should be able to:
 
 ---
 
-## 16.1 The Foundation Model Paradigm
+## 16.1 The Foundation Model Approach
 
 ### What Makes a Model "Foundational"?
 
 The term "foundation model" emerged in 2021 to describe large AI systems trained on broad data that can be adapted to many downstream tasks. Think of GPT-3 for language or CLIP for images. These models learn general representations during pre-training, then can be fine-tuned for specific applications with minimal additional data.
 
-For single-cell biology, this paradigm is transformative. Instead of training a new neural network from scratch for every biological question, we can:
+For single-cell biology, this approach is a major change. Instead of training a new neural network from scratch for every biological question, we can:
 
 1. **Pre-train** once on massive datasets (millions of cells)
 2. **Fine-tune** quickly for specific tasks (hours instead of days)
 3. **Apply** zero-shot or few-shot learning to new cell types
 
-The key innovation is that the pre-trained model learns a "universal language" of gene expression—patterns that hold across tissues, conditions, and even species.
+The key idea is that the pre-trained model learns a "universal language" of gene expression—patterns that hold across tissues, conditions, and even species.
 
-### Why Single-Cell Data is Perfect for Foundation Models
+### Why Single-Cell Data is Well Suited for Foundation Models
 
-Single-cell datasets share critical properties with language:
+Single-cell datasets share key properties with language:
 
 **Structure**: Just as words appear in sequences with grammatical rules, genes are expressed in coordinated patterns governed by regulatory networks. Co-expressed genes are like phrases; regulatory modules are like grammar.
 
@@ -90,7 +90,7 @@ This seemingly simple task forces the model to learn:
 
 ### Architecture and Design
 
-scBERT (2022) was one of the first attempts to apply transformer architecture to single-cell data. The key innovation was treating genes as "words" and cells as "sentences."
+scBERT (2022) was one of the first attempts to apply transformer architecture to single-cell data. The key idea was treating genes as "words" and cells as "sentences."
 
 **Input representation**: Each gene's expression is represented as:
 ```
@@ -126,7 +126,7 @@ Let's walk through what happens when scBERT sees a T cell:
 
 scBERT treats all genes equally, but we know that transcription factors and signaling molecules have outsized importance in determining cell state. The model doesn't incorporate our prior biological knowledge about gene regulatory networks.
 
-Additionally, scBERT operates on processed count data, losing information about RNA splicing, velocity (directionality of change), or spatial context that might be available in the original data.
+Also, scBERT operates on processed count data, losing information about RNA splicing, velocity (directionality of change), or spatial context that might be available in the original data.
 
 ---
 
@@ -158,7 +158,7 @@ This rank-based approach makes the model robust to technical variation in absolu
 
 ### Transfer Learning and In Silico Perturbation
 
-Perhaps Geneformer's most impressive capability is transfer learning for network biology. After pretraining, the model can be fine-tuned for tasks such as gene dosage sensitivity, chromatin dynamics, and disease-state modeling with much less task-specific data than would be needed to train from scratch.
+Perhaps Geneformer's strongest capability is transfer learning for network biology. After pretraining, the model can be fine-tuned for tasks such as gene dosage sensitivity, chromatin dynamics, and disease-state modeling with much less task-specific data than would be needed to train from scratch.
 
 **Example**: Prioritizing cardiomyopathy targets
 1. Pretrain Geneformer on a large corpus of single-cell transcriptomes
@@ -171,7 +171,7 @@ These predictions are hypotheses for experimental follow-up, not direct proof of
 
 Because Geneformer uses attention mechanisms, we can examine which genes the model focuses on when making predictions. In heart-cell analyses, attention and perturbation patterns can highlight cardiac transcription factors such as GATA4, NKX2-5, and MEF2C, which gives researchers hypotheses to compare with known biology.
 
-This interpretability is crucial for biological applications. We don't just want a "black box" that makes good predictions; we want to understand why it makes those predictions and whether its reasoning aligns with biological mechanisms.
+This interpretability is essential for biological applications. We don't just want a "black box" that makes good predictions; we want to understand why it makes those predictions and whether its reasoning matches biological mechanisms.
 
 ---
 
@@ -187,7 +187,7 @@ scGPT (2023) asks a different question: instead of just predicting masked genes,
 
 **Generative modeling**: Given a cell's current state, scGPT learns the probability distribution over possible next states. This is similar to how GPT predicts the next word in a sentence, but here we're predicting cellular state transitions.
 
-### Architecture Innovations
+### Architecture Choices
 
 **Multi-task pre-training**: scGPT trains on three tasks simultaneously:
 
@@ -209,7 +209,7 @@ This multi-task approach forces the model to learn different aspects of cellular
 
 ### Conditional Generation
 
-A key innovation in scGPT is **conditional generation**—the ability to generate cells with specific properties.
+A key feature in scGPT is **conditional generation**—the ability to generate cells with specific properties.
 
 **Example**: Simulating drug treatment
 ```
@@ -221,7 +221,7 @@ The model learned patterns of how cells respond to perturbations by training on 
 
 ### Perturbation Prediction
 
-One of scGPT's most impressive capabilities is predicting cellular responses to genetic perturbations:
+One of scGPT's strongest capabilities is predicting cellular responses to genetic perturbations:
 
 **Task**: What happens if we knock out gene X in cell type Y?
 
@@ -241,7 +241,7 @@ For example, knocking out a transcription factor might cause downstream target g
 
 ### Architectural Differences
 
-| Model family | Released | Main input | Key Innovation | Best For |
+| Model family | Released | Main input | Key Idea | Best For |
 |--------------|----------|------------|----------------|----------|
 | **scBERT** | 2022 | scRNA-seq | BERT-style pretraining for cell annotation | Cell type annotation |
 | **Geneformer** | 2023 | scRNA-seq | Rank-value encoding and transfer learning | Network biology and in silico perturbation |
@@ -255,7 +255,7 @@ For example, knocking out a transcription factor might cause downstream target g
 - You have standard scRNA-seq data
 - You need fast, accurate cell type annotation
 - You're integrating data across batches
-- Interpretability is less critical than accuracy
+- Interpretability is less important than accuracy
 
 **Use Geneformer when**:
 - You have limited labeled training data
@@ -313,7 +313,7 @@ Benchmark numbers depend heavily on train/test split, tissue, cell ontology, pre
 
 ### The Transfer Learning Pipeline
 
-Foundation models are powerful, but you'll almost always need to adapt them to your specific biological question. Here's the typical workflow:
+Foundation models are useful, but you'll almost always need to adapt them to your specific biological question. Here's the typical workflow:
 
 **Step 1: Load pre-trained model** — obtain the publicly released model weights from the authors' repository.
 
@@ -325,7 +325,7 @@ Foundation models are powerful, but you'll almost always need to adapt them to y
 
 ### How Much Data Do You Need?
 
-This is where foundation models shine. Traditional approaches might need:
+This is where foundation models help most. Traditional approaches might need:
 - 10,000+ labeled cells to train from scratch
 - Hours to days of computation
 - Careful hyperparameter tuning
@@ -365,7 +365,7 @@ We can use dimensionality reduction (UMAP, t-SNE) to visualize these embeddings 
 High-dim embedding (512-D) → UMAP → 2D plot
 ```
 
-**Key insight**: Foundation model embeddings often produce cleaner, more interpretable UMAP plots than traditional methods (PCA on raw counts) because they've learned to emphasize biologically relevant variation while ignoring technical noise.
+**Key point**: Foundation model embeddings often produce cleaner, more interpretable UMAP plots than traditional methods (PCA on raw counts) because they've learned to emphasize biologically relevant variation while ignoring technical noise.
 
 > **Biological analogy:** Gene regulatory network inference from embeddings is like reconstructing who gave instructions to whom in a cell — if gene A's expression always predicts gene B's across millions of cells, A might be upstream of B in the regulatory network. Foundation models make this inference much more reliable by drawing on patterns from far more cells than any single experiment.
 
@@ -392,7 +392,7 @@ Some foundation models are trained on data from multiple species (human, mouse, 
 - Orthologous genes (evolutionary counterparts) have similar embeddings
 - We can transfer knowledge from well-studied model organisms to human
 
-This is powerful for studying human disorders where we can't do experiments directly.
+This is useful for studying human disorders where we can't do experiments directly.
 
 ---
 
@@ -506,10 +506,10 @@ During development, cells transition through intermediate states. Trajectory-awa
 Foundation models are complex. Understanding why they make specific predictions remains difficult:
 
 - Attention weights show what genes the model focuses on, but not why
-- Embeddings capture patterns, but may not align with our biological categories
+- Embeddings capture patterns, but may not match our biological categories
 - Models might rely on spurious correlations (artifacts) rather than true biology
 
-**Best practice**: Always validate model predictions experimentally when possible. Use the model to generate hypotheses, not as final proof.
+**Good practice**: Always validate model predictions experimentally when possible. Use the model to generate hypotheses, not as final proof.
 
 ---
 
@@ -547,7 +547,7 @@ Foundation models are complex. Understanding why they make specific predictions 
 **Training data bias**:
 - Most models trained primarily on data from individuals of European ancestry
 - May not generalize to other populations
-- Critical for clinical applications
+- Important for clinical applications
 
 **Clinical translation**:
 - Foundation models are research tools, not clinical diagnostic tools (yet)
@@ -558,7 +558,7 @@ Foundation models are complex. Understanding why they make specific predictions 
 
 ## Summary
 
-### Key Takeaways
+### Main Points
 
 - **Foundation models** learn general patterns from massive datasets and can be adapted to specific tasks through fine-tuning, requiring far less labeled data than training from scratch
 
@@ -570,7 +570,7 @@ Foundation models are complex. Understanding why they make specific predictions 
 
 - **Multimodal and spatial models** integrate RNA-seq with chromatin accessibility, spatial position, protein abundance, or temporal dynamics to capture additional biological complexity
 
-- **Transfer learning** dramatically reduces data requirements: fine-tuning on 100–1,000 labeled cells often achieves performance that would require 10,000+ cells when training from scratch
+- **Transfer learning** greatly reduces data requirements: fine-tuning on 100–1,000 labeled cells often achieves performance that would require 10,000+ cells when training from scratch
 
 - **Cell and gene embeddings** provide interpretable, low-dimensional representations that capture biological similarity and can transfer knowledge across species
 
@@ -651,12 +651,12 @@ Foundation models are complex. Understanding why they make specific predictions 
 
 ## What's Next
 
-In **Chapter 17: Toward Whole-Cell Modeling**, we'll explore how foundation models are being integrated into comprehensive models of entire cells. We'll see how:
+In **Chapter 17: Toward Whole-Cell Modeling**, we'll explore how foundation models are being integrated into complete models of entire cells. We'll see how:
 
 - Multiple data modalities (RNA, chromatin, protein, metabolism) can be integrated into unified cell models
 - Dynamic models capture temporal evolution of cellular states
 - Spatial models represent tissue architecture and cell-cell interactions
-- The *Mycoplasma genitalium* whole-cell model demonstrates feasibility of comprehensive modeling
+- The *Mycoplasma genitalium* whole-cell model demonstrates feasibility of complete modeling
 - The Human Cell Atlas aims to create a reference map of all human cell types
 
 Before moving on, make sure you can:

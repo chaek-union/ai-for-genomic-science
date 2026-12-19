@@ -8,11 +8,11 @@ This is the core idea behind foundation models: train on a massive, diverse data
 
 Why does this matter? Because the hardest biological questions are rarely the well-funded ones with thousands of labeled samples. A rare neurological disorder affecting 50 patients worldwide. A previously unstudied cell type from pancreatic islets. A pathogen that no one has sequenced before. In each case, a model trained from scratch would fail — you simply don't have enough data to teach it genomics from the ground up. But a foundation model already knows genomics. You're just teaching it the last mile.
 
-The deep learning models we've encountered so far — DeepSEA, Basenji, Enformer — are powerful but face a critical limitation: every new biological question requires new labeled data and new training. Foundation models break this cycle. They learn the grammar of the genome once, from massive unlabeled sequence data, and transfer that grammar wherever it's needed. This chapter is about how they do it.
+The deep learning models we've encountered so far — DeepSEA, Basenji, Enformer — are powerful but face a major limitation: every new biological question requires new labeled data and new training. Foundation models break this cycle. They learn the grammar of the genome once, from massive unlabeled sequence data, and transfer that grammar wherever it's needed. This chapter is about how they do it.
 
 ## The Biological Challenge
 
-The deep learning models we've encountered so far—DeepSEA, Basenji, Enformer—are powerful but face a critical limitation: they require task-specific training data. DeepSEA needs chromatin accessibility measurements. Basenji needs expression data across tissues. Each model must be trained from scratch on labeled examples for its specific task.
+The deep learning models we've encountered so far—DeepSEA, Basenji, Enformer—are powerful but face a major limitation: they require task-specific training data. DeepSEA needs chromatin accessibility measurements. Basenji needs expression data across tissues. Each model must be trained from scratch on labeled examples for its specific task.
 
 This creates several problems for biological research:
 
@@ -22,15 +22,15 @@ This creates several problems for biological research:
 
 **The Generalization Problem:** Models trained on one species, tissue, or condition often fail when applied to different contexts. A model trained on human heart tissue might not work for brain tissue. A model trained on reference genomes might not handle patient-specific variants well.
 
-These challenges highlight a fundamental inefficiency: we're asking each model to learn the basic grammar of genomic sequences from scratch, over and over again. It's like teaching someone to read Shakespeare by only showing them Shakespeare—they'll learn Shakespeare specifically, but not the general rules of English that could help them read anything.
+These challenges point to a fundamental inefficiency: we're asking each model to learn the basic grammar of genomic sequences from scratch, over and over again. It's like teaching someone to read Shakespeare by only showing them Shakespeare—they'll learn Shakespeare specifically, but not the general rules of English that could help them read anything.
 
-The experimental alternative—generating comprehensive labeled data for every possible biological question—would cost billions of dollars and take decades. A model trained to predict chromatin states in one cell type can't simply be asked "What about this other cell type?" without retraining.
+The experimental alternative—generating complete labeled data for every possible biological question—would cost billions of dollars and take decades. A model trained to predict chromatin states in one cell type can't simply be asked "What about this other cell type?" without retraining.
 
 What we need is a different approach: models that learn general genomic principles from massive unlabeled data, then transfer that knowledge to specific tasks with minimal additional training. This is the promise of foundation models.
 
 ## Learning Objectives
 
-- [ ] Understand the concept of transfer learning and why it's crucial for genomics with limited labeled data
+- [ ] Understand the concept of transfer learning and why it's important for genomics with limited labeled data
 - [ ] Explain the two-stage process of pretraining and fine-tuning in foundation models
 - [ ] Describe what zero-shot and few-shot learning mean and how they address data scarcity
 - [ ] Recognize the difference between task-specific models and foundation models in genomics
@@ -42,7 +42,7 @@ What we need is a different approach: models that learn general genomic principl
 
 ### 12.1.1 What Is a Foundation Model?
 
-The term "foundation model" emerged in 2021 to describe a new paradigm in artificial intelligence. A foundation model is a large-scale model trained on broad, unlabeled data that can be adapted to a wide range of downstream tasks with minimal task-specific training.
+The term "foundation model" emerged in 2021 to describe a new approach in artificial intelligence. A foundation model is a large-scale model trained on broad, unlabeled data that can be adapted to a wide range of downstream tasks with minimal task-specific training.
 
 The key characteristics are:
 
@@ -67,18 +67,18 @@ Genomics is actually an ideal domain for foundation models, perhaps even more so
 
 **Cost of Experimental Validation:** Generating labeled training data in genomics is expensive. A single ChIP-seq experiment costs $1,000-5,000. Whole-genome sequencing with deep phenotyping for thousands of individuals costs millions. If a foundation model could reduce the labeled data requirement from 10,000 examples to 100 examples, the cost savings would be enormous.
 
-### 12.1.3 From Task-Specific to Foundation Models: A Paradigm Shift
+### 12.1.3 From Task-Specific to Foundation Models: A Major Shift
 
-Let's contrast the old paradigm with the new:
+Let's contrast the old approach with the new:
 
-**Old Paradigm (Task-Specific Models):**
+**Old Approach (Task-Specific Models):**
 1. Identify biological question (e.g., "predict enhancers in liver")
 2. Collect labeled training data (e.g., 10,000 regions with ChIP-seq labels)
 3. Design neural network architecture
 4. Train model from random initialization on your specific data
 5. Model works for your task but can't easily transfer to other tasks
 
-**New Paradigm (Foundation Models):**
+**New Approach (Foundation Models):**
 1. **Pretraining:** Train one large model on billions of unlabeled genomic sequences to learn general genomic patterns
 2. **Fine-tuning:** For your specific question, fine-tune the pretrained model on a small amount of task-specific labeled data
 3. Model works for your task AND can be adapted to many other tasks with minimal retraining
@@ -274,7 +274,7 @@ The result: a model pretrained to predict masked nucleotides develops internal r
 > Over billions of sequences, minimizing this loss forces the model to learn predictive patterns in genomic sequences.
 >
 
-## 12.4 Pretraining and Fine-Tuning: The Two-Stage Paradigm
+## 12.4 Pretraining and Fine-Tuning: The Two-Stage Approach
 
 ### 12.4.1 Stage 1: Pretraining
 
@@ -367,7 +367,7 @@ Let's walk through a concrete example.
 - Pretrained model already recognizes transcription factor motifs, regulatory grammar
 - Fine-tune on your 13,000 examples
 - Results: high performance (~88% accuracy)
-- Why better: model leverages general enhancer patterns learned during pretraining, only needs to learn beta-cell specifics
+- Why better: model uses general enhancer patterns learned during pretraining, only needs to learn beta-cell specifics
 
 **Actual Numbers from Research:**
 Studies comparing these approaches on ENCODE enhancer prediction tasks found:
@@ -375,18 +375,18 @@ Studies comparing these approaches on ENCODE enhancer prediction tasks found:
 - Fine-tuning pretrained model with 10,000 examples: 86% accuracy
 - Fine-tuning with only 1,000 examples: 82% accuracy (better than training from scratch with 10x more data!)
 
-This demonstrates the power of transfer learning: pretrained knowledge dramatically reduces labeled data requirements.
+This demonstrates the value of transfer learning: pretrained knowledge dramatically reduces labeled data requirements.
 
 ## 12.5 Zero-Shot and Few-Shot Learning
 
 ### 12.5.1 The Few-Shot Learning Spectrum
 
-Fine-tuning requires some labeled examples. But what if you have almost no labeled data? Foundation models enable a spectrum of learning paradigms:
+Fine-tuning requires some labeled examples. But what if you have almost no labeled data? Foundation models enable a spectrum of learning approaches:
 
 **Traditional Supervised Learning:**
 - Training examples: 10,000 - 1,000,000+
 - How it works: learn from scratch
-- Genomics example: predicting chromatin states with comprehensive ENCODE data
+- Genomics example: predicting chromatin states with full ENCODE data
 
 **Fine-Tuning:**
 - Training examples: 100 - 10,000
@@ -523,7 +523,7 @@ Foundation models for genomics are typically based on transformer architectures 
 
 **Context Length:**
 - How many nucleotides the model can process at once
-- Critical for genomics: regulatory elements can be far from genes they regulate
+- Important for genomics: regulatory elements can be far from genes they regulate
 - Standard: 512-4,096 bp
 - Long-range models: up to 100,000 bp or more
 - Longer context enables learning long-range dependencies
@@ -622,7 +622,7 @@ Similar patterns emerge in genomic foundation models:
 
 ### 12.7.1 Cross-Species Transfer Learning
 
-One of the most exciting applications of genomic foundation models is transferring knowledge across species.
+One of the most useful applications of genomic foundation models is transferring knowledge across species.
 
 **The Challenge:**
 - You want to predict gene expression in zebrafish
@@ -637,10 +637,10 @@ One of the most exciting applications of genomic foundation models is transferri
 
 2. **Fine-tune on target species** with limited data
    - Model adapts to species-specific patterns
-   - Leverages conserved patterns learned during pretraining
+   - Uses conserved patterns learned during pretraining
 
 **Results from Research:**
-Studies show impressive cross-species transfer:
+Studies show strong cross-species transfer:
 - Model pretrained on vertebrates, fine-tuned on zebrafish with 500 examples: 75% accuracy
 - Model trained only on zebrafish with 500 examples: 55% accuracy
 - Cross-species pretraining provides +20% accuracy boost
@@ -738,7 +738,7 @@ Many genomic foundation models are now publicly available. How to choose?
    - Is model easy to download and use?
    - Are there code examples and tutorials?
 
-### 12.8.3 Fine-Tuning Best Practices
+### 12.8.3 Fine-Tuning Good Practices
 
 To get best results when fine-tuning:
 
@@ -859,7 +859,7 @@ Exciting developments on the horizon:
 **Multi-Modal Foundation Models:**
 - Integrate DNA sequence with other data types
 - Sequence + chromatin accessibility + 3D structure + expression
-- Holistic understanding of genome function
+- Integrated understanding of genome function
 
 **Foundation Models for Protein Sequences:**
 - Already successful (e.g., ESM, ProteinBERT)
@@ -883,7 +883,7 @@ Exciting developments on the horizon:
 
 ## Summary
 
-**Key Takeaways:**
+**Main Points:**
 
 - **Foundation models** are large-scale models pretrained on broad data that can be adapted to many downstream tasks, addressing the challenge of limited labeled data in genomics
 
@@ -891,11 +891,11 @@ Exciting developments on the horizon:
 
 - **Self-supervised learning** trains models on unlabeled genomic sequences using objectives like masked nucleotide prediction, learning genomic grammar without experimental data
 
-- **Pretraining and fine-tuning** is a two-stage paradigm: first learn general genomic patterns from massive unlabeled data, then adapt to specific tasks with small labeled datasets
+- **Pretraining and fine-tuning** is a two-stage approach: first learn general genomic patterns from massive unlabeled data, then adapt to specific tasks with small labeled datasets
 
 - **Zero-shot and few-shot learning** extend foundation models to scenarios with minimal or no labeled data, using learned embeddings for prediction without task-specific training
 
-- **Cross-species and cross-condition transfer** allows knowledge learned in one biological context (e.g., human liver) to improve predictions in another (e.g., mouse pancreas) by leveraging conserved genomic principles
+- **Cross-species and cross-condition transfer** allows knowledge learned in one biological context (e.g., human liver) to improve predictions in another (e.g., mouse pancreas) by using conserved genomic principles
 
 - Foundation models work because genomic sequences have shared structure—transcription factor motifs, regulatory grammar, evolutionary conservation—that transfers across contexts and tasks
 
@@ -907,7 +907,7 @@ Exciting developments on the horizon:
 | **Domain adaptation** | Adjusting a model to perform well on a new domain (e.g., different species or tissue) that differs from the training domain |
 | **Embedding** | Vector representation of a sequence produced by a neural network, encoding its properties in continuous space |
 | **Feature extraction** | Using a pretrained model's learned representations without updating its parameters, only training task-specific output layers |
-| **Few-shot learning** | Learning to perform a task with very limited labeled examples (typically 5-100), leveraging pretrained knowledge |
+| **Few-shot learning** | Learning to perform a task with very limited labeled examples (typically 5-100), using pretrained knowledge |
 | **Fine-tuning** | Adapting a pretrained model to a specific task by training on task-specific labeled data with small learning rate adjustments |
 | **Foundation model** | Large-scale model trained on broad data that can be adapted to many downstream tasks through transfer learning |
 | **Masked language modeling (MLM)** | Self-supervised learning objective where random tokens are masked and the model learns to predict them from context |
@@ -933,7 +933,7 @@ Exciting developments on the horizon:
 
 6. Explain why longer context length (the number of nucleotides a model can process at once) is particularly important for foundation models in genomics, compared to foundation models in natural language processing.
 
-7. A foundation model trained only on reference human genome sequences might perform poorly when applied to cancer genomes with many somatic mutations. This is called "domain shift." Suggest two approaches to address this problem while still leveraging the pretrained model.
+7. A foundation model trained only on reference human genome sequences might perform poorly when applied to cancer genomes with many somatic mutations. This is called "domain shift." Suggest two approaches to address this problem while still using the pretrained model.
 
 8. Some researchers argue that foundation models are "black boxes" that provide predictions without biological insight, while others claim they can reveal biological principles. Evaluate both perspectives using specific examples of what we can and cannot learn from foundation model embeddings.
 
@@ -957,8 +957,8 @@ Exciting developments on the horizon:
 ### Foundational Papers
 
 1. **Bommasani, R., et al. (2021).** "On the Opportunities and Risks of Foundation Models." *arXiv:2108.07258.*  
-   - Comprehensive overview of the foundation model concept across AI domains
-   - Essential reading for understanding the paradigm shift
+   - Broad overview of the foundation model concept across AI domains
+   - Essential reading for understanding the major shift
    - [https://arxiv.org/abs/2108.07258](https://arxiv.org/abs/2108.07258)
 
 2. **Devlin, J., et al. (2019).** "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding." *NAACL.*  
@@ -967,19 +967,19 @@ Exciting developments on the horizon:
    - [https://arxiv.org/abs/1810.04805](https://arxiv.org/abs/1810.04805)
 
 3. **Pan, S. J., & Yang, Q. (2010).** "A Survey on Transfer Learning." *IEEE Transactions on Knowledge and Data Engineering, 22*(10), 1345-1359.  
-   - Classic comprehensive survey of transfer learning approaches
+   - Classic thorough survey of transfer learning approaches
    - Theoretical foundations applicable to genomics
 
 ### Recent Reviews
 
 1. **Dalla-Torre, H., et al. (2023).** "The Nucleotide Transformer: Building and Evaluating Robust Foundation Models for Human Genomics." *bioRxiv.*  
    - State-of-the-art genomic foundation model
-   - Comprehensive evaluation across multiple tasks
+   - Thorough evaluation across multiple tasks
    - [https://www.biorxiv.org/content/10.1101/2023.01.12.523679](https://www.biorxiv.org/content/10.1101/2023.01.12.523679)
 
 2. **Jumper, J., et al. (2021).** "Highly accurate protein structure prediction with AlphaFold." *Nature, 596*, 583-589.  
    - AlphaFold as protein structure foundation model
-   - Demonstrates power of transfer learning in structural biology
+   - Demonstrates value of transfer learning in structural biology
    - Pretrained on multiple sequence alignments, not just structures
 
 3. **Nguyen, E., et al. (2023).** "HyenaDNA: Long-Range Genomic Sequence Modeling at Single Nucleotide Resolution." *arXiv:2306.15794.*  
@@ -1003,7 +1003,7 @@ Exciting developments on the horizon:
   Chapter 15 on representation learning provides theoretical foundations for why transfer learning works
 
 - **Weiss, K., Khoshgoftaar, T. M., & Wang, D. (2016).** "A survey of transfer learning." *Journal of Big Data, 3*(1), 1-40.  
-  Comprehensive technical survey of transfer learning methods
+  Thorough technical survey of transfer learning methods
 
 ## What's Next?
 
@@ -1018,7 +1018,7 @@ In the next three chapters, we'll examine specific genomic foundation models in 
 - Nucleotide Transformer: Scaling to billions of parameters
 - GROVER: Multi-task pretraining on diverse genomic tasks
 
-**Chapter 14: Next-Generation DNA Models** will explore cutting-edge architectures that address current limitations:
+**Chapter 14: Next-Generation DNA Models** will explore newer architectures that address current limitations:
 - HyenaDNA: Processing sequences up to 1 million bp
 - Mamba: Efficient long-context modeling with state-space models
 - Caduceus: Bidirectional Mamba for genomics
@@ -1037,7 +1037,7 @@ Before proceeding, make sure you're comfortable with:
 
 If any of these concepts are unclear, review the relevant sections in this chapter. The specific models in Chapters 13-14 all build on these foundational concepts, so understanding them now will make the next chapters much easier to follow.
 
-Ready to dive into specific DNA language models? Let's explore how BERT-style transformers have been adapted for genomic sequences in Chapter 13!
+Ready to look at specific DNA language models? Let's explore how BERT-style transformers have been adapted for genomic sequences in Chapter 13!
 
 ---
 

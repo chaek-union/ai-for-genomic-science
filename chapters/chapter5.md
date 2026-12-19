@@ -10,9 +10,9 @@ That is approximately how many positions in your DNA differ from the person sitt
 
 Somewhere in that stack — perhaps on page 47,231 or page 81,003 — there might be a single line that explains why your family has a history of early-onset heart disease, or why you can taste bitter compounds in broccoli that your roommate cannot, or why a drug that works for most people gives you a side effect that mystifies your physician. One line in 82,000 pages. And that is assuming the answer lies in a single variant. Many traits and diseases arise from combinations: two variants that are harmless alone but disruptive together, or a common variant that only matters in a particular environmental context.
 
-For most of human history, this stack was invisible. We knew that heredity existed, that traits ran in families, that identical twins were more similar than fraternal ones — but the molecular substrate was opaque. The sequencing revolution of the last two decades cracked it open. We can now read every letter of a person's genome in a matter of days, for a cost that continues to fall. The stack has become legible. The problem, now, is navigation.
+For most of human history, this stack was invisible. We knew that heredity existed, that traits ran in families, that identical twins were more similar than fraternal ones — but the molecular substrate was opaque. The sequencing revolution of the last two decades cracked it open. We can now read every letter of a person's genome in a matter of days, for a cost that continues to fall. The stack has become legible. The problem, now, is search.
 
-This chapter is about the technologies that generate the stack, the types of variants it contains, and the computational strategies that make it navigable. It is the problem that motivates everything that follows in this book — because before AI can help us interpret variation, we need to understand what variation is, how we measure it, and why the sheer scale of it demands something smarter than a manual search.
+This chapter is about the technologies that generate the stack, the types of variants it contains, and the computational strategies that make it searchable. It is the problem that motivates everything that follows in this book — because before AI can help us interpret variation, we need to understand what variation is, how we measure it, and why the sheer scale of it demands something smarter than a manual search.
 
 ---
 
@@ -31,14 +31,14 @@ If you examined one variant per minute, working 24/7, it would take over **7 yea
 
 ### Challenge 2: Most of the Genome Isn't Genes
 
-Only about **1.5%** of the human genome codes for proteins (exons). Yet variants outside protein-coding regions can have profound functional impacts:
+Only about **1.5%** of the human genome codes for proteins (exons). Yet variants outside protein-coding regions can have large functional impacts:
 - **Promoters** control when and where genes are expressed
 - **Enhancers** can be located millions of base pairs away from their target genes
 - **Silencers** repress gene expression
 - **Splice sites** determine which parts of genes are included in final transcripts
 - **Long-range regulatory elements** coordinate expression of multiple genes
 
-A variant in an enhancer 500 kilobases upstream of a critical developmental gene can be just as impactful as a variant that changes an amino acid in that gene's protein. But we have far less understanding of how noncoding variants work.
+A variant in an enhancer 500 kilobases upstream of a critical developmental gene can be just as influential as a variant that changes an amino acid in that gene's protein. But we have far less understanding of how noncoding variants work.
 
 ### Challenge 3: Context Matters
 
@@ -276,7 +276,7 @@ Understanding genetic variation requires the ability to accurately read DNA sequ
   - More expensive ($600-$1,000, dropping fast)
   - Generates huge amounts of data (~100 GB per genome)
   - Harder to interpret (97% is noncoding)
-- **Use cases**: Research, comprehensive clinical diagnostics, population genomics
+- **Use cases**: Research, thorough clinical diagnostics, population genomics
 
 **The trend:** WGS costs are dropping rapidly. By 2025, WGS is approaching the cost of WES, making it increasingly the preferred method.
 
@@ -319,11 +319,11 @@ Understanding genetic variation requires the ability to accurately read DNA sequ
 - **Unique feature**: Measures ionic current changes as DNA passes through nanopore
 - **Use cases**: Structural variants, repeat expansions, rapid diagnostics
 
-**The future:** Long-read sequencing is improving rapidly in accuracy and cost. Within 5-10 years, it may become the standard for comprehensive genomic analysis.
+**The future:** Long-read sequencing is improving rapidly in accuracy and cost. Within 5-10 years, it may become the standard for complete genomic analysis.
 
 ### 5.2.3 Sequencing Depth and Coverage
 
-**Depth** and **coverage** are critical concepts for understanding sequencing quality.
+**Depth** and **coverage** are key concepts for understanding sequencing quality.
 
 **Sequencing depth** (or coverage): Number of times a given base is sequenced
 - Notation: "30× coverage" means each base is sequenced ~30 times on average
@@ -635,7 +635,7 @@ Noncoding variants are murkier:
 
 ### 5.5.3 The Promise of AI
 
-This is where AI shines. AI models can:
+This is where AI is most useful. AI models can:
 
 1. **Learn patterns from large-scale experimental data**
    - ENCODE, Roadmap Epigenomics: thousands of experiments
@@ -665,11 +665,11 @@ This is where AI shines. AI models can:
 
 ## Summary
 
-### Key Takeaways
+### Main Points
 
 - Human genomes contain **4-5 million variants** compared to reference; most are neutral, but finding functional variants is critical for understanding genetic disorders
 - **Variant types** include SNVs (~85%), indels (~15%), and structural variants; each has distinct functional consequences and detection challenges
-- **Sequencing technologies** range from cheap microarrays (known variants only) to comprehensive WGS (all variant types); long-read sequencing is improving detection of complex variants
+- **Sequencing technologies** range from cheap microarrays (known variants only) to full WGS (all variant types); long-read sequencing is improving detection of complex variants
 - The **noncoding genome** (98.5%) contains vast regulatory networks including promoters, enhancers, silencers, and insulators; these control gene expression in cell-type and condition-specific ways
 - **Experimental data** (ChIP-seq, ATAC-seq, Hi-C, MPRAs) reveal regulatory element locations and functions, providing training data for AI models
 - **Chromatin states** (histone modifications, accessibility) indicate functional activity; variants in open, active chromatin are more likely to have functional impact
@@ -702,7 +702,7 @@ This is where AI shines. AI models can:
 | **Synonymous variant** | SNV that changes DNA sequence but not amino acid due to genetic code redundancy; usually neutral but can affect splicing |
 | **Variant of uncertain significance (VUS)** | A genetic variant whose functional impact and clinical relevance are unclear; requires additional evidence |
 | **Whole-exome sequencing (WES)** | Sequencing of protein-coding regions (~1.5% of genome); standard for clinical diagnostics |
-| **Whole-genome sequencing (WGS)** | Sequencing of entire genome including noncoding regions; provides comprehensive variant detection |
+| **Whole-genome sequencing (WGS)** | Sequencing of entire genome including noncoding regions; provides broad variant detection |
 
 </details>
 
@@ -722,7 +722,7 @@ This is where AI shines. AI models can:
 
 6. **De novo variants**: A patient has a severe developmental disorder, but trio sequencing reveals only 2 de novo coding variants, both missense variants in genes not previously associated with any disorder. Neither variant is in a highly conserved position. How would you approach interpreting whether one of these variants is responsible? What if the causative variant were actually in a noncoding regulatory element?
 
-7. **Cell-type specificity**: A variant falls within an enhancer that's active only in pancreatic beta cells during embryonic development (weeks 8-12). The patient has neonatal diabetes. Why is it essentially impossible to functionally validate this variant in the patient's cells? How could AI models trained on embryonic pancreas chromatin data help?
+7. **Cell-type specificity**: A variant falls within an enhancer that's active only in pancreatic beta cells during embryonic development (weeks 8-12). The patient has neonatal diabetes. Why is it nearly impossible to functionally validate this variant in the patient's cells? How could AI models trained on embryonic pancreas chromatin data help?
 
 8. **Coverage considerations**: When doing clinical WGS, some labs use 30× coverage while others use 60×. For a heterozygous rare variant, why might 30× coverage sometimes miss the variant? If budget is limited, what's better: sequencing more patients at lower coverage or fewer patients at higher coverage?
 
@@ -733,7 +733,7 @@ This is where AI shines. AI models can:
 ### Foundational Papers
 
 - **Auton et al. (2015)** "A global reference for human genetic variation." *Nature* 526:68-74.
-  - The 1000 Genomes Project final paper; comprehensive catalog of human variation
+  - The 1000 Genomes Project final paper; broad catalog of human variation
 
 - **Karczewski et al. (2020)** "The mutational constraint spectrum quantified from variation in 141,456 humans." *Nature* 581:434-443.
   - The gnomAD v2 paper; essential resource for variant frequencies

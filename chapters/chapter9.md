@@ -8,11 +8,11 @@ Congratulations — you just performed a convolution. A small, fixed-width windo
 
 A Convolutional Neural Network does exactly this, with two differences in scale and autonomy. First, it does not slide one magnifying glass but hundreds — each one tuned to detect a different pattern, producing hundreds of feature maps simultaneously. Second, and more importantly, it did not arrive with those lenses pre-programmed. It learned which patterns to look for by examining millions of sequences with known regulatory activity, adjusting its filters until the patterns that predict function came into focus. The convolution operation itself is ancient mathematics; the novelty is that the filters are not designed by a biologist but discovered by the network from data.
 
-This chapter opens the hood on that process. We will work through how convolutions are applied to DNA sequences, how filters learn to recognize motifs, how stacked layers build from local patterns to global function, and how models like DeepSEA and Basset put these ideas into practice for predicting regulatory activity across the human genome.
+This chapter explains that process. We will work through how convolutions are applied to DNA sequences, how filters learn to recognize motifs, how stacked layers build from local patterns to global function, and how models like DeepSEA and Basset put these ideas into practice for predicting regulatory activity across the human genome.
 
 ## The Biological Challenge
 
-The noncoding genome represents about 98% of human DNA, yet we understand far less about it than we do about protein-coding regions. This vast regulatory landscape includes:
+The noncoding genome represents about 98% of human DNA, yet we understand far less about it than we do about protein-coding regions. This vast set of regulatory elements includes:
 
 - **Promoters**: DNA sequences where transcription begins (~20,000-30,000 in the human genome)
 - **Enhancers**: Sequences that boost gene expression, often located far from their target genes (~400,000-1,000,000 elements)
@@ -35,7 +35,7 @@ Testing regulatory activity experimentally requires techniques like:
 
 1. **Scale**: Testing every possible single nucleotide variant in every regulatory element would require ~400 billion experiments (1 million elements × 400 bases per element × 1,000 cell types)
 
-2. **Cost**: Even with high-throughput methods, comprehensive experimental mapping costs tens of millions of dollars per cell type
+2. **Cost**: Even with high-throughput methods, complete experimental mapping costs tens of millions of dollars per cell type
 
 3. **Speed**: Experimental characterization takes months to years; predictions take seconds
 
@@ -59,7 +59,7 @@ By the end of this chapter, you will be able to:
 
 ## 9.1 Why CNNs for DNA Sequences?
 
-Before diving into specific models, let's understand why convolutional neural networks are particularly well-suited for analyzing DNA sequences.
+Before turning to specific models, let's understand why convolutional neural networks are particularly well-suited for analyzing DNA sequences.
 
 ### The Pattern Recognition Problem
 
@@ -128,7 +128,7 @@ This hierarchical learning mirrors the biological reality: individual transcript
 
 ## 9.2 DeepSEA: Predicting Chromatin Features
 
-**DeepSEA** (Deep learning for Sequence-based Estimation of chromatin Accessibility) was one of the first successful applications of CNNs to regulatory genomics. Published in 2015 by Jian Zhou and Olga Troyanskaya, it demonstrated that DNA sequence alone could predict chromatin features with remarkable accuracy.
+**DeepSEA** (Deep learning for Sequence-based Estimation of chromatin Accessibility) was one of the first successful applications of CNNs to regulatory genomics. Published in 2015 by Jian Zhou and Olga Troyanskaya, it demonstrated that DNA sequence alone could predict chromatin features with high accuracy.
 
 Think of DeepSEA as predicting enhancer activity by training on thousands of ENCODE ChIP-seq experiments—just as a well-trained physician learns to recognize disease patterns by studying thousands of past cases, DeepSEA learned to recognize regulatory patterns by studying thousands of genomic experiments.
 
@@ -185,7 +185,7 @@ Output Layer: 919 units (one per chromatin feature)
 
 ### Performance
 
-DeepSEA achieved impressive accuracy:
+DeepSEA achieved high accuracy:
 
 - **Area Under ROC Curve (AUC)**: Average 0.89 across all 919 features
 - **Best features**: DNase-seq peaks (AUC ~0.95), common transcription factors (AUC 0.90-0.93)
@@ -198,7 +198,7 @@ DeepSEA achieved impressive accuracy:
 
 ### Variant Effect Prediction
 
-DeepSEA's most powerful application is predicting how genetic variants affect regulatory elements. The approach is called **in silico mutagenesis**:
+DeepSEA's most useful application is predicting how genetic variants affect regulatory elements. The approach is called **in silico mutagenesis**:
 
 1. **Get reference prediction**: Input the reference DNA sequence (1000 bp centered on the variant)
 2. **Get alternative prediction**: Change the variant position to the alternative allele
@@ -209,7 +209,7 @@ For example, consider a variant in an enhancer active in liver cells:
 - Alternative (A): DeepSEA predicts 0.12 probability of H3K27ac in hepatocytes  
 - **Δ score = -0.73**: This variant likely disrupts the enhancer in liver cells
 
-DeepSEA computes this difference for all 919 chromatin features, giving a comprehensive view of how a variant affects regulation across cell types.
+DeepSEA computes this difference for all 919 chromatin features, giving a broad view of how a variant affects regulation across cell types.
 
 ### Interpreting DeepSEA Predictions
 
@@ -365,7 +365,7 @@ Both models use CNNs to predict regulatory function from sequence, but they diff
 - You have access to substantial computational resources (GPUs)
 
 **Use both when:**
-- You want comprehensive regulatory analysis
+- You want thorough regulatory analysis
 - DeepSEA identifies likely regulatory variants → Basenji predicts expression impact
 - Cross-validation of predictions increases confidence
 
@@ -402,7 +402,7 @@ Both models use CNNs to predict regulatory function from sequence, but they diff
 > $$\text{Impact Score} = \sum_{f \in \text{relevant features}} |\Delta S_f| \times w_f$$
 > where $w_f$ is a weight for feature importance (e.g., weighting H3K27ac heavily for enhancers).
 
-## 9.5 Architecture Innovations
+## 9.5 Architecture Improvements
 
 The success of DeepSEA and Basenji inspired many architectural improvements.
 
@@ -528,7 +528,7 @@ Running through Basenji2 (takes ~2 minutes on GPU):
 
 ## 9.7 Limitations and Challenges
 
-While CNN-based models have been remarkably successful, they have important limitations.
+While CNN-based models have been very successful, they have important limitations.
 
 ### What Sequence Models Cannot Capture
 
@@ -566,7 +566,7 @@ Be skeptical of predictions when:
 
 ## Summary
 
-### Key Takeaways
+### Main Points
 
 - **CNNs are natural for DNA sequence analysis** because they detect local patterns (motifs) and learn hierarchical representations (motifs → motif combinations → regulatory logic)
 
@@ -576,7 +576,7 @@ Be skeptical of predictions when:
 
 - **Variant effect prediction** works through in silico mutagenesis: comparing model predictions between reference and alternative alleles to calculate Δ scores
 
-- **Architecture innovations** like dilated convolutions, residual connections, and attention mechanisms have improved model performance and interpretability
+- **Architecture changes** like dilated convolutions, residual connections, and attention mechanisms have improved model performance and interpretability
 
 - **CNN models have limitations**: they only see sequence, miss long-range interactions, depend on training data coverage, and can't capture trans-acting factors or environmental context
 

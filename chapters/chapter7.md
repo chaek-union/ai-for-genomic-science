@@ -72,11 +72,11 @@ Imagine you're trying to estimate the weight of a large pumpkin at a county fair
 2. Ask multiple people and take the average
 3. Ask multiple people, but weight experts' guesses more heavily
 
-Option 3 is ensemble learning. Even if no single person knows the exact weight, combining many estimates—especially when you know who tends to overestimate or underestimate—often gives remarkably accurate results.
+Option 3 is ensemble learning. Even if no single person knows the exact weight, combining many estimates—especially when you know who tends to overestimate or underestimate—often gives very accurate results.
 
 The same principle applies to variant prediction. We have dozens of "expert judges" (prediction tools), each with its own strengths and biases. Ensemble methods learn to combine them optimally.
 
-### 7.1.1 The Power of Combination
+### 7.1.1 The Value of Combination
 
 Consider a simple example. Tool A correctly identifies 70% of variants with functional impact but has a 20% false positive rate. Tool B correctly identifies 65% but has only a 10% false positive rate. If you simply pick the "better" tool (A), you miss opportunities:
 
@@ -116,7 +116,7 @@ CADD doesn't directly predict "disorder-causing" vs "neutral." Instead, it predi
 
 ### 7.2.2 Training Strategy
 
-CADD uses a brilliant training approach:
+CADD uses a clever training approach:
 
 **Positive examples (variants likely to be selected against):**
 - Simulated de novo mutations (randomly generated variants that haven't been through natural selection yet)
@@ -249,7 +249,7 @@ The neural network can learn complex, nonlinear relationships between the 63 fea
 
 1. **Feature interactions:** DANN can learn "if conservation is high AND the amino acid change is drastic, then increase the score dramatically"
 2. **Context-dependent weighting:** DANN can learn "conservation matters more for transmembrane domains than for flexible loops"
-3. **Nonlinear thresholds:** DANN can learn more nuanced boundaries between damaging and neutral
+3. **Nonlinear thresholds:** DANN can learn more flexible boundaries between damaging and neutral
 
 ### 7.3.2 The DANN Architecture
 
@@ -344,7 +344,7 @@ These thresholds are chosen to maximize specificity (minimize false positives) i
 
 **Advantages:**
 - Easy to implement (just run existing tools and combine scores)
-- Leverages decades of tool development
+- Uses decades of tool development
 - Each tool provides different biological perspective
 - Relatively interpretable (can see which tools drove the prediction)
 
@@ -358,7 +358,7 @@ These thresholds are chosen to maximize specificity (minimize false positives) i
 
 ## 7.5 REVEL: Specialized for Rare Missense Variants
 
-Most ensemble methods treat all variants equally. But clinical genetics has a specific pain point: **rare missense variants** in exome sequencing data.
+Most ensemble methods treat all variants equally. But clinical genetics has a specific problem: **rare missense variants** in exome sequencing data.
 
 Why are rare missense variants challenging?
 1. Too rare to have reliable population frequency data
@@ -542,7 +542,7 @@ Published experiments trump predictions. Check OMIM, ClinVar, PubMed for functio
 
 ## Summary
 
-**Key Takeaways:**
+**Main Points:**
 
 - Ensemble learning combines multiple weak signals into strong predictions, outperforming individual tools
 - CADD integrates 63 genomic annotations using a linear model, providing broadly applicable deleteriousness scores on a phred-like scale
@@ -551,7 +551,7 @@ Published experiments trump predictions. Check OMIM, ClinVar, PubMed for functio
 - REVEL specializes in rare missense variants, using random forests (500 decision trees voting together) to achieve high specificity in clinical settings
 - The ensemble approach is like a scientific panel review—no single reviewer decides; the committee vote reduces individual bias
 - No single method is perfect; combining multiple ensemble methods and incorporating clinical context improves accuracy
-- Ensemble scores help prioritize variants but don't replace comprehensive evaluation including segregation, functional studies, and clinical assessment
+- Ensemble scores help prioritize variants but don't replace thorough evaluation including segregation, functional studies, and clinical assessment
 
 ---
 

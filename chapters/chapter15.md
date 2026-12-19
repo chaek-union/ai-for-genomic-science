@@ -4,7 +4,7 @@
 
 Under the microscope, the tumor biopsy looks like a uniform mass of cells. The bulk RNA-seq confirms this impression: moderate upregulation of immune genes, modest changes in metabolic pathways. A seemingly straightforward picture — immune infiltration, metabolic stress, the usual hallmarks. You write it up in your notebook and prepare for the next experiment.
 
-Then a collaborator runs the same tissue through a single-cell sequencer. The result is a revelation. That "uniform mass" contains at least 15 distinct cell populations. Some T cells are in an exhausted state, their cytotoxic function silenced by chronic antigen exposure. Others are actively proliferating — a completely different biology. Some cancer cells are dividing rapidly, others are quiescent and potentially therapy-resistant. The metabolic "moderate upregulation" was actually two opposing populations averaged together — one dramatically upregulated, the other completely silent. The average was a statistical artifact that described neither population accurately.
+Then a collaborator runs the same tissue through a single-cell sequencer. The result is a revelation. That "uniform mass" contains at least 15 distinct cell populations. Some T cells are in an exhausted state, their cytotoxic function silenced by chronic antigen exposure. Others are actively proliferating — a completely different biology. Some cancer cells are dividing rapidly, others are quiescent and potentially therapy-resistant. The metabolic "moderate upregulation" was actually two opposing populations averaged together — one strongly upregulated, the other completely silent. The average was a statistical artifact that described neither population accurately.
 
 The single-cell data didn't just add resolution. It told an entirely different biological story. The exhausted T cells explain why checkpoint inhibitor therapy might fail in this patient. The quiescent cancer cells explain why the tumor regrows after chemotherapy. The rare dendritic cell population — just 2% of cells, invisible in bulk measurements — shows the strongest activation signature and may be the key to designing a better immunotherapy. None of this was visible at bulk resolution. All of it was present, waiting to be seen.
 
@@ -16,15 +16,15 @@ This is the promise — and the challenge — of single-cell omics. The data is 
 
 When you extract RNA from a tissue sample and perform bulk RNA-seq, you measure the average gene expression across millions of cells. If 90% of cells express gene A at 10 copies and 10% express it at 100 copies, you detect an average of 19 copies per cell. But you have no idea about this heterogeneity.
 
-This averaging problem becomes critical in several contexts:
+This averaging problem becomes serious in several contexts:
 
 **Tissue Complexity**: Your brain contains over 100 different neuronal cell types, plus glia, immune cells, and vascular cells. A bulk measurement mixes all these signals together. When studying autism spectrum disorder or Alzheimer's, you can't tell which specific cell types show altered gene expression.
 
-**Rare Cell Populations**: Stem cells often comprise less than 1% of a tissue. Circulating tumor cells can be 1 in 10 million blood cells. Pancreatic beta cells make up only 1-2% of the pancreas. These rare but critical populations vanish into the noise of bulk measurements.
+**Rare Cell Populations**: Stem cells often comprise less than 1% of a tissue. Circulating tumor cells can be 1 in 10 million blood cells. Pancreatic beta cells make up only 1-2% of the pancreas. These rare but important populations vanish into the noise of bulk measurements.
 
 **Dynamic Processes**: During development or immune responses, cells transition through transient states. Bulk measurements capture a static average but miss the trajectory. You can't see that some cells are differentiating while others remain in a progenitor state.
 
-**Cellular Heterogeneity in Disease**: Tumors aren't uniform masses—they contain cancer cells at different stages, various immune cells, stromal cells, and more. In autism spectrum disorder, specific neuronal subtypes may be affected while others remain unaffected. Bulk measurements hide this crucial heterogeneity.
+**Cellular Heterogeneity in Disease**: Tumors aren't uniform masses—they contain cancer cells at different stages, various immune cells, stromal cells, and more. In autism spectrum disorder, specific neuronal subtypes may be affected while others remain unaffected. Bulk measurements hide this important heterogeneity.
 
 The experimental solution exists: single-cell RNA sequencing (scRNA-seq) and related technologies. But these methods generate massive datasets—analyzing 10,000 cells produces as much data as 10,000 bulk RNA-seq experiments. A single study might profile 100,000–500,000 cells. This is where computational methods become not just helpful but absolutely necessary.
 
@@ -46,7 +46,7 @@ After completing this chapter, you will be able to:
 
 ## 15.1 From Bulk to Single-Cell Resolution
 
-### 15.1.1 The Bulk Sequencing Paradigm
+### 15.1.1 The Bulk Sequencing Approach
 
 In bulk RNA-seq, which you may have encountered in earlier biology courses, the workflow is straightforward:
 
@@ -58,7 +58,7 @@ In bulk RNA-seq, which you may have encountered in earlier biology courses, the 
 
 The result: one measurement per gene representing the average across all cells. For a human sample with ~20,000 genes, you get ~20,000 measurements total.
 
-This approach works beautifully for some questions. If you want to know whether liver cells generally express more albumin than kidney cells, bulk sequencing answers this clearly. The liver-versus-kidney difference is so large that cellular heterogeneity within each tissue doesn't matter.
+This approach works very well for some questions. If you want to know whether liver cells generally express more albumin than kidney cells, bulk sequencing answers this clearly. The liver-versus-kidney difference is so large that cellular heterogeneity within each tissue doesn't matter.
 
 ### 15.1.2 When Averages Mislead
 
@@ -148,7 +148,7 @@ The most widely used platform, 10x Genomics Chromium, works like this:
 - Software assigns each read to its cell of origin using the barcode
 - UMI (Unique Molecular Identifier) distinguishes PCR duplicates from true biological copies
 
-The beauty of this system: you can sequence 10,000 cells in one lane, and the barcodes tell you which reads came from which cell. No manual cell sorting required.
+The advantage of this system: you can sequence 10,000 cells in one lane, and the barcodes tell you which reads came from which cell. No manual cell sorting required.
 
 ### 15.2.3 Technical Specifications
 
@@ -188,7 +188,7 @@ This creates sparsity: most entries in your data matrix are zeros, even when the
 **SPLiT-seq** (combinatorial barcoding):
 - Can scale to 100,000+ cells per experiment
 - More complex protocol
-- Lower quality per cell but incredible scale
+- Lower quality per cell but very large scale
 
 ---
 
@@ -343,7 +343,7 @@ Typical scATAC-seq cell:
 
 ### 15.4.5 Linking Accessibility to Gene Expression
 
-The power of scATAC-seq comes from linking regulatory elements to gene expression:
+The value of scATAC-seq comes from linking regulatory elements to gene expression:
 
 1. **Promoter accessibility**: If a gene's promoter is accessible, it *can* be transcribed (though other factors matter)
 2. **Enhancer activity**: Distal enhancers (sometimes 100,000+ bp away) can regulate genes
@@ -560,7 +560,7 @@ UMAP takes the 20–50 PCs and projects them down to 2 dimensions for visualizat
 
 Cells form distinct clusters in UMAP space. Each cluster often corresponds to a cell type or cell state.
 
-> **Biological analogy:** Cell clustering and UMAP are like sorting a mixed population of cells under a microscope — cells that behave similarly cluster together, revealing hidden subpopulations you couldn't see in bulk experiments. The UMAP plot is your map of the cell landscape.
+> **Biological analogy:** Cell clustering and UMAP are like sorting a mixed population of cells under a microscope — cells that behave similarly cluster together, revealing hidden subpopulations you couldn't see in bulk experiments. The UMAP plot is your map of the cell states.
 
 ### 15.6.6 Clustering: Grouping Similar Cells
 
@@ -613,7 +613,7 @@ Tools like SingleR, CellTypist, and scType use reference datasets to automatical
 
 2. **Alveolar cell states**: Distinguished AT1 cells (gas exchange) from AT2 cells (surfactant production), plus intermediate states suggesting regeneration
 
-3. **Immune landscape**: Characterized tissue-resident macrophages, dendritic cells, T cell subsets, and B cells—each with distinct gene expression profiles
+3. **Immune cell types**: Characterized tissue-resident macrophages, dendritic cells, T cell subsets, and B cells—each with distinct gene expression profiles
 
 4. **Disease alterations**: In pulmonary fibrosis samples:
    - Increased myofibroblasts (produce excess collagen)
@@ -625,7 +625,7 @@ Tools like SingleR, CellTypist, and scType use reference datasets to automatical
 - Provided reference atlas for lung biology
 - Revealed cell types altered in pulmonary fibrosis
 - Identified potential therapeutic targets
-- Demonstrated power of single-cell resolution for understanding complex tissues
+- Demonstrated value of single-cell resolution for understanding complex tissues
 
 **Computational Challenge:** Processing 312,928 cells required specialized infrastructure and algorithms. The researchers used Scanpy (Python) and Seurat (R), running on high-memory servers with 256+ GB RAM.
 
@@ -689,13 +689,13 @@ In the next chapter, we'll explore single-cell foundation models—large neural 
 - Generate hypotheses about gene regulation
 - Integrate multi-modal measurements
 
-These models represent a new paradigm: rather than analyzing each dataset in isolation, we can train models on comprehensive cell atlases and apply them to new data. This is the future of single-cell analysis.
+These models represent a new approach: rather than analyzing each dataset in isolation, we can train models on broad cell atlases and apply them to new data. This is the future of single-cell analysis.
 
 ---
 
 ## Summary
 
-### Key Takeaways
+### Main Points
 
 - **Single-cell omics measures individual cells** rather than tissue averages, revealing cellular heterogeneity invisible to bulk sequencing methods
 
@@ -795,7 +795,7 @@ In **Chapter 16: Single-Cell Foundation Models**, we'll explore how deep learnin
 - Generate hypotheses about gene regulation
 - Enable zero-shot cell type identification
 
-These foundation models represent a paradigm shift: rather than analyzing each dataset independently, we can build upon comprehensive cell atlases to understand new data.
+These foundation models represent a major shift: rather than analyzing each dataset independently, we can build upon broad cell atlases to understand new data.
 
 **Before moving to Chapter 16, make sure you can:**
 - [ ] Explain the key differences between bulk and single-cell measurements

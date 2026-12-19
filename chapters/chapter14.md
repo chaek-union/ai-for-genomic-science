@@ -4,11 +4,11 @@
 
 Start with a single nucleotide — an A at one position in the genome. Now zoom out to 100 bases: you see a transcription factor binding motif. Zoom to 1,000: an exon boundary with splice signals. Zoom to 10,000: a complete gene with its promoter. Zoom to 100,000: an entire regulatory domain with enhancers, insulators, and their target genes interacting across vast distances. Zoom to 1,000,000: a topologically associating domain where the 3D folding of chromatin determines which enhancers can reach which promoters. At every scale, new biology emerges. The genome is not a flat string of letters — it is a deeply hierarchical document, and understanding it requires reading at multiple resolutions simultaneously.
 
-But until recently, most AI models could only see a few hundred to a few thousand bases at a time — like trying to understand a city by looking through a keyhole. The transformer models from the previous chapter are powerful, but they carry a fundamental computational burden: their attention mechanism has quadratic complexity. Double the sequence length and the computation quadruples. Increase it tenfold and the computation increases a hundredfold. At 1 million base pairs, the attention matrix alone would require a terabyte of GPU memory. The biology demands scale. The architecture forbids it.
+But until recently, most AI models could only see a few hundred to a few thousand bases at a time — like trying to understand a city by looking through a keyhole. The transformer models from the previous chapter are effective, but they carry a fundamental computational burden: their attention mechanism has quadratic complexity. Double the sequence length and the computation quadruples. Increase it tenfold and the computation increases a hundredfold. At 1 million base pairs, the attention matrix alone would require a terabyte of GPU memory. The biology demands scale. The architecture forbids it.
 
-This collision between biological necessity and computational constraint has driven a new wave of architectural innovation. Researchers have asked: what if we could capture long-range dependencies without computing all pairwise attention? What if the architecture scaled *linearly* with sequence length instead of quadratically? The answer has come from an unlikely direction — state space models and convolution operators originally developed for signal processing, now repurposed to read DNA at scales transformers cannot reach.
+This collision between biological necessity and computational constraint has driven new architecture designs. Researchers have asked: what if we could capture long-range dependencies without computing all pairwise attention? What if the architecture scaled *linearly* with sequence length instead of quadratically? The answer has come from an unlikely direction — state space models and convolution operators originally developed for signal processing, now repurposed to read DNA at scales transformers cannot reach.
 
-This chapter is about models that finally open the door: HyenaDNA, Mamba, and Caduceus. They represent not just engineering improvements but a genuine expansion in what questions genomics AI can ask.
+This chapter is about models that finally make this possible: HyenaDNA, Mamba, and Caduceus. They represent not just engineering improvements but a genuine expansion in what questions genomics AI can ask.
 
 ---
 
@@ -30,7 +30,7 @@ This quadratic scaling creates practical barriers:
 
 Traditional solutions involve breaking long sequences into short chunks and losing long-range information. But what if we could design architectures that scale linearly with sequence length while maintaining the ability to capture long-range dependencies?
 
-This chapter explores next-generation DNA models that overcome the quadratic complexity barrier: **HyenaDNA** (using convolution-based operators), **Mamba** (using state space models), and **Caduceus** (bidirectional Mamba for DNA). These models represent a fundamental shift in how we approach genomic sequence analysis.
+This chapter explores next-generation DNA models that overcome the quadratic complexity barrier: **HyenaDNA** (using convolution-based operators), **Mamba** (using state space models), and **Caduceus** (bidirectional Mamba for DNA). These models represent a major shift in how we approach genomic sequence analysis.
 
 ---
 
@@ -39,7 +39,7 @@ This chapter explores next-generation DNA models that overcome the quadratic com
 After completing this chapter, you will be able to:
 
 - [ ] Explain why Transformer models have quadratic complexity and how this limits genomic analysis
-- [ ] Describe the key architectural innovations that enable linear-time sequence modeling
+- [ ] Describe the key architectural changes that enable linear-time sequence modeling
 - [ ] Compare the tradeoffs between attention-based and state space-based models for DNA
 - [ ] Understand how convolutional operators can approximate attention at lower computational cost
 - [ ] Apply long-context DNA models to analyze regulatory variants and structural variation
@@ -107,11 +107,11 @@ None of these approaches fundamentally solved the quadratic complexity problem w
 
 ## 14.2 HyenaDNA: Convolution-Based Long-Range Modeling
 
-### The Core Innovation
+### The Core Idea
 
 > **Biological Analogy (HyenaDNA long context):** Instead of reading in short 512 bp windows, the entire genomic locus (100 kb) can be read at once — distant enhancer-promoter relationships are not missed.
 
-HyenaDNA replaces the attention mechanism with a **convolutional operator** that can be computed efficiently using the Fast Fourier Transform (FFT). The key insight: convolutions can capture long-range dependencies through their filter design, and FFT makes them computationally efficient.
+HyenaDNA replaces the attention mechanism with a **convolutional operator** that can be computed efficiently using the Fast Fourier Transform (FFT). The key point: convolutions can capture long-range dependencies through their filter design, and FFT makes them computationally efficient.
 
 The model uses what the authors call the **Hyena operator**, which combines:
 1. Data-dependent gating (like attention's value mechanism)
@@ -218,7 +218,7 @@ Analysis of the trained model and downstream tasks suggests it can capture seque
 
 ### Introduction to State Space Models
 
-State space models (SSMs) represent a different approach to sequence modeling, inspired by control theory. Instead of attention or convolution, they maintain a hidden state that evolves as it processes the sequence.
+State space models (SSMs) are a different approach to sequence modeling, inspired by control theory. Instead of attention or convolution, they maintain a hidden state that evolves as it processes the sequence.
 
 **Key concept:** At each position, the model:
 1. Updates its hidden state based on previous state and current input
@@ -245,7 +245,7 @@ Where:
 - y(t): Output at position t
 - A, B, C: Learned parameter matrices
 
-**Key innovation:** S4 uses structured matrices (HiPPO initialization) that make the model stable for very long sequences.
+**Key idea:** S4 uses structured matrices (HiPPO initialization) that make the model stable for very long sequences.
 
 **Complexity:** O(L) for sequence length L
 
@@ -509,7 +509,7 @@ Selected top 10 variants for CRISPR-based validation:
 - Much higher than previous noncoding validation rates (20-30%)
 
 **Biological insight in the teaching scenario:**
-The SHANK3 enhancer variant disrupts a binding site for MEF2C, a transcription factor crucial for synapse development. The variant reduces SHANK3 expression by 40% in neurons. This mechanism was only discoverable by analyzing the enhancer in its full chromosomal context.
+The SHANK3 enhancer variant disrupts a binding site for MEF2C, a transcription factor important for synapse development. The variant reduces SHANK3 expression by 40% in neurons. This mechanism was only discoverable by analyzing the enhancer in its full chromosomal context.
 
 **Impact:**
 - Long-context models enable noncoding variant interpretation
@@ -620,7 +620,7 @@ Applied model to analyze structural variants:
 Combining multiple mechanisms:
 - Local attention + global state space
 - Convolution for patterns + attention for specific interactions
-- Best of both worlds
+- Combined strengths
 
 **2. Multi-Modal Models**
 Integrating sequence with other data:
@@ -661,7 +661,7 @@ Learning from comparative genomics:
 
 ## Summary
 
-### Key Takeaways
+### Main Points
 
 - **Transformer models face quadratic complexity (O(L²))** that limits them to analyzing sequences of a few thousand base pairs, missing important long-range genomic interactions.
 
@@ -774,7 +774,7 @@ Learning from comparative genomics:
    - Code, pretrained models, tutorials
 
 8. **Long Context Models Survey:** https://github.com/Strivin0311/long-llms-learning
-   - Comprehensive list of long-context architectures
+   - Broad list of long-context architectures
 
 ---
 
