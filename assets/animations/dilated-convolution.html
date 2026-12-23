@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How dilated convolutions widen the receptive field</title>
+</head>
+<body>
+<noscript><img src="dilated-convolution.png" alt="Receptive fields of four standard and four dilated convolutional layers on the same DNA" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 9.5절 Dilated Convolutions.
+ *
+ * 같은 DNA 위에 너비 3인 필터를 네 층 쌓는다. 위는 팽창률이 모두 1이고 아래는 1, 2, 4, 8이다.
+ * 층을 하나 더할 때마다 그 층의 칸 하나가 읽는 자리를 아래층으로 거슬러 올라가 DNA까지 찾는다.
+ * 어느 칸과 어느 염기가 이어지는지는 필터 너비와 팽창률에서 계산한다(reach).
+ */
+(() => {
+  const { mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const DEEP = [214, 150, 20]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const MONO = "ui-monospace, Menlo, Consolas, monospace"
+
+  const WIDTH = 3 // 필터 너비
+  const SEQ = 'GCTGACTCAGGCCTGCACTGCCCAGATAAGC'
+  const N = SEQ.length
+  const MID = (N - 1) / 2
+  const MOTIFS = [['AP-1', 'TGACTCA'], ['GATA', 'AGATAA']].map(([name, text]) => ({ name, at: SEQ.indexOf(text), n: text.length }))
+
+  /** 필터 하나가 읽는 세 자리. 가운데에서 팽창률만큼 떨어진 곳이다. */
+  const taps = (center, d) => Array.from({ length: WIDTH }, (_, i) => center + (i - (WIDTH - 1) / 2) * d)
+
+  /** 층 top의 가운데 칸 하나에 이어지는 칸들. rows[0]은 DNA의 염기다. */
+  function reach(rates, top) {
+    const rows = []
+    rows[top] = [MID]
+    for (let k = top; k > 0; k--) rows[k - 1] = [...new Set(rows[k].flatMap((c) => taps(c, rates[k - 1])))].sort((a, b) => a - b)
+    return rows
+  }
+  const span = (row) => row[row.length - 1] - row[0] + 1
+
+  /** 길이 bp를 다 보려면 몇 층이 필요한가 */
+  function layersFor(bp, rate) {
+    let field = 1
+    let n = 0
+    while (field < bp) field += (WIDTH - 1) * rate(n++)
+    return n
+  }
+  const PLAIN = layersFor(1000, () => 1)
+  const DOUBLED = layersFor(1000, (n) => 2 ** n)
+
+  const make = (rates, start, each) => ({ rates, start, each, stages: rates.map((_, i) => reach(rates, i + 1)) })
+  const A = make([1, 1, 1, 1], 1.8, 1.9)
+  const B = make([1, 2, 4, 8], 10.4, 3.8)
+  const DEPTH = 4
+  const DONE = B.start + DEPTH * B.each // 네 층을 다 쌓은 때
+  const END = DONE + 5.4
+
+  let P
+  function setup({ narrow }) {
+    const W = narrow ? 350 : 722
+    const left = narrow ? 34 : 84
+    const right = narrow ? 40 : 54
+    P = { W, H: narrow ? 466 : 448, left, cell: (W - left - right) / N, gap: narrow ? 37 : 35, tops: narrow ? [28, 256] : [28, 246], narrow }
+  }
+  const X = (i) => P.left + (i + 0.5) * P.cell
+  const Y = (panel, k) => P.tops[panel] + 36 + k * P.gap
+
+  function base(pen, i, y, on, hot) {
+    const c = BASE[SEQ[i]]
+    const w = P.cell - (P.narrow ? 0.6 : 1.6)
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(X(i) - w / 2, y - 11, w, 22, 2)
+    pen.fill()
+    pen.fillStyle = rgba(c, 0.04 + 0.2 * on)
+    pen.fill()
+    if (hot > 0) {
+      pen.fillStyle = rgba(MARK, 0.8 * hot)
+      pen.fill()
+    }
+    pen.fillStyle = rgba(c, 0.38 + 0.62 * on)
+    pen.font = `700 ${P.narrow ? 11.5 : 13.5}px ${MONO}`
+    pen.textAlign = 'center'
+    pen.fillText(SEQ[i], X(i), y + 4.6)
+  }
+
+  function leg(pen, x0, y0, x1, y1, t, color, alpha, width) {
+    if (t <= 0 || alpha <= 0) return
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = width
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(mix(x0, x1, t), mix(y0, y1, t))
+    pen.stroke()
+  }
+
+  function drawPanel(pen, time, view, which, stack) {
+    const { rates, start, each, stages } = stack
+    const shown = phase(time, start - 0.9, start - 0.1)
+    const alpha = which ? mix(0.3, 1, shown) : 1
+    const at = (time - start) / each
+    const stage = Math.min(DEPTH, Math.floor(at) + 1) // 지금 더하는 층
+    const p = at >= DEPTH ? 1 : Math.max(0, at - Math.floor(at))
+    pen.save()
+    pen.globalAlpha = alpha
+
+    pen.textAlign = 'left'
+    pen.fillStyle = rgba(INK, 1)
+    pen.font = `600 ${P.narrow ? 12.5 : 14}px ${view.font}`
+    pen.fillText(which ? view.L(P.narrow ? '팽창 합성곱 (d = 팽창률)' : '팽창 합성곱', P.narrow ? 'Dilated convolution (d = dilation)' : 'Dilated convolution') : view.L('일반 합성곱', 'Standard convolution'), P.narrow ? 8 : 12, P.tops[which] - 6)
+
+    // 빈 층
+    const ch = 12
+    const cw = P.cell - (P.narrow ? 2 : 4)
+    const box = (i, k) => {
+      pen.beginPath()
+      pen.roundRect(X(i) - cw / 2, Y(which, k) - ch / 2, cw, ch, 2.5)
+    }
+    for (let k = 1; k <= DEPTH; k++) {
+      const lit = k < stage || (k === stage && at >= 0)
+      for (let i = 0; i < N; i++) {
+        box(i, k)
+        pen.fillStyle = 'rgba(255,255,255,0.75)'
+        pen.fill()
+        pen.strokeStyle = rgba(INK, lit ? 0.17 : 0.1)
+        pen.lineWidth = 0.8
+        pen.stroke()
+      }
+      pen.font = `400 ${P.narrow ? 11.5 : 12.5}px ${view.font}`
+      pen.fillStyle = rgba(INK, lit ? 0.9 : 0.4)
+      pen.textAlign = 'left'
+      pen.fillText(P.narrow ? `d=${rates[k - 1]}` : `${view.L('팽창률', 'dilation')} ${rates[k - 1]}`, P.narrow ? 6 : 12, Y(which, k) + 4)
+      // 그 층의 칸 하나가 보는 범위
+      const known = k < stage ? 1 : k === stage ? phase(p, 0.78, 0.92) : 0
+      if (known > 0) {
+        pen.globalAlpha = alpha * known
+        pen.textAlign = 'right'
+        pen.font = `600 ${P.narrow ? 11.5 : 13}px ${view.font}`
+        pen.fillStyle = rgba(k === stage && p < 1 ? DEEP : TEAL, 1)
+        pen.fillText(`${span(stages[k - 1][0])} bp`, P.W - (P.narrow ? 5 : 11), Y(which, k) + 4)
+        pen.globalAlpha = alpha
+      }
+    }
+
+    // 칸마다 이어진 정도. 앞 층까지의 그림에 이번 층의 새 칸이 더해진다.
+    const rows = at < 0 ? [[]] : stages[stage - 1]
+    const before = stage > 1 && at >= 0 ? stages[stage - 2] : [[]]
+    const has = (list, k, i) => (list[k] || []).includes(i)
+    /** 층 k의 칸이 나타나는 정도. 위층에서 DNA 쪽으로 차례로 이어진다. */
+    const arrive = (k) => phase(p, 0.36 + (0.34 * (stage - k)) / stage, 0.36 + (0.34 * (stage - k + 1)) / stage)
+    const hot = at >= 0 && p < 1 ? 1 - phase(p, 0.86, 1) : 0
+
+    const spread = phase(p, 0.1, 0.36) // 필터의 세 칸이 팽창률만큼 벌어진다
+    if (at >= 0) {
+      for (let k = 1; k <= stage; k++) {
+        const d = rates[k - 1]
+        for (const c of rows[k]) {
+          const old = has(before, k, c)
+          const top = k === stage
+          const t = old ? 1 : top ? phase(p, 0, 0.1) : arrive(k)
+          taps(c, top ? mix(1, d, spread) : d).forEach((q) => {
+            const fresh = old ? 0 : hot
+            leg(pen, X(c), Y(which, k) - ch / 2, X(q), Y(which, k - 1) + (k === 1 ? 11 : ch / 2), t, fresh > 0.5 ? DEEP : TEAL, fresh > 0.5 ? 0.95 : 0.55, fresh > 0.5 ? 1.7 : 1.1)
+          })
+        }
+      }
+      for (let k = 1; k <= stage; k++)
+        for (const c of rows[k]) {
+          const old = has(before, k, c)
+          const t = old ? 1 : k === stage ? phase(p, 0, 0.1) : arrive(k + 1)
+          box(c, k)
+          pen.fillStyle = rgba(TEAL, t * (k === stage ? 1 : 0.62))
+          pen.fill()
+          if (!old && hot > 0) {
+            pen.fillStyle = rgba(MARK, hot * t)
+            pen.fill()
+          }
+        }
+    }
+
+    // DNA
+    for (let i = 0; i < N; i++) {
+      const old = has(before, 0, i)
+      const now = has(rows, 0, i)
+      const t = old ? 1 : now ? (stage === 1 ? phase(p, 0.1, 0.36) : arrive(1)) : 0
+      base(pen, i, Y(which, 0), t, old ? 0 : t * hot)
+    }
+
+    // 지금 놓는 필터. 가중치 세 개의 간격만 바뀐다.
+    if (at >= 0 && p < 1) {
+      const y = Y(which, stage - 1)
+      const h = stage === 1 ? 26 : 18
+      const place = taps(MID, mix(1, rates[stage - 1], spread))
+      pen.globalAlpha = alpha * phase(p, 0, 0.08) * hot
+      pen.strokeStyle = rgba(DEEP, 1)
+      pen.lineWidth = 2
+      for (const q of place) {
+        pen.beginPath()
+        pen.roundRect(X(q) - P.cell / 2, y - h / 2, P.cell, h, 3)
+        pen.stroke()
+      }
+      pen.globalAlpha = alpha
+    }
+
+    // 모티프. 칸 하나의 범위에 다 들어오면 진해진다.
+    const named = phase(time, 0.4, 1.1)
+    const seen = which ? phase(time, DONE - 0.5, DONE + 0.5) : 0
+    for (const m of MOTIFS) {
+      const x0 = X(m.at) - P.cell / 2
+      const w = m.n * P.cell
+      pen.globalAlpha = alpha * named
+      pen.strokeStyle = rgba(INK, mix(0.5, 1, seen))
+      pen.lineWidth = mix(1.2, 2.2, seen)
+      pen.beginPath()
+      pen.roundRect(x0 - 0.5, Y(which, 0) - 12.5, w + 1, 25, 3)
+      pen.stroke()
+      pen.font = `600 12px ${view.font}`
+      pen.textAlign = 'center'
+      pen.fillStyle = rgba(INK, mix(0.65, 1, seen))
+      pen.fillText(m.name, x0 + w / 2, Y(which, 0) - 17)
+    }
+    pen.restore()
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 466] : [722, 448]),
+    setup,
+    paint(pen, time, view) {
+      pen.globalAlpha = 1
+      pen.fillStyle = '#e9eeee'
+      pen.fillRect(0, 0, P.W, P.H)
+      drawPanel(pen, time, view, 0, A)
+      drawPanel(pen, time, view, 1, B)
+    },
+    caption(time, { L }) {
+      const at = (s, k) => s.start + k * s.each
+      const f = (s, k) => span(s.stages[k - 1][0])
+      if (time < A.start) return L('DNA에 모티프 두 개가 떨어져 있다. 필터는 모두 세 자리만 읽는다. 칸 하나가 두 모티프를 함께 볼 수 있을까?', 'Two motifs sit apart on the DNA, and every filter reads only three positions. Can one cell see both motifs?')
+      if (time < at(A, 1)) return L(`1층의 칸 하나는 이웃한 염기 ${f(A, 1)}개를 읽는다.`, `One cell in layer 1 reads ${f(A, 1)} neighboring bases.`)
+      if (time < at(A, 4) + 0.8) return L('층을 하나 더해도 양쪽으로 염기 하나씩만 더 보인다. 네 층을 쌓아도 두 모티프에 닿지 않는다.', 'Each added layer adds only one base on each side. Four layers still reach neither motif.')
+      if (time < at(B, 1)) return L('이번에도 1층은 이웃한 염기 3개를 읽는다. 층마다 간격을 두 배로 늘려 본다.', 'Layer 1 starts the same way, with 3 neighboring bases. This time the gap doubles at every layer.')
+      if (time < at(B, 2)) return L('2층에서는 필터의 세 자리를 한 칸씩 띄운다. 읽는 자리는 그대로 셋인데 7 bp가 보인다.', `In layer 2 the three positions move apart. The filter still reads three cells, but it now covers ${f(B, 2)} bp.`)
+      if (time < at(B, 3)) return L('간격을 4로 늘리면 15 bp가 된다.', `With a dilation of 4, the range grows to ${f(B, 3)} bp.`)
+      if (time < DONE) return L('간격을 8로 늘리면 칸 하나가 31 bp를 모두 본다. 사이의 염기는 앞 층이 이미 읽었다.', `With a dilation of 8, one cell covers ${f(B, 4)} bp. The earlier layers have already read the bases in between.`)
+      return L(`층과 가중치의 수는 같지만 이제 칸 하나가 두 모티프를 함께 본다. 1,000 bp를 보려면 일반 합성곱은 ${PLAIN}층, 간격을 두 배씩 늘린 합성곱은 ${DOUBLED}층이 필요하다.`, `With the same number of layers and weights, one cell now sees both motifs. Covering 1,000 bp takes ${PLAIN} standard layers, or ${DOUBLED} layers when the dilation doubles each time.`)
+    },
+    alt: ({ L }) =>
+      L('너비 3인 필터를 네 층 쌓은 두 신경망이 같은 DNA를 읽는다. 일반 합성곱의 마지막 칸은 9 bp를 보고, 팽창률을 1, 2, 4, 8로 늘린 합성곱의 마지막 칸은 31 bp를 본다.', 'Two stacks of four layers with width-3 filters read the same DNA. The last cell of the standard stack sees 9 bp. The last cell of the dilated stack, with dilations 1, 2, 4 and 8, sees 31 bp.'),
+  })
+})()
+</script>
+</body>
+</html>

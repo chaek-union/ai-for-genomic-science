@@ -126,6 +126,14 @@ When we visualize the filters in trained CNNs, we find that:
 
 This hierarchical learning mirrors the biological reality: individual transcription factors bind to motifs, combinations of transcription factors work together to regulate genes, and the cell-type-specific combination of available transcription factors determines which enhancers are active.
 
+<iframe src="../assets/animations/motif-pairs.html" title="Animation of a second convolutional layer recognizing a pair of motifs" loading="lazy" style="display:block;width:100%;height:573px;margin:1.5em 0 1em;border:0">
+
+![Two first-layer filters, max pooling and one second-layer filter reading a DNA sequence](../assets/animations/motif-pairs.png)
+
+</iframe>
+
+*Two layer 1 filters scan the DNA for AP-1 and GATA motifs, max pooling keeps the largest value from every four positions, and one layer 2 filter reads both results at once. It responds only when AP-1 and GATA lie close together, and the response holds when the spacing shifts by a base or two. The scores are calculated from the sequence shown, with filter weights chosen for illustration.*
+
 ## 9.2 DeepSEA: Predicting Chromatin Features
 
 **DeepSEA** (Deep learning for Sequence-based Estimation of chromatin Accessibility) was one of the first successful applications of CNNs to regulatory genomics. Published in 2015 by Jian Zhou and Olga Troyanskaya, it demonstrated that DNA sequence alone could predict chromatin features with high accuracy.
@@ -304,6 +312,14 @@ For gene expression:
 - Peak height indicates expression level
 - Can see expression of multiple genes in the window
 
+<iframe src="../assets/animations/window-to-track.html" title="Animation comparing one value per 1 kb window with a track across 131 kb" loading="lazy" style="display:block;width:100%;height:575px;margin:1.5em 0 1em;border:0">
+
+![A 1 kb DeepSEA window and a 131 kb Basenji window with predicted expression tracks](../assets/animations/window-to-track.png)
+
+</iframe>
+
+*DeepSEA combines everything in its 1,000 bp window into one value per feature. Basenji reads 131,072 bp and predicts a value for each of 1,024 bins, so its output shows where along the DNA the signal lies. The two windows are drawn to scale. The genes and predicted values are simulated.*
+
 ### Variant Effect Prediction in Basenji
 
 Basenji's variant effect prediction is more informative than DeepSEA's:
@@ -420,6 +436,14 @@ With dilation=4: [i, i+4, i+8]
 - Exponentially increasing receptive field without adding parameters
 - Can see long-range patterns (e.g., motifs 100 bp apart)
 - Maintains resolution (no information loss from pooling)
+
+<iframe src="../assets/animations/dilated-convolution.html" title="Animation of dilated convolutions widening the receptive field" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
+
+![Receptive fields of four standard and four dilated convolutional layers on the same DNA](../assets/animations/dilated-convolution.png)
+
+</iframe>
+
+*Both networks stack four layers of width-3 filters on the same DNA. With no gaps, the last cell sees 9 bp. When the dilation doubles from 1 to 2, 4 and 8, the same number of weights covers 31 bp, enough to include both motifs. Yellow marks the connections added at each layer.*
 
 ### Residual Connections
 
