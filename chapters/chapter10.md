@@ -192,6 +192,14 @@ Position 1's representation now incorporates strong information from Position 3 
 
 **The key point:** This happens in parallel for ALL positions, and they can all attend to each other regardless of distance.
 
+The animation below runs both approaches on the β-globin locus. The locus control region (LCR) lies about 54 kb from the *HBB* promoter. In the convolution layers, each position reads only its neighbors, so the signal from the LCR spreads sideways a little per layer and never reaches the promoter. In the attention layer, the promoter's query is compared with the key at every position, the LCR gets the largest weights, and its values arrive in a single step. Scrambling the LCR then changes only the attention-based prediction. The features and weights are simulated. Being able to reach an enhancer does not guarantee that a trained model uses it, so each prediction still has to be tested.
+
+<iframe src="../assets/animations/enhancer-attention.html" title="Convolution layers and an attention layer reading the β-globin locus" loading="lazy" style="display:block;width:100%;height:611px;margin:1.5em 0 1em;border:0">
+
+![Convolution layers and an attention layer reading the β-globin locus: only attention links the HBB promoter to the LCR 54 kb away](../assets/animations/enhancer-attention.png)
+
+</iframe>
+
 > **[Optional: The Math]**
 >
 > **Attention function:**
@@ -445,6 +453,14 @@ Block 8: dilation = 128
 2. **Cryptic splice site activation:** Variant creates new GT-AG or strengthens weak cryptic site → score 0.5-0.9
 3. **Exon skipping:** Variant in ESE weakens exon definition → exon skipped in mature mRNA → score 0.3-0.7
 4. **Intron retention:** Variant weakens splice sites → intron retained in mRNA → score 0.3-0.6
+
+The animation below follows the second type, cryptic splice site activation. SpliceAI scores every position of a pre-mRNA from the 5,000 nt on each side. Deep in the intron, a single C>T change turns GC into GT, and that position now scores as a donor site. An AG that was already present 47 nt before it scores as an acceptor site as well. If the cell uses both sites, the 47 nt between them stay in the mRNA as a pseudoexon. Because 47 is not a multiple of 3, the reading frame of the next exon shifts and soon reaches a stop codon. The sequence and scores are simulated.
+
+<iframe src="../assets/animations/cryptic-splice-site.html" title="A deep intronic variant creates a donor site and adds a pseudoexon" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+
+![A C>T variant deep in an intron creates a donor site, adds a 47 nt pseudoexon to the mRNA and shifts the reading frame to an early stop codon](../assets/animations/cryptic-splice-site.png)
+
+</iframe>
 
 ### 10.5.4 SpliceAI in Clinical Genetics
 

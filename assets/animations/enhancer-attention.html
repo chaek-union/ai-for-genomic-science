@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How attention reaches a distal enhancer</title>
+</head>
+<body>
+<noscript><img src="enhancer-attention.png" alt="Convolution layers and an attention layer reading the same beta-globin locus" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 10장. 먼 인핸서와 어텐션.
+ *
+ * 베타글로빈 유전자좌 하나를 위의 합성곱 층과 아래의 어텐션 층이 함께 읽는다. 합성곱은 층마다 옆 칸
+ * 몇 개만 읽으므로 LCR의 정보가 HBB 프로모터에 닿지 못한다. 어텐션은 프로모터의 질의를 모든 칸의
+ * 키와 견주어 가중치를 얻고, 가중치만큼 값을 바로 가져온다. LCR 서열을 뒤섞어 두 예측을 다시 계산하면
+ * 어텐션 쪽만 바뀐다.
+ *
+ * 유전자와 LCR의 자리는 hg38 좌표다. 특징값은 모의 값이고 가중치와 예측은 거기서 계산한다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const DEEP = [214, 150, 20]
+  const LCR = [214, 106, 84]
+  const NEAR = [58, 142, 128]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  // chr11, hg38. 유전자는 모두 왼쪽으로 전사된다(음의 가닥). RefSeq Select 전사체의 시작과 끝
+  const FROM = 5217000
+  const KB = 2000 // 한 칸의 길이
+  const N = 41
+  const GENES = [['HBB', 5225463, 5227071], ['HBD', 5232837, 5234483], ['HBG1', 5248268, 5249857], ['HBG2', 5253187, 5254781], ['HBE1', 5268344, 5269945]]
+  const SITES = [5275600, 5280750, 5284500, 5288270, 5291420] // LCR의 HS1~HS5
+  const TSS = 5227071
+  const HS2 = 5280750
+  const cell = (bp) => Math.floor((bp - FROM) / KB)
+  const HOME = cell(TSS) // 프로모터가 든 칸
+  const ENH = SITES.map(cell)
+  const LAYERS = 5
+  const REACH = 2 // 한 층에서 양옆으로 읽는 칸 수. 다섯 층이면 10칸, 20 kb
+
+  /* ---- 모의 특징값과 어텐션 계산 ---- */
+  const DIM = 6
+  const QUERY = [0.95, 0.12, 0.85, 0.1, 0.2, 0.9]
+  const { keys, noise, value } = (() => {
+    const random = seeded(12)
+    const plain = () => Array.from({ length: DIM }, () => 0.12 + 0.5 * random())
+    const keys = Array.from({ length: N }, plain)
+    const noise = Array.from({ length: N }, plain)
+    const value = Array.from({ length: N }, () => 0.06 + 0.1 * random())
+    SITES.forEach((_, i) => {
+      const strong = [0.62, 1, 0.92, 0.72, 0.5][i]
+      keys[ENH[i]] = QUERY.map((q) => mix(0.5, q, strong) + 0.06 * (random() - 0.5))
+      value[ENH[i]] = 0.95
+    })
+    keys[HOME] = QUERY.map((q) => mix(0.5, q, 0.66))
+    value[HOME] = 0.42
+    return { keys, noise, value }
+  })()
+  const isEnh = (i) => ENH.includes(i)
+  /** 뒤섞은 정도(0~1)에 따른 칸의 특징 */
+  const feature = (i, broken) => (isEnh(i) ? keys[i].map((k, d) => mix(k, noise[i][d], broken)) : keys[i])
+  function attend(broken) {
+    const raw = keys.map((_, i) => Math.exp(1.15 * feature(i, broken).reduce((s, k, d) => s + 4 * (k - 0.5) * (QUERY[d] - 0.5), 0)))
+    const sum = raw.reduce((a, b) => a + b)
+    const w = raw.map((r) => r / sum)
+    const out = w.reduce((s, a, i) => s + a * (isEnh(i) ? mix(value[i], 0.1, broken) : value[i]), 0)
+    return { w, out }
+  }
+  const INTACT = attend(0)
+  const BROKEN = attend(1)
+  const TOP = Math.max(...INTACT.w, ...BROKEN.w)
+  // 합성곱은 닿는 칸만 쓴다. LCR은 그 안에 없으므로 뒤섞어도 같은 값이다.
+  const CONV = (() => {
+    let s = 0
+    let n = 0
+    for (let i = Math.max(0, HOME - LAYERS * REACH); i <= HOME + LAYERS * REACH; i++) {
+      if (isEnh(i)) throw Error('LCR이 합성곱의 범위 안에 있다')
+      s += value[i] * (i === HOME ? 6 : 1)
+      n += i === HOME ? 6 : 1
+    }
+    return s / n
+  })()
+
+  // 시각(초)
+  const SPAN = 1.3
+  const CONVOLVE = [3.2, 9.2]
+  const FEAT = 10.4
+  const ASK = [12.4, 16.6]
+  const PULL = 17
+  const MIX = [21.6, 22.6]
+  const AGAIN = 23
+  const REST = 27.6
+  const END = 31
+
+  let P
+  function setup(view) {
+    const { narrow } = view
+    const W = narrow ? 350 : 722
+    const L = narrow ? 14 : 40
+    const cw = (W - 2 * L) / N
+    P = narrow
+      ? { W, H: 548, L, cw, rowH: 13, dna: 216, top: 98, feat: 276, fh: 7, ask: 326, base: 422, bar: 44, out: 494 }
+      : { W, H: 512, L, cw, rowH: 13, dna: 216, top: 98, feat: 274, fh: 7, ask: 324, base: 416, bar: 44, out: 472 }
+    P.narrow = narrow
+    P.font = view.font
+    P.x = (bp) => L + ((bp - FROM) / KB) * cw
+    P.mid = (i) => L + (i + 0.5) * cw
+    P.row = (r) => P.top + (LAYERS - 1 - r) * (P.rowH + 4) // r = 0이 DNA 바로 위
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, italic } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+  function bracket(pen, a, b, y, tick, alpha) {
+    pen.strokeStyle = rgba(INK, 0.6 * alpha)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(a, y + tick)
+    pen.lineTo(a, y)
+    pen.lineTo(b, y)
+    pen.lineTo(b, y + tick)
+    pen.stroke()
+  }
+
+  /** LCR이 지금 얼마나 뒤섞여 있는지. 끝에서 원래 서열로 돌아온다 */
+  const scrambled = (time) => phase(time, ...MIX) * (1 - phase(time, REST, REST + 0.8))
+
+  /* ---- 유전자좌 ---- */
+  function locus(pen, time, view) {
+    const { x, dna, L, W, narrow } = P
+    const come = phase(time, 0.1, 1.1)
+    pen.strokeStyle = rgba(INK, 0.75)
+    pen.lineWidth = 2
+    pen.beginPath()
+    pen.moveTo(L, dna)
+    pen.lineTo(mix(L, W - L, come), dna)
+    pen.stroke()
+    GENES.forEach(([name, a, b], i) => {
+      const on = phase(time, 0.4 + 0.1 * i, 0.8 + 0.1 * i)
+      if (on <= 0) return
+      const main = i === 0
+      const [l, r] = [x(a), x(b)]
+      const h = 7
+      const color = main ? TEAL : [120, 138, 140]
+      pen.fillStyle = rgba(color, on)
+      pen.beginPath()
+      pen.moveTo(r, dna - h)
+      pen.lineTo(l + 3, dna - h)
+      pen.lineTo(l - 4, dna)
+      pen.lineTo(l + 3, dna + h)
+      pen.lineTo(r, dna + h)
+      pen.fill()
+      if (main) text(pen, (l + r) / 2, dna + 22, name, on, { size: 13, weight: 600, align: 'center', color: TEAL, italic: true })
+      else if (!narrow) text(pen, (l + r) / 2, dna + 22, name, 0.75 * on, { size: 11, align: 'center', italic: true })
+    })
+    if (narrow) text(pen, (x(GENES[2][1]) + x(GENES[3][2])) / 2, dna + 22, view.L('다른 글로빈 유전자', 'other globin genes'), 0.75 * phase(time, 0.8, 1.2), { size: 11, align: 'center' })
+
+    // LCR. 뒤섞으면 다섯 부위의 줄무늬가 흩어진다.
+    const on = phase(time, 0.9, 1.4)
+    const broken = scrambled(time)
+    const random = seeded(5)
+    const [a, b] = [x(5274400), x(5292600)]
+    pen.fillStyle = rgba(LCR, 0.16 * on)
+    pen.fillRect(a, dna - 9, b - a, 18)
+    for (const s of SITES)
+      for (let k = 0; k < 5; k++) {
+        const home = x(s) + (k - 2) * (narrow ? 1.3 : 2.2)
+        const away = a + 3 + (b - a - 6) * random()
+        pen.fillStyle = rgba(broken > 0.5 ? [150, 150, 150] : LCR, on * mix(1, 0.75, broken))
+        pen.fillRect(mix(home, away, broken) - 0.6, dna - 9, narrow ? 1.1 : 1.5, 18)
+      }
+    text(pen, (a + b) / 2, dna + 22, broken > 0.5 ? view.L('LCR 뒤섞음', 'LCR scrambled') : 'LCR', on, { size: 13, weight: 600, align: 'center', color: broken > 0.5 ? [110, 110, 110] : LCR.map((v) => v * 0.85) })
+
+    const gap = phase(time, SPAN, SPAN + 0.7)
+    if (gap > 0) {
+      const y = dna - 17
+      bracket(pen, x(HS2), mix(x(HS2), x(TSS), gap), y, 5, 1)
+      const label = `${Math.round((HS2 - TSS) / 1000)} kb`
+      const mx = (x(HS2) + x(TSS)) / 2
+      pen.font = `600 12px ${P.font}`
+      const w = pen.measureText(label).width + 12
+      pen.fillStyle = `rgba(233,238,238,${gap})`
+      pen.fillRect(mx - w / 2, y - 7, w, 13)
+      text(pen, mx, y + 4, label, gap, { size: 12, weight: 600, align: 'center' })
+    }
+  }
+
+  /* ---- 합성곱 층 ---- */
+  function convolution(pen, time, view) {
+    const { row, rowH, mid, cw, L, W, dna, narrow } = P
+    const show = phase(time, 2.4, 3.1)
+    if (show <= 0) return
+    text(pen, L, 24, view.L('합성곱 층', 'Convolution layers'), show, { size: 14, weight: 600 })
+    const each = (CONVOLVE[1] - CONVOLVE[0]) / LAYERS
+    const broken = phase(time, AGAIN, AGAIN + 1.6) * (1 - phase(time, REST, REST + 0.8))
+    for (let r = 0; r < LAYERS; r++) {
+      const y = row(r)
+      const from = CONVOLVE[0] + each * r
+      const head = clamp((time - from) / (each - 0.1)) * N // 필터가 지난 칸
+      for (let i = 0; i < N; i++) {
+        const done = clamp(head - i)
+        pen.fillStyle = `rgba(255,255,255,${show * mix(0.45, 0.95, done)})`
+        pen.beginPath()
+        pen.roundRect(L + i * cw + 0.6, y, cw - 1.2, rowH, 1.5)
+        pen.fill()
+        const far = (r + 1) * REACH
+        const mine = Math.abs(i - HOME) <= far
+        const theirs = ENH.some((e) => Math.abs(i - e) <= far)
+        if (mine || theirs) {
+          const gone = theirs && !mine ? clamp(broken * LAYERS - r) : 0
+          const c = mine ? NEAR : LCR
+          pen.fillStyle = rgba(gone > 0.5 ? [150, 150, 150] : c, 0.62 * done * mix(1, 0.7, gone))
+          pen.beginPath()
+          pen.roundRect(L + i * cw + 0.6, y, cw - 1.2, rowH, 1.5)
+          pen.fill()
+        }
+      }
+      // 지금 계산하는 칸과 그 칸이 읽는 아래층의 다섯 칸
+      if (head > 0 && head < N) {
+        const i = Math.min(N - 1, Math.floor(head))
+        const below = r ? row(r - 1) : dna - 9
+        const lo = Math.max(0, i - REACH)
+        const hi = Math.min(N - 1, i + REACH)
+        pen.fillStyle = rgba(MARK, 0.5)
+        pen.beginPath()
+        pen.moveTo(L + i * cw, y + rowH)
+        pen.lineTo(L + (i + 1) * cw, y + rowH)
+        pen.lineTo(L + (hi + 1) * cw, below)
+        pen.lineTo(L + lo * cw, below)
+        pen.fill()
+        pen.strokeStyle = rgba(DEEP, 1)
+        pen.lineWidth = 1.4
+        pen.strokeRect(L + lo * cw + 0.5, below, (hi + 1 - lo) * cw - 1, r ? rowH : 18)
+        pen.strokeRect(L + i * cw + 0.5, y, cw - 1, rowH)
+      }
+    }
+    // 맨 위층에서 프로모터 칸이 볼 수 있는 범위
+    const out = phase(time, CONVOLVE[1] + 0.1, CONVOLVE[1] + 0.8)
+    if (out <= 0) return
+    const y = row(LAYERS - 1)
+    const x = mid(HOME)
+    pen.strokeStyle = rgba(TEAL, out)
+    pen.lineWidth = 2
+    pen.strokeRect(L + HOME * cw, y - 0.5, cw, rowH + 1)
+    const edge = L + (HOME + LAYERS * REACH + 1) * cw
+    pen.strokeStyle = rgba(TEAL, 0.9 * out)
+    pen.lineWidth = 1.2
+    pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.moveTo(x + cw / 2, y + rowH)
+    pen.lineTo(edge, dna - 10)
+    pen.stroke()
+    pen.setLineDash([])
+    text(pen, edge - (narrow ? 4 : 12), y - 6, view.L('20 kb까지 닿음', 'reaches 20 kb'), out, { size: 12, weight: 600, color: TEAL })
+    gauge(pen, y - 13, -1, CONV, CONV, out, time, view)
+  }
+
+  /** 프로모터 칸에서 나오는 예측값. 뒤섞은 뒤의 값은 눈금으로 남긴다 */
+  function gauge(pen, y, dir, intact, broken, alpha, time, view) {
+    const { mid, narrow } = P
+    const x = mid(HOME)
+    const len = narrow ? 124 : 250
+    const at = dir < 0 ? y - 24 : y
+    const turn = phase(time, AGAIN + 1.2, AGAIN + 2.4) * (1 - phase(time, REST, REST + 0.8))
+    pen.strokeStyle = rgba(TEAL, 0.8 * alpha)
+    pen.lineWidth = 1.6
+    pen.beginPath()
+    pen.moveTo(x, dir < 0 ? y + 11 : at - 10)
+    pen.lineTo(x, dir < 0 ? at + 12 : at)
+    pen.stroke()
+    pen.fillStyle = `rgba(255,255,255,${0.9 * alpha})`
+    pen.beginPath()
+    pen.roundRect(x - 4, at, len, 12, 2)
+    pen.fill()
+    const w = (v) => (len * v) / 0.9
+    pen.fillStyle = rgba(TEAL, alpha)
+    pen.beginPath()
+    pen.roundRect(x - 4, at, alpha * w(mix(intact, broken, turn)), 12, 2)
+    pen.fill()
+    const seen = phase(time, AGAIN + 1.4, AGAIN + 2.4)
+    if (seen > 0) {
+      const m = x - 4 + w(broken)
+      pen.fillStyle = rgba(LCR, seen)
+      pen.fillRect(m - 1.2, at - 4, 2.4, 20)
+      text(pen, dir < 0 ? m + (narrow ? 6 : 8) : m - 2, dir < 0 ? at - 4 : at + 27, broken === intact ? view.L('LCR을 뒤섞어도 같음', 'same with LCR scrambled') : view.L('LCR을 뒤섞으면', 'with LCR scrambled'), seen, { size: 11, weight: 600, color: LCR.map((v) => v * 0.8) })
+    }
+    const name = view.L('HBB 발현 예측', 'Predicted HBB expression')
+    text(pen, narrow ? x + len + 2 : x + len + 6, at + 10.5, name, alpha, { size: 12, weight: 600 })
+  }
+
+  /* ---- 어텐션 층 ---- */
+  function vector(pen, x, y, w, h, v, color, alpha) {
+    v.forEach((a, d) => {
+      pen.fillStyle = rgba(color, alpha * clamp(a) * 0.92)
+      pen.fillRect(x, y + d * h, w, h - 0.7)
+    })
+  }
+  function attention(pen, time, view) {
+    const { L, W, cw, feat, fh, mid, ask, base, bar, out, dna, narrow } = P
+    const show = phase(time, FEAT, FEAT + 0.6)
+    if (show <= 0) return
+    const re = phase(time, AGAIN, AGAIN + 1.4) * (1 - phase(time, REST, REST + 0.8))
+    const { w, out: predicted } = attend(re)
+    text(pen, L, feat - 10, view.L('어텐션 층', 'Attention layer'), show, { size: 14, weight: 600 })
+    text(pen, W - L, feat - 10, view.L('칸마다 key 하나', 'one key per position'), show, { size: 11, align: 'right' })
+    const head = mix(-0.5, N, clamp((time - ASK[0]) / (ASK[1] - ASK[0])))
+    const asking = time > ASK[0] && time < ASK[1]
+    for (let i = 0; i < N; i++) {
+      const come = phase(time, FEAT + 0.2 + 0.02 * i, FEAT + 0.6 + 0.02 * i)
+      pen.fillStyle = `rgba(255,255,255,${come})`
+      pen.fillRect(L + i * cw + 0.6, feat - 1, cw - 1.2, DIM * fh + 1)
+      const hue = isEnh(i) ? LCR : i === HOME ? NEAR : INK
+      vector(pen, L + i * cw + 0.6, feat, cw - 1.2, fh, feature(i, re), re > 0.5 && isEnh(i) ? [130, 130, 130] : hue, come)
+      // 질의가 지난 칸에 가중치 막대가 선다.
+      const got = clamp(head - i)
+      const v = (w[i] / TOP) * bar * got
+      pen.fillStyle = rgba(isEnh(i) ? (re > 0.5 ? [130, 130, 130] : LCR) : i === HOME ? NEAR : [120, 138, 140], 1)
+      pen.fillRect(L + i * cw + 1.4, base - v, cw - 2.8, v)
+    }
+    pen.fillStyle = rgba(INK, 0.4 * show)
+    pen.fillRect(L, base, W - 2 * L, 1)
+
+    // 프로모터의 질의
+    const born = phase(time, FEAT + 1.2, FEAT + 1.9)
+    const back = phase(time, ASK[1], ASK[1] + 0.5)
+    if (born > 0) {
+      const at = asking || back > 0 ? mix(Math.min(N - 1, Math.max(0, head)), HOME, back) : HOME
+      const lead = clamp((time - (ASK[0] - 0.4)) / 0.4)
+      const i = asking || back > 0 ? at : mix(HOME, 0, lead * lead * (3 - 2 * lead))
+      const x = L + i * cw
+      if (asking) {
+        const k = Math.min(N - 1, Math.floor(head < 0 ? 0 : head))
+        pen.strokeStyle = rgba(DEEP, 1)
+        pen.lineWidth = 1.6
+        pen.strokeRect(L + k * cw, feat - 2, cw, DIM * fh + 3)
+      }
+      const qw = Math.max(cw, 11)
+      pen.fillStyle = rgba(MARK, born)
+      pen.beginPath()
+      pen.roundRect(x + cw / 2 - qw / 2 - 2.5, ask - 2.5, qw + 5, DIM * 5.4 + 5, 2.5)
+      pen.fill()
+      pen.fillStyle = `rgba(255,255,255,${born})`
+      pen.fillRect(x + cw / 2 - qw / 2, ask, qw, DIM * 5.4)
+      vector(pen, x + cw / 2 - qw / 2, ask, qw, 5.4, QUERY, INK, born)
+      const right = i > N - 12
+      text(pen, x + cw / 2 + (right ? -1 : 1) * (qw / 2 + 7), ask + 20, view.L('프로모터의 query', 'promoter’s query'), born, { size: 12, weight: 600, align: right ? 'right' : 'left' })
+    }
+    text(pen, W - L, base - bar - 3, view.L('가중치', 'weights'), phase(time, ASK[0] + 0.3, ASK[0] + 0.9), { size: 11, align: 'right' })
+
+    // 가중치만큼의 폭으로 값을 가져온다.
+    const x1 = mid(HOME)
+    const y0 = base + 2
+    const y1 = out - 3
+    for (let k = 0; k < N; k++) {
+      const i = N - 1 - k
+      const grow = phase(time, PULL + 0.02 * Math.abs(i - HOME), PULL + 1 + 0.03 * Math.abs(i - HOME))
+      if (grow <= 0) continue
+      const x0 = mid(i)
+      const width = Math.max(0.3, 30 * w[i])
+      const hue = isEnh(i) ? (re > 0.5 ? [130, 130, 130] : LCR) : i === HOME ? NEAR : [120, 138, 140]
+      pen.strokeStyle = rgba(hue, isEnh(i) || i === HOME ? 0.72 : 0.4)
+      pen.lineWidth = width
+      pen.beginPath()
+      const steps = 60
+      pen.lineJoin = 'round'
+      for (let s = 0; s <= steps; s++) {
+        const u = (grow * s) / steps
+        const bx = (1 - u) ** 3 * x0 + 3 * u * (1 - u) ** 2 * x0 + 3 * u * u * (1 - u) * x1 + u ** 3 * x1
+        const c0 = y0 + 40
+        const c1 = y0 + 8
+        const by = (1 - u) ** 3 * y0 + 3 * u * (1 - u) ** 2 * c0 + 3 * u * u * (1 - u) * c1 + u ** 3 * y1
+        pen[s ? 'lineTo' : 'moveTo'](bx, by)
+      }
+      pen.stroke()
+    }
+    const done = phase(time, PULL + 1.8, PULL + 2.6)
+    if (done > 0) gauge(pen, out, 1, INTACT.out, BROKEN.out, done, time, view)
+  }
+
+  function paint(pen, time, view) {
+    const { W, H } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    // 어텐션이 나오기 전에는 그림을 화면 가운데에 둔다.
+    pen.save()
+    pen.translate(0, 120 * (1 - phase(time, FEAT - 0.9, FEAT)))
+    convolution(pen, time, view)
+    locus(pen, time, view)
+    attention(pen, time, view)
+    pen.restore()
+  }
+
+  window.checkScene = () => ({ HOME, ENH, conv: CONV, intact: INTACT.out, broken: BROKEN.out, lcr: ENH.reduce((s, e) => s + INTACT.w[e], 0), self: INTACT.w[HOME], sum: INTACT.w.reduce((a, b) => a + b) })
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 548] : [722, 512]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < 3) return L('β-글로빈 유전자 HBB의 발현은 54 kb 떨어진 LCR의 인핸서가 조절한다. 같은 DNA를 두 가지 방식으로 읽는다.', 'Enhancers in the LCR, 54 kb away, control the β-globin gene HBB. Two kinds of network read the same DNA.')
+      if (time < 9.4) return L('합성곱은 층마다 옆 칸 몇 개만 읽는다. LCR의 정보(주황)는 한 층에 조금씩만 옆으로 번진다.', 'A convolution reads only a few neighbors, so each layer carries the LCR signal (orange) just a little further sideways.')
+      if (time < FEAT + 0.2) return L('마지막 층에서도 HBB 프로모터 칸은 20 kb까지만 본다. LCR의 정보는 이 칸에 들어오지 않는다.', 'Even in the last layer, the HBB promoter position sees only 20 kb. Nothing from the LCR has reached it.')
+      if (time < PULL) return L('어텐션에서는 프로모터가 query 하나를 내고 모든 칸의 key와 견준다. 많이 닮은 칸일수록 가중치가 크다.', 'In attention, the promoter sends out one query and compares it with the key at every position. A closer match gets a larger weight.')
+      if (time < MIX[0] - 0.2) return L('프로모터는 가중치만큼 각 칸의 value를 가져온다. 54 kb 떨어진 LCR도 한 층 만에 닿는다.', 'The promoter then collects values in proportion to those weights. The LCR, 54 kb away, is reached in a single layer.')
+      if (time < REST) return L('LCR 서열을 뒤섞고 다시 계산한다. 합성곱의 예측은 그대로이고 어텐션의 예측만 내려간다.', 'Scramble the LCR and run both again. The convolution’s prediction stays the same; only the attention prediction falls.')
+      return L('어텐션은 거리와 관계없이 두 자리를 바로 잇는다. 특징값과 가중치는 모의 데이터이고, 큰 가중치가 실제 조절의 증거는 아니다.', 'Attention links two positions directly, whatever the distance. Features and weights are simulated, and a large weight is not proof of regulation.')
+    },
+    alt: ({ L }) =>
+      L(
+        '베타글로빈 유전자좌를 합성곱 층과 어텐션 층이 함께 읽는다. 합성곱에서는 54 kb 떨어진 LCR의 정보가 HBB 프로모터에 닿지 못한다. 어텐션에서는 프로모터의 query가 LCR의 key와 맞아 큰 가중치를 얻고 그 value를 바로 가져온다. LCR을 뒤섞으면 어텐션의 예측만 내려간다.',
+        'Convolution layers and an attention layer read the same beta-globin locus. Through convolutions, the signal from the LCR 54 kb away never reaches the HBB promoter. In attention, the promoter query matches the LCR keys, gives them large weights and collects their values directly. When the LCR is scrambled, only the attention prediction falls.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>
