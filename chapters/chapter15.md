@@ -83,6 +83,14 @@ Now imagine you're comparing unaffected tissue to samples from patients with a m
 
 Bulk RNA-seq shows a 25% decrease in gene X expression. But gene X expression *in individual cells* hasn't changed at all! The change is entirely due to altered cell type proportions. This is called a "composition effect," and it confounds thousands of published bulk studies.
 
+<iframe src="../assets/animations/composition-effect.html" title="A bulk average falls because the cell proportions change, not the expression in each cell" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
+
+![A bulk average falls because the cell proportions change, not the expression in each cell](../assets/animations/composition-effect.png)
+
+</iframe>
+
+The animation uses the numbers from this example. Bulk RNA-seq mixes the mRNA of all cells in one tube, so its value is the total shared equally among the cells: 40 copies in the unaffected tissue and 30 in the affected tissue. When the same mRNA is counted cell by cell, every Type A cell still has 50 copies and every Type B cell has none. Only the proportions of the two cell types differ.
+
 ### 15.1.3 The Single-Cell Solution
 
 Single-cell RNA-seq solves this by measuring each cell independently. For the same sample, you'd get:
@@ -149,6 +157,14 @@ The most widely used platform, 10x Genomics Chromium, works like this:
 - UMI (Unique Molecular Identifier) distinguishes PCR duplicates from true biological copies
 
 The advantage of this system: you can sequence 10,000 cells in one lane, and the barcodes tell you which reads came from which cell. No manual cell sorting required.
+
+<iframe src="../assets/animations/droplet-barcoding.html" title="A droplet gives every RNA of one cell the same barcode, and the barcode sorts the reads by cell" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+
+![A droplet gives every RNA of one cell the same barcode, and the barcode sorts the reads by cell](../assets/animations/droplet-barcoding.png)
+
+</iframe>
+
+The animation follows eleven mRNA molecules from three cells. Inside each droplet, the mRNA binds to the primers of one bead and is copied into cDNA that carries the barcode of that bead and a UMI. All cDNA is then mixed in one tube, and the reads come out in mixed order. Grouping them by barcode separates the cells again, and reads that share the barcode, the gene and the UMI are counted once. The result is one column of the count matrix per cell. The molecules and counts are a small invented example.
 
 ### 15.2.3 Technical Specifications
 
@@ -561,6 +577,14 @@ UMAP takes the 20–50 PCs and projects them down to 2 dimensions for visualizat
 Cells form distinct clusters in UMAP space. Each cluster often corresponds to a cell type or cell state.
 
 > **Biological analogy:** Cell clustering and UMAP are like sorting a mixed population of cells under a microscope — cells that behave similarly cluster together, revealing hidden subpopulations you couldn't see in bulk experiments. The UMAP plot is your map of the cell states.
+
+<iframe src="../assets/animations/cell-map.html" title="Columns of a count matrix become dots, and dots of similar cells gather into groups on a map" loading="lazy" style="display:block;width:100%;height:577px;margin:1.5em 0 1em;border:0">
+
+![Columns of a count matrix become dots, and dots of similar cells gather into groups on a map](../assets/animations/cell-map.png)
+
+</iframe>
+
+The animation runs these steps on simulated data with 90 cells and 60 genes, of which eight genes are shown. One dot is one cell. Each cell is linked to its most similar neighbors, using the values reduced by PCA. UMAP then pulls linked dots together and pushes the others apart until three groups appear. Marker genes show which cell type each group is, and the same grouping reorders the columns of the matrix. Which cells sit next to each other is informative, but the direction of the map and the distances between groups should not be over-interpreted.
 
 ### 15.6.6 Clustering: Grouping Similar Cells
 

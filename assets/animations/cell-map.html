@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the columns of a count matrix become a map of cells</title>
+</head>
+<body>
+<noscript><img src="cell-map.png" alt="A count matrix sorted by cell type, and a map in which one dot is one cell" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 15.6.5절. 발현 행렬의 열이 세포 지도(UMAP)가 되는 과정.
+ *
+ * 행렬의 한 열이 내려와 점 하나가 된다. 발현이 비슷한 세포끼리 선으로 잇고, 이어진 점은 당기고
+ * 나머지는 밀어내면 세 무리가 드러난다. 마커 유전자로 색을 칠하면 무리가 어떤 세포인지 알 수 있다.
+ *
+ * 자료는 모의로 만든 세포 90개, 유전자 60개다. 분석은 실제로 계산한다. 총량 정규화와 로그 변환,
+ * PCA 8개 성분, 최근접 이웃 8개, UMAP의 가중치와 목적 함수를 쓴다. 다만 UMAP이 표본으로 어림하는
+ * 밀어내는 힘은 모든 쌍에서 바로 더한다. 무리는 세포 종류를 보지 않고 이웃 그래프에서 찾는다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const DEEP = [214, 150, 20]
+  const GREY = [150, 162, 164]
+  const HUE = [[92, 126, 178], [58, 142, 128], [214, 106, 84]]
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const blend = (a, b, t) => a.map((v, i) => Math.round(mix(v, b[i], t)))
+  const TAU = Math.PI * 2
+
+  /* ---- 모의 자료와 분석 ---- */
+
+  const SHOWN = ['CD3D', 'CD3E', 'CD19', 'MS4A1', 'CD68', 'CD14', 'ACTB', 'GAPDH']
+  const TYPES = [
+    { genes: [0, 1], n: 38, name: ['T 세포', 'T cells'] },
+    { genes: [2, 3], n: 22, name: ['B 세포', 'B cells'] },
+    { genes: [4, 5], n: 30, name: ['대식세포', 'Macrophages'] },
+  ]
+  const N = 90
+  const NG = 60
+  const K = 8
+
+  const data = (() => {
+    const random = seeded(15)
+    const poisson = (m) => {
+      const stop = Math.exp(-m)
+      let n = 0
+      for (let p = random(); p > stop; p *= random()) n++
+      return n
+    }
+    const own = [[0, 2.6], [0, 1.7], [1, 1.1], [1, 2.4], [2, 2.6], [2, 1.7]]
+    const mean = Array.from({ length: NG }, (_, g) => {
+      if (g < 6) return [0, 1, 2].map((t) => (t === own[g][0] ? own[g][1] : 0.04))
+      if (g < 8) return Array(3).fill(g === 6 ? 7 : 4)
+      if (g < 44) return [0, 1, 2].map((t) => (t === g % 3 ? 0.6 + 1.5 * random() : 0.1))
+      return Array(3).fill(0.2 + 1.2 * random())
+    })
+    // 바코드가 읽힌 순서는 세포 종류와 관계없다.
+    const type = TYPES.flatMap((t, i) => Array(t.n).fill(i)).map((t) => [random(), t]).sort((a, b) => a[0] - b[0]).map(([, t]) => t)
+    const count = type.map((t) => {
+      const size = 0.6 + 0.9 * random()
+      return mean.map((m) => poisson(m[t] * size))
+    })
+    // 정규화와 로그 변환
+    const total = count.map((c) => c.reduce((a, b) => a + b, 0))
+    const mid = [...total].sort((a, b) => a - b)[N / 2]
+    const X = count.map((c, i) => c.map((v) => Math.log(1 + (v * mid) / total[i])))
+    for (let g = 0; g < NG; g++) {
+      const m = X.reduce((s, x) => s + x[g], 0) / N
+      for (const x of X) x[g] -= m
+    }
+    // PCA. 세포 사이의 내적 행렬에서 고유벡터를 하나씩 구한다.
+    const G = X.map((a) => X.map((b) => a.reduce((s, v, g) => s + v * b[g], 0)))
+    const pcs = []
+    for (let c = 0; c < 8; c++) {
+      let v = Array.from({ length: N }, () => random() - 0.5)
+      let size = 0
+      for (let it = 0; it < 120; it++) {
+        const w = G.map((row) => row.reduce((s, q, j) => s + q * v[j], 0))
+        size = Math.hypot(...w)
+        v = w.map((q) => q / size)
+      }
+      pcs.push(v.map((q) => q * Math.sqrt(size)))
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) G[i][j] -= size * v[i] * v[j]
+    }
+    const dist = (i, j) => Math.hypot(...pcs.map((p) => p[i] - p[j]))
+    // 최근접 이웃과 UMAP의 가중치
+    const near = type.map((_, i) => type.map((_, j) => [dist(i, j), j]).filter(([, j]) => j !== i).sort((a, b) => a[0] - b[0]).slice(0, K))
+    const W = type.map(() => new Float64Array(N))
+    near.forEach((list, i) => {
+      const rho = list[0][0]
+      let lo = 0
+      let hi = 50
+      for (let it = 0; it < 40; it++) {
+        const s = (lo + hi) / 2
+        const sum = list.reduce((a, [d]) => a + Math.exp(-(d - rho) / s), 0)
+        if (sum > Math.log2(K)) hi = s
+        else lo = s
+      }
+      for (const [d, j] of list) W[i][j] = Math.exp(-(d - rho) / hi)
+    })
+    const links = []
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      const w = W[i][j] + W[j][i] - W[i][j] * W[j][i]
+      if (w > 0) links.push([i, j, w])
+    }
+    // 이어진 덩어리가 무리다.
+    const group = Array(N).fill(-1)
+    let groups = 0
+    for (let i = 0; i < N; i++) {
+      if (group[i] >= 0) continue
+      const stack = [i]
+      group[i] = groups
+      while (stack.length) {
+        const q = stack.pop()
+        for (const [a, b] of links) for (const [u, v] of [[a, b], [b, a]]) if (u === q && group[v] < 0) {
+          group[v] = groups
+          stack.push(v)
+        }
+      }
+      groups++
+    }
+    // 무리마다 어느 마커가 높은지 보고 세포 종류를 정한다.
+    const named = Array.from({ length: groups }, (_, q) => {
+      const score = TYPES.map((t) => t.genes.reduce((s, g) => s + count.reduce((a, c, i) => a + (group[i] === q ? c[g] : 0), 0), 0))
+      return score.indexOf(Math.max(...score))
+    })
+    const label = group.map((q) => named[q])
+    const order = label.map((q, i) => [q, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    const sorted = []
+    order.forEach(([, i], at) => (sorted[i] = at))
+    const top = SHOWN.map((_, g) => Math.max(...count.map((c) => c[g])))
+    return { count, type, near, links, groups, label, sorted, top }
+  })()
+
+  const PICK = data.label.findIndex((q, i) => q === 0 && i > 30 && data.count[i][0] > 1 && data.count[i][1] > 1)
+  const FRIENDS = data.near[PICK].map(([, j]) => j)
+
+  /** UMAP의 목적 함수를 따라 점을 옮긴 기록. wide는 지도의 가로세로 비율이다. */
+  function layout(wide) {
+    const A = 0.583
+    const B = 1.334
+    const STEPS = 260
+    const random = seeded(4)
+    const deg = Array(N).fill(0)
+    for (const [i, j, w] of data.links) {
+      deg[i] += w
+      deg[j] += w
+    }
+    const hx = wide > 1 ? 11 : 5.2
+    const hy = hx / wide
+    let at = Array.from({ length: N }, (_, i) => [((i + 0.5) / N - 0.5) * 2 * hx, (random() - 0.5) * 2 * hy])
+    const log = [at]
+    for (let step = 0; step < STEPS; step++) {
+      const rate = 0.09 * (1 - step / STEPS)
+      const f = at.map(([x, y]) => [-0.06 * x / wide, -0.06 * y * Math.max(1, wide)])
+      for (const [i, j, w] of data.links) {
+        const dx = at[j][0] - at[i][0]
+        const dy = at[j][1] - at[i][1]
+        const d2 = Math.max(1e-4, dx * dx + dy * dy)
+        const p = (2 * A * B * d2 ** (B - 1) * w) / (1 + A * d2 ** B)
+        f[i][0] += 2 * p * dx
+        f[i][1] += 2 * p * dy
+        f[j][0] -= 2 * p * dx
+        f[j][1] -= 2 * p * dy
+      }
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (i !== j) {
+        const dx = at[i][0] - at[j][0]
+        const dy = at[i][1] - at[j][1]
+        const d2 = 0.001 + dx * dx + dy * dy
+        const p = ((2 * B) / (d2 * (1 + A * d2 ** B))) * ((5 * (deg[i] + deg[j])) / N) * 0.5
+        f[i][0] += p * dx
+        f[i][1] += p * dy
+      }
+      const cap = 4
+      at = at.map(([x, y], i) => [x + rate * Math.max(-cap, Math.min(cap, f[i][0])), y + rate * Math.max(-cap, Math.min(cap, f[i][1]))])
+      log.push(at)
+    }
+    return { log, hx, hy }
+  }
+
+  // 시각(초)
+  const T = { pick: 3.4, all: 6.4, near: 9.6, graph: 13.4, move: 15.2, still: 22.6, mark: 23.4, step: 2.0, sort: 29.8, end: 34 }
+
+  let P
+  let cacheOf = {}
+  function setup({ narrow }) {
+    const W = narrow ? 350 : 722
+    const H = narrow ? 560 : 478
+    const m = narrow ? { x: 52, y: 48, w: 3.2, h: 13 } : { x: 70, y: 48, w: 7, h: 13 }
+    const map = narrow ? { x: 8, y: 178, w: 334, h: 372 } : { x: 18, y: 176, w: 686, h: 290 }
+    const key = narrow ? 'narrow' : 'wide'
+    if (!cacheOf[key]) {
+      const { log, hx, hy } = layout(map.w / map.h)
+      const pad = 30
+      const raw = ([x, y]) => [map.x + map.w / 2 + (x / hx) * (map.w / 2 - 14), map.y + map.h / 2 + 9 + (y / hy) * (map.h / 2 - 25)]
+      // UMAP의 방향에는 뜻이 없으므로 가장 긴 쪽을 지도의 긴 쪽에 맞춘다.
+      const end = log[log.length - 1]
+      const [mx, my] = [0, 1].map((k) => end.reduce((s, p) => s + p[k], 0) / N)
+      const [sxx, syy, sxy] = end.reduce(([a, b, c], [x, y]) => [a + (x - mx) ** 2, b + (y - my) ** 2, c + (x - mx) * (y - my)], [0, 0, 0])
+      let turn = -0.5 * Math.atan2(2 * sxy, sxx - syy) + (narrow ? Math.PI / 2 : 0)
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+      if (Math.abs(turn) > Math.PI / 2) turn -= Math.sign(turn) * Math.PI
+      const spin = ([x, y]) => [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)]
+      const last = end.map(spin)
+      const xs = last.map((p) => p[0])
+      const ys = last.map((p) => p[1])
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+      const s = Math.min((map.w - 2 * pad) / (x1 - x0), (map.h - 78) / (y1 - y0))
+      const place = ([x, y]) => [map.x + map.w / 2 + (x - (x0 + x1) / 2) * s, map.y + map.h / 2 + 18 + (y - (y0 + y1) / 2) * s]
+      cacheOf[key] = log.map((frame, k) => {
+        const t = k / (log.length - 1)
+        const e = t * t * (3 - 2 * t)
+        return frame.map((p) => {
+          const a = raw(p)
+          const b = place(spin(p))
+          return [mix(a[0], b[0], e), mix(a[1], b[1], e)]
+        })
+      })
+    }
+    P = { W, H, m, map, narrow, r: narrow ? 5 : 6, log: cacheOf[key] }
+  }
+
+  function dots(time) {
+    // 처음에 크게 움직이고 끝으로 갈수록 천천히 자리를 잡는다.
+    const t = clamp((time - T.move) / (T.still - T.move))
+    const k = (P.log.length - 1) * mix(t * t, t, 0.45)
+    const i = Math.min(P.log.length - 2, Math.floor(k))
+    return P.log[i].map((p, n) => [mix(p[0], P.log[i + 1][n][0], k - i), mix(p[1], P.log[i + 1][n][1], k - i)])
+  }
+
+  function text(pen, s, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', alpha = 1 } = {}) {
+    if (alpha <= 0) return
+    pen.save()
+    pen.globalAlpha *= alpha
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = color
+    pen.fillText(s, x, y)
+    pen.restore()
+  }
+
+  /* ---- 발현 행렬 ---- */
+
+  const shade = (g, i) => Math.log(1 + data.count[i][g]) / Math.log(1 + data.top[g])
+  const colX = (i, time) => {
+    const e = phase(time, T.sort + 0.006 * data.sorted[i], T.sort + 1.6 + 0.006 * data.sorted[i])
+    return P.m.x + P.m.w * mix(i, data.sorted[i], e)
+  }
+  function column(pen, i, x, y, w, h, alpha = 1) {
+    for (let g = 0; g < SHOWN.length; g++) {
+      const v = shade(g, i)
+      if (!v) continue
+      pen.fillStyle = rgba(TEAL, alpha * mix(0.2, 1, v))
+      pen.fillRect(x, y + g * h, w, h - (h > 6 ? 1 : 0))
+    }
+  }
+
+  function drawMatrix(pen, time, view) {
+    const { m, narrow } = P
+    const { L } = view
+    const alpha = phase(time, 0, 0.7)
+    const wide = N * m.w
+    const tall = SHOWN.length * m.h
+    pen.save()
+    pen.globalAlpha = alpha
+    text(pen, L('발현 행렬', 'Count matrix'), narrow ? 8 : 18, 24, { size: 14 })
+    text(pen, L('한 열이 세포 하나', 'One column is one cell'), m.x + wide, 24, { size: 12.5, weight: 400, align: 'right' })
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 12
+    pen.shadowOffsetY = 3
+    pen.fillStyle = '#fff'
+    pen.fillRect(m.x - 2, m.y - 2, wide + 4, tall + 4)
+    pen.restore()
+    SHOWN.forEach((g, i) => {
+      const own = TYPES.findIndex((t) => t.genes.includes(i))
+      const on = own < 0 ? 0 : markOn(own, time)
+      if (on > 0) {
+        pen.fillStyle = rgba(MARK, 0.55 * on)
+        pen.fillRect(narrow ? 6 : 14, m.y + i * m.h, m.x + wide + 2 - (narrow ? 6 : 14), m.h)
+      }
+      text(pen, g, m.x - 7, m.y + i * m.h + 10.5, { size: narrow ? 11 : 12, align: 'right' })
+    })
+    for (let i = 0; i < N; i++) column(pen, i, colX(i, time), m.y, m.w - (narrow ? 0.4 : 0.8), m.h)
+    // 비교하는 자리와 찾은 이웃
+    const seek = clamp((time - T.near) / 1.9)
+    const fade = 1 - phase(time, T.graph + 0.2, T.graph + 1)
+    const frame = (i, a, deep) => {
+      pen.strokeStyle = rgba(deep ? INK : DEEP, a)
+      pen.lineWidth = deep ? 2 : 1.8
+      pen.strokeRect(m.x + i * m.w - 1, m.y - 3, m.w + 1.2, tall + 6)
+      pen.fillStyle = rgba(MARK, 0.28 * a)
+      pen.fillRect(m.x + i * m.w - 1, m.y - 3, m.w + 1.2, tall + 6)
+    }
+    const picked = phase(time, T.pick, T.pick + 0.4) * fade
+    if (seek > 0 && fade > 0) {
+      for (const j of FRIENDS) if (seek * N > j) frame(j, fade)
+      if (seek < 1) frame(seek * (N - 1), 0.7)
+    }
+    if (picked > 0) frame(PICK, picked, true)
+    // 무리의 색 띠
+    const band = phase(time, T.sort + 1.5, T.sort + 2.2)
+    if (band > 0) {
+      let from = 0
+      TYPES.forEach((t, q) => {
+        const n = data.label.filter((l) => l === q).length
+        pen.fillStyle = rgba(HUE[q], band)
+        pen.fillRect(m.x + from * m.w + 1, m.y - 9, n * m.w - 2, 5)
+        from += n
+      })
+    }
+    pen.restore()
+  }
+
+  /* ---- 세포 지도 ---- */
+
+  const markAt = (q) => T.mark + T.step * q
+  const markOn = (q, time) => phase(time, markAt(q), markAt(q) + 0.35) * (1 - phase(time, markAt(q) + T.step - 0.35, markAt(q) + T.step))
+  /** 점의 색. 마커의 발현으로 칠한 뒤 무리의 색으로 정한다. */
+  function paintOf(i, time) {
+    let c = GREY
+    TYPES.forEach((t, q) => {
+      const on = markOn(q, time)
+      if (on > 0) c = blend(c, HUE[q], on * Math.max(...t.genes.map((g) => shade(g, i))))
+    })
+    const q = data.label[i]
+    return blend(c, HUE[q], phase(time, markAt(q) + 1.0, markAt(q) + 1.6))
+  }
+
+  function drawMap(pen, time, view) {
+    const { m, map, r, narrow } = P
+    const { L } = view
+    const spots = dots(time)
+    const show = phase(time, T.pick - 0.2, T.pick + 0.5)
+    pen.save()
+    pen.globalAlpha = show
+    pen.shadowColor = 'rgba(28,52,56,0.16)'
+    pen.shadowBlur = 12
+    pen.shadowOffsetY = 3
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(map.x, map.y, map.w, map.h, 4)
+    pen.fill()
+    pen.restore()
+    text(pen, L('점 하나가 세포 하나', 'One dot is one cell'), map.x + 11, map.y + 20, { alpha: show, size: 13 })
+    text(pen, L('모의 데이터', 'Simulated data'), map.x + map.w - 11, map.y + 20, { alpha: show, size: 12, weight: 400, align: 'right' })
+
+    // 이웃을 잇는 선
+    const web = phase(time, T.graph, T.graph + 1.4) * (1 - 0.6 * phase(time, T.still - 1, T.still + 0.6))
+    if (web > 0) for (const [i, j, w] of data.links) {
+      pen.strokeStyle = rgba(TEAL, web * mix(0.12, 0.42, w))
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(...spots[i])
+      pen.lineTo(...spots[j])
+      pen.stroke()
+    }
+    const calm = 1 - phase(time, T.still - 0.6, T.still + 0.6)
+    FRIENDS.forEach((j) => {
+      const at = T.near + (1.9 * j) / N
+      const go = phase(time, at, at + 0.5)
+      if (go <= 0 || calm <= 0) return
+      pen.strokeStyle = rgba(DEEP, calm)
+      pen.lineWidth = 2
+      pen.beginPath()
+      pen.moveTo(...spots[PICK])
+      pen.lineTo(mix(spots[PICK][0], spots[j][0], go), mix(spots[PICK][1], spots[j][1], go))
+      pen.stroke()
+    })
+
+    // 열이 내려와 점이 된다.
+    for (let i = 0; i < N; i++) {
+      const start = i === PICK ? T.pick + 0.6 : T.all + (1.7 * i) / N
+      const e = phase(time, start, start + (i === PICK ? 1.7 : 1.1))
+      if (e <= 0) continue
+      const [x, y] = spots[i]
+      if (e < 1) {
+        const w = mix(m.w, 2 * r, e)
+        const h = mix(m.h, (2 * r) / SHOWN.length, e)
+        const cx = mix(m.x + (i + 0.5) * m.w, x, e)
+        const cy = mix(m.y + (SHOWN.length * m.h) / 2, y, phase(e, 0, 1))
+        pen.save()
+        pen.globalAlpha = 1 - phase(e, 0.7, 1)
+        pen.fillStyle = '#fff'
+        pen.fillRect(cx - w / 2, cy - 4 * h, w, 8 * h)
+        column(pen, i, cx - w / 2, cy - 4 * h, w, h)
+        pen.strokeStyle = rgba(i === PICK ? INK : GREY, 0.9)
+        pen.lineWidth = 1
+        pen.strokeRect(cx - w / 2, cy - 4 * h, w, 8 * h)
+        pen.restore()
+      }
+      const seen = phase(e, 0.7, 1)
+      if (seen <= 0) continue
+      pen.globalAlpha = seen
+      pen.fillStyle = rgba(paintOf(i, time))
+      pen.strokeStyle = '#fff'
+      pen.lineWidth = 1.2
+      pen.beginPath()
+      pen.arc(x, y, r, 0, TAU)
+      pen.fill()
+      pen.stroke()
+      const ring = i === PICK ? 1 : FRIENDS.includes(i) ? phase(time, T.near + (1.9 * i) / N + 0.3, T.near + (1.9 * i) / N + 0.6) : 0
+      if (ring * calm > 0) {
+        pen.strokeStyle = rgba(i === PICK ? INK : DEEP, ring * calm)
+        pen.lineWidth = 2.2
+        pen.beginPath()
+        pen.arc(x, y, r + 1.5, 0, TAU)
+        pen.stroke()
+      }
+      pen.globalAlpha = 1
+    }
+
+    // 무리의 이름
+    TYPES.forEach((t, q) => {
+      const alpha = phase(time, markAt(q) + 1.0, markAt(q) + 1.6)
+      if (alpha <= 0) return
+      const own = spots.filter((_, i) => data.label[i] === q)
+      const x = own.reduce((s, p) => s + p[0], 0) / own.length
+      const y = Math.min(...own.map((p) => p[1])) - r - 8
+      const name = L(...t.name)
+      pen.save()
+      pen.font = `600 ${narrow ? 14 : 15}px ${P.font}`
+      pen.textAlign = 'center'
+      pen.lineWidth = 5
+      pen.lineJoin = 'round'
+      pen.globalAlpha = alpha
+      pen.strokeStyle = 'rgba(255,255,255,0.95)'
+      pen.strokeText(name, x, y)
+      pen.fillStyle = rgba(HUE[q].map((v) => Math.round(v * 0.82)))
+      pen.fillText(name, x, y)
+      pen.restore()
+    })
+  }
+
+  conceptAnimation({
+    seconds: T.end,
+    size: ({ narrow }) => (narrow ? [350, 560] : [722, 478]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint(pen, time, view) {
+      pen.globalAlpha = 1
+      pen.fillStyle = '#e9eeee'
+      pen.fillRect(0, 0, P.W, P.H)
+      drawMatrix(pen, time, view)
+      drawMap(pen, time, view)
+    },
+    caption(time, { L }) {
+      if (time < T.pick) return L('발현 행렬의 한 열에는 세포 하나의 발현이 들어 있다. 색이 진할수록 mRNA가 많고, 세포는 읽힌 순서대로 놓여 있다. 유전자는 일부만 그렸다.', 'Each column of the count matrix holds the expression of one cell. Darker means more mRNA, and the cells stand in the order they were read. Only a few genes are drawn.')
+      if (time < T.all) return L('열 하나를 점 하나로 바꾼다. 유전자마다 값이 하나씩 있으므로 이 점은 원래 차원이 아주 높은 공간에 있다.', 'One column becomes one dot. It has one value per gene, so it really lies in a space with a very large number of dimensions.')
+      if (time < T.near) return L('모든 세포를 점으로 바꾸어 우선 아무 자리에나 놓는다.', 'All cells become dots. Their first positions mean nothing yet.')
+      if (time < T.graph) return L('세포 하나를 나머지와 비교해 발현이 가장 비슷한 이웃을 찾는다. 비교에는 PCA로 줄인 전체 유전자의 값을 쓴다.', 'One cell is compared with all others to find its most similar neighbors. The comparison uses all genes, reduced by PCA.')
+      if (time < T.move) return L('모든 세포에서 이웃을 찾아 선으로 잇는다.', 'The same is done for every cell, and neighbors are linked.')
+      if (time < T.mark) return L('UMAP은 이어진 점을 끌어당기고 이어지지 않은 점을 밀어낸다. 흩어져 있던 비슷한 세포가 한곳에 모인다.', 'UMAP pulls linked dots together and pushes the others apart. Similar cells that were scattered gather in one place.')
+      if (time < T.sort) return L('마커 유전자의 발현으로 점을 칠하면 무리마다 어떤 세포인지 알 수 있다.', 'Coloring the dots by marker genes shows which cell type each group is.')
+      return L('행렬의 열을 무리별로 다시 놓으면 무리마다 다른 유전자가 켜져 있는 것이 보인다. 세포는 그대로이고 순서만 바뀌었다.', 'Placing the columns by group shows that each group has different genes switched on. The cells are the same, and only their order changed.')
+    },
+    alt: ({ L }) =>
+      L(
+        '발현 행렬의 열이 하나씩 내려와 점이 된다. 발현이 비슷한 세포끼리 선으로 이어지고, 이어진 점이 모여 세 무리가 된다. 마커 유전자로 칠하면 T 세포, B 세포, 대식세포로 나뉜다. 모의 데이터다.',
+        'The columns of a count matrix come down one by one and become dots. Cells with similar expression are linked, and linked dots gather into three groups. Marker genes show that they are T cells, B cells and macrophages. The data are simulated.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

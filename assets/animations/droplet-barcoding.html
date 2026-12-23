@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a droplet gives every RNA of one cell the same barcode</title>
+</head>
+<body>
+<noscript><img src="droplet-barcoding.png" alt="Sequencing reads sorted by cell barcode, and the count matrix made from them" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 15.2.2절. 액적 기반 scRNA-seq.
+ *
+ * 칩에서 세포 하나와 비드 하나가 물방울에 함께 갇힌다. 세포가 녹으면 mRNA가 비드의 프라이머에 붙고,
+ * 역전사가 바코드와 UMI가 달린 cDNA를 만든다. 물방울을 깨면 모두 한 관에 섞이지만, 리드를 바코드로
+ * 나누면 세포별로 돌아온다. UMI가 같은 PCR 사본은 하나로 센다. 처음 세포 안에 있던 분자 11개를
+ * 끝까지 따라간다. 색은 바코드이고, 노란색은 지금 읽거나 만드는 부분이다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84], U: [214, 106, 84] }
+  const HUE = [[92, 126, 178], [58, 142, 128], [214, 106, 84]]
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const tint = (c, t) => c.map((v) => Math.round(mix(255, v, t)))
+  const MONO = "ui-monospace, Menlo, Consolas, monospace"
+  const TAU = Math.PI * 2
+
+  const CODE = ['AGTCCATGTTGCACAA', 'CTAGGTACACCTTGAG', 'GCATTGACGGATCTCT']
+  const GENES = ['CD3E', 'MS4A1', 'CD14', 'ACTB']
+
+  /* 분자 11개. [세포, 유전자] */
+  const MOL = [[0, 0], [0, 3], [0, 0], [0, 3], [1, 1], [1, 3], [1, 1], [2, 3], [2, 2], [2, 3], [2, 3]].map(([cell, gene]) => ({ cell, gene }))
+  const random = seeded(29)
+  MOL.forEach((m, i) => {
+    m.umi = Array.from({ length: 12 }, () => 'ACGT'[Math.floor(4 * random())]).join('')
+    m.nth = MOL.slice(0, i).filter((o) => o.cell === m.cell).length
+  })
+  /* PCR 사본을 더한 리드 14개. 관에 섞였을 때의 순서는 세포와 관계없다. */
+  const READ = [
+    ...MOL.map((m, i) => ({ ...m, mol: i, copy: false })),
+    ...[2, 5, 8].map((i) => ({ ...MOL[i], mol: i, copy: true })),
+  ]
+  const MIXED = [7, 4, 0, 13, 5, 10, 2, 8, 6, 11, 1, 9, 12, 3]
+  MIXED.forEach((r, row) => (READ[r].mixed = row))
+  READ.map((r, i) => [r.cell, r.mol, r.copy, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).forEach((k, row) => (READ[k[3]].sorted = row))
+  READ.filter((r) => !r.copy).sort((a, b) => a.sorted - b.sorted).forEach((r, row) => (r.final = row))
+  READ.filter((r) => r.copy).forEach((r) => (r.final = READ[r.mol].final))
+  const COUNT = GENES.map((_, g) => [0, 1, 2].map((c) => MOL.filter((m) => m.cell === c && m.gene === g).length))
+
+  // 시각(초)
+  const T = { grow: 5.3, lyse: 8.0, bind: 8.2, panel: 11.4, rt: 13.2, rtEnd: 17.0, burst: 18.4, pool: 18.9, pcr: 20.9, list: 22.6, sort: 25.4, umi: 28.4, count: 31.0, end: 35 }
+  const SPEED = 52
+  const PINCH = [4.4, 3.3, 2.2] // 물방울이 떨어져 나오는 때. 앞서 나온 물방울이 오른쪽에 있다
+
+  let P
+  function setup({ narrow }) {
+    const W = narrow ? 350 : 722
+    const H = narrow ? 560 : 440
+    const k = narrow ? 0.76 : 1
+    const drop = narrow ? [[92, 116], [258, 116], [175, 302]] : [[125, 158], [361, 158], [597, 158]]
+    const chip = narrow ? { x: -118, y: 60, s: 0.86 } : { x: -118, y: -106, s: 1.42 }
+    const panel = narrow ? { x: 8, y: 418, w: 334, h: 128, x0: 18, step: 6.72, font: 11 } : { x: 26, y: 300, w: 670, h: 122, x0: 46, step: 13, font: 14 }
+    const tube = narrow ? { x: 175, y: 120, w: 150, h: 300 } : { x: 361, y: 60, w: 156, h: 330 }
+    const list = narrow ? { x: 34, y: 58, gap: 19.4, font: 11, code: 112, umi: 85, rna: 62, h: 15, group: 9 } : { x: 54, y: 72, gap: 23, font: 11.5, code: 120, umi: 93, rna: 74, h: 17, group: 13 }
+    const grid = narrow ? { x: 84, y: 388, w: 76, h: 33 } : { x: 474, y: 128, w: 74, h: 56 }
+    P = { W, H, k, drop, chip, panel, tube, list, grid, narrow }
+    // 관 안에 흩어진 자리
+    const r = seeded(8)
+    P.pool = READ.map((read, i) => {
+      const row = MIXED.indexOf(i)
+      return { x: tube.x + (row % 2 ? 1 : -1) * tube.w * (0.12 + 0.1 * r()), y: tube.y + tube.h * (0.27 + 0.044 * row), a: (r() - 0.5) * 1.5 }
+    })
+  }
+
+  /* ---- 작은 그림들 ---- */
+
+  /** mRNA 한 가닥. 가운데가 (x, y)이고 +쪽 끝이 poly(A) 꼬리다. */
+  function strand(pen, x, y, a, s, alpha) {
+    if (alpha <= 0) return
+    pen.save()
+    pen.translate(x, y)
+    pen.rotate(a)
+    pen.scale(s, s)
+    pen.strokeStyle = rgba(INK, 0.85 * alpha)
+    pen.lineWidth = 2
+    pen.lineCap = 'round'
+    pen.beginPath()
+    for (let i = 0; i <= 22; i++) pen.lineTo(i - 13, 2.6 * Math.sin(i * 0.95) * (i > 17 ? 0 : 1))
+    pen.stroke()
+    pen.restore()
+  }
+
+  function cell(pen, x, y, r, open) {
+    if (open >= 1) return
+    pen.save()
+    pen.globalAlpha *= 1 - open
+    pen.fillStyle = 'rgba(247,238,232,0.95)'
+    pen.strokeStyle = rgba([150, 118, 104], 0.95)
+    pen.lineWidth = Math.max(1.2, r * 0.05)
+    if (open > 0) pen.setLineDash([r * 0.35 * (1 - open * 0.6), r * 0.5 * open])
+    pen.beginPath()
+    pen.arc(x, y, r * (1 + 0.25 * open), 0, TAU)
+    pen.fill()
+    pen.stroke()
+    pen.setLineDash([])
+    pen.fillStyle = 'rgba(196,168,156,0.8)'
+    pen.beginPath()
+    pen.arc(x, y, r * 0.36, 0, TAU)
+    pen.fill()
+    pen.restore()
+  }
+
+  const SLOTS = 12
+  const slot = (m) => (TAU * (m.nth * 3 + 1.5)) / SLOTS + 0.12
+  /** 비드. 표면의 프라이머가 모두 같은 바코드(색)를 단다. */
+  function bead(pen, x, y, s, hue) {
+    pen.save()
+    pen.translate(x, y)
+    pen.scale(s, s)
+    for (let i = 0; i < SLOTS; i++) {
+      const a = (TAU * (i + 0.5)) / SLOTS + 0.12
+      pen.save()
+      pen.rotate(a)
+      pen.fillStyle = rgba(hue)
+      pen.fillRect(23, -2.4, 14, 4.8)
+      pen.fillStyle = '#fff'
+      pen.fillRect(37, -2.4, 8, 4.8)
+      pen.strokeStyle = rgba(INK, 0.5)
+      pen.lineWidth = 0.8
+      pen.strokeRect(37, -2.4, 8, 4.8)
+      pen.fillStyle = rgba(INK, 0.55)
+      pen.fillRect(45, -1, 6, 2)
+      pen.restore()
+    }
+    pen.fillStyle = '#fff'
+    pen.strokeStyle = rgba(INK, 0.45)
+    pen.lineWidth = 1.4
+    pen.beginPath()
+    pen.arc(0, 0, 23, 0, TAU)
+    pen.fill()
+    pen.stroke()
+    pen.fillStyle = rgba(hue, 0.25)
+    pen.beginPath()
+    pen.arc(0, 0, 19, 0, TAU)
+    pen.fill()
+    pen.restore()
+  }
+
+  function water(pen, x, y, r, alpha, swell = 0) {
+    if (alpha <= 0) return
+    pen.save()
+    pen.globalAlpha *= alpha
+    pen.fillStyle = 'rgba(214,232,241,0.96)'
+    pen.strokeStyle = 'rgba(96,138,160,0.85)'
+    pen.lineWidth = 1.8
+    if (swell) pen.setLineDash([16 * (1 - swell) + 2, 26 * swell])
+    pen.beginPath()
+    pen.arc(x, y, r * (1 + 0.16 * swell), 0, TAU)
+    pen.fill()
+    pen.stroke()
+    pen.restore()
+  }
+
+  function text(pen, s, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', font = P.font, alpha = 1 } = {}) {
+    if (alpha <= 0) return
+    pen.save()
+    pen.globalAlpha *= alpha
+    pen.font = `${weight} ${size}px ${font}`
+    pen.textAlign = align
+    pen.fillStyle = color
+    pen.fillText(s, x, y)
+    pen.restore()
+  }
+
+  /* ---- 물방울을 만드는 칩 ---- */
+
+  const Y = 226 // 가운데 관의 높이
+  const X = { cell: 176, oil: 330 }
+  /** 칩 안에서 비드와 세포가 놓인 자리 */
+  function rider(at, time) {
+    const front = X.oil + 6 + SPEED * (time - at) // 물방울 가운데
+    const bx = front + 11
+    const join = at - (X.oil + 6 - X.cell) / SPEED
+    const cy = Math.min(Y + 6, Y + 6 + SPEED * (time - join))
+    const cx = cy < Y + 6 ? X.cell - 10 : front - 10
+    return { front, bead: [bx, Y - 5], cell: [cx, cy], out: time >= at }
+  }
+
+  function drawChip(pen, time, view) {
+    const alpha = 1 - phase(time, T.grow - 0.3, T.grow + 0.6)
+    if (alpha <= 0) return
+    const { x, y, s } = P.chip
+    const AQUA = 'rgb(214,232,241)'
+    const OIL = 'rgb(222,208,190)'
+    pen.save()
+    pen.globalAlpha = alpha * phase(time, 0, 0.5)
+    pen.translate(x, y)
+    pen.scale(s, s)
+    const ducts = [[-20, Y - 24, X.oil + 30, 48], [X.cell - 28, -80, 36, Y + 70], [X.oil - 30, -80, 34, 640], [X.oil - 30, Y - 31, 640, 62]]
+    pen.fillStyle = '#fff'
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 10
+    pen.beginPath()
+    for (const [a, b, w, h] of ducts) pen.rect(a - 5, b - 5, w + 10, h + 10)
+    pen.fill()
+    pen.shadowBlur = 0
+    pen.fillStyle = OIL
+    for (const [a, b, w, h] of ducts.slice(2)) pen.fillRect(a, b, w, h)
+    pen.fillStyle = AQUA
+    for (const [a, b, w, h] of ducts.slice(0, 2)) pen.fillRect(a, b, w - (h === 48 ? 38 : 0), h)
+    // 기름이 양쪽에서 눌러 잘록해지는 곳. 물방울이 떨어질 때마다 가늘어진다.
+    const beat = ((((time - 2.2) / 1.1) % 1) + 1) % 1
+    const neck = 24 * Math.max(0, Math.min(1, beat < 0.12 ? 0.1 : beat * 1.25))
+    pen.beginPath()
+    pen.moveTo(X.oil - 32, Y - 24)
+    pen.quadraticCurveTo(X.oil - 14, Y - 22, X.oil + 34 * beat, Y - neck * 0.9)
+    pen.quadraticCurveTo(X.oil + 6 + 42 * beat, Y, X.oil + 34 * beat, Y + neck * 0.9)
+    pen.quadraticCurveTo(X.oil - 14, Y + 22, X.oil - 32, Y + 24)
+    pen.fill()
+    // 기름의 흐름
+    pen.strokeStyle = 'rgba(150,128,100,0.45)'
+    pen.lineWidth = 1.4
+    for (const dir of [1, -1]) for (let i = 0; i < 9; i++) {
+      const go = (time * 46 + i * 30) % 270
+      const yy = dir > 0 ? go - 40 : Y * 2 + 40 - go
+      if (dir > 0 ? yy > Y - 40 : yy < Y + 40) continue
+      pen.beginPath()
+      pen.moveTo(X.oil - 13 + (i % 2 ? 7 : -7), yy)
+      pen.lineTo(X.oil - 13 + (i % 2 ? 7 : -7), yy + 9 * dir)
+      pen.stroke()
+    }
+    // 앞뒤로 이어지는 다른 물방울, 비드와 세포
+    for (const n of [-2, -1, 3, 4, 5, 6, 7, 8]) {
+      const at = 2.2 + 1.1 * n
+      const r = rider(at, time)
+      if (r.out) water(pen, r.front, Y, 27, 1)
+      const hue = [[150, 112, 168], [168, 140, 84], [104, 124, 130]][((n % 3) + 3) % 3]
+      cell(pen, ...r.cell, 11, 0)
+      for (let i = 0; i < 4; i++) strand(pen, r.cell[0] + 7.3 * Math.cos(1.57 * i + n), r.cell[1] + 7.3 * Math.sin(1.57 * i + n), 1.57 * i + n + 1.5, 0.26, 1)
+      bead(pen, ...r.bead, 0.3, hue)
+    }
+    pen.restore()
+    const show = alpha * phase(time, 0.2, 0.8)
+    const L = view.L
+    const label = (word, u, v) => text(pen, word, x + u * s, v, { alpha: show })
+    const top = P.narrow ? 90 : 34
+    label(L('세포', 'Cells'), X.cell + 18, top)
+    label(L('기름', 'Oil'), X.oil + 18, top)
+    text(pen, L('바코드가 붙은 비드', 'Barcoded beads'), P.narrow ? 8 : 14, y + (Y + 48) * s, { alpha: show })
+    label(L('물방울', 'Droplets'), X.oil + (P.narrow ? 60 : 120), y + (Y - 44) * s)
+  }
+
+  /* ---- 물방울 ---- */
+
+  const R = 100
+  /** 물방울 i의 가운데와 배율. 칩에서 떨어져 나와 크게 다가온다. */
+  function dropPose(i, time) {
+    const r = rider(PINCH[i], Math.min(time, T.grow))
+    const { x, y, s } = P.chip
+    const e = phase(time, T.grow - 0.1, T.grow + 1.5)
+    const [X1, Y0] = P.drop[i]
+    const Y1 = Y0 + (P.narrow ? 0 : 52 * (1 - phase(time, T.panel - 0.7, T.panel + 0.3)))
+    return { x: mix(x + r.front * s, X1, e), y: mix(y + Y * s, Y1, e), s: mix(0.27 * s, P.k, e), e, r }
+  }
+  /** 물방울 안에서 세포와 비드의 자리 */
+  function inside(i, time) {
+    const d = dropPose(i, time)
+    const { x, y, s } = P.chip
+    const melt = phase(time, T.lyse + 0.3, T.lyse + 1.9)
+    const b = [d.x + mix(11 * s, 38 * d.s, d.e), d.y + mix(-5 * s, -16 * d.s, d.e)]
+    const c = d.r.out ? [d.x + mix(-10 * s, -42 * d.s, d.e), d.y + mix(6 * s, 16 * d.s, d.e)] : [x + d.r.cell[0] * s, y + d.r.cell[1] * s]
+    return { d, bead: [mix(b[0], d.x, melt), mix(b[1], d.y, melt)], cell: c, beadS: mix(0.3 * s, d.s, d.e), cellR: mix(11 * s, 42 * d.s, d.e) }
+  }
+
+  function drawDrops(pen, time) {
+    const gone = phase(time, T.burst, T.burst + 0.7)
+    if (gone >= 1) return
+    const seen = phase(time, 0, 0.5)
+    for (let i = 0; i < 3; i++) {
+      const at = inside(i, time)
+      pen.save()
+      pen.globalAlpha = seen
+      if (at.d.r.out || time > T.grow) water(pen, at.d.x, at.d.y, mix(27 * P.chip.s, R * P.k, at.d.e), 1 - gone, gone)
+      cell(pen, ...at.cell, at.cellR, phase(time, T.lyse, T.lyse + 1.3))
+      pen.globalAlpha = seen * (1 - gone)
+      bead(pen, ...at.bead, at.beadS, HUE[i])
+      pen.restore()
+      const say = phase(time, T.grow + 1.2, T.grow + 1.8) * (1 - gone)
+      if (say > 0) {
+        const w = 122
+        const y = at.d.y + R * P.k + 7
+        pen.save()
+        pen.globalAlpha = say
+        pen.fillStyle = rgba(HUE[i])
+        pen.beginPath()
+        pen.roundRect(at.d.x - w / 2, y, w, 17, 3)
+        pen.fill()
+        text(pen, CODE[i], at.d.x, y + 12.5, { size: 11.5, font: MONO, color: '#fff', align: 'center' })
+        pen.restore()
+      }
+    }
+  }
+
+  /* ---- 분자 하나의 일생 ---- */
+
+  const LEN = { code: 14, umi: 8, rna: 22 } // 비드에 붙어 있을 때의 크기
+  /** 리드 목록은 가운데에 있다가 행렬이 나올 때 왼쪽으로 비켜난다. */
+  const shift = (time) => (P.narrow ? 0 : 172 * (1 - phase(time, T.umi + 1.7, T.umi + 2.6)))
+  /** 리드 하나의 가운데, 기울기, 토막의 크기 */
+  function readPose(r, i, time) {
+    const { list, k } = P
+    const p = P.pool[i]
+    const small = { x: p.x, y: p.y, a: p.a, code: 22, umi: 13, rna: 30, h: 7, big: 0 }
+    const m = MOL[r.mol]
+    let from
+    if (r.copy) {
+      const q = P.pool[r.mol]
+      from = { ...small, x: q.x, y: q.y, a: q.a }
+    } else {
+      const at = inside(r.cell, Math.min(time, T.burst))
+      const a = slot(m)
+      const mid = (23 + (LEN.code + LEN.umi + LEN.rna) / 2) * k
+      from = { x: at.bead[0] + mid * Math.cos(a), y: at.bead[1] + mid * Math.sin(a), a, code: LEN.code * k, umi: LEN.umi * k, rna: LEN.rna * k, h: 4.8 * k, big: 0 }
+    }
+    const go = r.copy ? phase(time, T.pcr, T.pcr + 0.9) : phase(time, T.pool + 0.07 * (i % 6), T.pool + 1.4 + 0.07 * (i % 6))
+    const row = (n, gap) => list.y + n * list.gap + gap * list.group
+    const flat = (yy) => ({ x: list.x + shift(time) + (list.code + list.umi + list.rna) / 2, y: yy, a: 0, code: list.code, umi: list.umi, rna: list.rna, h: list.h, big: 1 })
+    const delay = 0.05 * r.mixed
+    const e1 = phase(time, T.list + delay, T.list + 1.3 + delay)
+    const e2 = phase(time, T.sort + 0.5 + 0.04 * r.sorted, T.sort + 1.9 + 0.04 * r.sorted)
+    const e3 = phase(time, T.umi + 1.2, T.umi + 2.0)
+    const yy = mix(mix(row(r.mixed, 0), row(r.sorted, r.cell), e2), row(r.final, r.cell), e3)
+    const to = flat(yy)
+    const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+    const out = {}
+    for (const key in to) {
+      const a = key === 'a' ? turn(from.a) : from[key]
+      out[key] = mix(mix(a, small[key], go), to[key], e1)
+    }
+    return out
+  }
+
+  /** 바코드, UMI, cDNA가 이어진 토막 하나 */
+  function drawRead(pen, r, q, { grow = 1, alpha = 1, hot = 0, hotCode = 0 }) {
+    if (alpha <= 0) return
+    const { code, umi, rna, h, big } = q
+    const L = code + umi + rna
+    pen.save()
+    pen.globalAlpha *= alpha
+    pen.translate(q.x, q.y)
+    pen.rotate(q.a)
+    if (hotCode > 0) {
+      pen.fillStyle = rgba(MARK, hotCode)
+      pen.fillRect(-L / 2 - 3, -h / 2 - 3, code + 5, h + 6)
+    }
+    pen.fillStyle = rgba(HUE[r.cell])
+    pen.fillRect(-L / 2, -h / 2, code, h)
+    pen.fillStyle = hot > 0 ? rgba(MARK.map((v, i) => mix(255, v, hot))) : '#fff'
+    pen.fillRect(-L / 2 + code, -h / 2, umi, h)
+    pen.strokeStyle = rgba(INK, 0.5)
+    pen.lineWidth = 0.8
+    pen.strokeRect(-L / 2 + code, -h / 2, umi, h)
+    if (grow > 0) {
+      pen.fillStyle = rgba(tint(INK, 0.32))
+      pen.fillRect(-L / 2 + code + umi, -h / 2, rna * grow, h)
+    }
+    if (big > 0.75) {
+      pen.globalAlpha *= (big - 0.75) * 4
+      const size = P.list.font
+      text(pen, CODE[r.cell], -L / 2 + code / 2, 4, { size, font: MONO, color: '#fff', align: 'center' })
+      text(pen, r.umi, -L / 2 + code + umi / 2, 4, { size, font: MONO, weight: 400, align: 'center' })
+      text(pen, GENES[r.gene], L / 2 - rna / 2, 4.3, { size: 12, align: 'center' })
+    }
+    pen.restore()
+  }
+
+  function drawMolecules(pen, time) {
+    // 세포 안에 있던 mRNA가 풀려 나와 비드에 붙는다.
+    MOL.forEach((m, i) => {
+      const at = inside(m.cell, Math.min(time, T.burst))
+      const rr = at.cellR
+      const th = (TAU * (m.nth + 0.25)) / 4 + m.cell
+      const home = { x: at.cell[0] + 0.66 * rr * Math.cos(th), y: at.cell[1] + 0.66 * rr * Math.sin(th), a: th + 1.5 }
+      const a = slot(m)
+      const reach = (23 + LEN.code + LEN.umi + 13) * P.k
+      const dock = { a: a + Math.PI }
+      const start = T.bind + 0.18 * m.nth + 0.1 * m.cell
+      const go = phase(time, start, start + 1.7)
+      const turn = Math.atan2(Math.sin(dock.a - home.a), Math.cos(dock.a - home.a))
+      const size = mix(rr / 42, P.k, go)
+      // 비드를 지나가지 않고 둘레를 돌아 제자리로 간다.
+      const { x: ox, y: oy } = at.d
+      const out = Math.hypot(home.x - ox, home.y - oy)
+      const th0 = Math.atan2(home.y - oy, home.x - ox)
+      const sweep = Math.atan2(Math.sin(a - th0), Math.cos(a - th0))
+      const rad = mix(out, reach + 7 * P.k * Math.sin(Math.PI * go), phase(go, 0, 0.45))
+      const pos = go > 0 ? [ox + rad * Math.cos(th0 + sweep * go), oy + rad * Math.sin(th0 + sweep * go)] : [home.x, home.y]
+      strand(pen, ...pos, home.a + turn * go + 0.12 * Math.sin(3 * time + i) * (1 - go), size, phase(time, 0, 0.5) * (1 - phase(time, T.rtEnd, T.rtEnd + 0.9)))
+    })
+    const made = phase(time, T.bind, T.bind + 0.1)
+    if (made <= 0) return
+    const grow = phase(time, T.rt, T.rtEnd)
+    READ.forEach((r, i) => {
+      if (r.copy && time < T.pcr) return
+      const fade = r.copy ? 1 - phase(time, T.umi + 1.5, T.umi + 2.1) : 1
+      const twin = READ.some((o) => o !== r && o.mol === r.mol)
+      const hot = twin ? phase(time, T.umi + 0.2, T.umi + 0.6) * (1 - phase(time, T.umi + 2.2, T.umi + 2.7)) : 0
+      const at = T.sort + 0.04 * r.sorted
+      const hotCode = phase(time, at, at + 0.35) * (1 - phase(time, T.sort + 2.1, T.sort + 2.6))
+      drawRead(pen, r, readPose(r, i, time), { grow, alpha: fade, hot, hotCode })
+    })
+  }
+
+  /* ---- 프라이머를 글자로 본 모습 ---- */
+
+  const TAIL = 8
+  const MESSAGE = 'GCUAGACUUCGAC' // 꼬리 앞의 mRNA. 왼쪽이 3' 쪽이다
+  const template = () => (P.narrow ? MESSAGE.slice(0, 11) : MESSAGE)
+  const PAIR = { A: 'T', U: 'A', G: 'C', C: 'G' }
+  const panelAlpha = (time) => phase(time, T.panel, T.panel + 0.6) * (1 - phase(time, T.burst - 0.4, T.burst + 0.1))
+  /** 크게 본 자리 [가운데 x, y, 반지름] */
+  function spot(time) {
+    const at = inside(0, time)
+    const a = slot(MOL[1])
+    return [at.bead[0] + 45 * P.k * Math.cos(a), at.bead[1] + 45 * P.k * Math.sin(a), 27 * P.k]
+  }
+  /** 물방울과 확대한 그림을 잇는 선. 물방울 뒤로 지나간다. */
+  function drawCallout(pen, time) {
+    const alpha = panelAlpha(time)
+    if (alpha <= 0) return
+    const [cx, cy, r] = spot(time)
+    pen.strokeStyle = rgba(TEAL, 0.65 * alpha)
+    pen.lineWidth = 1.2
+    pen.beginPath()
+    pen.moveTo(cx - r, cy)
+    pen.lineTo(P.panel.x + 6, P.panel.y)
+    pen.moveTo(cx + r, cy)
+    pen.lineTo(P.panel.x + (P.narrow ? 150 : 206), P.panel.y)
+    pen.stroke()
+  }
+  function drawPanel(pen, time, view) {
+    const alpha = panelAlpha(time)
+    if (alpha <= 0) return
+    const { x, y, w, h, x0, step, font } = P.panel
+    const MESSAGE = template()
+    const L = view.L
+    const m = MOL[1]
+    pen.save()
+    pen.globalAlpha = alpha
+    pen.strokeStyle = rgba(TEAL, 0.65)
+    pen.lineWidth = 1.2
+    pen.beginPath()
+    pen.arc(...spot(time), 0, TAU)
+    pen.stroke()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 14
+    pen.shadowOffsetY = 3
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 5)
+    pen.fill()
+    pen.shadowColor = 'transparent'
+    const top = y + (P.narrow ? 52 : 50)
+    const low = top + (P.narrow ? 22 : 26)
+    const code = CODE[0]
+    const umi = m.umi
+    const px = (i) => x0 + step * i
+    const ch = font + 6
+    // 프라이머
+    pen.fillStyle = rgba(HUE[0])
+    pen.fillRect(px(0), low - ch + 4, step * 16, ch)
+    pen.strokeStyle = rgba(INK, 0.5)
+    pen.lineWidth = 1
+    pen.strokeRect(px(16), low - ch + 4, step * 12, ch)
+    // 비드 표면
+    pen.strokeStyle = rgba(INK, 0.45)
+    pen.lineWidth = 2
+    pen.beginPath()
+    pen.arc(px(0) - 62, low - 5, 60, -0.42, 0.42)
+    pen.stroke()
+    const letter = (c, i, yy, color, weight = 600) => text(pen, c, px(i) + step / 2, yy, { size: font, font: MONO, color, align: 'center', weight })
+    ;[...code].forEach((c, i) => letter(c, i, low, '#fff'))
+    ;[...umi].forEach((c, i) => letter(c, 16 + i, low, rgba(INK)))
+    for (let i = 0; i < TAIL; i++) letter('T', 28 + i, low, rgba(BASE.T))
+    // mRNA가 내려와 꼬리로 붙는다.
+    const land = phase(time, T.panel + 0.5, T.panel + 1.4)
+    const my = top - 18 * (1 - land)
+    pen.save()
+    pen.globalAlpha *= land
+    const message = 'A'.repeat(TAIL) + MESSAGE
+    ;[...message].forEach((c, i) => letter(c, 28 + i, my, rgba(BASE[c])))
+    pen.strokeStyle = rgba(INK, 0.35)
+    pen.lineWidth = 1
+    const done = ((time - T.rt) / (T.rtEnd - T.rt)) * MESSAGE.length
+    for (let i = 0; i < message.length; i++) {
+      if (i >= TAIL + done) break
+      pen.beginPath()
+      pen.moveTo(px(28 + i) + step / 2, my + 3)
+      pen.lineTo(px(28 + i) + step / 2, low - font + 2)
+      pen.stroke()
+    }
+    pen.restore()
+    // cDNA가 한 염기씩 이어진다.
+    ;[...MESSAGE].forEach((c, i) => {
+      const t = done - i
+      if (t <= 0) return
+      if (t < 1.2) {
+        pen.fillStyle = rgba(MARK, 0.85)
+        pen.fillRect(px(28 + TAIL + i), my - font, step, low - my + font + 4)
+        letter(c, 28 + TAIL + i, my, rgba(BASE[c]))
+      }
+      letter(PAIR[c], 28 + TAIL + i, low, rgba(BASE[PAIR[c]]))
+    })
+    // 이름표
+    const size = P.narrow ? 11.5 : 13
+    const under = low + (P.narrow ? 25 : 27)
+    const mid = (from, n) => px(from) + (step * n) / 2
+    text(pen, L('세포 바코드', 'Cell barcode'), mid(0, 16), under, { size, align: 'center', color: rgba([60, 90, 140]) })
+    text(pen, 'UMI', mid(16, 12), under, { size, align: 'center' })
+    text(pen, 'poly(T)', mid(28, TAIL), under, { size, align: 'center', color: rgba(INK, 0.75) })
+    text(pen, 'cDNA', mid(28 + TAIL, MESSAGE.length), under, { size, align: 'center', alpha: phase(time, T.rt + 0.3, T.rt + 0.9) })
+    text(pen, 'mRNA', mid(28 + TAIL, MESSAGE.length), top - (P.narrow ? 19 : 22), { size, align: 'center', alpha: land })
+    text(pen, 'poly(A)', mid(28, TAIL), top - (P.narrow ? 19 : 22), { size, align: 'center', alpha: land, color: rgba(INK, 0.75) })
+    text(pen, L('16개 염기', '16 bases'), mid(0, 16), under + 16, { size: size - 0.5, weight: 400, align: 'center', color: rgba(INK, 0.75) })
+    text(pen, L('12개 염기', '12 bases'), mid(16, 12), under + 16, { size: size - 0.5, weight: 400, align: 'center', color: rgba(INK, 0.75) })
+    pen.restore()
+  }
+
+  /* ---- 한 관에 섞인 cDNA ---- */
+
+  function drawTube(pen, time, view) {
+    const alpha = phase(time, T.burst + 0.1, T.pool + 0.5) * (1 - phase(time, T.list + 0.3, T.list + 1))
+    if (alpha <= 0) return
+    const { x, y, w, h } = P.tube
+    const l = x - w / 2
+    pen.save()
+    pen.globalAlpha = alpha
+    const body = (inset, top) => {
+      pen.beginPath()
+      pen.moveTo(l + inset, top)
+      pen.lineTo(l + inset, y + h * 0.62)
+      pen.quadraticCurveTo(l + w * 0.2, y + h * 0.9, x - 12, y + h - inset)
+      pen.quadraticCurveTo(x, y + h + 6 - inset, x + 12, y + h - inset)
+      pen.quadraticCurveTo(l + w * 0.8, y + h * 0.9, l + w - inset, y + h * 0.62)
+      pen.lineTo(l + w - inset, top)
+      pen.closePath()
+    }
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 14
+    pen.fillStyle = 'rgba(255,255,255,0.85)'
+    body(0, y)
+    pen.fill()
+    pen.shadowBlur = 0
+    pen.fillStyle = 'rgba(214,232,241,0.95)'
+    body(4, y + h * 0.17)
+    pen.fill()
+    pen.strokeStyle = rgba(INK, 0.4)
+    pen.lineWidth = 1.5
+    body(0, y)
+    pen.stroke()
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(l - 9, y - 7, w + 18, 11, 3)
+    pen.fill()
+    pen.stroke()
+    text(pen, view.L('한 관에 모은 cDNA', 'All cDNA in one tube'), x, y - 20, { align: 'center' })
+    pen.restore()
+  }
+
+  /* ---- 리드와 발현 행렬 ---- */
+
+  function drawList(pen, time, view) {
+    const { grid, narrow } = P
+    const list = { ...P.list, x: P.list.x + shift(time) }
+    const L = view.L
+    const on = phase(time, T.list + 1.2, T.list + 1.8)
+    if (on > 0) {
+      const y = list.y - (narrow ? 15 : 17)
+      text(pen, L('세포 바코드', 'Cell barcode'), list.x + list.code / 2, y, { alpha: on, align: 'center', size: 12.5 })
+      text(pen, 'UMI', list.x + list.code + list.umi / 2, y, { alpha: on, align: 'center', size: 12.5 })
+      text(pen, 'RNA', list.x + list.code + list.umi + list.rna / 2, y, { alpha: on, align: 'center', size: 12.5 })
+      const span = (a, b, label) => {
+        const yy = y - 17
+        pen.save()
+        pen.globalAlpha = on
+        pen.strokeStyle = rgba(INK, 0.4)
+        pen.lineWidth = 1
+        pen.beginPath()
+        pen.moveTo(a + 2, yy)
+        pen.lineTo(b - 2, yy)
+        pen.stroke()
+        pen.restore()
+        text(pen, label, (a + b) / 2, yy - 5, { alpha: on, align: 'center', size: 12, weight: 400 })
+      }
+      span(list.x, list.x + list.code + list.umi, L('리드 1', 'Read 1'))
+      span(list.x + list.code + list.umi, list.x + list.code + list.umi + list.rna, L('리드 2', 'Read 2'))
+    }
+    // 묶음 옆의 세포 번호
+    const named = phase(time, T.sort + 1.9, T.sort + 2.5)
+    if (named > 0) for (let c = 0; c < 3; c++) {
+      const own = READ.map((r, i) => [r, i]).filter(([r]) => r.cell === c && !r.copy).map(([r, i]) => readPose(r, i, time).y)
+      const a = Math.min(...own) - list.h / 2
+      const b = Math.max(...own) + list.h / 2
+      pen.save()
+      pen.globalAlpha = named
+      pen.strokeStyle = rgba(HUE[c])
+      pen.lineWidth = 2
+      pen.beginPath()
+      pen.moveTo(list.x - 7, a)
+      pen.lineTo(list.x - 7, b)
+      pen.stroke()
+      pen.translate(list.x - 13, (a + b) / 2)
+      pen.rotate(-Math.PI / 2)
+      text(pen, L(`세포 ${c + 1}`, `Cell ${c + 1}`), 0, 0, { align: 'center', color: rgba(HUE[c].map((v) => v * 0.8)), size: 13 })
+      pen.restore()
+    }
+    // 행렬
+    const show = phase(time, T.umi + 1.9, T.umi + 2.6)
+    if (show <= 0) return
+    pen.save()
+    pen.globalAlpha = show
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 14
+    pen.shadowOffsetY = 3
+    pen.fillStyle = '#fff'
+    const lead = narrow ? 58 : 62
+    const headH = narrow ? 24 : 32
+    pen.beginPath()
+    pen.roundRect(grid.x - lead, grid.y - headH, lead + 3 * grid.w, headH + 4 * grid.h, 4)
+    pen.fill()
+    pen.shadowColor = 'transparent'
+    if (!narrow) text(pen, L('발현 행렬', 'Count matrix'), grid.x - lead, grid.y - headH - 12, { size: 13 })
+    for (let c = 0; c < 3; c++) {
+      pen.fillStyle = rgba(HUE[c])
+      pen.beginPath()
+      pen.roundRect(grid.x + c * grid.w + 4, grid.y - headH + 5, grid.w - 8, headH - 9, 3)
+      pen.fill()
+      text(pen, L(`세포 ${c + 1}`, `Cell ${c + 1}`), grid.x + (c + 0.5) * grid.w, grid.y - headH / 2 + 4.5, { size: 12.5, color: '#fff', align: 'center' })
+    }
+    GENES.forEach((g, row) => {
+      const y = grid.y + row * grid.h
+      pen.strokeStyle = rgba(INK, 0.14)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(grid.x - lead, y)
+      pen.lineTo(grid.x + 3 * grid.w, y)
+      pen.stroke()
+      text(pen, g, grid.x - 9, y + grid.h / 2 + 4.5, { size: 12.5, align: 'right' })
+    })
+    pen.restore()
+    // 리드 하나가 자기 칸으로 가서 1을 더한다.
+    const hits = GENES.map(() => [0, 0, 0])
+    READ.forEach((r, i) => {
+      if (r.copy) return
+      const at = T.count + 0.17 * r.final
+      const go = phase(time, at, at + 0.75)
+      const tx = grid.x + (r.cell + 0.5) * grid.w
+      const ty = grid.y + (r.gene + 0.5) * grid.h
+      if (go >= 1) {
+        hits[r.gene][r.cell]++
+        return
+      }
+      if (go <= 0) return
+      const q = readPose(r, i, time)
+      const sx = list.x + list.code + list.umi + list.rna / 2
+      const x = mix(sx, tx, go)
+      const y = mix(q.y, ty, go) - (narrow ? 0 : 22 * Math.sin(Math.PI * go))
+      pen.save()
+      pen.globalAlpha = 1 - phase(go, 0.85, 1)
+      pen.fillStyle = rgba(MARK)
+      pen.fillRect(x - 24, y - 8.5, 48, 17)
+      text(pen, GENES[r.gene], x, y + 4.3, { size: 12, align: 'center' })
+      pen.restore()
+    })
+    const zero = phase(time, T.count + 2.4, T.count + 3)
+    for (let g = 0; g < 4; g++) for (let c = 0; c < 3; c++) {
+      const n = hits[g][c]
+      const x = grid.x + (c + 0.5) * grid.w
+      const y = grid.y + (g + 0.5) * grid.h + 6
+      if (n) text(pen, String(n), x, y, { size: 18, align: 'center' })
+      else if (!COUNT[g][c]) text(pen, '0', x, y, { size: 17, weight: 400, align: 'center', color: rgba(INK, 0.45), alpha: zero })
+    }
+  }
+
+  conceptAnimation({
+    seconds: T.end,
+    size: ({ narrow }) => (narrow ? [350, 560] : [722, 440]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint(pen, time, view) {
+      pen.globalAlpha = 1
+      pen.fillStyle = '#e9eeee'
+      pen.fillRect(0, 0, P.W, P.H)
+      drawChip(pen, time, view)
+      drawTube(pen, time, view)
+      drawCallout(pen, time)
+      drawDrops(pen, time)
+      drawMolecules(pen, time)
+      drawPanel(pen, time, view)
+      drawList(pen, time, view)
+    },
+    caption(time, { L }) {
+      if (time < T.grow) return L('칩의 가는 관에서 세포와 비드가 만나고, 기름이 양쪽에서 눌러 물방울을 만든다. 물방울 하나에 세포 하나와 비드 하나가 들어간다.', 'Cells and beads meet in a narrow channel, and oil squeezes in from both sides to cut off droplets. Each droplet holds one cell and one bead.')
+      if (time < T.lyse) return L('한 비드에 붙은 프라이머는 모두 같은 바코드를 단다. 비드가 다르면 바코드도 다르다.', 'All primers on one bead carry the same barcode. A different bead carries a different barcode.')
+      if (time < T.panel) return L('물방울 안에서 세포가 녹고, 풀려난 mRNA가 비드의 프라이머에 붙는다. 그림에는 분자를 몇 개만 그렸다.', 'The cell breaks open inside its droplet, and the released mRNA binds to the primers on the bead. Only a few molecules are drawn.')
+      if (time < T.rt) return L('mRNA의 poly(A) 꼬리가 프라이머의 poly(T)와 짝을 이룬다. UMI는 프라이머마다 다른 서열이다.', 'The poly(A) tail of the mRNA pairs with the poly(T) of the primer. The UMI is different on each primer.')
+      if (time < T.burst) return L('역전사 효소가 mRNA를 베껴 cDNA를 잇는다. 이제 이 cDNA에는 세포 바코드와 UMI가 함께 붙어 있다.', 'Reverse transcription copies the mRNA into cDNA. This cDNA is now joined to the cell barcode and the UMI.')
+      if (time < T.pcr) return L('물방울을 깨고 모든 cDNA를 한 관에 모은다. 어느 세포에서 왔는지는 바코드에만 남는다.', 'The droplets are broken and all cDNA goes into one tube. Only the barcode still tells which cell it came from.')
+      if (time < T.list) return L('PCR은 분자를 복제한다. 사본의 UMI는 원본과 같다.', 'PCR copies the molecules. A copy has the same UMI as its original.')
+      if (time < T.sort) return L('시퀀서가 읽은 리드는 세포와 관계없이 섞여 나온다.', 'The sequencer returns reads from all cells in mixed order.')
+      if (time < T.umi) return L('바코드가 같은 리드를 모으면 세포별로 다시 나뉜다.', 'Reads with the same barcode are grouped, so they are separated by cell again.')
+      if (time < T.count) return L('바코드와 유전자, UMI가 모두 같은 리드는 PCR 사본이므로 하나로 센다.', 'Reads that share the barcode, the gene and the UMI are PCR copies, so they count as one.')
+      return L('남은 분자를 유전자별로 세면 발현 행렬에서 세포마다 한 열이 된다. 수치는 설명을 위한 예다.', 'Counting the remaining molecules per gene gives each cell one column of the count matrix. The counts are only an example.')
+    },
+    alt: ({ L }) =>
+      L(
+        '칩에서 세포 하나와 바코드 비드 하나가 물방울에 갇힌다. 세포의 mRNA가 비드에 붙어 바코드와 UMI가 달린 cDNA가 된다. 한 관에 섞인 뒤 읽은 리드가 바코드에 따라 세 세포로 나뉘고, 유전자별로 세어져 발현 행렬이 된다.',
+        'On a chip, one cell and one barcoded bead are trapped in each droplet. The mRNA binds to the bead and becomes cDNA with a barcode and a UMI. After pooling and sequencing, the reads are separated by barcode into three cells and counted per gene to fill the count matrix.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>
