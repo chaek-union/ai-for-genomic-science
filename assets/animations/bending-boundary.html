@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three hidden neurons bend the decision boundary</title>
+</head>
+<body>
+<noscript><img src="bending-boundary.png" alt="A decision boundary bent by three hidden neurons" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 3장. 직선 하나로는 나눌 수 없는 변이를 은닉 뉴런 세 개가 나눈다.
+ *
+ * 점의 배치는 본문의 글자 그림(B B B B P P ...)과 같다. 칸마다 변이 두 개를 놓은 모의 데이터다.
+ * 앞부분에서는 직선 하나를 돌려 가며 틀린 변이를 센다. 가장 덜 틀리는 직선은 모든 각도와 위치를 훑어 찾는다.
+ * 뒷부분에서는 2-3-1 ReLU 신경망을 이 자리에서 실제로 학습시킨 뒤, 은닉 뉴런의 출력을 하나씩 더한다.
+ * 결정 경계가 꺾이는 자리는 은닉 뉴런의 직선과 만나는 자리다. 노란색은 지금 더하는 뉴런에만 쓴다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const PATH = [214, 106, 84]
+  const BEN = [92, 126, 178]
+  const WHITE = [255, 255, 255]
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t))
+  const sigmoid = (z) => 1 / (1 + Math.exp(-z))
+
+  /* ---- 변이와 신경망 ---- */
+
+  const LAYOUT = ['BBBBPP', 'BBPPPP', 'BPPPPB', 'PPPBBB', 'PPBBBB'] // 본문의 배치
+  const variants = (() => {
+    const random = seeded(5)
+    const list = []
+    LAYOUT.forEach((row, j) =>
+      [...row].forEach((kind, i) => {
+        for (let k = 0; k < 2; k++) list.push({ x: (i + 0.15 + 0.7 * random()) / 6, y: 1 - (j + 0.15 + 0.7 * random()) / 5, p: kind === 'P' ? 1 : 0 })
+      })
+    )
+    return list
+  })()
+  const wrong = (score) => variants.filter((v) => (score(v.x, v.y) > 0 ? 1 : 0) !== v.p)
+
+  /** 직선 하나. 각도와 위치를 모두 훑어 가장 덜 틀리는 직선을 찾는다. */
+  const straight = (turn, shift) => (x, y) => Math.cos(turn) * (x - 0.5) + Math.sin(turn) * (y - 0.5) - shift
+  const best = (() => {
+    let found = { n: 99 }
+    for (let deg = 0; deg < 360; deg += 2) {
+      for (let shift = -0.7; shift <= 0.7; shift += 0.02) {
+        const turn = (deg * Math.PI) / 180
+        const n = wrong(straight(turn, shift)).length
+        if (n < found.n) found = { n, turn, shift }
+      }
+    }
+    return found
+  })()
+
+  /** 입력 2, 은닉 ReLU 3, 출력 1인 신경망을 Adam으로 학습시킨다. */
+  const net = (() => {
+    const H = 3
+    const random = seeded(8)
+    const w = Array.from({ length: 4 * H + 1 }, () => 2 * random() - 1)
+    const m = w.map(() => 0)
+    const s = w.map(() => 0)
+    for (let step = 1; step <= 4000; step++) {
+      const g = w.map((v) => 2e-4 * v)
+      for (const v of variants) {
+        const h = []
+        let z = w[4 * H]
+        for (let j = 0; j < H; j++) {
+          h[j] = Math.max(0, w[3 * j] * v.x + w[3 * j + 1] * v.y + w[3 * j + 2])
+          z += w[3 * H + j] * h[j]
+        }
+        const d = (sigmoid(z) - v.p) / variants.length
+        g[4 * H] += d
+        for (let j = 0; j < H; j++) {
+          g[3 * H + j] += d * h[j]
+          if (h[j] <= 0) continue
+          const e = d * w[3 * H + j]
+          g[3 * j] += e * v.x
+          g[3 * j + 1] += e * v.y
+          g[3 * j + 2] += e
+        }
+      }
+      for (let i = 0; i < w.length; i++) {
+        m[i] = 0.9 * m[i] + 0.1 * g[i]
+        s[i] = 0.999 * s[i] + 0.001 * g[i] * g[i]
+        w[i] -= (0.03 * (m[i] / (1 - 0.9 ** step))) / (Math.sqrt(s[i] / (1 - 0.999 ** step)) + 1e-8)
+      }
+    }
+    // 더하는 차례: 위쪽 모서리를 자르는 뉴런, 아래쪽을 자르는 뉴런, 나머지를 고치는 뉴런
+    const hidden = [0, 2, 1].map((j) => ({ a: w[3 * j], b: w[3 * j + 1], c: w[3 * j + 2], v: w[3 * H + j] }))
+    for (const h of hidden) {
+      h.out = (x, y) => Math.max(0, h.a * x + h.b * y + h.c)
+      h.top = Math.max(h.out(0, 0), h.out(1, 0), h.out(0, 1), h.out(1, 1))
+    }
+    return { hidden, bias: w[4 * H] }
+  })()
+  const layered = (share) => (x, y) => net.hidden.reduce((z, h, i) => z + share[i] * h.v * h.out(x, y), net.bias)
+  const counts = [0, 1, 2, 3].map((n) => wrong(layered([0, 1, 2].map((i) => (i < n ? 1 : 0)))).length)
+
+  /** 다 더한 경계가 꺾이는 점. 은닉 뉴런의 직선 위에서 출력이 0이 되는 자리다. */
+  const bends = net.hidden.flatMap((h) => {
+    const full = layered([1, 1, 1])
+    const found = []
+    const len = Math.hypot(h.a, h.b)
+    const at = (t) => [(-h.c * h.a) / len ** 2 - (h.b / len) * t, (-h.c * h.b) / len ** 2 + (h.a / len) * t]
+    let before = null
+    for (let t = -2; t <= 2; t += 0.002) {
+      const [x, y] = at(t)
+      const inside = x >= 0 && x <= 1 && y >= 0 && y <= 1
+      const z = inside ? full(x, y) : null
+      if (z !== null && before !== null && z > 0 !== before > 0) found.push([x, y])
+      before = z
+    }
+    return found
+  })
+
+  /* ---- 시각(초) ---- */
+
+  const TURN = [3, 9] // 직선이 한 바퀴 도는 때
+  const SETTLE = [9, 10.2] // 가장 덜 틀리는 자리로 가는 때
+  const GROW = [12.4, 13.6] // 은닉 뉴런 세 개가 생기는 때
+  const ADD = [14.6, 18.6, 22.6] // 뉴런마다 직선을 긋고(1.4초) 출력에 더한다(1.6초)
+  const END = 31
+
+  const share = (time) => ADD.map((at) => phase(time, at + 1.6, at + 3.1))
+  const drawn = (time) => ADD.map((at) => phase(time, at, at + 1.2))
+  function score(time) {
+    if (time < GROW[0]) {
+      const go = phase(time, ...SETTLE)
+      const turn = mix(best.turn - 2 * Math.PI, best.turn, phase(time, ...TURN))
+      return straight(turn, best.shift * go)
+    }
+    return layered(share(time))
+  }
+
+  let P
+  function setup(view) {
+    const { narrow } = view
+    P = narrow
+      ? { W: 350, H: 594, plane: { x: 38, y: 36, s: 300 }, inX: 12, hidX: 142, outX: 276, box: 58, ys: [408, 474, 540], mid: 474, head: 368, narrow }
+      : { W: 722, H: 420, plane: { x: 42, y: 38, s: 340 }, inX: 424, hidX: 532, outX: 644, box: 66, ys: [92, 186, 280], mid: 186, head: 44, narrow }
+  }
+
+  /* ---- 그리기 ---- */
+
+  const N = 96
+  const tile = Object.assign(document.createElement('canvas'), { width: N, height: N })
+  const tilePen = tile.getContext('2d')
+  const image = tilePen.createImageData(N, N)
+  /** 평면의 자리마다 color(x, y)를 칠한다. */
+  function field(pen, x, y, s, color) {
+    let i = 0
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const rgb = color((c + 0.5) / N, 1 - (r + 0.5) / N)
+        image.data[i++] = rgb[0]
+        image.data[i++] = rgb[1]
+        image.data[i++] = rgb[2]
+        image.data[i++] = 255
+      }
+    }
+    tilePen.putImageData(image, 0, 0)
+    pen.imageSmoothingQuality = 'high'
+    pen.drawImage(tile, x, y, s, s)
+  }
+  /** 출력이 0인 선을 격자에서 찾아 긋는다. */
+  function contour(pen, x, y, s, f, n = 60) {
+    const v = []
+    for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) v.push(f(c / n, 1 - r / n))
+    const cut = (a, b) => a / (a - b)
+    pen.beginPath()
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const k = r * (n + 1) + c
+        const [a, b, d, e] = [v[k], v[k + 1], v[k + n + 2], v[k + n + 1]]
+        const hit = []
+        if (a > 0 !== b > 0) hit.push([c + cut(a, b), r])
+        if (b > 0 !== d > 0) hit.push([c + 1, r + cut(b, d)])
+        if (e > 0 !== d > 0) hit.push([c + cut(e, d), r + 1])
+        if (a > 0 !== e > 0) hit.push([c, r + cut(a, e)])
+        for (let i = 0; i + 1 < hit.length; i += 2) {
+          pen.moveTo(x + (hit[i][0] * s) / n, y + (hit[i][1] * s) / n)
+          pen.lineTo(x + (hit[i + 1][0] * s) / n, y + (hit[i + 1][1] * s) / n)
+        }
+      }
+    }
+    pen.stroke()
+  }
+  const tint = (z) => blend(blend(WHITE, BEN, 0.34), blend(WHITE, PATH, 0.42), clamp(0.5 + z * 2))
+  const glow = (h) => (x, y) => blend(WHITE, TEAL, 0.85 * clamp(h.out(x, y) / h.top))
+
+  function text(pen, words, x, y, size, color, align = 'left', weight = 400) {
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = color
+    pen.fillText(words, x, y)
+  }
+  function frame(pen, x, y, s, hot = 0) {
+    pen.lineWidth = 1
+    pen.strokeStyle = rgba(INK, 0.45)
+    pen.strokeRect(x, y, s, s)
+    if (hot > 0) {
+      pen.lineWidth = 3.5
+      pen.strokeStyle = rgba(MARK, hot)
+      pen.strokeRect(x - 2.5, y - 2.5, s + 5, s + 5)
+    }
+  }
+  /** 뉴런의 직선. 평면 안에서 t만큼 긋는다. */
+  function line(pen, box, h, t, color, width) {
+    if (t <= 0) return
+    const len = Math.hypot(h.a, h.b)
+    const ends = []
+    for (let k = -2; k <= 2; k += 0.004) {
+      const x = (-h.c * h.a) / len ** 2 - (h.b / len) * k
+      const y = (-h.c * h.b) / len ** 2 + (h.a / len) * k
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) ends.push([x, y])
+    }
+    if (!ends.length) return
+    const [p, q] = [ends[0], ends[ends.length - 1]]
+    pen.beginPath()
+    pen.moveTo(box.x + p[0] * box.s, box.y + (1 - p[1]) * box.s)
+    pen.lineTo(box.x + mix(p[0], q[0], t) * box.s, box.y + (1 - mix(p[1], q[1], t)) * box.s)
+    pen.strokeStyle = color
+    pen.lineWidth = width
+    pen.stroke()
+  }
+
+  function plane(pen, time, view) {
+    const { plane: box } = P
+    const f = score(time)
+    const shown = phase(time, 2.2, 3) // 처음에는 점만 보인다
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 14
+    pen.shadowOffsetY = 3
+    pen.fillStyle = '#fff'
+    pen.fillRect(box.x, box.y, box.s, box.s)
+    pen.restore()
+    const lines = drawn(time)
+    const add = share(time)
+    const active = lines.map((t, i) => t * (1 - phase(time, ADD[i] + 2.4, ADD[i] + 3.1)))
+    pen.save()
+    pen.beginPath()
+    pen.rect(box.x, box.y, box.s, box.s)
+    pen.clip()
+    if (shown > 0) {
+      pen.globalAlpha = shown
+      const hot = active.findIndex((t) => t > 0)
+      field(pen, box.x, box.y, box.s, (x, y) => {
+        const base = tint(f(x, y))
+        if (hot < 0) return base
+        // 지금 더하는 뉴런의 출력을 겹쳐 보인다. 0인 쪽은 바뀌지 않는다.
+        const h = net.hidden[hot]
+        return blend(base, MARK, 0.85 * active[hot] * clamp((1.5 * h.out(x, y)) / h.top))
+      })
+      pen.lineCap = 'round'
+      net.hidden.forEach((h, i) => line(pen, box, h, lines[i], rgba(INK, mix(0.75, 0.38, add[i])), 1.3))
+      pen.strokeStyle = rgba(INK)
+      pen.lineWidth = 3
+      contour(pen, box.x, box.y, box.s, f)
+      pen.globalAlpha = 1
+    }
+    pen.restore()
+    const miss = new Set(shown > 0.5 ? wrong(f) : [])
+    const r = P.narrow ? 4.6 : 5.2
+    for (const v of variants) {
+      const [x, y] = [box.x + v.x * box.s, box.y + (1 - v.y) * box.s]
+      pen.beginPath()
+      pen.arc(x, y, r, 0, 7)
+      pen.fillStyle = v.p ? rgba(PATH) : '#fff'
+      pen.fill()
+      pen.lineWidth = 2
+      pen.strokeStyle = rgba(v.p ? blend(PATH, INK, 0.25) : BEN)
+      pen.stroke()
+      if (miss.has(v)) {
+        pen.beginPath()
+        for (const k of [-1, 1]) {
+          pen.moveTo(x - 7 * k, y - 7)
+          pen.lineTo(x + 7 * k, y + 7)
+        }
+        pen.lineWidth = 1.8
+        pen.strokeStyle = rgba(INK)
+        pen.stroke()
+      }
+    }
+    const bent = phase(time, ADD[2] + 3.4, ADD[2] + 4.2)
+    for (const [bx, by] of bends) {
+      pen.beginPath()
+      pen.arc(box.x + bx * box.s, box.y + (1 - by) * box.s, 9.5, 0, 7)
+      pen.lineWidth = 3.5
+      pen.strokeStyle = rgba(MARK, bent)
+      pen.stroke()
+    }
+    frame(pen, box.x, box.y, box.s)
+    // 축과 범례
+    text(pen, view.L('보존 점수 →', 'Conservation →'), box.x + box.s, box.y + box.s + 17, 12, rgba(INK, 0.9), 'right')
+    pen.save()
+    pen.translate(box.x - 9, box.y)
+    pen.rotate(-Math.PI / 2)
+    text(pen, view.L('구조 영향 →', 'Structural impact →'), 0, 0, 12, rgba(INK, 0.9), 'right')
+    pen.restore()
+    let x = box.x + 6
+    for (const [p, words] of [[1, view.L('병원성', 'Pathogenic')], [0, view.L('양성', 'Benign')]]) {
+      pen.beginPath()
+      pen.arc(x, box.y - 14, 5, 0, 7)
+      pen.fillStyle = p ? rgba(PATH) : '#fff'
+      pen.fill()
+      pen.lineWidth = 2
+      pen.strokeStyle = rgba(p ? blend(PATH, INK, 0.25) : BEN)
+      pen.stroke()
+      text(pen, words, x + 10, box.y - 10, 12, rgba(INK))
+      x += pen.measureText(words).width + 28
+    }
+    if (shown > 0.5) text(pen, view.L(`틀린 변이 ${miss.size}/${variants.length}`, `Wrong: ${miss.size} of ${variants.length}`), box.x + box.s, box.y - 10, 13, rgba(INK), 'right', 600)
+  }
+
+  /** 입력, 은닉 뉴런, 출력을 저마다 같은 평면 위의 출력 그림으로 보인다. */
+  function network(pen, time, view) {
+    const { inX, hidX, outX, ys, mid, box: s, head } = P
+    const show = phase(time, 2.2, 3)
+    if (show <= 0) return
+    const grow = phase(time, ...GROW)
+    const lines = drawn(time)
+    const add = share(time)
+    const small = s * 0.62
+    const inputs = [mid - s * 0.62, mid + s * 0.62]
+    pen.save()
+    pen.globalAlpha = show
+    const wire = (x0, y0, x1, y1, width, color) => {
+      pen.beginPath()
+      pen.moveTo(x0, y0)
+      pen.bezierCurveTo((x0 + x1) / 2, y0, (x0 + x1) / 2, y1, x1, y1)
+      pen.lineWidth = width
+      pen.strokeStyle = color
+      pen.stroke()
+    }
+    const oneY = mid
+    for (const y of inputs) {
+      if (grow < 1) wire(inX + small, y, outX, oneY, 2, rgba(INK, 0.4 * (1 - grow)))
+      ys.forEach((hy) => wire(inX + small, y, hidX, hy, 1.4, rgba(INK, 0.35 * grow)))
+    }
+    ys.forEach((hy, i) => {
+      const adding = clamp((time - ADD[i] - 1.4) / 0.4) * (1 - phase(time, ADD[i] + 2.9, ADD[i] + 3.4))
+      wire(hidX + s, hy, outX, oneY, mix(1.4, 3.2, add[i]), rgba(INK, grow * mix(0.25, 0.6, add[i])))
+      if (adding > 0) wire(hidX + s, hy, outX, oneY, 4.5, rgba(MARK, adding))
+    })
+    inputs.forEach((y, i) => {
+      field(pen, inX, y - small / 2, small, (px, py) => blend(WHITE, TEAL, 0.85 * (i ? py : px)))
+      frame(pen, inX, y - small / 2, small)
+      const left = P.narrow ? inX : inX - 6
+      if (i) view.L(['구조 영향'], ['Structural', 'impact']).forEach((w, k) => text(pen, w, left, y + small / 2 + 15 + 14 * k, 11.5, rgba(INK, 0.9)))
+      else text(pen, view.L('보존 점수', 'Conservation'), left, y - small / 2 - 7, 11.5, rgba(INK, 0.9))
+    })
+    net.hidden.forEach((h, i) => {
+      if (grow <= 0) return
+      const y = ys[i] - s / 2
+      pen.save()
+      pen.globalAlpha = show * grow
+      const lit = lines[i]
+      field(pen, hidX, y, s, (px, py) => blend(WHITE, glow(h)(px, py), lit))
+      line(pen, { x: hidX, y, s }, h, lit, rgba(INK, 0.8), 1.2)
+      frame(pen, hidX, y, s, lit * (1 - phase(time, ADD[i] + 2.9, ADD[i] + 3.4)))
+      pen.restore()
+    })
+    const f = score(time)
+    field(pen, outX, oneY - s / 2, s, (px, py) => tint(f(px, py)))
+    pen.strokeStyle = rgba(INK)
+    pen.lineWidth = 1.8
+    pen.save()
+    pen.beginPath()
+    pen.rect(outX, oneY - s / 2, s, s)
+    pen.clip()
+    contour(pen, outX, oneY - s / 2, s, f, 40)
+    pen.restore()
+    frame(pen, outX, oneY - s / 2, s)
+    if (grow < 1) {
+      pen.globalAlpha = show * (1 - grow)
+      text(pen, view.L('뉴런 1개', 'One neuron'), outX + s / 2, oneY - s / 2 - 8, 12, rgba(INK), 'center', 600)
+    }
+    pen.globalAlpha = show * grow
+    text(pen, view.L('은닉 뉴런 3개', '3 hidden neurons'), hidX + s / 2, head, 12, rgba(INK), 'center', 600)
+    text(pen, view.L('출력', 'Output'), outX + s / 2, oneY - s / 2 - 8, 12, rgba(INK), 'center', 600)
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    P.font = view.font
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, P.W, P.H)
+    plane(pen, time, view)
+    network(pen, time, view)
+  }
+
+  function caption(time, { L }) {
+    const n = variants.length
+    if (time < TURN[0]) return L('점 하나가 유전 변이 하나다. 병원성 변이가 대각선 띠를 이룬다. 모의 데이터다.', 'Each point is one genetic variant, and the pathogenic ones form a diagonal band. Simulated data.')
+    if (time < SETTLE[0]) return L('뉴런 하나는 직선 하나로 평면을 나눈다. 직선을 어느 쪽으로 돌려도 틀리는 변이(×)가 많다.', 'A single neuron divides the plane with one straight line. Whichever way the line turns, many variants are on the wrong side (×).')
+    if (time < GROW[0]) return L(`가장 덜 틀리는 직선도 ${n}개 가운데 ${best.n}개를 틀린다.`, `Even the best possible line gets ${best.n} of ${n} variants wrong.`)
+    if (time < ADD[0]) return L('이제 은닉 뉴런 세 개를 둔다. 작은 그림은 같은 평면에서 그 뉴런이 내는 출력이고, 아직 출력층에 더해진 것은 없다.', 'Now add three hidden neurons. Each small square maps one neuron’s output over the same plane. Nothing has been added to the output yet.')
+    if (time < ADD[1]) return L('첫째 뉴런은 자기 직선의 한쪽에서만 값을 낸다(노란색). 출력층이 이 값에 가중치를 곱해 더하면 왼쪽 위가 양성으로 바뀐다.', 'The first neuron outputs a value on only one side of its line (yellow). The output layer weights and adds it, and the upper left turns benign.')
+    if (time < ADD[2]) return L(`둘째 뉴런이 반대쪽을 잘라 내면 띠가 남고, 틀린 변이는 ${counts[2]}개로 줄어든다.`, `Once the second neuron cuts away the opposite side, a band remains and only ${counts[2]} variants are still wrong.`)
+    if (time < ADD[2] + 3.4) return L('셋째 뉴런이 더해지면 오른쪽 경계가 꺾여 남은 변이까지 맞는 쪽에 들어온다.', 'The third neuron bends the right-hand boundary, and the remaining variants fall on the correct side.')
+    return L('경계는 은닉 뉴런의 직선과 만나는 자리(노란 원)에서 꺾인다. 뉴런이 많을수록 더 여러 번 꺾일 수 있다.', 'The boundary bends where it crosses a hidden neuron’s line (yellow circles). More neurons allow more bends.')
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 594] : [722, 420]),
+    setup,
+    paint,
+    caption,
+    alt: ({ L }) => L('직선 하나로는 나뉘지 않는 병원성 변이의 띠를, 은닉 뉴런 세 개의 직선을 더해 만든 꺾인 결정 경계가 나누는 애니메이션', 'Animation: one straight line cannot separate a band of pathogenic variants, but a bent boundary built from three hidden neurons can'),
+  })
+})()
+</script>
+</body>
+</html>

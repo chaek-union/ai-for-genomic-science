@@ -254,6 +254,14 @@ Neuron 4: "Based on answers from neurons 1-3, is this pathogenic?"
 
 **Three lines can carve out a triangular region in the input space.** More neurons = more lines = more complex boundaries.
 
+<iframe src="../assets/animations/bending-boundary.html" title="A single line fails to separate the pathogenic variants; three hidden neurons bend the boundary around them" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
+
+![A single line fails to separate the pathogenic variants; three hidden neurons bend the boundary around them](../assets/animations/bending-boundary.png)
+
+</iframe>
+
+The animation uses the diagonal band of pathogenic variants from the previous section. The best straight line still puts 15 of 60 simulated variants on the wrong side. A small network with three hidden ReLU neurons, trained on the same variants, separates all of them. Each hidden neuron outputs 0 on one side of its line and a growing value on the other. The output neuron weights these values and adds them up, so the boundary bends where it crosses a hidden neuron's line.
+
 ### The Architecture
 
 ```
@@ -507,6 +515,14 @@ Repeat for many epochs:
        "Adjust each weight to reduce the error"
 ```
 
+<iframe src="../assets/animations/forward-backward.html" title="A variant passes forward through a 3-3-1 network, and the error passes backward to its weights" loading="lazy" style="display:block;width:100%;height:550px;margin:1.5em 0 1em;border:0">
+
+![A variant passes forward through a 3-3-1 network, and the error passes backward to its weights](../assets/animations/forward-backward.png)
+
+</iframe>
+
+The animation runs this loop on the network with 16 parameters described earlier. One pathogenic variant goes forward, and the network predicts 0.29 instead of 1. The error then travels backward, and each weight receives its share, which is its gradient. The share depends on the input that the weight received, so the weights on population frequency (0.1) barely change. The middle hidden neuron outputs 0 for this variant. Its ReLU passes no gradient back, and its weights do not change at all. After nine rounds of the loop, the prediction is 0.96.
+
 **The learning rate** controls how big each adjustment step is:
 - Too large: overshoots the optimal weights, loss oscillates or diverges
 - Too small: converges very slowly, might get stuck
@@ -569,6 +585,14 @@ Test accuracy:     62.3%  ← Fails on new data
 This network learned: "Variant rs12345 is pathogenic"
 Instead of learning: "Rare, conserved variants in constrained genes tend to be pathogenic"
 ```
+
+<iframe src="../assets/animations/overfitting-boundary.html" title="The boundary memorizes the training variants while the loss on new variants rises" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+
+![The boundary memorizes the training variants while the loss on new variants rises](../assets/animations/overfitting-boundary.png)
+
+</iframe>
+
+The animation shows memorization as it happens. A network with 337 parameters trains on 40 simulated variants, a few of which do not follow the general rule. On the left are the training variants, and on the right the same boundary is drawn over 40 new variants. Early in training the boundary is smooth and works for both sets. Later it wraps around the exceptions one by one. The training loss falls to almost zero, while the loss on the new variants rises. Early stopping keeps the network from the moment when the loss on unseen variants was lowest.
 
 **Solutions:**
 

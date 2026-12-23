@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One error, shared out among 16 weights and biases</title>
+</head>
+<body>
+<noscript><img src="forward-backward.png" alt="Forward pass, loss and backward pass in a 3-3-1 network" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 3장. 순전파, 손실, 역전파, 가중치 갱신.
+ *
+ * 본문의 입력 3개, 은닉 뉴런 3개, 출력 1개인 신경망(매개변수 16개)에 병원성 변이 하나를 넣는다.
+ * 모든 값은 본문의 수식대로 계산한다. 은닉층은 ReLU, 출력은 시그모이드, 손실은 이진 교차 엔트로피다.
+ *   앞으로: z = w·x + b, h = ReLU(z), ŷ = sigmoid(z)
+ *   거꾸로: dL/dz = ŷ - y, 앞쪽 가중치의 몫 = (뒤에서 온 오차) x (그 가중치가 받은 입력)
+ * 뉴런 안의 눈금 네 개가 가중치 셋과 편향 하나다. 청록 막대는 지금 값, 주황 막대는 기울기의 크기다.
+ * 둘째 은닉 뉴런은 출력이 0이라 오차의 몫도 0이고, 그 눈금은 끝까지 움직이지 않는다.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const ERR = [214, 106, 84]
+  const WHITE = [255, 255, 255]
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t))
+
+  /* ---- 신경망 ---- */
+
+  const X = [0.9, 0.1, 0.8] // 보존 점수, 인구 빈도, 구조 영향
+  const Y = 1 // 병원성
+  const RATE = 0.4
+  const ROUNDS = 9
+  const START = {
+    hidden: [[0.5, -0.4, 0.3, -0.3], [-0.6, 0.5, -0.4, 0.1], [0.6, 0.2, 0.7, -0.1]], // 가중치 셋과 편향
+    out: [0.6, 0.7, -0.4, -0.7],
+  }
+  const rounds = (() => {
+    const list = []
+    let { hidden, out } = START
+    for (let k = 0; k <= ROUNDS; k++) {
+      const z = hidden.map((w) => w[0] * X[0] + w[1] * X[1] + w[2] * X[2] + w[3])
+      const h = z.map((v) => Math.max(0, v))
+      const p = 1 / (1 + Math.exp(-(out[0] * h[0] + out[1] * h[1] + out[2] * h[2] + out[3])))
+      const error = p - Y
+      const gradOut = [...h, 1].map((v) => error * v)
+      const back = z.map((v, j) => (v > 0 ? error * out[j] : 0))
+      const gradHidden = back.map((e) => [...X, 1].map((v) => e * v))
+      list.push({ hidden, out, h, p, loss: -Math.log(p), error, gradOut, back, gradHidden })
+      hidden = hidden.map((w, j) => w.map((v, i) => v - RATE * gradHidden[j][i]))
+      out = out.map((v, i) => v - RATE * gradOut[i])
+    }
+    return list
+  })()
+
+  /* ---- 시각(초) ---- */
+
+  // 한 번의 학습에서 일이 끝나는 때. 첫 번은 천천히, 그다음은 빠르게 지나간다.
+  const SLOW = { at: 1.8, in: [0, 1.8], hid: [1.6, 2.4], out: [2.6, 4], pred: [3.9, 4.9], miss: [5.6, 6.6], bOut: [8.6, 9.6], bWire: [9.6, 11.2], bHid: [11.4, 12.4], bIn: [12.4, 13.8], step: [16.2, 18], end: 18.8 }
+  const quick = (at, s) => ({ at, in: [0, 0.22 * s], hid: [0.18 * s, 0.28 * s], out: [0.26 * s, 0.42 * s], pred: [0.4 * s, 0.5 * s], miss: [0.48 * s, 0.54 * s], bOut: [0.54 * s, 0.6 * s], bWire: [0.6 * s, 0.7 * s], bHid: [0.68 * s, 0.74 * s], bIn: [0.72 * s, 0.82 * s], step: [0.82 * s, 0.97 * s], end: s })
+  const plan = [SLOW]
+  let clock = SLOW.at + SLOW.end
+  for (const s of [3, 1.9, 1.4, 1.1, 0.9, 0.8, 0.8, 0.8]) {
+    plan.push(quick(clock, s))
+    clock += s
+  }
+  plan.push({ ...quick(clock, 2.6), last: true }) // 마지막은 앞으로만 간다
+  const SECONDS = Math.ceil(clock + 3.4)
+
+  /** 그 시각의 회차와, 회차 안에서 일마다 끝난 정도 */
+  function moment(time) {
+    let k = 0
+    while (k < plan.length - 1 && time >= plan[k + 1].at) k++
+    const p = plan[k]
+    const t = time - p.at
+    const done = {}
+    for (const key of ['in', 'hid', 'out', 'pred', 'miss', 'bOut', 'bWire', 'bHid', 'bIn', 'step']) {
+      done[key] = p.last && ['bOut', 'bWire', 'bHid', 'bIn', 'step'].includes(key) ? 0 : phase(t, ...p[key])
+    }
+    return { k, t, done, now: rounds[k], next: rounds[Math.min(k + 1, ROUNDS)], before: rounds[Math.max(k - 1, 0)], first: k === 0, last: Boolean(p.last) }
+  }
+
+  let P
+  function setup({ narrow }) {
+    P = narrow
+      ? { W: 350, H: 512, narrow, top: 36, card: { w: 100, h: 92, gap: 10 }, inp: { x: 6, w: 78 }, hidX: 118, outX: 244, half: 25, gauge: { x: 24, y: 392, w: 302 }, curve: { x: 34, y: 438, w: 292, h: 48 } }
+      : { W: 722, H: 452, narrow, top: 38, card: { w: 156, h: 88, gap: 10 }, inp: { x: 14, w: 150 }, hidX: 272, outX: 548, half: 38, gauge: { x: 30, y: 396, w: 296 }, curve: { x: 416, y: 356, w: 288, h: 66 } }
+    const { card, top } = P
+    P.cy = [0, 1, 2].map((i) => top + card.h / 2 + i * (card.h + card.gap))
+  }
+
+  /* ---- 그리기 ---- */
+
+  function text(pen, words, x, y, size, color, align = 'left', weight = 400) {
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = color
+    pen.fillText(words, x, y)
+  }
+  function card(pen, x, cy, w, h) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.18)'
+    pen.shadowBlur = 12
+    pen.shadowOffsetY = 3
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, cy - h / 2, w, h, 6)
+    pen.fill()
+    pen.restore()
+  }
+  const signed = (v) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(2)
+  const rowY = (cy, i) => cy - 34 + 21 * i // 뉴런 안의 눈금 네 줄
+
+  /** 이음줄. from부터 to까지(0~1)만 그린다. */
+  function wire(pen, x0, y0, x1, y1, from, to, width, color) {
+    if (to <= from || width <= 0) return
+    pen.beginPath()
+    const m = (x0 + x1) / 2
+    for (let i = 0; i <= 24; i++) {
+      const t = mix(from, to, i / 24)
+      const u = 1 - t
+      const x = u ** 3 * x0 + 3 * u * u * t * m + 3 * u * t * t * m + t ** 3 * x1
+      const y = u ** 3 * y0 + 3 * u * u * t * y0 + 3 * u * t * t * y1 + t ** 3 * y1
+      if (i) pen.lineTo(x, y)
+      else pen.moveTo(x, y)
+    }
+    pen.lineWidth = width
+    pen.lineCap = 'butt'
+    pen.strokeStyle = color
+    pen.stroke()
+  }
+  /** 신호(앞으로)는 청록, 오차(거꾸로)는 주황. 굵기가 양이고 노란 끝이 지금 지나는 자리다. */
+  function pass(pen, x0, y0, x1, y1, signal, error, go, back, fade) {
+    wire(pen, x0, y0, x1, y1, 0, 1, 1, rgba(INK, 0.16))
+    const wide = (v) => (Math.abs(v) < 1e-9 ? 0 : 1 + 9 * Math.min(1, Math.abs(v)))
+    wire(pen, x0, y0, x1, y1, 0, go, wide(signal), rgba(TEAL, mix(0.62, 0.2, back) * fade))
+    if (go > 0 && go < 1) wire(pen, x0, y0, x1, y1, Math.max(0, go - 0.16), go, Math.max(2, wide(signal)), rgba(MARK))
+    wire(pen, x0, y0, x1, y1, 1 - back, 1, wide(error), rgba(ERR, 0.75 * fade))
+    if (back > 0 && back < 1 && wide(error)) wire(pen, x0, y0, x1, y1, 1 - back, Math.min(1, 1.16 - back), wide(error) + 1, rgba(MARK))
+  }
+
+  /** 가중치 눈금. value는 지금 값, was는 처음 값, grad는 기울기 */
+  function dial(pen, x, y, value, was, grad, show) {
+    const { half } = P
+    const unit = half / 1.5
+    const c = x + half
+    pen.fillStyle = rgba(INK, 0.1)
+    pen.fillRect(x, y - 4, 2 * half, 8)
+    const to = Math.max(-half, Math.min(half, value * unit))
+    pen.fillStyle = rgba(TEAL, 0.85)
+    pen.fillRect(Math.min(c, c + to), y - 4, Math.abs(to), 8)
+    if (Math.abs(value - was) > 0.02) {
+      pen.fillStyle = rgba(INK, 0.9)
+      pen.fillRect(c + was * unit - 0.75, y - 6, 1.5, 12)
+    }
+    pen.fillStyle = rgba(INK, 0.5)
+    pen.fillRect(c - 0.5, y - 5, 1, 10)
+    const g = Math.abs(grad) * half * 1.25 * show
+    if (g > 0) {
+      // 기울기의 반대쪽으로 움직인다
+      const side = grad < 0 ? 1 : -1
+      const x0 = c + to
+      pen.fillStyle = rgba(ERR)
+      pen.fillRect(side > 0 ? x0 : x0 - g, y + 5, g, 3.6)
+      pen.beginPath()
+      pen.moveTo(x0 + side * (g + 5), y + 6.8)
+      pen.lineTo(x0 + side * g, y + 3.2)
+      pen.lineTo(x0 + side * g, y + 10.4)
+      pen.fill()
+    }
+  }
+
+  function neuron(pen, x, cy, weights, was, grads, shareShown, value, filled, struck, view) {
+    const { card: size, half, narrow } = P
+    card(pen, x, cy, size.w, size.h)
+    const dx = x + (narrow ? 5 : 12)
+    weights.forEach((w, i) => dial(pen, dx, rowY(cy, i), w, was[i], grads[i], shareShown))
+    const r = narrow ? 17 : 22
+    const cx = x + size.w - r - (narrow ? 4 : 10)
+    if (!narrow) wire(pen, dx + 2 * half + 4, cy, cx - r, cy, 0, 1, 1, rgba(INK, 0.3))
+    pen.beginPath()
+    pen.arc(cx, cy, r, 0, 7)
+    pen.fillStyle = rgba(blend(WHITE, TEAL, 0.55 * clamp(value) * filled))
+    pen.fill()
+    pen.lineWidth = struck > 0 ? mix(1.4, 3, struck) : 1.4
+    pen.strokeStyle = struck > 0 ? rgba(blend(INK, ERR, struck)) : rgba(INK, 0.6)
+    pen.stroke()
+    if (filled > 0) text(pen, value === 0 ? '0' : value.toFixed(2), cx, cy + 4.5, narrow ? 12 : 13, rgba(INK, filled), 'center', 600)
+    return [cx, r]
+  }
+
+  function paint(pen, time, view) {
+    P.font = view.font
+    const { L } = view
+    const { W, H, cy, inp, hidX, outX, card: size, narrow } = P
+    const m = moment(time)
+    const { done, now, next, before } = m
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    const step = done.step
+    const fade = m.last ? 1 : 1 - step // 다음 회차로 넘어가며 줄이 옅어진다
+    const wHid = now.hidden.map((w, j) => w.map((v, i) => mix(v, next.hidden[j][i], step)))
+    const wOut = now.out.map((v, i) => mix(v, next.out[i], step))
+
+    // 입력에서 은닉층으로
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) pass(pen, inp.x + inp.w, cy[i], hidX, rowY(cy[j], i), now.hidden[j][i] * X[i], now.gradHidden[j][i], done.in, done.bIn, fade)
+    // 은닉층에서 출력으로. 거꾸로 오는 오차는 ŷ - y에 그 가중치를 곱한 값이다.
+    for (let j = 0; j < 3; j++) pass(pen, hidX + size.w, cy[j], outX, rowY(cy[1], j), now.out[j] * now.h[j], now.back[j], done.out, done.bWire, fade)
+
+    // 입력 변이
+    const head = narrow ? 11.5 : 12.5
+    text(pen, L('변이 하나', 'One variant'), inp.x + 2, P.top - 14, head, rgba(INK), 'left', 600)
+    text(pen, L('은닉 뉴런', 'Hidden neurons'), hidX + 2, P.top - 14, head, rgba(INK), 'left', 600)
+    text(pen, L('출력 뉴런', 'Output neuron'), outX + 2, cy[1] - size.h / 2 - 9, head, rgba(INK), 'left', 600)
+    const names = narrow
+      ? [L(['보존 점수'], ['Conser-', 'vation']), L(['인구 빈도'], ['Popul.', 'frequency']), L(['구조 영향'], ['Structural', 'impact'])]
+      : [L(['보존 점수'], ['Conservation']), L(['인구 빈도'], ['Population frequency']), L(['구조 영향'], ['Structural impact'])]
+    X.forEach((v, i) => {
+      const h = narrow ? 66 : 56
+      card(pen, inp.x, cy[i], inp.w, h)
+      const pad = narrow ? 8 : 12
+      const two = names[i].length > 1
+      names[i].forEach((n, k) => text(pen, n, inp.x + pad, cy[i] - (two ? 17 : narrow ? 10 : 8) + 13 * k, narrow ? 11 : 12, rgba(INK, 0.9)))
+      const room = inp.w - 2 * pad - 28
+      pen.fillStyle = rgba(INK, 0.1)
+      pen.fillRect(inp.x + pad, cy[i] + 12, room, 8)
+      pen.fillStyle = rgba(TEAL, 0.85)
+      pen.fillRect(inp.x + pad, cy[i] + 12, room * v, 8)
+      text(pen, v.toFixed(1), inp.x + inp.w - pad, cy[i] + 20.5, narrow ? 12 : 13, rgba(INK), 'right', 600)
+    })
+
+    // 뉴런
+    const ease = (key, prev, cur) => (m.first ? cur : mix(prev, cur, done[key]))
+    for (let j = 0; j < 3; j++) {
+      neuron(pen, hidX, cy[j], wHid[j], START.hidden[j], now.gradHidden[j], done.bHid * (1 - step), now.h[j] === 0 ? 0 : ease('hid', before.h[j], now.h[j]), m.first ? done.hid : 1, now.back[j] ? done.bWire * fade : 0, view)
+    }
+    const guess = ease('pred', before.p, now.p)
+    const seen = m.first ? done.pred : 1
+    neuron(pen, outX, cy[1], wOut, START.out, now.gradOut, done.bOut * (1 - step), guess, seen, done.miss * fade, view)
+    // 편향 줄의 이름
+    if (!narrow) for (const [x, y] of [[hidX, cy[0]], [hidX, cy[1]], [hidX, cy[2]], [outX, cy[1]]]) {
+      // 이음줄 위에서도 읽히게 바탕색을 깐다
+      pen.fillStyle = 'rgba(233,238,238,0.85)'
+      pen.fillRect(x - 28, rowY(y, 3) - 6, 26, 13)
+      text(pen, L('편향', 'bias'), x - 5, rowY(y, 3) + 4, 11, rgba(INK, 0.85), 'right')
+    }
+
+    // 눈금의 뜻
+    const kx = narrow ? 244 : outX
+    const ky = narrow ? 262 : 252
+    pen.fillStyle = rgba(TEAL, 0.85)
+    pen.fillRect(kx, ky - 8, 18, 8)
+    text(pen, L('가중치', 'Weight'), kx + 24, ky, 11.5, rgba(INK, 0.9))
+    pen.fillStyle = rgba(ERR)
+    pen.fillRect(kx, ky + 12, 13, 3.6)
+    pen.beginPath()
+    pen.moveTo(kx + 18, ky + 13.8)
+    pen.lineTo(kx + 13, ky + 10.2)
+    pen.lineTo(kx + 13, ky + 17.4)
+    pen.fill()
+    text(pen, L('오차의 몫', 'Its share'), kx + 24, ky + 18, 11.5, rgba(INK, 0.9))
+    if (view.lang === 'en') text(pen, 'of the error', kx + 24, ky + 32, 11.5, rgba(INK, 0.9))
+    const ty = ky + (view.lang === 'en' ? 50 : 36)
+    pen.fillStyle = rgba(INK, 0.9)
+    pen.fillRect(kx + 8, ty - 10, 1.5, 12)
+    text(pen, L('처음 값', 'Start value'), kx + 24, ty, 11.5, rgba(INK, 0.9))
+
+    // 예측과 정답
+    const g = P.gauge
+    const gx = (v) => g.x + g.w * v
+    pen.fillStyle = '#fff'
+    pen.fillRect(g.x, g.y - 7, g.w, 14)
+    pen.fillStyle = rgba(TEAL, 0.7)
+    pen.fillRect(g.x, g.y - 7, g.w * guess * seen, 14)
+    const gap = done.miss * (m.last ? 1 : fade)
+    if (gap > 0) {
+      pen.fillStyle = rgba(ERR, 0.85 * gap)
+      pen.fillRect(gx(guess), g.y - 7, g.w * (1 - guess), 14)
+    }
+    pen.lineWidth = 1
+    pen.strokeStyle = rgba(INK, 0.45)
+    pen.strokeRect(g.x, g.y - 7, g.w, 14)
+    pen.fillStyle = rgba(INK)
+    pen.fillRect(gx(1) - 1.5, g.y - 13, 3, 26)
+    const gs = narrow ? 11.5 : 12
+    text(pen, L('0 양성', '0 benign'), g.x, g.y + 23, gs, rgba(INK, 0.9))
+    text(pen, L('정답: 1 병원성', 'True label: 1 pathogenic'), gx(1), g.y + 23, gs, rgba(INK), 'right', 600)
+    if (seen > 0) {
+      const words = L(`예측 ${guess.toFixed(2)}`, `Prediction ${guess.toFixed(2)}`)
+      text(pen, words, g.x, g.y - 15, narrow ? 12 : 13, rgba(INK, seen), 'left', 600)
+      const miss = L(`오차 ${signed(guess - Y)}`, `Error ${signed(guess - Y)}`)
+      text(pen, miss, gx(1) - 6, g.y - 15, narrow ? 12 : 13, rgba(blend(ERR, INK, 0.25), m.first ? done.miss : 1), 'right', 600)
+    }
+
+    // 손실이 줄어드는 모습
+    const c = P.curve
+    const top = 1.15 * rounds[0].loss
+    const at = (k) => [c.x + (c.w * (k + 0.3)) / (ROUNDS + 0.6), c.y + c.h * (1 - rounds[k].loss / top)]
+    pen.beginPath()
+    pen.moveTo(c.x, c.y)
+    pen.lineTo(c.x, c.y + c.h)
+    pen.lineTo(c.x + c.w, c.y + c.h)
+    pen.strokeStyle = rgba(INK, 0.5)
+    pen.stroke()
+    pen.save()
+    pen.translate(c.x - 8, c.y + c.h)
+    pen.rotate(-Math.PI / 2)
+    text(pen, L('손실 →', 'Loss →'), 0, 0, gs, rgba(INK, 0.9))
+    pen.restore()
+    text(pen, L('학습 횟수 →', 'Rounds of training →'), c.x + c.w, c.y + c.h + 16, gs, rgba(INK, 0.9), 'right')
+    const upto = m.k + (done.miss > 0 ? 0 : -1)
+    pen.beginPath()
+    for (let k = 0; k <= upto; k++) pen.lineTo(...at(k))
+    pen.lineWidth = 2
+    pen.strokeStyle = rgba(ERR, 0.8)
+    pen.stroke()
+    for (let k = 0; k <= upto; k++) {
+      pen.beginPath()
+      pen.arc(...at(k), 3.8, 0, 7)
+      pen.fillStyle = rgba(ERR)
+      pen.fill()
+      if (k === 0 || k === ROUNDS) text(pen, rounds[k].loss.toFixed(2), at(k)[0] + (k ? 0 : 9), at(k)[1] + (k ? -9 : 4), 12, rgba(INK), k ? 'center' : 'left', 600)
+    }
+  }
+
+  function caption(time, { L }) {
+    const m = moment(time)
+    const t = m.t
+    const p = SLOW
+    const first = rounds[0]
+    if (time < p.at) return L('병원성으로 확인된 변이 하나를 신경망에 넣는다. 눈금 16개가 이 신경망의 가중치와 편향 전부다.', 'One variant known to be pathogenic enters the network. The 16 dials are all of its weights and biases.')
+    if (m.first) {
+      if (t < p.miss[0]) return L('순전파: 입력에 가중치를 곱해 더한 값이 뉴런의 출력이 되고, 다음 층으로 간다. 줄이 굵을수록 큰 값이다.', 'Forward pass: each neuron adds up its weighted inputs and sends the result on. Thicker lines carry larger values.')
+      if (t < p.bOut[0]) return L(`정답은 1인데 예측은 ${first.p.toFixed(2)}이다. 이 차이가 거꾸로 보낼 오차다.`, `The true label is 1, but the prediction is ${first.p.toFixed(2)}. This gap is the error that will be sent back.`)
+      if (t < p.bHid[0]) return L('역전파: 오차가 출력에서 거꾸로 가며 가중치마다 몫을 남긴다. 출력이 0인 가운데 뉴런에는 몫이 없다.', 'Backward pass: the error travels back from the output and leaves each weight its share. The middle neuron output 0, so it gets none.')
+      if (t < p.step[0]) return L('몫은 그 가중치가 받은 입력에 비례한다. 값이 0.1인 인구 빈도 쪽 가중치는 몫이 거의 없다.', 'A weight’s share is proportional to the input it received. The weights on population frequency, whose value is 0.1, get almost none.')
+      return L('가중치마다 자기 몫만큼, 오차가 줄어드는 방향으로 움직인다.', 'Every weight moves by its share, in the direction that reduces the error.')
+    }
+    if (m.k === 1) return L(`같은 변이를 다시 넣으면 예측이 ${first.p.toFixed(2)}에서 ${rounds[1].p.toFixed(2)}로 오르고 손실은 줄어든다.`, `When the same variant goes through again, the prediction rises from ${first.p.toFixed(2)} to ${rounds[1].p.toFixed(2)} and the loss falls.`)
+    if (!m.last) return L('순전파, 손실, 역전파, 갱신을 되풀이한다. 실제 학습은 변이 수천 개로 이 일을 한다.', 'Forward pass, loss, backward pass, update, over and over. Real training does this with thousands of variants.')
+    return L(`${ROUNDS}번 고친 뒤 예측은 ${rounds[ROUNDS].p.toFixed(2)}이다. 출력이 0이던 가운데 뉴런의 가중치는 그대로다.`, `After ${ROUNDS} updates the prediction is ${rounds[ROUNDS].p.toFixed(2)}. The weights of the middle neuron, which output 0, never moved.`)
+  }
+
+  conceptAnimation({
+    seconds: SECONDS,
+    size: ({ narrow }) => (narrow ? [350, 512] : [722, 452]),
+    setup,
+    paint,
+    caption,
+    alt: ({ L }) => L('변이 하나가 3-3-1 신경망을 지나 예측이 되고, 정답과의 오차가 거꾸로 가며 가중치마다 몫을 남겨 가중치가 바뀌는 애니메이션', 'Animation: a variant passes through a 3-3-1 network to a prediction, then the error travels backward, gives each weight its share and changes the weights'),
+  })
+})()
+</script>
+</body>
+</html>
