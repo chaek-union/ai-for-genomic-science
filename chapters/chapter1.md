@@ -141,6 +141,14 @@ An AI model trained on correlation data cannot tell you which scenario is true. 
 
 > *"The causes of the data cannot be extracted from the data alone."* — Richard McElreath, *Statistical Rethinking*
 
+<iframe src="../assets/animations/same-correlation.html" title="Three causes give the same correlation, but only one responds when Gene X is knocked out" loading="lazy" style="display:block;width:100%;height:570px;margin:1.5em 0 1em;border:0">
+
+![Three causes give the same correlation, but only one responds when Gene X is knocked out](../assets/animations/same-correlation.png)
+
+</iframe>
+
+The animation counts Gene X mRNA and damaged cells in tissue from 28 simulated patients. It then replays three of the scenarios in the table: Gene X damages the cells, damaged cells switch on Gene X, or inflammation does both. All three end in the same tissue and the same scatter plot, so the plot cannot tell them apart. They separate only when CRISPR cuts Gene X, because the damage falls only where Gene X was the cause.
+
 ### Establishing Causation Requires Molecular Experiments
 
 Things to prove causation:
@@ -270,6 +278,14 @@ Large-scale data → AI training → Thousands of predictions
 ```
 
 From sequential testing to parallel exploration. AI generates thousands of hypotheses simultaneously, experiments validate the most promising ones, results improve the model, and the cycle accelerates.
+
+<iframe src="../assets/animations/discovery-loop.html" title="A model scores 900 variants, eight are tested in cells each round, and the results retrain the model" loading="lazy" style="display:block;width:100%;height:560px;margin:1.5em 0 1em;border:0">
+
+![A model scores 900 variants, eight are tested in cells each round, and the results retrain the model](../assets/animations/discovery-loop.png)
+
+</iframe>
+
+The animation runs three turns of this loop on simulated data. A model scores 900 candidate variants with the weighted sum introduced earlier in this chapter, and only the eight highest scores are tested in cells. Hits and misses both join the training data, the weights are fitted again, and all 900 scores change before the next eight are chosen. In this run, the number of variants that change the cells rises from three to six to seven of eight.
 
 ### The Virtual Cell Vision
 
