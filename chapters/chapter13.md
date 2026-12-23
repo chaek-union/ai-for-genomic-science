@@ -178,6 +178,14 @@ After seeing billions of examples, DNABERT learns:
 - Patterns that distinguish coding from non-coding regions
 - Regulatory sequence characteristics
 
+<iframe src="../assets/animations/masked-dna.html" title="Two new DNA sequences whose six hidden bases are predicted from the neighbours on both sides" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+
+![Two new DNA sequences whose six hidden bases are predicted from the neighbours on both sides](../assets/animations/masked-dna.png)
+
+</iframe>
+
+The animation trains a small one-layer model on simulated sequences, so every probability on the screen is computed. Six neighbouring bases are hidden, which is the length of one 6-mer. The model guesses them from the bases on both sides, checks the hidden answer and adjusts its weights. After 1,000 sequences it fills in TATAAA or AATAAA depending on the neighbours, although nobody labeled either motif. DNABERT learns from the same kind of exercise, with a Transformer and the human genome.
+
 ### What DNABERT Learns: Hidden Knowledge
 
 After pre-training, DNABERT's internal representations (embeddings) capture biological information without being explicitly told:
@@ -236,6 +244,14 @@ BPE keeps separate:    GG GG GG (or G G G G G G)
 - Common regulatory motifs become single tokens
 - Rare sequences broken into smaller pieces
 - Reduces vocabulary size while maintaining information
+
+<iframe src="../assets/animations/dna-tokens.html" title="The same DNA sequence cut into 19 overlapping 6-mers and into 10 BPE tokens" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+
+![The same DNA sequence cut into 19 overlapping 6-mers and into 10 BPE tokens](../assets/animations/dna-tokens.png)
+
+</iframe>
+
+The animation cuts one 24-base sequence in both ways. A 6-mer window gives one token at every position, so most bases are repeated in six tokens. BPE starts from single bases, counts which neighbouring tokens occur together most often in 12 simulated sequences, merges that pair and counts again. ACGTAA, which was placed in these sequences many times, becomes one token, and the 24 bases need 10 tokens instead of 19.
 
 **2. More efficient context use**
 

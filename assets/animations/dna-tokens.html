@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One DNA sequence cut into 6-mers and into BPE tokens</title>
+</head>
+<body>
+<noscript><img src="dna-tokens.png" alt="The same DNA sequence cut into overlapping 6-mers and into BPE tokens" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 13.3절. 6-mer와 BPE 토큰.
+ *
+ * 위: 여섯 글자 창이 한 칸씩 움직이며 자리마다 토큰을 하나씩 떨어뜨린다. 글자를 세로로 맞추어 같은
+ * 염기가 여섯 번 되풀이되는 것이 보인다. 아래: 모의 서열 12개에서 가장 자주 붙어 있는 이웃 쌍을
+ * 세어 한 토큰으로 합치는 일을 되풀이한다. 토큰, 횟수와 합치는 순서는 모두 아래 코드가 계산한다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const K = 6
+  const LEN = 24
+  const WORD = 'ACGTAA' // 모의 서열에 자주 넣은 말. 본문의 보기와 같다
+
+  /* ---- 모의 서열과 BPE ---- */
+
+  const ROWS = (() => {
+    const random = seeded(23)
+    return Array.from({ length: 12 }, (_, i) => {
+      const s = Array.from({ length: LEN }, () => 'ACGT'[Math.floor(4 * random())])
+      const at = i === 0 ? [3, 15] : i % 3 === 2 ? [Math.floor(18 * random())] : [Math.floor(6 * random()), 12 + Math.floor(6 * random())]
+      for (const p of at) s.splice(p, 6, ...WORD)
+      return s.join('')
+    })
+  })()
+  const KMERS = Array.from({ length: LEN - K + 1 }, (_, i) => ROWS[0].slice(i, i + K))
+
+  // states[k]는 k번 합친 뒤의 토큰, merges[k]는 k번째에 합칠 쌍
+  const states = [ROWS.map((r) => [...r])]
+  const merges = []
+  for (let k = 0; k < 8; k++) {
+    const count = new Map()
+    for (const row of states[k]) for (let i = 0; i + 1 < row.length; i++) {
+      const pair = `${row[i]} ${row[i + 1]}`
+      count.set(pair, (count.get(pair) || 0) + 1)
+    }
+    const [pair, n] = [...count].sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1))[0]
+    const [a, b] = pair.split(' ')
+    merges.push({ a, b, word: a + b, n })
+    states.push(states[k].map((row) => {
+      const out = []
+      for (let i = 0; i < row.length; i++) row[i] === a && row[i + 1] === b ? (out.push(a + b), i++) : out.push(row[i])
+      return out
+    }))
+  }
+
+  /* ---- 시각(초) ---- */
+
+  const SLIDE = [1.6, 8.6]
+  const CORPUS = 9.4
+  const STARTS = [11, 13.6, 15.7, 17.6, 19.5, 21.7, 22.8, 23.9]
+  const LASTS = [2.4, 2, 1.8, 1.8, 2, 1, 1, 1]
+  const COLUMN = 25.4
+  const END = 29
+  const PICK = 6 // 끝에 세로로 견주는 염기의 자리
+  const dropAt = (i) => mix(...SLIDE, i / (KMERS.length - 1))
+
+  let P
+
+  function setup({ narrow }) {
+    P = narrow
+      ? { W: 350, H: 524, x: 12, u: 13.6, seq: 26, h: 18, stair: 72, sh: 15, bpe: 190, corpus: 244, cu: 13.6, ch: 17, cols: 1, cx: [12], words: 478, wx: 12 }
+      : { W: 722, H: 436, x: 158, u: 22, seq: 20, h: 24, stair: 56, sh: 16, bpe: 166, corpus: 230, cu: 13.4, ch: 22, cols: 2, cx: [24, 376], words: 392, wx: 24 }
+    P.narrow = narrow
+  }
+
+  function say(pen, str, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', font = P.font } = {}) {
+    pen.font = `${weight} ${size}px ${font}`
+    pen.textAlign = align
+    pen.textBaseline = 'middle'
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+
+  /** 토큰 하나. 글자는 언제나 서열의 자기 자리에 있다 */
+  function token(pen, word, x, y, u, h, { alpha = 1, lit = 0, size = 13 } = {}) {
+    if (alpha <= 0) return
+    const n = word.length
+    pen.save()
+    pen.globalAlpha *= alpha
+    const inset = Math.min(1.2, u * 0.08)
+    const long = clamp((n - 1) / 5)
+    pen.beginPath()
+    pen.roundRect(x + inset, y + 1, n * u - 2 * inset, h - 2, 3)
+    pen.fillStyle = `rgb(${[255, 255, 255].map((v, i) => Math.round(mix(v, [196, 224, 220][i], long)))})`
+    pen.fill()
+    if (lit > 0) {
+      pen.fillStyle = rgba(MARK, 0.85 * lit)
+      pen.fill()
+    }
+    pen.strokeStyle = rgba(TEAL, n > 1 ? 0.75 : 0.18)
+    pen.lineWidth = n > 1 ? 1.1 : 0.8
+    pen.stroke()
+    ;[...word].forEach((c, i) => letter(pen, c, x + (i + 0.5) * u, y + h / 2, size))
+    pen.restore()
+  }
+  const letter = (pen, c, x, y, size) => say(pen, c, x, y + 0.5, { size, weight: 700, color: rgba(BASE[c].map((v) => v * 0.86)), align: 'center', font: MONO })
+
+  /** BPE로 나눈 서열 한 줄. 합치는 순간에는 앞뒤 상태를 겹쳐 그린다 */
+  function split(pen, row, x, y, u, h, now, size) {
+    const { k, seek, join } = now
+    const next = k < merges.length ? states[k + 1][row] : null
+    let p = 0
+    let i = 0
+    const old = states[k][row]
+    for (const word of next || old) {
+      const parts = []
+      let have = 0
+      while (have < word.length) {
+        parts.push([old[i], p + have])
+        have += old[i++].length
+      }
+      const joined = parts.length > 1
+      for (const [w, at] of parts) token(pen, w, x + at * u, y, u, h, { alpha: joined ? 1 - join : 1, lit: joined ? seek : 0, size })
+      if (joined) token(pen, word, x + p * u, y, u, h, { alpha: join, lit: 1 - phase(join, 0.6, 1) * (1 - now.glow), size })
+      p += word.length
+    }
+  }
+
+  function step(time) {
+    let k = 0
+    while (k < merges.length && time >= STARTS[k] + LASTS[k]) k++
+    if (k === merges.length) return { k, seek: 0, join: 0, glow: 0 }
+    const t = (time - STARTS[k]) / LASTS[k]
+    return { k, seek: phase(t, 0, 0.18), join: phase(t, 0.5, 0.72), glow: 1 - phase(t, 0.74, 0.98) }
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    const { W, H, x, u, seq, h, stair, sh, bpe, narrow } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    const now = step(time)
+    const big = narrow ? 12 : 14
+    const pick = phase(time, COLUMN, COLUMN + 0.8)
+    const soft = rgba(INK, 0.72)
+
+    const name = (y, title, note, alpha = 1) => {
+      if (alpha <= 0) return
+      pen.save()
+      pen.globalAlpha = alpha
+      if (narrow) {
+        say(pen, title, x, y - 11)
+        const w = pen.measureText(title).width
+        say(pen, note, x + w + 8, y - 11, { weight: 400, size: 12, color: soft })
+      } else {
+        say(pen, title, 24, y + 12)
+        say(pen, note, 24, y + 29, { weight: 400, size: 12, color: soft })
+      }
+      pen.restore()
+    }
+
+    // 서열
+    if (!narrow) say(pen, L('DNA 서열', 'DNA sequence'), 24, seq + h / 2)
+    else say(pen, L('DNA 서열', 'DNA sequence'), x, seq - 11)
+    ;[...ROWS[0]].forEach((c, i) => token(pen, c, x + i * u, seq, u, h, { size: big, lit: i === PICK ? pick : 0 }))
+
+    // 한 칸씩 움직이는 창과 그 자리에서 나온 6-mer
+    const at = clamp((time - SLIDE[0]) / (SLIDE[1] - SLIDE[0])) * (KMERS.length - 1)
+    const window = phase(time, SLIDE[0] - 0.7, SLIDE[0] - 0.2) * (1 - phase(time, SLIDE[1] + 0.2, SLIDE[1] + 0.7))
+    let made = 0
+    KMERS.forEach((word, i) => {
+      const come = phase(time, dropAt(i) - 0.05, dropAt(i) + 0.4)
+      if (come <= 0) return
+      made++
+      const y = mix(seq, stair + (i % K) * sh, come)
+      token(pen, word, x + i * u, y, u, sh, { alpha: come, lit: 1 - phase(time, dropAt(i) + 0.3, dropAt(i) + 0.8), size: narrow ? 11 : 12 })
+      if (pick > 0 && PICK >= i && PICK < i + K) {
+        const cx = x + PICK * u
+        pen.fillStyle = rgba(MARK, 0.9 * pick)
+        pen.fillRect(cx + 1.5, y + 2, u - 3, sh - 4)
+        letter(pen, word[PICK - i], cx + u / 2, y + sh / 2, narrow ? 11 : 12)
+      }
+    })
+    if (window > 0) {
+      pen.strokeStyle = rgba([214, 150, 20], window)
+      pen.lineWidth = 2.4
+      pen.beginPath()
+      pen.roundRect(x + Math.round(at) * u - 1, seq - 2, K * u + 2, h + 4, 5)
+      pen.stroke()
+    }
+    name(stair, L('겹치는 6-mer', 'Overlapping 6-mers'), L(`토큰 ${made}개`, `${made} tokens`), phase(time, SLIDE[0] - 0.4, SLIDE[0] + 0.2))
+
+    // 같은 서열의 BPE 토큰과 규칙을 배우는 서열 모음
+    const open = phase(time, CORPUS, CORPUS + 0.9)
+    if (open > 0) {
+      const count = states[now.k + (now.join > 0.5 ? 1 : 0)]
+      pen.save()
+      pen.globalAlpha = open
+      split(pen, 0, x, bpe, u, h, now, big)
+      if (pick > 0) {
+        pen.fillStyle = rgba(MARK, 0.9 * pick)
+        pen.fillRect(x + PICK * u + 1.5, bpe + 3, u - 3, h - 6)
+        letter(pen, ROWS[0][PICK], x + (PICK + 0.5) * u, bpe + h / 2, big)
+      }
+      pen.restore()
+      name(narrow ? bpe : bpe - 8, L('BPE 토큰', 'BPE tokens'), L(`토큰 ${count[0].length}개`, `${count[0].length} tokens`), open)
+
+      pen.save()
+      pen.globalAlpha = open
+      const { corpus, cu, ch, cols, cx, words, wx } = P
+      say(pen, L('BPE가 자주 붙는 쌍을 세는 모의 서열 12개', narrow ? '12 simulated sequences used for counting' : '12 simulated sequences in which BPE counts neighbouring pairs'), cx[0], corpus - 13, { size: 12.5 })
+      ROWS.forEach((_, i) => split(pen, i, cx[i % cols], corpus + Math.floor(i / cols) * ch, cu, ch - 2, now, 11))
+
+      // 새로 얻은 토큰
+      say(pen, L('합쳐서 얻은 토큰과 센 횟수', 'Merged tokens and how often each pair was counted'), wx, words - 13, { size: 12.5 })
+      let px = wx
+      let py = words
+      merges.forEach((m, i) => {
+        const born = i < now.k ? 1 : i === now.k ? now.seek : 0
+        const wu = narrow ? 8.6 : 9
+        const w = m.word.length * wu + (narrow ? 27 : 32)
+        if (px + w > W - 8) { px = wx; py += 23 }
+        if (born > 0) {
+          pen.save()
+          pen.globalAlpha = open * born
+          token(pen, m.word, px, py, wu, 19, { size: 11, lit: i === now.k ? now.glow : 0 })
+          say(pen, `×${m.n}`, px + m.word.length * wu + 3, py + 10, { size: 11, weight: 400, color: soft })
+          pen.restore()
+        }
+        px += w
+      })
+      pen.restore()
+    }
+  }
+
+  const first = merges[0]
+  const hit = merges.findIndex((m) => m.word === WORD)
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 524] : [722, 436]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < SLIDE[1] + 0.6) return L('여섯 글자 창이 한 염기씩 움직인다. 자리마다 6-mer 토큰이 하나씩 나오고 이웃한 토큰은 다섯 글자가 겹친다.', 'A six-letter window moves one base at a time. Every position gives one 6-mer token, and neighbouring tokens share five letters.')
+      if (time < STARTS[0]) return L('BPE는 길이를 미리 정하지 않는다. 처음에는 염기 하나가 토큰 하나이다.', 'BPE does not fix the length in advance. At the start, every base is its own token.')
+      if (time < STARTS[1]) return L(`서열 전체에서 가장 자주 붙어 있는 쌍을 찾는다. 여기서는 ${first.a}와 ${first.b}가 ${first.n}번 붙어 있어 ${first.word} 토큰으로 합쳐진다.`, `BPE finds the pair that sits side by side most often. Here ${first.a} and ${first.b} do so ${first.n} times, so they merge into the token ${first.word}.`)
+      if (time < STARTS[hit] + 1.2) return L('합친 토큰을 넣어 다시 세고 다시 합친다. 자주 나오는 조각일수록 길어진다.', 'It counts again with the merged tokens and merges again. Pieces that appear often keep growing.')
+      if (time < COLUMN) return L(`자주 나온 ${WORD}는 토큰 하나가 되었다. 드물게 붙는 염기는 짧은 조각으로 남는다.`, `The frequent ${WORD} has become a single token. Bases that rarely sit together stay in short pieces.`)
+      return L(`노란 염기 하나가 6-mer에서는 토큰 여섯 개에 되풀이되고 BPE에서는 한 토큰에만 들어 있다. 같은 서열이 토큰 ${KMERS.length}개와 ${states[merges.length][0].length}개로 나뉜다.`, `The yellow base is repeated in six 6-mers but belongs to one BPE token. The same sequence becomes ${KMERS.length} tokens or ${states[merges.length][0].length}.`)
+    },
+    alt: ({ L }) => L(
+      `염기 ${LEN}개의 서열이 겹치는 6-mer ${KMERS.length}개로 나뉜다. 같은 서열이 BPE에서는 자주 붙는 쌍을 되풀이해 합친 토큰 ${states[merges.length][0].length}개로 나뉘고 ${WORD}가 한 토큰이 된다.`,
+      `A sequence of ${LEN} bases is cut into ${KMERS.length} overlapping 6-mers. BPE repeatedly merges the most frequent neighbouring pair, cuts the same sequence into ${states[merges.length][0].length} tokens and turns ${WORD} into one token.`
+    ),
+  })
+})()
+</script>
+</body>
+</html>

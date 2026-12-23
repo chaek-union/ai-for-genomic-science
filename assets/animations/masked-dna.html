@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning to fill in hidden DNA from its neighbours</title>
+</head>
+<body>
+<noscript><img src="masked-dna.png" alt="Two DNA sequences whose hidden six bases are predicted from the neighbours on both sides" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 13.2절. 가린 염기를 양쪽 문맥으로 맞히며 배우는 과정.
+ *
+ * 서열의 여섯 염기를 가리고 자리마다 A, C, G, T의 확률을 글자 높이로 그린다. 처음에는 넷이 거의 같다.
+ * 답과 견주어 가중치를 고치는 일을 되풀이하면 글자 하나가 커진다. 끝에는 처음 보는 두 서열에서 가까운
+ * 이웃부터 양쪽으로 읽어 나가며 첫 글자가 T와 A 가운데 하나로 정해진다.
+ *
+ * 모의 서열은 두 종류이다. TATAAA 둘레는 G와 C가 많고, AATAAA는 앞에 A와 T, 뒤에 G와 T가 많다.
+ * 모델은 양쪽 18염기의 원핫 입력에서 자리마다 네 염기의 점수를 내는 한 층짜리 소프트맥스이고, 화면의
+ * 확률은 모두 아래 코드가 실제로 학습하고 계산한 값이다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const SIDE = 9
+  const GAP = 6
+  const LEN = 2 * SIDE + GAP
+  const FLANK = Array.from({ length: LEN }, (_, i) => i).filter((i) => i < SIDE || i >= SIDE + GAP)
+
+  /* ---- 모의 서열과 학습 ---- */
+
+  const random = seeded(36)
+  const draw = (p) => {
+    let u = random()
+    for (let i = 0; i < 4; i++) if ((u -= p[i]) < 0) return i
+    return 3
+  }
+  const KIND = [
+    { word: 'TATAAA', left: [0.14, 0.36, 0.36, 0.14], right: [0.14, 0.36, 0.36, 0.14] },
+    { word: 'AATAAA', left: [0.36, 0.14, 0.14, 0.36], right: [0.12, 0.12, 0.34, 0.42] },
+  ]
+  /** 서열 하나. 가려질 말도 백에 넷쯤은 염기가 바뀌어 있다. 화면에 나오는 서열(clean)은 바꾸지 않는다 */
+  function sample(kind, clean) {
+    const { word, left, right } = KIND[kind]
+    return Array.from({ length: LEN }, (_, i) => {
+      if (i < SIDE) return draw(left)
+      if (i >= SIDE + GAP) return draw(right)
+      return !clean && random() < 0.04 ? Math.floor(4 * random()) : 'ACGT'.indexOf(word[i - SIDE])
+    })
+  }
+  const WEIGHT = Array.from({ length: GAP }, () => Array.from({ length: 4 }, () => new Float64Array(LEN * 4 + 1).map(() => 0.02 * (random() - 0.5))))
+  /** 가린 자리마다 네 염기의 확률. reach는 양쪽으로 몇 염기까지 읽었는지이다 */
+  function predict(seq, reach = SIDE) {
+    return WEIGHT.map((w) => {
+      const score = w.map((v) => {
+        let s = v[LEN * 4]
+        for (const p of FLANK) {
+          const far = p < SIDE ? SIDE - p : p - SIDE - GAP + 1
+          s += v[p * 4 + seq[p]] * clamp(reach - far + 1)
+        }
+        return Math.exp(s)
+      })
+      const all = score.reduce((a, b) => a + b)
+      return score.map((v) => v / all)
+    })
+  }
+  const TOTAL = 1000
+  const SHOWN = [1, 2, 4, 8, 15, 30, 60, 120, 250, 500, 1000]
+  const lessons = []
+  for (let n = 1; n <= TOTAL; n++) {
+    const seq = sample(random() < 0.5 ? 0 : 1, SHOWN.includes(n))
+    const guess = predict(seq)
+    if (SHOWN.includes(n)) lessons.push({ n, seq, guess })
+    guess.forEach((p, m) => p.forEach((v, a) => {
+      const push = 0.06 * ((a === seq[SIDE + m] ? 1 : 0) - v)
+      const w = WEIGHT[m][a]
+      for (const f of FLANK) w[f * 4 + seq[f]] += push
+      w[LEN * 4] += push
+    }))
+  }
+  // 시험 서열은 이웃의 치우침이 눈에 보이는 것으로 고른다. 배울 때 쓴 서열이 아니다
+  const share = (seq, from, letters) => seq.slice(from, from + SIDE).filter((a) => letters.includes('ACGT'[a])).length
+  const typical = [(s) => share(s, 0, 'GC') >= 7 && share(s, SIDE + GAP, 'GC') >= 6, (s) => share(s, 0, 'AT') >= 7 && share(s, SIDE + GAP, 'GT') >= 7]
+  const tests = typical.map((ok, kind) => {
+    let seq
+    do seq = sample(kind, true)
+    while (!ok(seq))
+    return { seq }
+  })
+  const START = Array.from({ length: GAP }, () => [0.25, 0.25, 0.25, 0.25])
+
+  /* ---- 시각(초) ---- */
+
+  const COVER = 1.4
+  const GUESS = 2.6
+  // 배우는 서열마다 나타나는 때와 머무는 시간
+  const STAY = [3.4, 2.2, 1.5, 1.1, 1, 1, 0.9, 0.9, 0.9, 0.9, 1.2]
+  const BEGIN = STAY.map((_, i) => (i ? 0.2 : 0) + STAY.slice(0, i).reduce((a, b) => a + b, 0) + (i ? 1.8 : 0))
+  const TEST = BEGIN[BEGIN.length - 1] + STAY[STAY.length - 1] + 0.5
+  const READ = [TEST + 1.4, TEST + 6.2]
+  const SPREAD = 2.8
+  const OPEN = [READ[0] + SPREAD + 0.6, READ[1] + SPREAD + 0.6]
+  const END = OPEN[1] + 3.2
+
+  let P
+
+  function setup({ narrow }) {
+    P = narrow
+      ? { W: 350, H: 456, x: 13, u: 13.5, h: 21, logo: 92, y: [142, 376], rows: 208, rh: 21, ru: 10.6 }
+      : { W: 722, H: 430, x: 61, u: 25, h: 28, logo: 92, y: [138, 356], rows: 204, rh: 20, ru: 14 }
+    P.narrow = narrow
+  }
+
+  function say(pen, str, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', font = P.font } = {}) {
+    pen.font = `${weight} ${size}px ${font}`
+    pen.textAlign = align
+    pen.textBaseline = 'alphabetic'
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+  const dark = (c) => rgba(BASE[c].map((v) => v * 0.86))
+
+  function tile(pen, base, x, y, u, h, { lit = 0, dim = 0, size = 14 } = {}) {
+    pen.beginPath()
+    pen.roundRect(x + 1, y, u - 2, h, 3)
+    pen.fillStyle = '#fff'
+    pen.fill()
+    if (lit > 0) {
+      pen.fillStyle = rgba(MARK, 0.85 * lit)
+      pen.fill()
+    }
+    pen.save()
+    pen.globalAlpha *= 1 - 0.68 * dim
+    say(pen, base, x + u / 2, y + h / 2 + size * 0.36, { size, weight: 700, color: dark(base), align: 'center', font: MONO })
+    pen.restore()
+  }
+
+  /** 확률만큼 늘인 글자를 쌓는다. 가장 그럴듯한 염기가 맨 위에 온다 */
+  function logo(pen, guess, x, y, u, height) {
+    guess.forEach((p, m) => {
+      let base = y
+      const order = [0, 1, 2, 3].sort((a, b) => p[a] - p[b] || b - a)
+      for (const a of order) {
+        const tall = p[a] * height
+        if (tall > 0.8) {
+          pen.save()
+          pen.font = `700 40px ${MONO}`
+          pen.textAlign = 'left'
+          pen.textBaseline = 'alphabetic'
+          const c = 'ACGT'[a]
+          const box = pen.measureText(c)
+          const wide = box.actualBoundingBoxLeft + box.actualBoundingBoxRight
+          const high = box.actualBoundingBoxAscent + box.actualBoundingBoxDescent
+          pen.translate(x + m * u + 1.5, base - 0.4)
+          pen.scale((u - 3) / wide, Math.max(0.4, tall - 0.8) / high)
+          pen.fillStyle = rgba(BASE[c])
+          pen.fillText(c, box.actualBoundingBoxLeft, -box.actualBoundingBoxDescent)
+          pen.restore()
+        }
+        base -= tall
+      }
+    })
+  }
+
+  /** 서열 한 줄과 그 위의 예측. cover는 가림막, reach는 읽은 이웃의 범위 */
+  function stage(pen, y, item, { alpha = 1, cover = 1, guess, grown = 1, reach = SIDE, reading = 0, dim = 0, check = 0 }) {
+    if (alpha <= 0) return
+    const { x, u, h, narrow } = P
+    const gx = x + SIDE * u
+    pen.save()
+    pen.globalAlpha = alpha
+    // 예측을 그리는 자리: 위아래 선이 확률 1과 0이다
+    if (grown > 0) {
+      pen.save()
+      pen.globalAlpha *= grown
+      pen.fillStyle = 'rgba(255,255,255,0.6)'
+      pen.beginPath()
+      pen.roundRect(gx - 3, y - P.logo - 10, GAP * u + 6, P.logo + 6, 4)
+      pen.fill()
+      logo(pen, guess, gx, y - 7, u, P.logo * grown)
+      pen.restore()
+    }
+    item.seq.forEach((a, i) => {
+      const far = i < SIDE ? SIDE - i : i - SIDE - GAP + 1
+      const hidden = i >= SIDE && i < SIDE + GAP
+      if (hidden && cover >= 1) return // 나타나는 동안 가림막 뒤로 답이 비치지 않게 한다
+      const near = hidden ? 0 : clamp(reach - far + 1)
+      tile(pen, 'ACGT'[a], x + i * u, y, u, h, {
+        lit: hidden ? check : reading * near,
+        dim: hidden ? 0 : dim * (1 - near),
+        size: narrow ? 12.5 : 15,
+      })
+    })
+    // 가림막은 위에서 내려와 덮고, 답을 볼 때 아래로 접힌다
+    if (cover > 0) {
+      pen.fillStyle = rgba(INK.map((v) => v + 34))
+      pen.beginPath()
+      pen.roundRect(gx, y - 1, GAP * u, (h + 2) * cover, 3)
+      pen.fill()
+      if (cover > 0.7) for (let m = 0; m < GAP; m++) say(pen, '?', gx + (m + 0.5) * u, y + h / 2 + 5, { size: narrow ? 13 : 15, color: `rgba(255,255,255,${(cover - 0.7) / 0.3})`, align: 'center' })
+    } else {
+      pen.strokeStyle = rgba(INK, 0.75)
+      pen.lineWidth = 1.4
+      pen.beginPath()
+      pen.roundRect(gx, y - 1, GAP * u, h + 2, 3)
+      pen.stroke()
+    }
+    pen.restore()
+  }
+
+  const blend = (p, q, t) => p.map((row, m) => row.map((v, a) => mix(v, q[m][a], t)))
+
+  function train(pen, time, L, alpha) {
+    const { W, y, rows, rh, ru, narrow } = P
+    let i = 0
+    while (i + 1 < lessons.length && time >= BEGIN[i + 1]) i++
+    const last = BEGIN[i] + STAY[i]
+    const now = lessons[i]
+    const quick = STAY[i] < 2
+    // 첫 서열은 가리는 장면부터 보여 준다
+    const from = i ? BEGIN[i] : 0
+    const shut = i ? 1 : phase(time, COVER, COVER + 0.7)
+    const reveal = i ? phase(time, from + 0.5 * STAY[i], from + 0.66 * STAY[i]) : phase(time, 4, 4.5)
+    const settle = i ? phase(time, from, from + Math.min(0.35, 0.35 * STAY[i])) : 1
+    const before = i ? lessons[i - 1].guess : START
+    stage(pen, y[0], now, {
+      alpha: alpha * mix(0.25, 1, i ? settle : phase(time, 0, 0.6)),
+      cover: shut * (1 - reveal),
+      grown: i ? 1 : phase(time, GUESS, GUESS + 0.8),
+      guess: blend(before, now.guess, settle),
+      check: reveal,
+    })
+
+    // 지금까지 읽은 서열과 그때 가장 높은 확률을 준 염기
+    pen.save()
+    pen.globalAlpha = alpha
+    const head = phase(time, 4.2, 4.8)
+    const x0 = (W - LEN * ru) / 2 + (narrow ? 30 : 0)
+    if (head > 0) {
+      pen.globalAlpha = alpha * head
+      say(pen, L('배운 순서와 모델의 답', 'Training order and the model’s answers'), narrow ? 13 : x0, rows - 10, { size: 12.5 })
+    }
+    lessons.forEach((it, k) => {
+      const at = k ? BEGIN[k] + 0.6 * STAY[k] : 4.3
+      const come = phase(time, at, at + 0.35)
+      if (come <= 0) return
+      pen.globalAlpha = alpha * come
+      const ry = rows + k * rh
+      say(pen, L(`${it.n.toLocaleString('en')}번째`, `No. ${it.n.toLocaleString('en')}`), x0 - 8, ry + 12, { size: 11, weight: 400, align: 'right', color: rgba(INK, 0.75) })
+      it.seq.forEach((a, p) => {
+        const m = p - SIDE
+        const hidden = m >= 0 && m < GAP
+        const got = hidden ? it.guess[m].indexOf(Math.max(...it.guess[m])) : a
+        const wrong = hidden && got !== a
+        const cx = x0 + (p + 0.5) * ru
+        if (hidden) {
+          pen.fillStyle = wrong ? 'rgba(255,255,255,0.9)' : 'rgba(196,224,220,1)'
+          pen.fillRect(cx - ru / 2 + 0.5, ry, ru - 1, rh - 4)
+        }
+        say(pen, 'ACGT'[got], cx, ry + 12.2, { size: narrow ? 11 : 12, weight: hidden ? 700 : 400, color: hidden ? dark('ACGT'[got]) : rgba(INK, 0.45), align: 'center', font: MONO })
+        if (wrong) {
+          pen.strokeStyle = rgba(INK, 0.8)
+          pen.lineWidth = 1.2
+          pen.beginPath()
+          pen.moveTo(cx - ru / 2 + 1.5, ry + rh - 6)
+          pen.lineTo(cx + ru / 2 - 1.5, ry + 2)
+          pen.stroke()
+        }
+      })
+    })
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    const { W, H, x, u, y, narrow } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    const learn = 1 - phase(time, TEST - 0.4, TEST + 0.2)
+    if (learn > 0) train(pen, time, L, learn)
+    tests.forEach((item, k) => {
+      const come = phase(time, TEST + 0.2 + 0.4 * k, TEST + 0.9 + 0.4 * k)
+      if (come <= 0) return
+      const reach = SIDE * clamp((time - READ[k]) / SPREAD)
+      const reveal = phase(time, OPEN[k], OPEN[k] + 0.5)
+      stage(pen, y[k], item, {
+        alpha: come,
+        cover: 1 - reveal,
+        guess: predict(item.seq, reach),
+        reach,
+        reading: 1 - phase(time, OPEN[k] + 0.3, OPEN[k] + 1),
+        dim: 1,
+      })
+      pen.save()
+      pen.globalAlpha = come
+      const top = y[k] - P.logo - (narrow ? 22 : 0)
+      say(pen, L(`처음 보는 서열 ${k + 1}`, `New sequence ${k + 1}`), x, top)
+      say(pen, L('모델에게 가린 염기', 'Hidden from the model'), x + (SIDE + GAP / 2) * u, y[k] + P.h + 18, { size: 12, weight: 400, color: rgba(INK, 0.75), align: 'center' })
+      pen.restore()
+    })
+
+    // 그림의 이름표
+    const g = phase(time, GUESS + 0.3, GUESS + 1)
+    if (g > 0) {
+      pen.save()
+      pen.globalAlpha = g
+      const right = x + (SIDE + GAP) * u + 12
+      const color = rgba(INK, 0.75)
+      if (narrow) {
+        if (time < TEST) say(pen, L('글자 높이 = 확률', 'Letter height = probability'), x, y[0] - P.logo - 22, { size: 12, weight: 400, color })
+        else say(pen, L('글자 높이 = 확률', 'Letter height = probability'), W - 13, y[0] - P.logo - 22, { size: 11.5, weight: 400, color, align: 'right' })
+      } else {
+        say(pen, L('모델의 예측', 'Model’s prediction'), right, y[0] - P.logo + 4)
+        say(pen, L('글자 높이 = 확률', 'Letter height = probability'), right, y[0] - P.logo + 21, { size: 12, weight: 400, color })
+      }
+      pen.restore()
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 456] : [722, 430]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < GUESS) return L('DNA 서열에서 여섯 염기를 가린다. 모델은 양쪽에 남은 염기만 볼 수 있다.', 'Six bases of a DNA sequence are hidden. The model can see only the bases left on both sides.')
+      if (time < 4) return L('배우기 전에는 네 염기의 확률이 거의 같다.', 'Before training, the four bases are almost equally likely.')
+      if (time < BEGIN[3]) return L('가렸던 답을 열어 예측과 견주고 정답의 확률이 오르도록 가중치를 고친다. 사람이 붙인 라벨은 쓰지 않는다.', 'The hidden answer is uncovered and compared, and the weights shift to make it more likely. No human label is used.')
+      if (time < TEST) return L('모의 서열 1,000개로 같은 일을 되풀이한다. 빗금이 그어진 틀린 답이 줄어든다.', 'The same step is repeated on 1,000 simulated sequences. The struck-out wrong answers become fewer.')
+      if (time < READ[1]) return L('처음 보는 서열을 준다. 양쪽 이웃을 가까운 것부터 보여 주면 T와 A로 갈렸던 첫 글자가 한쪽으로 정해진다.', 'Now a new sequence. As its neighbours are shown from near to far, the first letter, split between T and A, settles.')
+      if (time < OPEN[1] + 0.4) return L('다른 이웃을 가진 서열에서는 같은 자리의 예측이 달라진다.', 'With different neighbours, the prediction at the same place changes.')
+      return L('G와 C가 많은 이웃에서는 TATAAA를, A와 T가 앞에 많은 이웃에서는 AATAAA를 채웠다. 모델은 두 모티프의 이름을 배운 적이 없다.', 'It fills in TATAAA among G- and C-rich neighbours and AATAAA after A- and T-rich ones. It was never told the name of either motif.')
+    },
+    alt: ({ L }) => L(
+      '서열의 여섯 염기를 가리고 모델이 양쪽 이웃으로 맞힌다. 모의 서열 1,000개로 배운 뒤 처음 보는 두 서열에서 이웃에 따라 TATAAA와 AATAAA를 채운다.',
+      'Six bases of a sequence are hidden and a model predicts them from both sides. After training on 1,000 simulated sequences it fills in TATAAA or AATAAA in two new sequences, depending on the neighbours.'
+    ),
+  })
+})()
+</script>
+</body>
+</html>
