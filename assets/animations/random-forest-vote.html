@@ -535,7 +535,7 @@
     setup,
     paint,
     caption(time, { L }) {
-      if (time < TREE[0][0]) return L('REVEL의 학습 자료는 표와 같다. 한 줄이 답을 아는 희귀 미스센스 변이 하나이고 한 칸이 도구 하나의 점수다. 칸이 진할수록 해롭다는 예측이다.', 'REVEL learns from a table. Each row is a rare missense variant with a known answer, and each column is one tool. A darker cell means a more damaging score.')
+      if (time < TREE[0][0]) return L('REVEL의 학습 자료는 표와 같다. 한 줄이 답을 아는 희귀 missense variant 하나이고 한 칸이 도구 하나의 점수다. 칸이 진할수록 해롭다는 예측이다.', 'REVEL learns from a table. Each row is a rare missense variant with a known answer, and each column is one tool. A darker cell means a more damaging score.')
       if (time < TREE[0][0] + 2.4) return L('첫 나무는 줄을 무작위로 뽑고(같은 줄이 두 번 뽑히기도 한다) 도구도 몇 개만 받는다.', 'The first tree receives a random draw of rows, some of them more than once, and only a few of the tools.')
       if (time < TREE[1][0]) return L('나무는 두 묶음이 가장 잘 갈리는 도구와 자리를 찾아 자르고, 갈라진 쪽마다 한 번 더 자른다.', 'The tree finds the tool and the cut that best separate the two groups. Then it cuts each side once more.')
       if (time < SHIFT[0]) return L('다음 나무는 다른 줄과 다른 도구를 받는다. 그래서 묻는 도구와 자르는 자리가 달라진다.', 'The next trees receive other rows and other tools, so they ask different questions and cut at different places.')
