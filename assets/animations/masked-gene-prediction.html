@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a model learns gene relationships by guessing hidden genes</title>
+</head>
+<body>
+<noscript><img src="masked-gene-prediction.png" alt="A cell with one hidden gene, the model's guess, and a gene-by-gene weight matrix in which T cell, B cell and monocyte genes have formed three blocks" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 16장 16.1. 가린 유전자 맞히기(masked gene prediction).
+ *
+ * 세포 하나는 유전자 아홉 개의 발현값이다. 값 하나를 가리고 나머지로 맞힌 뒤 답과 견주어 가중치를 고친다.
+ * 세포를 많이 읽으면 함께 켜지는 유전자끼리 가중치가 커진다. 세포 종류는 모델에 알려 주지 않는다.
+ * 세포는 모의 데이터이고, 모델은 이 코드가 실제로 학습시키는 선형 모델이다. 가중치, 추정값과 오차는 모두
+ * 그 계산의 결과다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const MARK = [255, 205, 72]
+  const DEEP = [214, 150, 20]
+  const TEAL = [45, 106, 106]
+  const RED = [214, 106, 84]
+  const HUE = [[214, 106, 84], [92, 126, 178], [150, 112, 168]]
+  const GENES = ['CD3D', 'CD3E', 'CD2', 'CD19', 'CD22', 'PAX5', 'CD14', 'LYZ', 'FCN1']
+  const N = GENES.length
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- 모의 세포와 학습 ---- */
+
+  const random = seeded(41)
+  function cell(type) {
+    const level = 0.62 + 0.38 * random()
+    return GENES.map((_, g) => {
+      if (Math.floor(g / 3) !== type) return 0.11 * random()
+      return random() < 0.05 ? 0.03 : clamp(level * (0.86 + 0.26 * random()))
+    })
+  }
+  const READ = 420 // 학습에 쓰는 세포 수
+  const cells = Array.from({ length: READ }, (_, i) => cell(i === 0 ? 0 : Math.floor(3 * random())))
+  const hidden = cells.map((_, i) => (i === 0 ? 0 : Math.floor(N * random())))
+  const fresh = Array.from({ length: 60 }, (_, i) => cell(i % 3)) // 오차를 재는 세포. 학습에 쓰지 않는다
+
+  // 처음의 가중치는 뜻이 없는 작은 값이다.
+  const W = GENES.map((_, g) => GENES.map((_, j) => (g === j ? 0 : 0.12 * (random() - 0.5))))
+  const base = GENES.map(() => 0.2)
+  const guess = (w, b, x, g) => x.reduce((sum, v, j) => sum + (j === g ? 0 : w[g][j] * v), b[g])
+  const error = () => Math.sqrt(fresh.reduce((sum, x) => sum + GENES.reduce((s, _, g) => s + (guess(W, base, x, g) - x[g]) ** 2, 0), 0) / (fresh.length * N))
+  const states = [{ w: W.map((r) => [...r]), b: [...base], e: error() }]
+  cells.forEach((x, i) => {
+    const g = hidden[i]
+    const miss = guess(W, base, x, g) - x[g]
+    for (let j = 0; j < N; j++) if (j !== g) W[g][j] -= 0.3 * (1 - (0.7 * i) / READ) * miss * x[j]
+    base[g] -= 0.12 * miss
+    states.push({ w: W.map((r) => [...r]), b: [...base], e: error() })
+  })
+  const top = Math.max(...W.flat())
+
+  // 시각(초). 앞의 세포는 천천히, 뒤의 세포는 빠르게 읽는다.
+  const FIRST = [3, 8.2]
+  const SECOND = [8.4, 10.8]
+  const RUSH = [10.8, 20.4]
+  const TESTS = [[20.5, 25], [25.2, 29.4]]
+  const NAMED = 29.6
+  const END = 34
+  const EACH = 0.32 // 빠르게 읽을 때 화면의 세포가 바뀌는 간격
+  // 학습을 마친 뒤 같은 유전자(CD3D)를 가린 두 세포
+  const TEST = [
+    { x: [0.86, 0.9, 0.78, 0.05, 0.03, 0.07, 0.02, 0.09, 0.04], g: 0 },
+    { x: [0.05, 0.08, 0.03, 0.84, 0.74, 0.88, 0.04, 0.06, 0.02], g: 0 },
+  ]
+
+  /** 이 시각까지 읽은 세포 수 */
+  function count(time) {
+    if (time < FIRST[1] - 0.8) return 0
+    if (time < SECOND[1] - 0.6) return 1
+    if (time < RUSH[0]) return 2
+    const u = clamp((time - RUSH[0]) / (RUSH[1] - RUSH[0]))
+    return Math.round(2 + (READ - 2) * u ** 1.7)
+  }
+  /** 지금 화면에 놓인 세포와 그 단계 */
+  function scene(time) {
+    if (time < SECOND[0]) return { x: cells[0], g: 0, from: FIRST[0], to: FIRST[1], state: 0, id: 0, slow: 1 }
+    if (time < RUSH[0]) return { x: cells[1], g: hidden[1], from: SECOND[0], to: SECOND[1], state: 1, id: 1, slow: 0.5 }
+    if (time < RUSH[1]) {
+      const k = Math.floor((time - RUSH[0]) / EACH)
+      const n = Math.min(READ - 1, count(RUSH[0] + k * EACH))
+      return { x: cells[n], g: hidden[n], state: n, id: n, rush: true }
+    }
+    const t = time < TESTS[1][0] ? 0 : 1
+    return { ...TEST[t], from: TESTS[t][0], to: TESTS[t][1], state: READ, id: READ + t, slow: 0.8 }
+  }
+
+  let P
+
+  function setup({ narrow }) {
+    P = narrow
+      ? { narrow, W: 350, H: 668, left: [8, 34, 334, 330], x: 15, pitch: 36, box: 31, arc: 116, names: 132, strip: 139, reply: 196, pile: 252, rows: 11, rowH: 9, right: [8, 398, 334, 262], mx: 52, my: 431, m: 21, curve: [264, 440, 64, 82] }
+      : { narrow, W: 722, H: 450, left: [18, 40, 398, 392], x: 33, pitch: 41, box: 36, arc: 128, names: 145, strip: 152, reply: 216, pile: 280, rows: 14, rowH: 10, right: [436, 40, 268, 392], mx: 482, my: 80, m: 23, curve: [482, 344, 207, 56] }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+  function paper(pen, x, y, w, h, r = 4, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+  /** 발현값 한 칸. 채워진 높이가 발현량이다 */
+  function gauge(pen, x, y, s, v, color = TEAL) {
+    pen.fillStyle = '#eef2f2'
+    pen.beginPath()
+    pen.roundRect(x, y, s, s, 3)
+    pen.fill()
+    pen.save()
+    pen.clip()
+    pen.fillStyle = rgba(color, 0.82)
+    pen.fillRect(x, y + s * (1 - clamp(v)), s, s * clamp(v))
+    pen.restore()
+    pen.strokeStyle = rgba(INK, 0.35)
+    pen.lineWidth = 1
+    pen.stroke()
+  }
+
+  function paint(pen, time, view) {
+    const { W: width, H, left, x, pitch, box, arc, names, strip, reply, pile, rows, rowH, right, mx, my, m, curve, narrow } = P
+    const { L } = view
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, width, H)
+    const now = scene(time)
+    const n = count(time)
+    const { w, b } = states[now.state]
+    const mid = (j) => x + pitch * j + box / 2
+
+    /* 왼쪽: 세포 하나와 가린 값 */
+    text(pen, left[0] + 2, left[1] - 12, time >= RUSH[1] ? L('처음 보는 세포', 'A new cell') : L('세포 하나', 'One cell'), 1, { size: 14, weight: 600 })
+    paper(pen, ...left)
+    const span = now.rush ? 0 : now.to - now.from
+    const at = (u) => (now.rush ? 0 : now.from + u * span)
+    const enter = now.id === 0 ? phase(time, 0.2, 1) : now.rush ? 1 : mix(0.4, 1, phase(time, now.from - 0.2, now.from + 0.3))
+    const cover = now.rush ? 1 : phase(time, at(0.02), at(0.12))
+    const look = now.rush ? 1 : phase(time, at(0.18), at(0.36))
+    const say = now.rush ? 1 : phase(time, at(0.4), at(0.52))
+    const open = now.rush ? 1 : phase(time, at(0.64), at(0.76))
+    const value = guess(w, b, now.x, now.g)
+
+    // 가린 유전자로 모이는 선. 굵기가 가중치의 크기다.
+    if (look > 0)
+      for (let j = 0; j < N; j++) {
+        if (j === now.g) continue
+        const weight = w[now.g][j]
+        const size = Math.abs(weight) / top
+        const lift = 18 + 7.2 * Math.abs(j - now.g)
+        const steps = 24
+        pen.strokeStyle = rgba(weight > 0 ? TEAL : RED, (0.28 + 0.62 * Math.min(1, size)) * (now.rush ? 0.8 : 1))
+        pen.lineWidth = 0.6 + 6.5 * Math.min(1, size)
+        pen.beginPath()
+        for (let k = 0; k <= steps; k++) {
+          const u = (look * k) / steps
+          pen[k ? 'lineTo' : 'moveTo'](mix(mid(j), mid(now.g), u), arc - 4 * lift * u * (1 - u) * 0.95)
+        }
+        pen.stroke()
+      }
+    for (let j = 0; j < N; j++) {
+      const hide = j === now.g
+      text(pen, mid(j), names, GENES[j], enter, { size: 11.5, weight: 600, align: 'center', color: hide && cover > 0.5 ? DEEP.map((v) => v * 0.78) : INK })
+      pen.save()
+      pen.globalAlpha = enter
+      gauge(pen, x + pitch * j, strip, box, now.x[j])
+      if (hide && cover > 0) {
+        const shut = cover * (1 - open)
+        if (shut > 0) {
+          pen.fillStyle = rgba(MARK, 1)
+          pen.beginPath()
+          pen.roundRect(x + pitch * j - 1, strip - 1, box + 2, (box + 2) * shut, 3)
+          pen.fill()
+          text(pen, mid(j), strip + box / 2 + 6, '?', phase(shut, 0.6, 1), { size: 17, weight: 600, align: 'center' })
+        }
+        pen.strokeStyle = rgba(DEEP, cover)
+        pen.lineWidth = 2
+        pen.beginPath()
+        pen.roundRect(x + pitch * j - 1, strip - 1, box + 2, box + 2, 3)
+        pen.stroke()
+      }
+      pen.restore()
+    }
+    // 추정값
+    if (say > 0) {
+      const gx = x + pitch * now.g
+      pen.save()
+      pen.globalAlpha = say
+      gauge(pen, gx, reply - 8 * (1 - say), box, value, DEEP)
+      pen.restore()
+      const flip = now.g > 5
+      const tx = flip ? gx - 9 : gx + box + 9
+      text(pen, tx, reply + box / 2 + 4, L('모델의 추정', "Model's guess"), say, { size: 12, weight: 600, align: flip ? 'right' : 'left', color: DEEP.map((v) => v * 0.78) })
+    }
+
+    // 읽은 세포가 한 줄씩 쌓인다.
+    text(pen, x, pile - 7, L('지금까지 읽은 세포 (한 줄이 세포 하나)', 'Cells read so far (one row = one cell)'), phase(time, FIRST[1] - 1, FIRST[1] - 0.4), { size: 11.5, color: TEAL, weight: 600 })
+    for (let r = 0; r < rows; r++) {
+      const id = n <= rows ? n - 1 - r : n - 1 - r
+      if (id < 0) break
+      const e = r === 0 && n <= 2 ? phase(time, (n === 1 ? FIRST[1] : SECOND[1]) - 0.8, (n === 1 ? FIRST[1] : SECOND[1]) - 0.3) : 1
+      for (let j = 0; j < N; j++) {
+        pen.fillStyle = rgba(TEAL, (0.07 + 0.8 * cells[id][j]) * e)
+        pen.fillRect(x + pitch * j, pile + rowH * r, box, rowH - 1.6)
+      }
+    }
+
+    /* 오른쪽: 학습된 가중치와 오차 */
+    text(pen, right[0] + 2, right[1] - 12, L('모델의 가중치', "The model's weights"), 1, { size: 14, weight: 600 })
+    paper(pen, ...right)
+    const learned = states[n].w
+    const sign = (sx, color, str) => {
+      pen.fillStyle = rgba(color, 0.8)
+      pen.fillRect(sx, right[1] + 14, 10, 10)
+      text(pen, sx + 15, right[1] + 23, str, 1, { size: 11.5 })
+    }
+    sign(mx, TEAL, L('추정값을 올린다', 'raises the guess'))
+    sign(mx + 114, RED, L('내린다', 'lowers it'))
+    for (let g = 0; g < N; g++) {
+      text(pen, mx - 6, my + m * g + m / 2 + 4, GENES[g], 0.9, { size: 11, align: 'right' })
+      for (let j = 0; j < N; j++) {
+        const px = mx + m * j
+        const py = my + m * g
+        const v = clamp(Math.abs(learned[g][j]) / top)
+        pen.fillStyle = g === j ? '#dfe5e5' : '#f3f6f6'
+        pen.fillRect(px, py, m - 1.5, m - 1.5)
+        if (g !== j) {
+          pen.fillStyle = rgba(learned[g][j] > 0 ? TEAL : RED, 0.95 * v)
+          pen.fillRect(px, py, m - 1.5, m - 1.5)
+        }
+      }
+    }
+    // 지금 쓰는 가중치의 줄
+    const row = now.rush ? 0 : look * (1 - phase(time, at(0.9), at(1)))
+    if (row > 0) {
+      pen.strokeStyle = rgba(DEEP, row)
+      pen.lineWidth = 2.2
+      pen.strokeRect(mx - 1.5, my + m * now.g - 1.5, m * N + 1.5, m + 1.5)
+    }
+    // 덩어리의 이름은 맨 끝에 사람이 붙인다.
+    const LABEL = [L('T 세포 유전자', 'T cell genes'), L('B 세포 유전자', 'B cell genes'), L('단핵구 유전자', 'Monocyte genes')]
+    LABEL.forEach((str, k) => {
+      const e = phase(time, NAMED + 0.5 * k, NAMED + 0.5 + 0.5 * k)
+      if (e <= 0) return
+      const s = 3 * m * k
+      pen.strokeStyle = rgba(HUE[k], e)
+      pen.lineWidth = 2.4
+      pen.strokeRect(mx + s - 1.5, my + s - 1.5, 3 * m + 1, 3 * m + 1)
+      const over = k < 2
+      const tx = over ? mx + s + 3 * m + 7 : mx + s - 8
+      pen.font = `600 12px ${P.font}`
+      pen.textAlign = over ? 'left' : 'right'
+      pen.lineWidth = 5
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * e})`
+      pen.strokeText(str, tx, my + s + 1.5 * m + 4)
+      text(pen, tx, my + s + 1.5 * m + 4, str, e, { size: 12, weight: 600, align: over ? 'left' : 'right', color: HUE[k].map((v) => v * 0.8) })
+    })
+
+    // 처음 보는 세포에서 잰 오차
+    const [cx, cy, cw, ch] = curve
+    text(pen, narrow ? cx - 4 : cx, cy - 12, L('추정 오차', narrow ? 'Error' : 'Error on unseen cells'), 1, { size: 11.5, weight: 600, color: TEAL })
+    pen.strokeStyle = rgba(INK, 0.4)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx, cy)
+    pen.lineTo(cx, cy + ch)
+    pen.lineTo(cx + cw, cy + ch)
+    pen.stroke()
+    pen.strokeStyle = rgba(DEEP, 1)
+    pen.lineWidth = 2
+    pen.beginPath()
+    const high = 1.12 * Math.max(...states.map((s) => s.e))
+    const spot = (i) => [cx + (cw * i) / READ, cy + ch * (1 - states[i].e / high)]
+    for (let i = 0; i <= n; i++) pen[i ? 'lineTo' : 'moveTo'](...spot(i))
+    pen.stroke()
+    const [ex, ey] = spot(n)
+    pen.fillStyle = rgba(DEEP, 1)
+    pen.beginPath()
+    pen.arc(ex, ey, 3.4, 0, Math.PI * 2)
+    pen.fill()
+    text(pen, cx + cw, cy + ch + 16, L('읽은 세포 수', 'Cells read'), 1, { size: 11, align: 'right' })
+    text(pen, narrow ? right[0] + right[2] - 10 : left[0] + left[2] - 12, narrow ? right[1] + right[3] - 11 : left[1] + 22, L('모의 데이터', 'Simulated data'), 0.75, { size: 11, align: 'right' })
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 668] : [722, 450]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < FIRST[0]) return L('세포 하나를 유전자 아홉 개의 발현량으로 나타냈다. 많이 채워진 칸일수록 발현이 높다.', 'One cell, shown as the expression of nine genes. The fuller the box, the higher the expression.')
+      if (time < FIRST[1]) return L('값 하나를 가리고 나머지 여덟 유전자로 맞힌다. 아직 아무것도 배우지 않은 모델은 크게 틀린다.', 'One value is hidden, and the model guesses it from the other eight genes. Before any training, the guess is far off.')
+      if (time < RUSH[0]) return L('답을 열어 틀린 만큼 가중치를 고친다. 그다음 세포에서는 다른 유전자를 가린다.', 'The answer is revealed and the weights are adjusted by the size of the miss. The next cell hides another gene.')
+      if (time < TESTS[0][0]) return L('세포를 수백 개 읽는 동안 오차가 줄고, 함께 켜지는 유전자 사이의 가중치가 커진다.', 'Over hundreds of cells the error falls, and weights grow between genes that switch on together.')
+      if (time < TESTS[1][0]) return L('처음 보는 세포에서 CD3D를 가린다. CD3E와 CD2가 높으므로 모델은 CD3D도 높다고 본다.', 'In a new cell, CD3D is hidden. CD3E and CD2 are high, so the model says CD3D is high too.')
+      if (time < NAMED) return L('같은 CD3D를 가려도 CD19, CD22, PAX5가 높은 세포에서는 낮다고 본다. 답은 나머지 유전자에 달려 있다.', 'With the same gene hidden in a cell where CD19, CD22 and PAX5 are high, it says low. The answer depends on the other genes.')
+      return L('세포 종류를 알려 준 적이 없는데도 같은 세포에서 함께 켜지는 유전자끼리 묶였다.', 'No cell type was ever given, yet genes that switch on in the same cells have grouped together.')
+    },
+    alt: ({ L }) =>
+      L(
+        '세포의 유전자 아홉 개 가운데 하나를 가리고 나머지로 그 값을 맞히는 일을 되풀이한다. 읽은 세포가 늘수록 오차가 줄고, 유전자 사이의 가중치 행렬에 T 세포, B 세포, 단핵구 유전자의 세 덩어리가 나타난다.',
+        'One of nine genes in a cell is hidden and guessed from the others, again and again. As more cells are read the error falls, and three blocks of T cell, B cell and monocyte genes appear in the gene-by-gene weight matrix.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

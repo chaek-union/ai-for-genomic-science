@@ -84,6 +84,14 @@ This seemingly simple task forces the model to learn:
 - How gene expression changes during cellular processes
 - What "normal" gene expression looks like (establishing a reference for detecting altered states)
 
+<iframe src="../assets/animations/masked-gene-prediction.html" title="Animation: a model guesses a hidden gene from the other genes in the same cell and gradually learns which genes are expressed together" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
+
+![One cell with a hidden gene and the model's guess, next to a gene-by-gene weight matrix with three blocks: T cell, B cell and monocyte genes](../assets/animations/masked-gene-prediction.png)
+
+</iframe>
+
+*Masked gene prediction with nine genes. The model shown is a small linear model trained on simulated cells, not one of the published models, but the exercise is the same: hide a value, guess it from the other genes, correct the weights. The same hidden gene, CD3D, gets a high guess in one cell and a low guess in another because the surrounding genes differ. scBERT is trained to recover hidden expression values in this way, whereas Geneformer predicts which gene belongs at a hidden rank.*
+
 ---
 
 ## 16.2 scBERT: Adapting BERT to Single Cells
@@ -146,6 +154,14 @@ This rank-based approach makes the model robust to technical variation in absolu
 
 **Why ranking matters**: In single-cell data, the relative order of gene expression often matters more than absolute values. If FOXP3 is among the top 50 expressed genes in a T cell, that's probably a regulatory T cell—regardless of whether FOXP3's count is 50 or 500.
 
+<iframe src="../assets/animations/geneformer-rank-encoding.html" title="Animation: the genes of one regulatory T cell are divided by their typical level in a reference corpus, sorted again, and passed to Geneformer as a ranked list" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
+
+![Eight genes of one regulatory T cell sorted by expression relative to the corpus median, with FOXP3 first, and the ranked list that enters the model](../assets/animations/geneformer-rank-encoding.png)
+
+</iframe>
+
+*How Geneformer turns one cell into its input. Each gene is first divided by its median level in the pretraining corpus, counting only cells where it was detected, and the genes are then ranked by the result. This is why a transcription factor such as FOXP3 can outrank a housekeeping gene with far more RNA. The expression values are illustrative. This input belongs to Geneformer: scBERT does not rank genes and instead gives each gene an embedding of its binned expression value.*
+
 ### The Geneformer Architecture
 
 **Model specifications**:
@@ -166,6 +182,14 @@ Perhaps Geneformer's strongest capability is transfer learning for network biolo
 3. Perform in silico perturbations to nominate genes whose simulated changes shift cells toward a healthier state
 
 These predictions are hypotheses for experimental follow-up, not direct proof of therapeutic efficacy.
+
+<iframe src="../assets/animations/in-silico-gene-deletion.html" title="Animation: genes are deleted one at a time from the ranked list of a diseased heart muscle cell, and the shift of the cell embedding is recorded for each deletion" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+
+![The ranked genes of one cardiomyocyte from a heart with dilated cardiomyopathy and the shift of its embedding after each deletion. Deleting PLN or GSN points toward cells from non-failing hearts](../assets/animations/in-silico-gene-deletion.png)
+
+</iframe>
+
+*An in silico deletion screen on one cardiomyocyte. Removing a gene changes the ranked list, and the model places the changed cell somewhere else in embedding space. Genes whose deletion moves the cell toward non-failing hearts become candidates. Positions and shifts are simulated. PLN and GSN are two candidates that Theodoris et al. (2023) predicted for dilated cardiomyopathy. The authors then knocked out these targets in engineered heart tissue carrying a TTN mutation, and its contraction improved.*
 
 ### Mechanistic Interpretations
 
