@@ -128,6 +128,14 @@ CADD uses a clever training approach:
 
 The model learns to distinguish "looks like it hasn't been filtered by selection" (potentially functional) from "looks like it survived selection" (probably neutral).
 
+<iframe src="../assets/animations/cadd-training.html" title="How CADD learns from common and simulated variants" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+
+![How CADD learns from common and simulated variants](../assets/animations/cadd-training.png)
+
+</iframe>
+
+The animation follows both training sets with simulated data. On the left, chromosomes are copied from one generation to the next, and mutations that damage conserved positions are lost along the way. The variants that become common are therefore rare in exons, while the simulated mutations land on exons as often as anywhere else. On the right, each variant is placed by two of its annotations, and the model learns the straight boundary that best separates the two sets. The two sets overlap because many simulated mutations are harmless, so the score measures how far a variant lies on the simulated side. It is not a verdict on disease.
+
 ### 7.2.3 The 63 Annotations
 
 CADD integrates 63 different features across multiple categories:
@@ -417,6 +425,14 @@ Then votes: majority vote across all trees gives the final prediction.
 - Robust to noisy features
 
 REVEL trains 500 decision trees and averages their predictions.
+
+<iframe src="../assets/animations/random-forest-vote.html" title="How the trees of a random forest reach one score" loading="lazy" style="display:block;width:100%;height:583px;margin:1.5em 0 1em;border:0">
+
+![How the trees of a random forest reach one score](../assets/animations/random-forest-vote.png)
+
+</iframe>
+
+The animation grows a small random forest on simulated data. Each tree draws its own rows (variants) and its own few columns (tools), then looks for the cut that best separates functional variants from neutral ones. Because the trees see different data, the same new variant reaches a "functional" leaf in some trees and a "neutral" leaf in others. The share of "functional" votes swings widely after a few trees and settles as the forest grows to 500. That share is the score.
 
 ### 7.5.3 REVEL Scores: Interpretation
 

@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How CADD learns from variants that selection has and has not filtered</title>
+</head>
+<body>
+<noscript><img src="cadd-training.png" alt="Common variants avoid conserved exons, simulated variants do not, and CADD learns the boundary between them" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 7장. CADD의 학습 자료와 선형 모델.
+ *
+ * 염색체 18개가 세대를 이어 복사된다. 새 돌연변이는 아무 자리에나 생기지만 보존된 자리를 망가뜨린
+ * 염색체는 자손을 적게 남겨서, 끝에는 자연선택을 통과한 흔한 변이만 남는다. 같은 서열에 선택 없이
+ * 모의 돌연변이를 뿌리고 두 묶음을 주석 두 개의 축에 옮긴 뒤, 선형 분류기의 경계가 자리를 잡는다.
+ * 세대, 살아남은 변이, 경계는 모두 아래 코드가 실제로 계산한 값이다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const COMMON = [92, 126, 178]
+  const SIM = [214, 106, 84]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t))
+
+  /* ---- 집단의 모의실험 ---- */
+
+  const BINS = 96
+  const ROWS = 18
+  const GENS = 10
+  const BURN = 26 // 화면에 나오기 전에 지나간 세대
+  const EXONS = [[6, 23], [40, 58], [78, 92]]
+  const ELEMENT = [66, 70] // 엑손 밖의 보존된 자리
+
+  function region(seed) {
+    const r = seeded(seed)
+    const exonAt = (b) => EXONS.find(([a, z]) => b >= a && b < z)
+    const cons = Array.from({ length: BINS }, (_, b) => {
+      const e = exonAt(b)
+      // 코돈의 셋째 자리는 대개 아미노산을 바꾸지 않아 덜 보존된다.
+      if (e) return (b - e[0]) % 3 === 2 ? 0.3 + 0.25 * r() : 0.72 + 0.28 * r()
+      if (b >= ELEMENT[0] && b < ELEMENT[1]) return 0.55 + 0.2 * r()
+      return 0.06 + 0.22 * r()
+    })
+    const effect = (b) => {
+      const e = exonAt(b)
+      return !e ? 0 : (b - e[0]) % 3 === 2 ? 0.02 + 0.12 * r() : 0.12 + 0.88 * r()
+    }
+    const vars = []
+    let rows = Array.from({ length: ROWS }, () => [])
+    const steps = []
+    for (let g = 0; g < BURN + GENS; g++) {
+      const fit = rows.map((q) => Math.exp(-2 * q.reduce((s, v) => s + vars[v].harm, 0)))
+      const total = fit.reduce((a, b) => a + b)
+      const parents = Array.from({ length: ROWS }, () => {
+        let u = r() * total
+        let i = 0
+        while (i < ROWS - 1 && (u -= fit[i]) > 0) i++
+        return i
+      }).sort((a, b) => a - b)
+      const next = parents.map((p) => [...rows[p]])
+      const born = []
+      const used = new Set(rows.flat().map((v) => vars[v].b))
+      for (let k = 0; k < 4; k++) {
+        let b
+        do b = Math.floor(r() * BINS)
+        while (used.has(b))
+        used.add(b)
+        const d = effect(b)
+        const v = { id: vars.length, b, c: cons[b], d, harm: Math.max(0, 1.5 * cons[b] * d + 0.25 * cons[b] - 0.12) }
+        vars.push(v)
+        const row = Math.floor(r() * ROWS)
+        next[row].push(v.id)
+        born.push({ row, id: v.id })
+      }
+      if (g >= BURN) steps.push({ parents, born, before: rows, after: next })
+      rows = next
+    }
+    const count = {}
+    rows.flat().forEach((v) => (count[v] = (count[v] || 0) + 1))
+    const common = Object.keys(count).filter((v) => count[v] >= 3).map((v) => vars[v]).sort((a, b) => a.b - b.b)
+    const sim = []
+    const used = new Set()
+    while (sim.length < common.length) {
+      const b = Math.floor(r() * BINS)
+      if (used.has(b)) continue
+      used.add(b)
+      sim.push({ b, c: cons[b], d: effect(b) })
+    }
+    return { cons, vars, steps, rows, common, sim }
+  }
+
+  const HERE = region(1158)
+  // 유전체의 다른 구간에서 온 학습 변이
+  const ELSE = [1, 2, 3, 4, 5, 6, 7, 8].map(region)
+  const train = [
+    ...HERE.common.map((v, i) => ({ ...v, y: -1, i })),
+    ...HERE.sim.map((v, i) => ({ ...v, y: 1, i })),
+    ...ELSE.flatMap((q) => [...q.common.map((v) => ({ ...v, y: -1, far: true })), ...q.sim.map((v) => ({ ...v, y: 1, far: true }))]),
+  ]
+  const NEW = { c: 0.93, d: 0.88 }
+
+  /* ---- 선형 SVM: 힌지 손실을 줄이며 가중치를 고친다 ---- */
+
+  const path = (() => {
+    let w = [-0.9, 1.5]
+    let b = 0.15
+    const out = [[...w, b]]
+    for (let k = 0; k < 600; k++) {
+      let [g0, g1, gb] = [0.01 * w[0], 0.01 * w[1], 0]
+      for (const v of train) {
+        if (v.y * (w[0] * v.c + w[1] * v.d + b) >= 1) continue
+        g0 -= (v.y * v.c) / train.length
+        g1 -= (v.y * v.d) / train.length
+        gb -= v.y / train.length
+      }
+      const rate = 0.12
+      w = [w[0] - rate * g0, w[1] - rate * g1]
+      b -= rate * gb
+      out.push([...w, b])
+    }
+    return out
+  })()
+
+  /* ---- 시각(초) ---- */
+
+  const LIVE = [2.2, 10.6] // 세대가 이어지는 때
+  const STEP = (LIVE[1] - LIVE[0]) / GENS
+  const SHRINK = [10.8, 11.8]
+  const GATHER = [11.9, 13.7]
+  const THROW = [14.8, 17.4]
+  const ASIDE = [18.4, 19.6]
+  const FLY = [19.6, 22]
+  const REST = [22, 23.6]
+  const LEARN = [24.4, 28.4]
+  const TEST = [29.4, 30.8]
+  const SCORE = [31.2, 32.2]
+  const END = 34.5
+
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    P = narrow
+      ? { W: 350, H: 616, x: [14, 14], w: [322, 322], track: [26, 70], gene: 80, rows: [118, 113], gap: [24, 5.6], strip: [240, 284], plot: { x: 34, y: 322, w: 302, h: 246 } }
+      : { W: 722, H: 440, x: [36, 16], w: [650, 388], track: [30, 80], gene: 92, rows: [132, 124], gap: [16, 8.6], strip: [318, 378], plot: { x: 452, y: 30, w: 254, h: 340 } }
+  }
+
+  /** 유전체 그림의 위치. 염색체가 접힌 뒤 왼쪽으로 좁아지며 자리를 비운다. */
+  function frame(time) {
+    const fold = phase(time, ...SHRINK)
+    const aside = phase(time, ...ASIDE)
+    const x = mix(...P.x, aside)
+    const w = mix(...P.w, aside)
+    return { at: (b) => x + ((b + 0.5) * w) / BINS, x, w, bin: w / BINS, row: (i) => mix(...P.rows, fold) + i * mix(...P.gap, fold), thick: mix(P.gap[0] * 0.5, P.gap[1] * 0.62, fold), dot: mix(P.narrow ? 3 : 4, 2.6, fold), fold, aside }
+  }
+
+  function text(pen, words, x, y, { size = 13, bold = false, color = INK, alpha = 1, align = 'left' } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${bold ? 600 : 400} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(words, x, y)
+  }
+  function dot(pen, x, y, r, color, alpha = 1, edge = true) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, 7)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (!edge) return
+    pen.strokeStyle = `rgba(255,255,255,${0.85 * alpha})`
+    pen.lineWidth = 0.8
+    pen.stroke()
+  }
+
+  /* ---- 유전체: 보존 정도, 유전자, 염색체 ---- */
+
+  function drawGenome(pen, time, F, L) {
+    const [top, base] = P.track
+    text(pen, L('종 사이의 보존 정도', 'Conservation across species'), F.x, top - 8, { bold: true })
+    // 엑손이 놓인 세로 구간
+    const low = F.fold < 1 ? mix(F.row(ROWS - 1) + 12, P.strip[1] + 12, phase(time, SHRINK[1], GATHER[0] + 0.6)) : P.strip[1] + 12
+    for (const [a, z] of EXONS) {
+      pen.fillStyle = 'rgba(45,106,106,0.09)'
+      pen.fillRect(F.x + a * F.bin, top, (z - a) * F.bin, low - top)
+    }
+    HERE.cons.forEach((c, b) => {
+      pen.fillStyle = rgba(TEAL, 0.35 + 0.55 * c)
+      pen.fillRect(F.x + (b + 0.14) * F.bin, base - c * (base - top), F.bin * 0.72, c * (base - top))
+    })
+    pen.fillStyle = rgba(INK, 0.55)
+    pen.fillRect(F.x, P.gene - 0.7, F.w, 1.4)
+    for (const [a, z] of EXONS) {
+      pen.fillStyle = rgba(TEAL, 1)
+      pen.fillRect(F.x + a * F.bin, P.gene - 6, (z - a) * F.bin, 12)
+      text(pen, L('엑손', 'Exon'), F.x + ((a + z) / 2) * F.bin, P.gene + 4, { size: 11, bold: true, color: [255, 255, 255], align: 'center' })
+    }
+  }
+
+  function bar(pen, F, y, alpha) {
+    if (alpha <= 0) return
+    pen.fillStyle = `rgba(255,255,255,${alpha})`
+    pen.strokeStyle = rgba(INK, 0.28 * alpha)
+    pen.lineWidth = 0.7
+    pen.beginPath()
+    pen.roundRect(F.x, y - F.thick / 2, F.w, F.thick, F.thick / 2)
+    pen.fill()
+    pen.stroke()
+  }
+
+  function drawPeople(pen, time, F) {
+    const g = Math.floor((time - LIVE[0]) / STEP)
+    const still = (rows) => {
+      rows.forEach((_, i) => bar(pen, F, F.row(i), 1))
+      rows.forEach((q, i) => q.forEach((v) => dot(pen, F.at(HERE.vars[v].b), F.row(i), F.dot, INK, 0.9)))
+    }
+    if (g < 0) return still(HERE.steps[0].before)
+    if (g >= GENS) return still(HERE.rows)
+    const s = HERE.steps[g]
+    const t = (time - LIVE[0]) / STEP - g
+    // 자손이 없는 염색체가 사라지고, 남은 염색체의 사본이 빈자리를 채운다.
+    const out = 1 - phase(t, 0, 0.35)
+    const move = phase(t, 0.2, 0.72)
+    const heirs = new Set(s.parents)
+    s.before.forEach((q, i) => {
+      if (heirs.has(i) || out <= 0) return
+      bar(pen, F, F.row(i), out)
+      q.forEach((v) => {
+        // 해로운 변이는 염색체보다 늦게 사라져 무엇 때문에 줄었는지 보인다.
+        const harm = HERE.vars[v].harm > 0.3
+        dot(pen, F.at(HERE.vars[v].b), F.row(i), F.dot * (1 + (harm ? 0.7 : 0) * (1 - out)), INK, 0.9 * (harm ? Math.min(1, 2.5 * out) : out))
+      })
+    })
+    const y = s.parents.map((p, i) => mix(F.row(p), F.row(i), move))
+    y.forEach((v) => bar(pen, F, v, 1))
+    s.after.forEach((q, i) =>
+      q.forEach((v) => {
+        if (!s.born.some((n) => n.id === v)) dot(pen, F.at(HERE.vars[v].b), y[i], F.dot, INK, 0.9)
+      })
+    )
+  }
+  /** 새로 생긴 돌연변이의 노란 빛 */
+  function drawBirths(pen, time, F) {
+    HERE.steps.forEach((s, g) => {
+      const at = LIVE[0] + (g + 0.66) * STEP
+      const end = LIVE[0] + (g + 1) * STEP
+      if (time < at || time >= end + 0.12) return
+      const t = clamp((time - at) / 0.16)
+      const fade = 1 - phase(time, end - 0.05, end + 0.12)
+      for (const n of s.born) {
+        const x = F.at(HERE.vars[n.id].b)
+        dot(pen, x, F.row(n.row), F.dot * (2.1 - 0.4 * t), MARK, 0.95 * t * fade, false)
+        if (time < end) dot(pen, x, F.row(n.row), F.dot, INK, 0.9 * t)
+      }
+    })
+  }
+
+  /* ---- 두 묶음의 변이 ---- */
+
+  const R = 4.2
+  const inPlot = (v) => [P.plot.x + 12 + v.c * (P.plot.w - 24), P.plot.y + P.plot.h - 12 - v.d * (P.plot.h - 24)]
+
+  function drawStrips(pen, time, F, L) {
+    const seen = phase(time, SHRINK[1] - 0.2, GATHER[0] + 0.3)
+    const seen2 = phase(time, THROW[0] - 0.8, THROW[0] - 0.2)
+    const [a, b] = P.strip
+    const line = (y, alpha) => bar(pen, { ...F, thick: 6 }, y, alpha)
+    text(pen, L('흔한 변이(자연선택을 통과함)', 'Common variants (tolerated by selection)'), F.x, a - 13, { bold: true, color: blend(COMMON, INK, 0.25), alpha: seen })
+    line(a, seen)
+    text(pen, L('모의 변이(자연선택을 거치지 않음)', 'Simulated variants (no selection)'), F.x, b - 13, { bold: true, color: blend(SIM, INK, 0.25), alpha: seen2 })
+    line(b, seen2)
+    // 흔한 변이: 여러 염색체의 같은 자리가 한 점으로 모인다.
+    HERE.common.forEach((v, i) => {
+      const at = GATHER[0] + (i / HERE.common.length) * (GATHER[1] - GATHER[0] - 0.7)
+      const t = phase(time, at, at + 0.7)
+      if (t <= 0) return
+      const x = F.at(v.b)
+      HERE.rows.forEach((q, r) => {
+        if (q.includes(v.id)) {
+          dot(pen, x, F.row(r), F.dot, COMMON, 1)
+          if (t < 1) dot(pen, x, mix(F.row(r), a, t), mix(F.dot, R, t), COMMON, 1)
+        }
+      })
+      if (t >= 1) dot(pen, x, a, R, COMMON)
+    })
+    // 모의 변이: 서열 위로 아무 순서 없이 떨어진다.
+    HERE.sim.forEach((v, i) => {
+      const at = THROW[0] + (i / HERE.sim.length) * (THROW[1] - THROW[0] - 0.5)
+      const t = clamp((time - at) / 0.5)
+      if (t <= 0) return
+      const glow = 1 - phase(time, at + 0.45, at + 1)
+      const y = mix(b - 34, b, t * t)
+      if (t >= 1) dot(pen, F.at(v.b), b, R * 2, MARK, 0.9 * glow, false)
+      dot(pen, F.at(v.b), y, R, SIM, Math.min(1, 3 * t))
+    })
+  }
+
+  /* ---- 주석 두 개의 축과 경계 ---- */
+
+  const model = (time) => {
+    const t = clamp((time - LEARN[0]) / (LEARN[1] - LEARN[0]))
+    const k = t * t * (path.length - 1)
+    const i = Math.min(path.length - 2, Math.floor(k))
+    return path[i].map((v, j) => mix(v, path[i + 1][j], k - i))
+  }
+
+  function drawPlot(pen, time, F, L) {
+    const open = phase(time, ASIDE[0] + 0.7, FLY[0] + 0.2)
+    if (open <= 0) return
+    const { x, y, w, h } = P.plot
+    pen.save()
+    pen.globalAlpha = open
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 16
+    pen.shadowOffsetY = 4
+    pen.fillStyle = '#fff'
+    pen.fillRect(x, y, w, h)
+    pen.restore()
+    const [w0, w1, b] = model(time)
+    const drawn = phase(time, LEARN[0] - 0.5, LEARN[0])
+    const value = (c, d) => w0 * c + w1 * d + b
+    if (drawn > 0) {
+      pen.save()
+      pen.beginPath()
+      pen.rect(x, y, w, h)
+      pen.clip()
+      // 경계의 양 끝을 데이터 좌표에서 구해 두 쪽을 칠한다.
+      const n = Math.hypot(w0, w1)
+      const foot = [(-b * w0) / (n * n), (-b * w1) / (n * n)]
+      const along = [-w1 / n, w0 / n]
+      const pt = (s, q) => inPlot({ c: foot[0] + s * along[0] + (q * w0) / n, d: foot[1] + s * along[1] + (q * w1) / n })
+      for (const [q, color] of [[4, SIM], [-4, COMMON]]) {
+        pen.beginPath()
+        ;[pt(-4, 0), pt(4, 0), pt(4, q), pt(-4, q)].forEach((p, i) => pen[i ? 'lineTo' : 'moveTo'](...p))
+        pen.fillStyle = rgba(color, 0.13 * drawn)
+        pen.fill()
+      }
+      const busy = drawn * (1 - phase(time, LEARN[1], LEARN[1] + 0.8))
+      for (const [width, color, alpha] of [[9, MARK, 0.8 * busy], [2.2, INK, drawn]]) {
+        pen.beginPath()
+        pen.moveTo(...pt(-4, 0))
+        pen.lineTo(...pt(4, 0))
+        pen.strokeStyle = rgba(color, alpha)
+        pen.lineWidth = width
+        pen.stroke()
+      }
+      pen.restore()
+    }
+    pen.strokeStyle = rgba(INK, 0.6)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(x, y)
+    pen.lineTo(x, y + h)
+    pen.lineTo(x + w, y + h)
+    pen.stroke()
+    text(pen, L('보존 정도 →', 'Conservation →'), x + w / 2, y + h + 18, { bold: true, align: 'center' })
+    pen.save()
+    pen.translate(x - 10, y + h / 2)
+    pen.rotate(-Math.PI / 2)
+    text(pen, L('단백질에 미치는 영향 →', 'Effect on the protein →'), 0, 0, { bold: true, align: 'center' })
+    pen.restore()
+    pen.restore()
+
+    // 이 구간의 변이가 먼저 옮겨 오고, 다른 구간의 변이가 뒤따른다.
+    const others = train.filter((v) => v.far)
+    others.forEach((v, i) => {
+      const at = REST[0] + (((i * 37) % others.length) / others.length) * (REST[1] - REST[0] - 0.4)
+      const t = phase(time, at, at + 0.4)
+      const p = inPlot(v)
+      dot(pen, p[0], p[1] - 14 * (1 - t), R - 0.6, v.y < 0 ? COMMON : SIM, 0.75 * t)
+    })
+    for (const v of train) {
+      if (v.far) continue
+      const at = FLY[0] + ((v.b / BINS) * 0.8 + (v.y > 0 ? 0.9 : 0)) * 1
+      const t = phase(time, at, at + 0.9)
+      if (t <= 0) continue
+      const from = [F.at(v.b), P.strip[v.y < 0 ? 0 : 1]]
+      const to = inPlot(v)
+      dot(pen, mix(from[0], to[0], t), mix(from[1], to[1], t) - 26 * Math.sin(Math.PI * t), R, v.y < 0 ? COMMON : SIM)
+    }
+
+    // 새 변이
+    const t = phase(time, ...TEST)
+    if (t <= 0) return
+    const p = inPlot(NEW)
+    const px = p[0]
+    const py = mix(P.plot.y - 24, p[1], t)
+    const s = phase(time, ...SCORE)
+    if (s > 0) {
+      // 경계까지의 거리. 화면의 두 축은 배율이 달라 데이터 좌표에서 수선의 발을 구한다.
+      const d = value(NEW.c, NEW.d) / (w0 * w0 + w1 * w1)
+      const q = inPlot({ c: NEW.c - d * w0, d: NEW.d - d * w1 })
+      pen.strokeStyle = rgba(MARK, 1)
+      pen.lineWidth = 6
+      pen.lineCap = 'round'
+      pen.beginPath()
+      pen.moveTo(...q)
+      pen.lineTo(mix(q[0], px, s), mix(q[1], py, s))
+      pen.stroke()
+      pen.lineCap = 'butt'
+      const mid = [mix(q[0], px, 0.42), mix(q[1], py, 0.42)]
+      const word = L('점수', 'Score')
+      pen.font = `600 13px ${P.font}`
+      const wide = pen.measureText(word).width
+      pen.fillStyle = `rgba(255,255,255,${0.9 * s})`
+      pen.fillRect(mid[0] - 14 - wide - 4, mid[1] - 5, wide + 8, 18)
+      text(pen, word, mid[0] - 14, mid[1] + 9, { bold: true, alpha: s, align: 'right' })
+    }
+    dot(pen, px, py, 11, MARK, 0.95 * t, false)
+    dot(pen, px, py, 6, INK, t)
+    const label = 'SCN1A Leu1231Pro'
+    pen.font = `600 13px ${P.font}`
+    const wide = pen.measureText(label).width
+    pen.fillStyle = `rgba(255,255,255,${0.92 * t})`
+    pen.fillRect(px - 16 - wide - 4, py - 10, wide + 8, 19)
+    text(pen, label, px - 16, py + 4.5, { bold: true, alpha: t, align: 'right' })
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    P.font = view.font
+    P.narrow = view.narrow
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, P.W, P.H)
+    const F = frame(time)
+    drawGenome(pen, time, F, L)
+    const people = L('한 집단의 염색체 18개', '18 chromosomes from one population')
+    text(pen, people, F.x, F.row(0) - 13 + (view.narrow ? 5 : 3) * F.fold, { bold: true })
+    drawPeople(pen, time, F)
+    drawBirths(pen, time, F)
+    drawStrips(pen, time, F, L)
+    drawPlot(pen, time, F, L)
+    const note = L('점 하나 = 변이 하나, 모의 데이터', 'One dot = one variant, simulated data')
+    text(pen, note, P.W - 10, P.H - 9, { size: 11.5, color: INK, alpha: 0.75, align: 'right' })
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 616] : [722, 440]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < LIVE[0]) return L('같은 세로줄의 점은 같은 변이의 사본이다. 막대가 높은 자리는 여러 종에서 바뀌지 않고 남은 자리다.', 'Dots in one column are copies of the same variant. Tall bars mark positions that have stayed the same across species.')
+      if (time < SHRINK[0]) return L('새 돌연변이(노란색)는 아무 자리에나 생긴다. 중요한 자리를 망가뜨린 염색체는 사본을 적게 남기므로 그 변이도 함께 사라진다.', 'New mutations (yellow) arise anywhere. A chromosome with a damaged key position leaves fewer copies, so that variant disappears with it.')
+      if (time < THROW[0] - 0.8) return L('여러 세대 뒤에 흔해진 변이는 자연선택이 받아들인 변이다. 엑손에서는 드물다.', 'Variants that are common after many generations are the ones selection has tolerated. Few of them lie in exons.')
+      if (time < ASIDE[0]) return L('CADD는 같은 서열에 모의 돌연변이를 만든다. 자연선택을 거치지 않았으므로 엑손에도 그대로 놓인다.', 'CADD also simulates mutations on the same sequence. Selection has not acted on them, so they land on exons too.')
+      if (time < LEARN[0] - 0.5) return L('변이마다 주석 값을 붙인다. 여기서는 63개 가운데 두 개만 축으로 삼고, 유전체의 다른 구간에서 온 변이도 더한다.', 'Each variant is described by its annotations. The axes show two of the 63, and variants from other regions of the genome join in.')
+      if (time < TEST[0]) return L('CADD는 가중치를 고쳐 가며 두 묶음을 나누는 곧은 경계를 찾는다. 모의 변이에도 해롭지 않은 것이 많아 두 묶음은 겹친다.', 'CADD adjusts its weights until a straight boundary separates the two sets. They overlap, because many simulated variants are harmless.')
+      return L('새 변이가 경계를 넘어 모의 변이 쪽으로 멀리 갈수록 점수가 높다. 질병의 원인이라는 증명은 아니다.', 'The farther a new variant falls on the simulated side of the boundary, the higher its score. A high score does not prove that it causes disease.')
+    },
+    alt: ({ L }) => L('흔한 변이는 보존된 엑손을 피해 남고 모의 변이는 고르게 놓이며, CADD가 두 묶음 사이의 경계를 배우는 애니메이션', 'Common variants avoid conserved exons, simulated variants do not, and CADD learns the boundary between the two sets'),
+  })
+})()
+</script>
+</body>
+</html>
