@@ -479,6 +479,14 @@ Suppose you're studying a transcription factor with only 10 known binding sites 
 
 Research has shown this can achieve ~70% recall at 5% false positive rate with just 10 examples—far better than motif-based methods.
 
+The animation below runs this search for the transcription factor CTCF. Ten known sites pass through a model whose weights stay fixed, and each becomes a vector. The average of the ten vectors is then compared with every 19 bp window of a genome sequence, and the closest windows are listed first. The sequences are simulated, and the vectors come from a small toy model rather than a published one. Look at the lower ranks as well: a window can score fairly high without being a real site, which is why the top candidates still need an experiment.
+
+<iframe src="../assets/animations/ten-sites-search.html" title="Finding new binding sites from ten known examples" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+
+![Finding new binding sites from ten known examples](../assets/animations/ten-sites-search.png)
+
+</iframe>
+
 ### 12.5.4 Case Study: Zero-Shot Variant Effect Prediction
 
 Let's examine a practical case study from recent research.
