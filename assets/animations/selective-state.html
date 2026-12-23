@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What a fixed-size state keeps while reading DNA</title>
+</head>
+<body>
+<noscript><img src="selective-state.png" alt="Two states after reading the same DNA: the motif survives only when the step depends on the input" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 14.3절. 상태 공간 모델의 상태에 무엇이 남는가.
+ *
+ * 상태는 크기가 정해져 있다. 염기를 읽을 때마다 h = (1 - g)h + g x 로 바뀌고 g = 1 - exp(-Δ)이다(A = -1일 때의 Mamba 식).
+ * 그래서 지금까지 읽은 염기가 상태에서 차지하는 몫의 합은 처음의 빈 상태까지 더해 늘 1이다. 띠에서 글자의
+ * 너비가 그 몫이고 모두 이 식으로 계산한다. S4는 g가 늘 같고 Mamba는 입력에 따라 g가 다르다.
+ * g의 값은 설명을 위해 정한 것이다.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MONO = "ui-monospace, Menlo, Consolas, monospace"
+
+  const MOTIF = 'GATAAG'
+  const REPEAT = 'CA'.repeat(12)
+  const SEQ = MOTIF + REPEAT + 'TATAAA'
+  const N = SEQ.length
+  const zone = (i) => (i < 6 ? 0 : i < 30 ? 1 : 2)
+
+  // 한 염기가 상태에 쓰는 정도 g
+  const FIXED = [...SEQ].map(() => 0.1)
+  const CHOSEN = [...SEQ].map((_, i) => [0.15, 0.004, 0.15][zone(i)])
+
+  // i번째 염기를 읽는 시각과 걸리는 시간
+  const PACE = [0.85, 0.36, 0.55]
+  const READ = []
+  let clock = 2.6
+  for (let i = 0; i < N; i++) {
+    if (i === 6 || i === 30) clock += 0.7
+    READ.push([clock, PACE[zone(i)]])
+    clock += PACE[zone(i)]
+  }
+  const DONE = clock
+  const END = DONE + 4
+
+  /** 그 시각에 각 염기가 상태에서 차지하는 몫. 첫 값은 처음의 빈 상태다. */
+  function shares(gate, time) {
+    const w = [1]
+    for (let i = 0; i < N; i++) {
+      const u = phase(time, READ[i][0] + READ[i][1] * 0.35, READ[i][0] + READ[i][1])
+      if (u <= 0) break
+      const g = 1 - (1 - gate[i]) ** u
+      for (let k = 0; k < w.length; k++) w[k] *= 1 - g
+      w.push(g)
+    }
+    return w
+  }
+
+  let P
+  function setup({ narrow }) {
+    P = narrow
+      ? { W: 350, H: 470, x: 10, w: 330, seq: 48, ch: 22, rows: [118, 302], bar: 30, box: 50 }
+      : { W: 722, H: 436, x: 21, w: 680, seq: 48, ch: 24, rows: [116, 284], bar: 28, box: 54 }
+    P.step = P.w / N
+  }
+
+  function label(pen, text, x, y, size, color, align = 'left', weight = 600) {
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = color
+    pen.fillText(text, x, y)
+  }
+  /** 너비 w에 맞춘 글자 한 칸. 좁아지면 글자가 옆으로 눌린다. */
+  function tile(pen, c, x, y, w, h) {
+    if (w <= 0) return
+    const gap = Math.min(1, w * 0.12)
+    pen.fillStyle = rgba(BASE[c])
+    pen.fillRect(x, y, Math.max(w - gap, 0.4), h)
+    if (w < 2.5) return
+    const size = Math.min(h * 0.62, 32)
+    pen.font = `700 ${size}px ${MONO}`
+    const own = size * 0.62
+    pen.save()
+    pen.translate(x + (w - gap) / 2, y + h / 2 + size * 0.36)
+    pen.scale(Math.min(1, (w - gap) / own), 1)
+    pen.textAlign = 'center'
+    pen.fillStyle = '#fff'
+    pen.fillText(c, 0, 0)
+    pen.restore()
+  }
+  function brace(pen, x0, x1, y, up) {
+    const d = up ? -5 : 5
+    pen.strokeStyle = rgba(INK, 0.75)
+    pen.lineWidth = 1.3
+    pen.beginPath()
+    pen.moveTo(x0, y - d)
+    pen.lineTo(x0, y)
+    pen.lineTo(x1, y)
+    pen.lineTo(x1, y - d)
+    pen.stroke()
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    const { W, H, x, w, step, seq, ch, rows, bar, box } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    let now = -1
+    for (let i = 0; i < N; i++) if (time >= READ[i][0] && time < READ[i][0] + READ[i][1]) now = i
+
+    // 서열
+    for (const [a, b, text] of [[0, 6, L('결합 모티프', view.narrow ? 'Motif' : 'Binding motif')], [6, 30, L('반복 서열', 'Repeat')], [30, 36, L('TATA 상자', 'TATA box')]]) {
+      brace(pen, x + a * step + 1.5, x + b * step - 1.5, seq - 8, true)
+      label(pen, text, x + ((a + b) / 2) * step, seq - 16, 13, rgba(INK), 'center')
+    }
+    if (now >= 0) {
+      pen.fillStyle = rgba(MARK)
+      pen.fillRect(x + now * step - 1.5, seq - 3, step + 3, ch + 6)
+    }
+    for (let i = 0; i < N; i++) {
+      const read = time >= READ[i][0]
+      pen.globalAlpha = read ? 1 : 0.5
+      pen.fillStyle = rgba(BASE[SEQ[i]])
+      pen.fillRect(x + i * step + 0.5, seq, step - 1, ch)
+      pen.fillStyle = '#fff'
+      pen.font = `700 ${view.narrow ? 11 : 15}px ${MONO}`
+      pen.textAlign = 'center'
+      pen.fillText(SEQ[i], x + (i + 0.5) * step, seq + ch / 2 + (view.narrow ? 4 : 5.3))
+    }
+    pen.globalAlpha = 1
+
+    const models = [
+      { gate: FIXED, name: L('S4: 늘 같은 세기로 쓴다', 'S4: writes every base equally'), y: rows[0] },
+      { gate: CHOSEN, name: L('Mamba: 입력에 따라 다르게 쓴다', 'Mamba: the input sets how much to write'), y: rows[1] },
+    ]
+    for (const { gate, name, y } of models) {
+      label(pen, name, x, y, 14, rgba(INK), 'left', 700)
+      // 염기마다 쓰는 세기
+      const floor = y + 12 + bar
+      pen.fillStyle = rgba(INK, 0.35)
+      pen.fillRect(x, floor, w, 1)
+      for (let i = 0; i < N; i++) {
+        const u = phase(time, READ[i][0], READ[i][0] + READ[i][1] * 0.35)
+        if (u <= 0) continue
+        const h = (gate[i] / 0.15) * bar * u
+        pen.fillStyle = i === now ? rgba(MARK) : rgba(TEAL, 0.8)
+        pen.fillRect(x + i * step + 1, floor - h, step - 2, h)
+      }
+      // 상태
+      const top = floor + 14
+      const part = shares(gate, time)
+      pen.save()
+      pen.shadowColor = 'rgba(28,52,56,0.2)'
+      pen.shadowBlur = 12
+      pen.shadowOffsetY = 3
+      pen.fillStyle = '#fff'
+      pen.fillRect(x, top, w, box)
+      pen.restore()
+      let at = x + part[0] * w
+      const from = at
+      let to = at
+      for (let i = 0; i + 1 < part.length; i++) {
+        tile(pen, SEQ[i], at, top, part[i + 1] * w, box)
+        at += part[i + 1] * w
+        if (i < 6) to = at
+      }
+      // 읽은 글자가 상태의 오른쪽 끝으로 내려간다
+      if (now >= 0) {
+        const [t0, d] = READ[now]
+        const u = clamp((time - t0) / (d * 0.62))
+        const fall = u * u * (3 - 2 * u)
+        const big = Math.max(gate[now] * w, 1.5)
+        const fx = mix(x + now * step, x + w - big, fall)
+        const fw = mix(step, big, fall)
+        pen.globalAlpha = 0.9 * (1 - phase(u, 0.75, 1))
+        if (pen.globalAlpha > 0.01) tile(pen, SEQ[now], fx, mix(seq, top, fall), fw, mix(ch, box, fall))
+        pen.globalAlpha = 1
+      }
+      pen.strokeStyle = rgba(INK, 0.7)
+      pen.lineWidth = 1.4
+      pen.strokeRect(x, top, w, box)
+      if (part[0] > 0.3) label(pen, L('빈 상태', 'Empty state'), x + (part[0] * w) / 2, top + box / 2 + 5, 13, rgba(INK, 0.6), 'center')
+      // 모티프가 차지하는 몫
+      const seen = phase(time, READ[5][0] + READ[5][1], READ[5][0] + READ[5][1] + 0.5)
+      if (seen > 0) {
+        pen.globalAlpha = seen
+        brace(pen, from, Math.max(to, from + 2), top + box + 9, false)
+        const share = Math.round(100 * part.slice(1, 7).reduce((a, b) => a + b, 0))
+        const text = L(`상태의 ${share}%가 ${MOTIF}`, `${MOTIF}: ${share}% of the state`)
+        pen.font = `600 13px ${P.font}`
+        const tw = pen.measureText(text).width
+        label(pen, text, Math.max(x, Math.min(x + w - tw, (from + to) / 2 - tw / 2)), top + box + 26, 13, rgba(INK))
+        pen.globalAlpha = 1
+      }
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 470] : [722, 436]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < READ[2][0]) return L('상태는 크기가 정해진 기억이다. 염기를 하나 읽을 때마다 새 글자가 들어오고, 그만큼 앞의 글자가 차지하는 자리가 줄어든다.', 'The state is a memory of fixed size. Each base the model reads takes some of the space, and everything read earlier shrinks to make room.')
+      if (time < READ[6][0]) return L('막대는 상태에 쓰는 세기다. S4는 모든 염기에 같은 세기를 쓴다. Mamba는 입력을 보고 세기를 정하며, 모티프는 세게 쓴다.', 'The bars show how strongly each base is written. S4 uses the same strength for every base. Mamba sets the strength from the input and writes the motif strongly.')
+      if (time < READ[30][0]) return L('반복 서열이 이어진다. S4의 상태는 반복 서열로 차고 모티프는 밀려난다. Mamba는 반복 서열을 거의 쓰지 않아 모티프가 남는다.', 'Then comes a long repeat. It fills the S4 state and squeezes the motif out. Mamba barely writes the repeat, so the motif stays.')
+      return L('TATA 상자에 이르렀을 때 Mamba의 상태에는 멀리 있던 모티프가 아직 남아 있다. 쓰는 세기는 설명을 위해 정한 값이며, 실제 모델은 학습으로 정한다.', 'At the TATA box, the Mamba state still holds the distant motif. The write strengths here are illustrative; a real model learns them.')
+    },
+    alt: ({ L }) =>
+      L(
+        '같은 DNA 서열을 읽는 두 상태를 비교한다. 모든 염기를 같은 세기로 쓰는 S4의 상태에서는 앞의 GATAAG 모티프가 반복 서열에 밀려 거의 사라진다. 입력에 따라 세기를 바꾸는 Mamba의 상태에는 모티프가 남는다.',
+        'Two states read the same DNA. In the S4 state, which writes every base equally, the early GATAAG motif is squeezed out by a repeat. In the Mamba state, which sets the write strength from the input, the motif remains.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

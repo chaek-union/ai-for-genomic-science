@@ -70,6 +70,14 @@ Let's calculate what this means for real genomic sequences:
 - Memory required: ~8 petabytes
 - Clearly impossible on current hardware
 
+<iframe src="../assets/animations/attention-cost.html" title="Comparisons for every pair of bases beside state updates in one pass" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
+
+![Comparisons for every pair of bases beside state updates in one pass](../assets/animations/attention-cost.png)
+
+</iframe>
+
+The animation counts the work directly. On the left, each square is one comparison between two bases, so a sequence of *n* bases fills an *n* × *n* square. On the right, a model that carries a state reads the sequence once and makes *n* updates. Each time the sequence doubles, the square needs four times as many comparisons and the single pass only twice as many updates. Counts of steps are compared here; the cost of one step differs between models.
+
 ### Why Can't We Just Use Short Sequences?
 
 You might ask: why not analyze DNA in short chunks? This approach has several limitations:
@@ -271,6 +279,14 @@ Think of it like a researcher scanning a chromosome:
 - Quickly skip through repetitive elements
 - Adjust memory capacity based on information density
 
+<iframe src="../assets/animations/selective-state.html" title="What a fixed-size state keeps while reading a motif, a repeat and a TATA box" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+
+![What a fixed-size state keeps while reading a motif, a repeat and a TATA box](../assets/animations/selective-state.png)
+
+</iframe>
+
+The width of each letter in the animation is the share of the state that the base still holds, calculated from the state update equation. With the same write strength at every base, the repeat pushes the early GATAAG motif out of the state. When the write strength depends on the input, the repeat is barely written and the motif is still there when the model reaches the TATA box. The strengths are illustrative values chosen for this example, not weights from a trained model.
+
 ### Mamba's Computational Advantages
 
 Mamba achieves linear complexity while maintaining long-range capability:
@@ -325,6 +341,14 @@ h_rev = Mamba(x, direction='reverse')
 # Mix
 output = h_fwd + h_rev  # or learnable combination
 ```
+
+<iframe src="../assets/animations/both-strands.html" title="One DNA molecule read on one strand and on both strands" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
+
+![One DNA molecule read on one strand and on both strands](../assets/animations/both-strands.png)
+
+</iframe>
+
+The motif in the animation lies on the lower strand. A model that has learned GATAAG and reads only the upper strand passes over it as CTTATC, yet it responds when the same molecule is turned around. Reading both strands in opposite directions and adding the results gives a signal at the motif whichever way the DNA is presented. The signal is a simple match score against GATAAG, used here in place of a trained model's output.
 
 ### Caduceus Training
 
