@@ -296,6 +296,14 @@ Output: Chromatin features (e.g., DNase, H3K4me3, H3K27ac)
 
 The key concept: the network learns a hierarchy of patterns, from simple motifs to complex regulatory logic—the same way a biologist would first identify individual transcription factor binding sites, then understand how they cooperate.
 
+<iframe src="../assets/animations/sequence-to-chromatin.html" title="A DNA sequence becomes a one-hot matrix and passes through network layers to three chromatin predictions" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
+
+![A DNA sequence becomes a one-hot matrix and passes through network layers to three chromatin predictions](../assets/animations/sequence-to-chromatin.png)
+
+</iframe>
+
+The animation follows one 1000 bp sequence through the model. Each base becomes a column with a single 1, and the full sequence becomes a 4 × 1000 matrix. Filters scan the matrix and leave a signal where the sequence matches their pattern, pooling keeps the strongest signal in each stretch, and fully connected layers combine these signals into predictions for several chromatin features. The sequence and the bar lengths are illustrative.
+
 ### 8.6.3 Training the Model
 
 Training follows the standard supervised learning recipe:
@@ -350,6 +358,14 @@ Perhaps most useful for clinical applications: predict how genetic variants alte
 3. Compare: large changes suggest functional impact
 
 This enables **in silico mutagenesis**: systematically testing every possible single nucleotide change in a regulatory region to identify critical positions.
+
+<iframe src="../assets/animations/one-base-change.html" title="Every single-base change along a DNA sequence and its predicted effect on open chromatin" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
+
+![Every single-base change along a DNA sequence and its predicted effect on open chromatin](../assets/animations/one-base-change.png)
+
+</iframe>
+
+The animation shows this comparison one base at a time. The model first scores the reference sequence, then scores the same sequence with one base changed, and the difference is recorded at that position. Repeating this for all three alternative bases at every position reveals the stretch on which the prediction depends, here a GATA motif. These positions are candidates for experimental testing, not proof of a mechanism. The values come from a small example model.
 
 ---
 
