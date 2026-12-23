@@ -108,6 +108,14 @@ At each timestep (one second of simulated cell time), the model:
 
 This creates a dynamic simulation where changing one component (say, deleting a gene) propagates through the entire cellular network.
 
+<iframe src="../assets/animations/whole-cell-step.html" title="Animation: 28 submodels read and write one shared cell state every simulated second" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
+
+![A simulated cell ringed by 28 submodels. With the amino acid importer deleted, the amino acid pool is empty and translation has stopped](../assets/animations/whole-cell-step.png)
+
+</iframe>
+
+*At every one-second step, all 28 submodels read the same cell state, compute their own process, and write their changes back together. In the second run the gene for an amino acid importer is deleted. The translation submodel is unchanged, but it stops once the shared pool of amino acids is empty. The four large circles show what a submodel computes, and the counts are simulated.*
+
 ### Validation Against Experimental Data
 
 The model wasn't built to simply recapitulate training data; it made testable predictions. The authors validated it against diverse experimental observations, including:
@@ -235,6 +243,14 @@ Separate processes into hierarchical layers with different update frequencies:
 
 This approach mirrors biological causality: epigenetic states influence gene expression, which produces proteins, which catalyze metabolic reactions.
 
+<iframe src="../assets/animations/cell-timescales.html" title="Animation: four cell layers updated every hour, minute, minute and second" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
+
+![Four layers over three simulated hours. Chromatin opens and closes, mRNA follows, enzyme lags behind, and the metabolite tracks the enzyme](../assets/animations/cell-timescales.png)
+
+</iframe>
+
+*Each tick marks one update of a layer. In the two-minute close-up, the metabolite settles within seconds after each enzyme update and then waits for the next one. Over three hours, mRNA follows the chromatin and the enzyme follows more slowly. The curves are simulated with the update intervals listed above.*
+
 ### Integration Approach 2: Constraint-Based Modeling
 
 Rather than simulating every molecular detail, use omics data as constraints on cellular behavior:
@@ -301,6 +317,14 @@ Running this model reveals emergent structure:
 - Necrotic core: central cells die from oxygen/nutrient deprivation
 
 The model predicts how tumor diameter relates to oxygen diffusion distance—predictions matching experimental tumor spheroid measurements.
+
+<iframe src="../assets/animations/tumor-spheroid.html" title="Animation: a tumor spheroid grows from one cell and forms three zones" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
+
+![Cross-section of a simulated tumor spheroid with a proliferating rim, a quiescent zone and a necrotic core, next to the oxygen profile across it](../assets/animations/tumor-spheroid.png)
+
+</iframe>
+
+*Each circle is one cell, and each cell checks only the oxygen at its own position. Oxygen enters from outside and is used up on the way in, so the rim keeps dividing, the next layer rests, and the center dies. No rule describes the three zones. The cells and the oxygen curve are simulated.*
 
 ### Multiscale Integration Challenge
 

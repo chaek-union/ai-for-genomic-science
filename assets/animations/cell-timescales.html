@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slow and fast layers of a cell, each updated at its own pace</title>
+</head>
+<body>
+<noscript><img src="cell-timescales.png" alt="Four layers of a cell over three hours: chromatin opens and closes, mRNA follows in minutes, protein lags behind, and metabolite level tracks the enzyme." style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 17.3절. 층마다 다른 시간 간격으로 계산하는 계층 모델.
+ *
+ * 왼쪽은 유전자 하나를 둘러싼 네 층이다. 염색질이 열리고, mRNA가 만들어지고, 그 mRNA로 효소가
+ * 만들어지고, 효소가 대사산물을 바꾼다. 오른쪽은 그 층의 값이고 세로 눈금은 그 층을 새로 계산한 때다.
+ * 2분을 크게 보면 대사는 효소가 한 번 바뀔 때마다 몇 초 만에 새 값에 자리를 잡고 다음 갱신을 기다린다.
+ * 3시간으로 멀어지면 염색질의 변화를 mRNA, 단백질이 차례로 늦게 따라간다. 곡선은 본문의 간격(1시간,
+ * 1분, 1분, 1초)으로 실제로 계산한 모의 값이다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const DNA = [92, 126, 178]
+  const RNA = [214, 106, 84]
+  const PROT = [58, 142, 128]
+  const META = [150, 112, 168]
+  const HUE = [DNA, RNA, PROT, META]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- 모의 계산. 시간 단위는 초 ---- */
+  const HOUR = 3600
+  const SPAN = 3 * HOUR
+  const OPEN = [1, 1, 0] // 0시간과 1시간에는 열림, 2시간에 닫힘
+  const TAU = { mrna: 14, prot: 40, meta: 3 } // 분, 분, 초
+  const DATA = (() => {
+    const mrna = new Float32Array(SPAN + 1)
+    const prot = new Float32Array(SPAN + 1)
+    const meta = new Float32Array(SPAN + 1)
+    for (let s = 1; s <= SPAN; s++) {
+      const minute = s % 60 === 0
+      const open = OPEN[Math.min(2, Math.floor((s - 1) / HOUR))]
+      mrna[s] = minute ? mrna[s - 1] + (open - mrna[s - 1]) / TAU.mrna : mrna[s - 1]
+      prot[s] = minute ? prot[s - 1] + (mrna[s - 1] - prot[s - 1]) / TAU.prot : prot[s - 1]
+      meta[s] = meta[s - 1] + (prot[s - 1] - meta[s - 1]) / TAU.meta
+    }
+    return [(s) => OPEN[Math.min(2, Math.floor(s / HOUR))], ...[mrna, prot, meta].map((a) => (s) => a[clamp(s / SPAN) * SPAN | 0])]
+  })()
+  const EVERY = [HOUR, 60, 60, 1]
+
+  /* ---- 시각(초) ---- */
+  const NEAR = [20 * 60 - 8, 22 * 60 + 12] // 크게 보는 2분 남짓
+  const RUN = [6, 17.4] // 2분을 지나는 때
+  const OUT = [18.2, 21.5] // 3시간으로 멀어지는 때
+  const LONG = [21.7, 31.8] // 나머지 시간을 지나는 때
+  const END = 34.5
+
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    const random = seeded(11)
+    const W = narrow ? 350 : 722
+    const top = narrow ? 14 : 16
+    const rowH = narrow ? 124 : 98
+    const H = top + 4 * rowH + (narrow ? 34 : 34)
+    const pic = narrow ? { x: 10, w: 118 } : { x: 18, w: 206 }
+    const plot = narrow ? { x: 138, w: 200 } : { x: 242, w: 462 }
+    const rows = [0, 1, 2, 3].map((i) => {
+      const y = top + rowH * i
+      return narrow ? { y, head: y + 13, py: y + 22, ph: rowH - 34 } : { y, head: y + 15, py: y + 2, ph: rowH - 14 }
+    })
+    const scatter = (n, x0, y0, w, h, gap) => {
+      const out = []
+      for (let k = 0; k < n; k++) {
+        let best = -1
+        let spot
+        for (let c = 0; c < 60; c++) {
+          const p = { x: x0 + random() * w, y: y0 + random() * h, turn: random() * 6.28 }
+          const near = Math.min(...out.map((q) => Math.hypot(p.x - q.x, (p.y - q.y) * 1.2)), 99)
+          if (near > best) [best, spot] = [near, p]
+        }
+        out.push(spot)
+      }
+      return out
+    }
+    const box = (i) => ({ x: pic.x, y: narrow ? rows[i].py : rows[i].y + 40, w: pic.w, h: narrow ? rows[i].ph : rowH - 54 })
+    P = { W, H, rows, rowH, pic, plot, narrow, box, scatter }
+    const b1 = box(1)
+    P.mrna = scatter(9, b1.x + 16, b1.y + b1.h * 0.56, b1.w - 32, b1.h * 0.42)
+    const b2 = box(2)
+    const cut = narrow ? 0.5 : 0.46
+    P.prot = scatter(10, b2.x + b2.w * cut + 8, b2.y + 6, b2.w * (1 - cut) - 16, b2.h - 10)
+    const b3 = box(3)
+    P.sub = scatter(8, b3.x + 6, b3.y + 6, b3.w * 0.22, b3.h - 12)
+    P.done = scatter(12, b3.x + b3.w * 0.72, b3.y + 6, b3.w * 0.25, b3.h - 12)
+  }
+
+  /** 지금의 모의 시각(초) */
+  function clock(time) {
+    if (time < RUN[0]) return NEAR[0]
+    if (time < RUN[1]) return mix(...NEAR, (time - RUN[0]) / (RUN[1] - RUN[0]))
+    if (time < LONG[0]) return NEAR[1]
+    return mix(NEAR[1], SPAN, clamp((time - LONG[0]) / (LONG[1] - LONG[0])))
+  }
+
+  /* ---- 그리는 도구 ---- */
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+  function dot(pen, x, y, r, fill, alpha = 1, edge = null) {
+    pen.beginPath()
+    pen.arc(x, y, Math.max(0, r), 0, 6.2832)
+    pen.fillStyle = rgba(fill, alpha)
+    pen.fill()
+    if (edge) {
+      pen.strokeStyle = edge
+      pen.lineWidth = 0.9
+      pen.stroke()
+    }
+  }
+  function enzyme(pen, x, y, r, alpha = 1, turn = 0) {
+    for (const [i, s] of [[0, 1], [1, 0.82], [2, 0.7]]) dot(pen, x + 0.62 * r * Math.cos(turn + 2.1 * i), y + 0.62 * r * Math.sin(turn + 2.1 * i), 0.72 * r * s, PROT, 0.92 * alpha, rgba([28, 88, 78], 0.4 * alpha))
+  }
+  function squiggle(pen, x, y, len, amp, turn, alpha, lw = 2) {
+    pen.save()
+    pen.translate(x, y)
+    pen.rotate(turn)
+    pen.strokeStyle = rgba(RNA, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    pen.beginPath()
+    for (let k = 0; k <= 24; k++) pen[k ? 'lineTo' : 'moveTo'](len * (k / 24 - 0.5), amp * Math.sin((k / 24) * 12.566))
+    pen.stroke()
+    pen.restore()
+  }
+
+  /* ---- 왼쪽의 네 그림 ---- */
+  /** 염색질. 닫히면 뉴클레오솜이 붙고, 열리면 벌어져 유전자가 드러난다 */
+  function chromatin(pen, b, open) {
+    const cy = b.y + b.h * 0.56
+    const r = P.narrow ? 10 : 12
+    const n = P.narrow ? 4 : 6
+    const mid = b.x + b.w / 2
+    const packed = r * 2.02
+    const hole = mix(0, b.w * (P.narrow ? 0.29 : 0.27), open)
+    const xs = Array.from({ length: n }, (_, i) => {
+      const side = i < n / 2 ? -1 : 1
+      const k = side < 0 ? n / 2 - 1 - i : i - n / 2
+      return mid + side * (hole / 2 + packed / 2 + k * packed)
+    })
+    pen.strokeStyle = rgba(DNA, 1)
+    pen.lineWidth = 2.4
+    pen.beginPath()
+    pen.moveTo(b.x, cy + 3)
+    pen.lineTo(b.x + b.w, cy + 3)
+    pen.stroke()
+    if (open > 0.02) {
+      pen.strokeStyle = rgba(RNA, open)
+      pen.lineWidth = 5
+      pen.beginPath()
+      pen.moveTo(mid - hole / 2 + 4, cy + 3)
+      pen.lineTo(mid + hole / 2 - 4, cy + 3)
+      pen.stroke()
+    }
+    for (const [i, x] of xs.entries()) {
+      const y = cy + (i % 2 ? 1 : -1) * 7 * (1 - open)
+      dot(pen, x, y, r * 0.86, [206, 190, 150], 1, 'rgba(120,100,60,0.6)')
+      pen.strokeStyle = rgba(DNA, 1)
+      pen.lineWidth = 2.2
+      for (const s of [-1, 1]) {
+        pen.beginPath()
+        pen.ellipse(x, y + s * 3.2, r * 0.92, 3.4, 0, 0.1, 3.04)
+        pen.stroke()
+      }
+    }
+  }
+  /** 전사. RNA 중합효소가 유전자를 지나고 mRNA 수가 값만큼 보인다 */
+  function expression(pen, b, value, open, time) {
+    const y = b.y + b.h * 0.2
+    pen.strokeStyle = rgba(DNA, 1)
+    pen.lineWidth = 2.4
+    pen.beginPath()
+    pen.moveTo(b.x, y)
+    pen.lineTo(b.x + b.w, y)
+    pen.stroke()
+    pen.strokeStyle = rgba(RNA, 1)
+    pen.lineWidth = 5
+    pen.beginPath()
+    pen.moveTo(b.x + b.w * 0.2, y)
+    pen.lineTo(b.x + b.w * 0.8, y)
+    pen.stroke()
+    if (open > 0.05) {
+      const e = (time / 2.6) % 1
+      const x = b.x + b.w * mix(0.2, 0.8, e)
+      const a = open * Math.min(1, 8 * e, 8 * (1 - e))
+      dot(pen, x, y, 8, [120, 150, 190], 0.92 * a, rgba([50, 76, 120], 0.6 * a))
+      pen.strokeStyle = rgba(RNA, a)
+      pen.lineWidth = 2
+      pen.beginPath()
+      for (let k = 0; k <= 16; k++) pen[k ? 'lineTo' : 'moveTo'](x - 1.5 * k * e, y + 7 + 0.55 * k * e + 1.6 * Math.sin(k * 0.9))
+      pen.stroke()
+    }
+    count(P.mrna, value, (p, a) => squiggle(pen, p.x, p.y + Math.sin(time + p.turn), mix(8, 20, a), 2.2 * a, 0.35 * Math.sin(p.turn), clamp(2.4 * a - 0.5)))
+  }
+  /** 값(0..1)만큼 앞에서부터 보인다. 경계에 있는 하나는 옅게 */
+  function count(list, value, draw) {
+    list.forEach((p, i) => {
+      const a = clamp(value * list.length - i)
+      if (a > 0.03) draw(p, a)
+    })
+  }
+  /** 번역. 리보솜이 mRNA를 읽어 효소를 만든다 */
+  function synthesis(pen, b, value, busy, time) {
+    const w = b.w * (P.narrow ? 0.48 : 0.42)
+    const y = b.y + b.h * 0.72
+    pen.globalAlpha *= mix(0.25, 1, busy)
+    squiggleLine(pen, b.x, b.x + w, y)
+    pen.globalAlpha /= mix(0.25, 1, busy)
+    const e = (time / 3.2) % 1
+    const x = b.x + mix(0.2, 0.8, e) * w
+    const a = busy * Math.min(1, 7 * e, 7 * (1 - e))
+    if (a > 0) {
+      for (let k = 0; k < 5 * e; k++) dot(pen, x + 2.5 * Math.sin(k * 1.4), y - 15 - 4 * k, 2.7, META, a, rgba([96, 66, 116], 0.6 * a))
+      pen.fillStyle = rgba([148, 160, 160], a)
+      pen.strokeStyle = `rgba(38,56,58,${0.45 * a})`
+      pen.lineWidth = 0.9
+      for (const [rx, ry, dy] of [[12, 8, -7], [9.5, 4, 5]]) {
+        pen.beginPath()
+        pen.ellipse(x, y + dy, rx, ry, 0, 0, 6.2832)
+        pen.fill()
+        pen.stroke()
+      }
+    }
+    count(P.prot, value, (p, k) => enzyme(pen, p.x, p.y + Math.sin(0.9 * time + p.turn), 6.4 * k, 1, p.turn))
+  }
+  function squiggleLine(pen, x0, x1, y) {
+    pen.strokeStyle = rgba(RNA, 1)
+    pen.lineWidth = 2.2
+    pen.beginPath()
+    for (let x = x0; x <= x1; x += 1.5) pen[x === x0 ? 'moveTo' : 'lineTo'](x, y + 1.6 * Math.sin((x - x0) / 4))
+    pen.stroke()
+  }
+  /** 대사. 효소가 기질(원)을 산물(마름모)로 바꾼다. 효소가 많을수록 자주 바꾼다 */
+  function reaction(pen, b, value, prot, time) {
+    const cx = b.x + b.w * 0.48
+    const cy = b.y + b.h * 0.52
+    const product = (x, y, r, a) => {
+      pen.fillStyle = rgba(META, a)
+      pen.strokeStyle = rgba([96, 66, 116], 0.6 * a)
+      pen.lineWidth = 0.9
+      pen.beginPath()
+      for (const [k, [dx, dy]] of [[0, -1], [1, 0], [0, 1], [-1, 0]].entries()) pen[k ? 'lineTo' : 'moveTo'](x + dx * r, y + dy * r)
+      pen.closePath()
+      pen.fill()
+      pen.stroke()
+    }
+    for (const p of P.sub) dot(pen, p.x, p.y + Math.sin(time + p.turn), 3.6, [236, 240, 240], 1, rgba(META, 0.95))
+    const slots = P.narrow ? [-0.32, 0, 0.32] : [-0.38, 0, 0.38]
+    slots.forEach((k, i) => {
+      const on = clamp(prot * 3 - i * 0.8 + 0.25)
+      if (on <= 0.02) return
+      const y = cy + k * b.h
+      const e = (time * 1.6 + 0.37 * i) % 1
+      const from = b.x + b.w * 0.24
+      const to = b.x + b.w * 0.72
+      if (e < 0.5) dot(pen, mix(from, cx, phase(e, 0, 0.5)), y, 3.6, [236, 240, 240], on, rgba(META, 0.95 * on))
+      else product(mix(cx, to, phase(e, 0.5, 1)), y, 4.4, on)
+      enzyme(pen, cx, y, (P.narrow ? 7.4 : 6.6) * on, 1, i * 2 + 0.6)
+    })
+    count(P.done, value, (p, a) => product(p.x, p.y + Math.sin(1.2 * time + p.turn), 4.4 * a, 1))
+  }
+
+  /* ---- 오른쪽의 그래프 ---- */
+  /** 크게 볼 때와 멀어졌을 때의 창. 시간과 세로 범위가 함께 바뀐다 */
+  function lensOf(i, zoom) {
+    const v = DATA[i]
+    const lo = v(NEAR[0])
+    const hi = v(NEAR[1])
+    const pad = (hi - lo) * 0.18
+    const k = (a, b) => mix(a, b, zoom)
+    const span = Math.exp(mix(Math.log(NEAR[1] - NEAR[0]), Math.log(SPAN), zoom))
+    // 창의 왼쪽 끝은 크게 본 구간이 화면 안에 머물게 줄인다
+    const share = (span - (NEAR[1] - NEAR[0])) / (SPAN - (NEAR[1] - NEAR[0]))
+    const t0 = mix(NEAR[0], 0, share)
+    if (i === 0) return { t0, t1: t0 + span, v0: -0.12, v1: 1.15 }
+    const wide = [-0.05, i === 1 ? 1.12 : 0.92]
+    const near = [lo - pad, hi + pad]
+    const h = Math.exp(mix(Math.log(near[1] - near[0]), Math.log(wide[1] - wide[0]), zoom))
+    const q = (h - (near[1] - near[0])) / (wide[1] - wide[0] - (near[1] - near[0]))
+    const v0 = mix(near[0], wide[0], q)
+    return { t0, t1: t0 + span, v0, v1: v0 + h, k }
+  }
+
+  function graph(pen, i, zoom, now, alpha, time) {
+    const { plot, rows, narrow } = P
+    const row = rows[i]
+    const hue = HUE[i]
+    const w = lensOf(i, zoom)
+    const y1 = row.py
+    const tickH = 15
+    const y0 = row.py + row.ph - tickH
+    const px = (t) => plot.x + ((t - w.t0) / (w.t1 - w.t0)) * plot.w
+    const py = (v) => y0 - 5 - ((v - w.v0) / (w.v1 - w.v0)) * (y0 - y1 - 12)
+    pen.save()
+    pen.globalAlpha = alpha
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.16)'
+    pen.shadowBlur = 6
+    pen.shadowOffsetY = 2
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(plot.x, y1, plot.w, row.ph, 3)
+    pen.fill()
+    pen.restore()
+    pen.beginPath()
+    pen.rect(plot.x, y1, plot.w, row.ph)
+    pen.clip()
+    pen.fillStyle = rgba(hue, 0.07)
+    pen.fillRect(plot.x, y0, plot.w, tickH)
+
+    // 새로 계산한 때의 눈금. 촘촘해지면 이어진 띠가 된다
+    const every = EVERY[i]
+    const gap = (every / (w.t1 - w.t0)) * plot.w
+    const last = Math.min(now, w.t1)
+    if (gap < 1) {
+      pen.fillStyle = rgba(hue, 0.95)
+      pen.fillRect(px(Math.max(0, w.t0)), y0 + 3, Math.max(0, px(last) - px(Math.max(0, w.t0))), tickH - 6)
+    } else {
+      pen.fillStyle = rgba(hue, 0.95)
+      const wide = Math.min(i === 0 ? 3 : 2.4, gap * 0.55)
+      for (let t = Math.ceil(w.t0 / every) * every; t <= last; t += every) pen.fillRect(px(t) - wide / 2, y0 + 3, wide, tickH - 6)
+    }
+
+    // 값
+    const v = DATA[i]
+    pen.strokeStyle = rgba(hue, 1)
+    pen.lineWidth = 2.2
+    pen.lineJoin = 'round'
+    pen.beginPath()
+    if (i === 0) {
+      let on = false
+      const put = (x, y) => (pen[on ? 'lineTo' : 'moveTo'](x, y), (on = true))
+      for (let h = 0; h < 3; h++) {
+        if (h * HOUR > last) break
+        put(px(h * HOUR), py(OPEN[h]))
+        put(px(Math.min(last, (h + 1) * HOUR)), py(OPEN[h]))
+      }
+    } else {
+      const from = Math.max(0, Math.floor(w.t0))
+      const step = Math.max(1, Math.round((w.t1 - w.t0) / (2 * plot.w)))
+      let before = null
+      for (let t = from; t <= last; t += step) {
+        const y = py(v(t))
+        if (before === null) pen.moveTo(px(t), y)
+        else {
+          if (i < 3 && step === 1) pen.lineTo(px(t), before) // 갱신 사이에는 값이 그대로다
+          pen.lineTo(px(t), y)
+        }
+        before = y
+      }
+    }
+    pen.stroke()
+    // 지금
+    pen.strokeStyle = rgba(INK, 0.3)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(px(last), y1)
+    pen.lineTo(px(last), y0 + tickH)
+    pen.stroke()
+    // 갱신 순간의 빛. 크게 볼 때만 보인다
+    const since = (now % every) / every
+    const flash = zoom < 0.02 && time > RUN[0] && time < RUN[1] && i > 0 ? (i === 3 ? 0.35 : Math.exp(-since * 9)) : 0
+    if (flash > 0.02) {
+      pen.fillStyle = rgba(MARK, 0.85 * flash)
+      const x = px(Math.floor(now / every) * every)
+      pen.fillRect(x - 4, y0, 8, tickH)
+    }
+    pen.restore()
+    dot(pen, px(last), py(v(last)), 3.6, hue, alpha)
+    return { px, y0 }
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, rows, plot, pic, narrow, rowH } = P
+    const { L } = view
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    const now = clock(time)
+    const zoom = phase(time, ...OUT)
+    const seen = (i) => phase(time, 0.2 + 0.9 * i, 0.9 + 0.9 * i)
+    const names = [
+      [L('후성유전 상태', 'Epigenetic state'), L('1시간마다 계산', 'updated every hour')],
+      [L('유전자 발현 (mRNA)', 'Gene expression (mRNA)'), L('1분마다 계산', 'updated every minute')],
+      [L('단백질 합성 (효소)', 'Protein synthesis (enzyme)'), L('1분마다 계산', 'updated every minute')],
+      [L('대사 (산물)', 'Metabolism (product)'), L('1초마다 계산', 'updated every second')],
+    ]
+    const value = DATA.map((v) => v(now))
+    // 닫히고 열리는 모습은 잠깐에 걸쳐 바뀐다
+    const shut = LONG[0] + ((2 * HOUR - NEAR[1]) / (SPAN - NEAR[1])) * (LONG[1] - LONG[0])
+    const open = 1 - phase(time, shut, shut + 0.8)
+    const level = [open, value[1], value[2] / 0.85, value[3] / 0.85]
+    let axis
+    rows.forEach((row, i) => {
+      const a = seen(i)
+      if (a <= 0) return
+      const [name, pace] = names[i]
+      text(pen, pic.x, row.head, name, a, { size: 13, weight: 600 })
+      if (narrow) text(pen, plot.x + plot.w, row.head, pace, a, { size: 11.5, align: 'right', color: HUE[i].map((v) => v * 0.8), weight: 600 })
+      else text(pen, pic.x, row.head + 16, pace, a, { size: 11.5, color: HUE[i].map((v) => v * 0.8), weight: 600 })
+      const b = P.box(i)
+      pen.save()
+      pen.globalAlpha = a
+      if (i === 0) chromatin(pen, b, open)
+      if (i === 1) expression(pen, b, level[1], open, time)
+      if (i === 2) synthesis(pen, b, level[2], clamp(3 * level[1] - 0.2), time)
+      if (i === 3) reaction(pen, b, level[3], level[2], time)
+      pen.restore()
+      axis = graph(pen, i, zoom, now, a, time)
+    })
+
+    // 시간 축. 처음에는 분과 초, 멀어지면 시간
+    const y = rows[3].py + rows[3].ph + 17
+    if (axis) {
+      const a = seen(3)
+      const near = a * (1 - phase(zoom, 0, 0.25))
+      for (let s = 20 * 60; s <= 22 * 60; s += narrow ? 60 : 30) text(pen, axis.px(s), y, s % 60 ? L('+30초', '+30 s') : `${s / 60}${L('분', ' min')}`, near, { size: 11.5, align: 'center' })
+      const far = a * phase(zoom, 0.75, 1)
+      for (let h = 0; h <= 3; h++) text(pen, clampX(axis.px(h * HOUR), h), y, `${h}${L('시간', ' h')}`, far, { size: 11.5, align: h === 0 ? 'left' : h === 3 ? 'right' : 'center' })
+      // 크게 보았던 자리
+      const mark = phase(zoom, 0.7, 1)
+      if (mark > 0) {
+        const x0 = axis.px(NEAR[0])
+        const x1 = axis.px(NEAR[1])
+        pen.strokeStyle = rgba([224, 160, 20], mark)
+        pen.lineWidth = 1.6
+        for (const row of rows) pen.strokeRect(x0 - 1.5, row.py - 2, x1 - x0 + 3, row.ph + 4)
+      }
+    }
+    function clampX(x, h) {
+      return h === 0 ? plot.x : h === 3 ? plot.x + plot.w : x
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 14 + 4 * 124 + 34] : [722, 16 + 4 * 98 + 34]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < RUN[0]) return L('위층이 아래층을 정한다. 열린 염색질에서 mRNA가, mRNA에서 효소가 나오고, 효소가 대사산물을 바꾼다. 층마다 계산하는 간격이 다르다.', 'Each layer drives the one below: open chromatin gives mRNA, mRNA gives enzyme, enzyme converts metabolites. Each layer is updated at its own pace.')
+      if (time < 11.8) return L('20분째부터 2분을 크게 본다. 세로 눈금은 그 층을 새로 계산한 때다. mRNA와 효소는 1분에 한 번, 대사는 1초에 한 번 바뀐다.', 'Two minutes in close-up. Each tick is one update. mRNA and enzyme change once a minute; metabolism is updated every second.')
+      if (time < OUT[0]) return L('효소가 한 번 늘면 대사산물은 몇 초 만에 새 값에 자리를 잡고, 다음 갱신까지 거의 그대로 있다.', 'After each rise in enzyme, the metabolite settles at a new level within seconds and then waits for the next update.')
+      if (time < LONG[0] + 0.4) return L('3시간으로 멀어지면 대사의 눈금은 이어진 띠가 된다. 노란 테두리가 방금 본 2분이다.', 'Zoom out to three hours and the metabolic ticks merge into a solid band. The yellow frames mark the two minutes just shown.')
+      if (time < 27.2) return L('유전자가 열려 있는 동안 mRNA가 먼저 늘고 효소가 더 천천히 따라간다.', 'While the gene stays open, mRNA rises first and enzyme follows more slowly.')
+      return L('2시간째에 염색질이 닫히면 mRNA가 먼저 줄고 효소는 늦게 줄어든다. 대사산물은 늘 지금의 효소를 따라간다. (모의 데이터)', 'At two hours the chromatin closes. mRNA falls first, enzyme later, and the metabolite keeps tracking the enzyme present. (Simulated data)')
+    },
+    alt: ({ L }) =>
+      L(
+        '염색질, mRNA, 효소, 대사산물의 네 층을 각각 1시간, 1분, 1분, 1초마다 계산한다. 2분을 크게 보면 대사산물은 효소가 바뀔 때마다 몇 초 만에 안정되고, 3시간으로 보면 염색질의 변화를 mRNA와 효소가 차례로 늦게 따라간다.',
+        'Four layers, chromatin, mRNA, enzyme and metabolite, are updated every hour, minute, minute and second. In a two-minute close-up the metabolite settles within seconds after each enzyme update. Over three hours, mRNA and then enzyme lag behind the change in chromatin.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One rule per cell, three zones in a tumor spheroid</title>
+</head>
+<body>
+<noscript><img src="tumor-spheroid.png" alt="Cross-section of a simulated tumor spheroid with a proliferating rim, a quiescent zone and a necrotic core, next to the oxygen profile across it." style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 17.4절. 세포마다 규칙을 따르는 행위자 기반 모델에서 종양 스페로이드의 층이 생기는 과정.
+ *
+ * 세포 하나하나가 자기 자리의 산소만 보고 정한다. 넉넉하면 나뉘고, 모자라면 쉬고, 거의 없으면 죽는다.
+ * 산소는 바깥에서 스며들며 세포가 써서 없앤다. 덩어리가 커지면 가운데까지 닿지 못해 증식하는 테두리,
+ * 쉬는 층, 죽은 중심부가 생긴다. 세포의 자리, 산소와 상태는 아래 simulate()에서 실제로 계산한
+ * 모의 값이다. 원 하나가 세포 하나이고, 그림은 덩어리를 자른 단면이다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const GROW = [58, 142, 128]
+  const REST = [92, 126, 178]
+  const DEAD = [150, 128, 112]
+  const HUE = [GROW, REST, DEAD]
+  const AIR = [214, 106, 84] // 산소
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t))
+
+  /* ---- 모의 계산. 길이의 단위는 세포 반지름 ---- */
+  const HIGH = 0.45 // 이보다 많으면 나뉜다
+  const LOW = 0.15 // 이보다 적으면 죽는다
+  const REACH = 4.4 // 산소가 스며드는 깊이
+  const STEPS = 184
+  const LIMIT = 860
+  const N = 84 // 산소 격자
+  const CELL = 1 // 격자 한 칸
+
+  function simulate() {
+    const random = seeded(4)
+    const cells = [{ x: 0, y: 0, born: 0, from: null, dead: Infinity, low: 0, split: [], wait: 3 }]
+    const track = [] // 단계마다 모든 세포의 자리
+    const states = []
+    const lines = []
+    const middle = [] // 덩어리의 가운데
+    let air = new Float32Array(N * N).fill(1)
+    const at = (v) => clamp((v / CELL + N / 2) / (N - 1)) * (N - 1)
+    const sample = (x, y) => {
+      const [u, v] = [at(x), at(y)]
+      const [i, j] = [Math.min(N - 2, u | 0), Math.min(N - 2, v | 0)]
+      const [a, b] = [u - i, v - j]
+      return mix(mix(air[j * N + i], air[j * N + i + 1], a), mix(air[(j + 1) * N + i], air[(j + 1) * N + i + 1], a), b)
+    }
+    const eat = (CELL * CELL) / (REACH * REACH)
+    for (let step = 0; step <= STEPS; step++) {
+      // 산소: 바깥은 1, 살아 있는 세포가 있는 칸에서 줄어든다
+      const use = new Float32Array(N * N)
+      const inside = new Uint8Array(N * N)
+      for (const c of cells) {
+        const [i, j] = [Math.round(at(c.x)), Math.round(at(c.y))]
+        for (let dj = -1; dj <= 1; dj++)
+          for (let di = -1; di <= 1; di++) {
+            const k = (j + dj) * N + i + di
+            if (k < 0 || k >= N * N) continue
+            inside[k] = 1
+            if (c.dead > step) use[k] = 1
+          }
+      }
+      for (let pass = 0; pass < 40; pass++)
+        for (let j = 1; j < N - 1; j++)
+          for (let i = 1; i < N - 1; i++) {
+            const k = j * N + i
+            if (!inside[k]) air[k] = 1
+            else {
+              const fresh = (air[k - 1] + air[k + 1] + air[k - N] + air[k + N]) / (4 + eat * use[k])
+              air[k] += 1.6 * (fresh - air[k])
+            }
+          }
+      // 규칙: 세포마다 자기 자리의 산소만 본다
+      const state = new Uint8Array(cells.length)
+      const count = cells.length
+      for (let i = 0; i < count; i++) {
+        const c = cells[i]
+        const o = sample(c.x, c.y)
+        if (c.dead <= step) {
+          state[i] = 2
+          continue
+        }
+        c.low = o < LOW ? c.low + 1 : 0
+        if (c.low > 5) c.dead = step
+        state[i] = c.dead <= step ? 2 : o > HIGH ? 0 : 1
+        if (state[i] === 0 && step >= 6 && cells.length < LIMIT) {
+          if (--c.wait <= 0) {
+            const a = random() * 6.2832
+            cells.push({ x: c.x + 0.5 * Math.cos(a), y: c.y + 0.5 * Math.sin(a), born: step + 1, from: i, dead: Infinity, low: 0, split: [], wait: 9 + 8 * random() })
+            c.x -= 0.5 * Math.cos(a)
+            c.y -= 0.5 * Math.sin(a)
+            c.wait = 9 + 8 * random()
+            c.split.push(step + 1)
+          }
+        }
+      }
+      states.push(state)
+      track.push(Float32Array.from(cells.slice(0, count).flatMap((c, i) => [c.x, c.y])))
+      const [mx, my] = ['x', 'y'].map((a) => cells.slice(0, count).reduce((sum, c) => sum + c[a], 0) / count)
+      middle.push([mx, my])
+      const row = []
+      for (let k = 0; k <= 120; k++) row.push(sample(mx + mix(-40, 40, k / 120), my))
+      lines.push(row)
+      // 겹친 세포끼리 밀어낸다. 죽은 세포는 조금 줄어든다
+      for (let pass = 0; pass < 14; pass++) {
+        const grid = new Map()
+        const key = (x, y) => (Math.floor(x / 2.1) + 64) * 128 + Math.floor(y / 2.1) + 64
+        cells.forEach((c, i) => {
+          const k = key(c.x, c.y)
+          grid.has(k) ? grid.get(k).push(i) : grid.set(k, [i])
+        })
+        cells.forEach((c, i) => {
+          const k = key(c.x, c.y)
+          for (const dk of [-129, -128, -127, -1, 0, 1, 127, 128, 129])
+            for (const j of grid.get(k + dk) || []) {
+              if (j <= i) continue
+              const q = cells[j]
+              const dx = q.x - c.x
+              const dy = q.y - c.y
+              const d = Math.hypot(dx, dy) || 0.01
+              const want = (c.dead <= step ? 0.8 : 1) + (q.dead <= step ? 0.8 : 1)
+              if (d >= want) continue
+              const push = (0.42 * (want - d)) / d
+              c.x -= dx * push
+              c.y -= dy * push
+              q.x += dx * push
+              q.y += dy * push
+            }
+          // 서로 붙어 있으려는 약한 힘
+          c.x *= 0.9994
+          c.y *= 0.9994
+        })
+      }
+    }
+    const radius = track.map((t, k) => {
+      const d = []
+      for (let i = 0; i < t.length; i += 2) d.push(Math.hypot(t[i] - middle[k][0], t[i + 1] - middle[k][1]))
+      d.sort((a, b) => a - b)
+      return d[Math.floor(0.97 * (d.length - 1))] + 1
+    })
+    // 마지막 단면에서 층의 경계. 상태가 바뀌는 곳을 가장 잘 가르는 원의 반지름이다
+    const last = states[STEPS]
+    const away = [...last].map((_, i) => Math.hypot(track[STEPS][2 * i] - middle[STEPS][0], track[STEPS][2 * i + 1] - middle[STEPS][1]))
+    const border = (inner) => {
+      let best = [Infinity, 0]
+      for (let r = 0; r < 40; r += 0.2) {
+        const wrong = away.filter((d, i) => (d < r) !== inner(last[i])).length
+        if (wrong < best[0]) best = [wrong, r]
+      }
+      return best[1]
+    }
+    return { cells, track, states, lines, radius, middle, rGrow: border((v) => v > 0), rRest: border((v) => v === 2) }
+  }
+  const SIM = simulate()
+
+  /* ---- 시각(초) ---- */
+  const START = 3.6
+  const STOP = 27
+  const ZONES = 27.4
+  const END = 33
+
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    const W = narrow ? 350 : 722
+    const H = narrow ? 648 : 470
+    const c = narrow ? { x: 175, y: 176 } : { x: 236, y: 226 }
+    const R = narrow ? 144 : 200
+    const plot = narrow ? { x: 31, y: 390, w: 288, h: 118 } : { x: 478, y: 58, w: 226, h: 176 }
+    const rules = narrow ? { x: 33, y: 553, gap: 34 } : { x: 490, y: 306, gap: 52 }
+    P = { W, H, c, R, plot, rules, narrow }
+  }
+
+  /** 단계 수(소수). 처음에는 천천히, 뒤로 갈수록 빠르게 */
+  const stepAt = (time) => STEPS * clamp((time - START) / (STOP - START))
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = false } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = 4
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.85 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  /** 세포 하나. 죽으면 막이 흐려지고 핵이 조각난다 */
+  function cell(pen, x, y, r, hue, dead, lit, seed) {
+    if (lit > 0) {
+      pen.fillStyle = rgba(MARK, 0.95 * lit)
+      pen.beginPath()
+      pen.arc(x, y, r * 1.28, 0, 6.2832)
+      pen.fill()
+    }
+    pen.beginPath()
+    if (dead > 0.5) {
+      for (let k = 0; k <= 12; k++) {
+        const a = (k / 12) * 6.2832
+        const q = r * (0.8 + 0.12 * Math.sin(3 * a + seed) + 0.08 * Math.sin(5 * a + 2 * seed))
+        pen[k ? 'lineTo' : 'moveTo'](x + q * Math.cos(a), y + q * Math.sin(a))
+      }
+    } else pen.arc(x, y, r * 0.95, 0, 6.2832)
+    pen.fillStyle = rgba(blend(hue, [255, 255, 255], 0.58), 1)
+    pen.fill()
+    pen.strokeStyle = rgba(hue, 1)
+    pen.lineWidth = Math.max(0.7, r * 0.1)
+    pen.stroke()
+    pen.fillStyle = rgba(hue.map((v) => v * 0.82), 1)
+    if (dead > 0.5) {
+      for (const k of [0, 1, 2]) {
+        pen.beginPath()
+        pen.arc(x + 0.36 * r * Math.cos(seed + 2.1 * k), y + 0.36 * r * Math.sin(seed + 2.1 * k), r * 0.13, 0, 6.2832)
+        pen.fill()
+      }
+    } else {
+      pen.beginPath()
+      pen.arc(x + 0.12 * r * Math.cos(seed), y + 0.12 * r * Math.sin(seed), r * 0.4, 0, 6.2832)
+      pen.fill()
+    }
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, c, R, plot, rules, narrow } = P
+    const { L } = view
+    const { cells, track, states, lines, radius, middle } = SIM
+    const s = stepAt(time)
+    const n = Math.min(STEPS - 1, Math.floor(s))
+    const e = s - n
+    const size = mix(radius[n], radius[n + 1], e)
+    const z = R / Math.max(size * 1.02, 5.2) // 화면 배율. 덩어리가 커지면 물러난다
+
+    const [ox, oy] = [0, 1].map((k) => mix(middle[n][k], middle[n + 1][k], e))
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    // 산소가 넉넉한 배양액
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.16)'
+    pen.shadowBlur = 8
+    pen.shadowOffsetY = 2
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.arc(c.x, c.y, R + (narrow ? 20 : 20), 0, 6.2832)
+    pen.fill()
+    pen.restore()
+    pen.fillStyle = rgba(AIR, 0.13)
+    pen.beginPath()
+    pen.arc(c.x, c.y, R + 20, 0, 6.2832)
+    pen.fill()
+
+    const now = track[n]
+    const next = track[n + 1]
+    const born = now.length / 2
+    const where = (i) => [mix(now[2 * i], next[2 * i], e), mix(now[2 * i + 1], next[2 * i + 1], e)]
+    pen.save()
+    pen.beginPath()
+    pen.arc(c.x, c.y, R + 19, 0, 6.2832)
+    pen.clip()
+    for (let i = 0; i < next.length / 2; i++) {
+      let x
+      let y
+      let r = z
+      if (i < born) [x, y] = where(i)
+      else {
+        // 막 태어나는 세포는 어미 세포에서 갈라져 나온다
+        const m = cells[i].from
+        const [mx, my] = m < born ? where(m) : [next[2 * m], next[2 * m + 1]]
+        x = mix(mx, next[2 * i], phase(e, 0, 1))
+        y = mix(my, next[2 * i + 1], phase(e, 0, 1))
+        r = z * mix(0.7, 1, e)
+      }
+      const st = i < born ? states[n][i] : 0
+      const to = i < states[n + 1].length ? states[n + 1][i] : st
+      const hue = blend(HUE[st], HUE[to], e)
+      const splits = cells[i].split
+      let lit = 0
+      for (const t of i < born ? splits : [cells[i].born]) lit = Math.max(lit, s < t - 1 ? 0 : clamp(1 - (s - t) / 1.6) * clamp((s - t + 1) * 3))
+      cell(pen, c.x + (x - ox) * z, c.y + (y - oy) * z, r, hue, to === 2 ? 1 : 0, lit * (1 - phase(time, STOP - 0.6, STOP)), i * 2.4)
+    }
+    pen.restore()
+
+    // 단면을 가로지르는 선
+    const pa = phase(time, 7.6, 8.4)
+    if (pa > 0) {
+      pen.strokeStyle = rgba(INK, 0.75 * pa)
+      pen.lineWidth = 1.2
+      pen.setLineDash([5, 4])
+      pen.beginPath()
+      pen.moveTo(c.x - R - 14, c.y)
+      pen.lineTo(c.x + R + 14, c.y)
+      pen.stroke()
+      pen.setLineDash([])
+    }
+
+    /* 산소 곡선 */
+    if (pa > 0) {
+      pen.save()
+      pen.globalAlpha = pa
+      text(pen, plot.x, plot.y - 10, L('점선을 따라 잰 산소', 'Oxygen along the dashed line'), 1, { size: 13, weight: 600 })
+      pen.save()
+      pen.shadowColor = 'rgba(28,52,56,0.16)'
+      pen.shadowBlur = 6
+      pen.shadowOffsetY = 2
+      pen.fillStyle = '#fff'
+      pen.beginPath()
+      pen.roundRect(plot.x, plot.y, plot.w, plot.h, 3)
+      pen.fill()
+      pen.restore()
+      const half = (R + 14) / z // 선의 반 길이(세포 반지름 단위)
+      const px = (x) => plot.x + ((x / half + 1) / 2) * plot.w
+      const py = (o) => plot.y + plot.h - 10 - o * (plot.h - 24)
+      const value = (x) => {
+        const u = clamp((x + 40) / 80) * 120
+        const k = Math.min(119, Math.floor(u))
+        const f = (line) => mix(line[k], line[k + 1], u - k)
+        return mix(f(lines[n]), f(lines[n + 1]), e)
+      }
+      // 두 문턱값이 나누는 세 구간
+      const M = 160
+      const zone = (k) => {
+        const x = mix(-half, half, (k + 0.5) / M)
+        const o = value(x)
+        return k >= M || Math.abs(x) > size ? -1 : o > HIGH ? 0 : o > LOW ? 1 : 2
+      }
+      for (let k = 0, from = 0; k < M; k++) {
+        if (zone(k) === zone(k + 1)) continue
+        if (zone(k) >= 0) {
+          pen.fillStyle = rgba(HUE[zone(k)], 0.2)
+          pen.fillRect(plot.x + (from / M) * plot.w, plot.y, ((k + 1 - from) / M) * plot.w, plot.h)
+        }
+        from = k + 1
+      }
+      for (const [v, str] of [[HIGH, L('이보다 많으면 분열', 'divides above')], [LOW, L('이보다 적으면 죽음', 'dies below')]]) {
+        pen.strokeStyle = rgba(INK, 0.45)
+        pen.lineWidth = 1
+        pen.setLineDash([3, 3])
+        pen.beginPath()
+        pen.moveTo(plot.x, py(v))
+        pen.lineTo(plot.x + plot.w, py(v))
+        pen.stroke()
+        pen.setLineDash([])
+        text(pen, plot.x + plot.w / 2, py(v) - 5, str, 0.95, { size: 11, align: 'center', halo: true })
+      }
+      pen.strokeStyle = rgba(AIR, 1)
+      pen.lineWidth = 2.6
+      pen.lineJoin = 'round'
+      pen.beginPath()
+      for (let k = 0; k <= M; k++) pen[k ? 'lineTo' : 'moveTo'](plot.x + (k / M) * plot.w, py(value(mix(-half, half, k / M))))
+      pen.stroke()
+      pen.restore()
+    }
+
+    /* 세포마다 따르는 규칙 */
+    const names = [
+      [L('산소가 넉넉하다: 나뉜다', 'Enough oxygen: divide')],
+      [L('산소가 모자라다: 쉰다', 'Low oxygen: rest')],
+      [L('산소가 거의 없다: 죽는다', 'Almost none: die')],
+    ]
+    const ra = phase(time, 0.6, 1.4)
+    text(pen, plot.x, rules.y - (narrow ? 20 : 34), L('세포 하나의 규칙', 'The rule each cell follows'), ra, { size: 13, weight: 600 })
+    names.forEach(([str], i) => {
+      const a = phase(time, 1 + 0.5 * i, 1.6 + 0.5 * i)
+      if (a <= 0) return
+      const y = rules.y + rules.gap * i
+      const r = narrow ? 11 : 15
+      pen.save()
+      pen.globalAlpha = a
+      if (i === 0) {
+        const k = narrow ? 8 : 11
+        cell(pen, rules.x + 14 - k * 0.8, y, r * 0.86, GROW, 0, 0, 1)
+        cell(pen, rules.x + 14 + k * 0.8, y, r * 0.86, GROW, 0, 0, 4)
+      } else cell(pen, rules.x + 14, y, r, HUE[i], i === 2 ? 1 : 0, 0, 2)
+      pen.restore()
+      text(pen, rules.x + 40, y + 4.5, str, a, { size: 13 })
+    })
+    text(pen, narrow ? 175 : c.x, narrow ? 357 : H - 8, L('원 하나가 세포 하나. 덩어리를 자른 단면이다.', 'One circle is one cell. Cross-section.'), phase(time, 1.4, 2.2), { size: 11.5, align: 'center' })
+
+    /* 세 층의 이름 */
+    const za = phase(time, ZONES, ZONES + 0.9)
+    if (za > 0) {
+      const { rGrow, rRest } = SIM
+      for (const r of [rGrow, rRest]) {
+        pen.strokeStyle = `rgba(255,255,255,${0.95 * za})`
+        pen.lineWidth = 2.6
+        pen.beginPath()
+        pen.arc(c.x, c.y, r * z, 0, 6.2832)
+        pen.stroke()
+        pen.strokeStyle = rgba(INK, 0.6 * za)
+        pen.lineWidth = 1
+        pen.stroke()
+      }
+      const tag = (y, str, hue) => {
+        pen.font = `600 ${narrow ? 12 : 13}px ${P.font}`
+        const w = pen.measureText(str).width + 14
+        pen.fillStyle = `rgba(255,255,255,${0.93 * za})`
+        pen.beginPath()
+        pen.roundRect(c.x - w / 2, y - 14, w, 20, 4)
+        pen.fill()
+        text(pen, c.x, y, str, za, { size: narrow ? 12 : 13, weight: 600, align: 'center', color: hue.map((v) => v * 0.72) })
+      }
+      tag(c.y - (size + rGrow) * 0.5 * z + 4, L('증식하는 테두리', 'Proliferating rim'), GROW)
+      tag(c.y - (rRest + rGrow) * 0.5 * z + 4, L('휴지기 세포층', 'Quiescent zone'), REST)
+      tag(c.y - 14, L('괴사한 중심부', 'Necrotic core'), DEAD)
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 648] : [722, 470]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < START) return L('종양 세포 하나에서 시작한다. 세포는 자기 자리의 산소만 보고 나뉠지, 쉴지, 죽을지를 정한다.', 'Start with one tumor cell. It looks only at the oxygen around it, then divides, rests or dies.')
+      if (time < 9) return L('덩어리가 작을 때는 산소가 모든 세포에 닿아 모두 나뉜다.', 'While the cluster is small, oxygen reaches every cell and every cell can divide.')
+      const s = stepAt(time)
+      const { states } = SIM
+      const has = (k) => states[Math.min(STEPS, Math.floor(s))].includes(k)
+      if (time < ZONES && !has(1)) return L('산소는 바깥에서 스며들고, 세포가 지나는 길에서 써 버린다.', 'Oxygen seeps in from outside, and cells use it up along the way.')
+      if (time < ZONES && !has(2)) return L('덩어리가 커지자 안쪽의 산소가 모자란다. 안쪽 세포는 살아 있지만 나뉘지 않는다.', 'As the cluster grows, oxygen runs short inside. Inner cells stay alive but stop dividing.')
+      if (time < ZONES) return L('더 커지면 가운데에는 산소가 거의 닿지 않아 세포가 죽는다. 테두리의 세포는 계속 나뉜다.', 'Grow further and almost no oxygen reaches the center, so cells there die. Cells at the edge keep dividing.')
+      return L('층을 만들라는 규칙은 없었다. 세포마다 같은 규칙을 따랐을 뿐인데 세 층이 생겼다. (모의 데이터)', 'No rule asked for layers. Every cell followed the same rule, and three zones emerged. (Simulated data)')
+    },
+    alt: ({ L }) =>
+      L(
+        '종양 세포 하나가 나뉘어 덩어리로 자란다. 산소가 바깥에서만 들어와 안쪽이 모자라지면 증식하는 테두리, 쉬는 층, 괴사한 중심부가 생긴다. 옆의 곡선은 단면을 가로지르는 산소의 양이다.',
+        'One tumor cell divides into a growing cluster. Oxygen enters only from outside, so a proliferating rim, a quiescent zone and a necrotic core appear. A curve beside it shows oxygen across the section.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>
