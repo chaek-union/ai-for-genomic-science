@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One filter scans DNA and finds GATAAG</title>
+</head>
+<body>
+<noscript><img src="motif-filter.png" alt="One convolutional filter scores every position of a DNA sequence and peaks at the two GATAAG sites" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 4.1절. 합성곱 필터 하나가 DNA를 훑는 과정.
+ *
+ * 필터는 8칸 x 4염기의 가중치 표다. 한 자리에 놓이면 칸마다 그 자리의 염기가 가중치 하나를 고르고,
+ * 고른 값을 더한 뒤 편향을 더하고 음수를 0으로 바꾼다. 같은 표가 한 칸씩 옮겨 가며 같은 계산을 한다.
+ * 점수는 모두 아래 SEQ와 WEIGHT에서 계산한다. 노란색은 지금 계산에 쓰는 칸만 가리킨다.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const CORAL = [214, 106, 84]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const ROWS = ['A', 'C', 'G', 'T']
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  // 앞의 14염기는 본문의 예시 서열이다. GATAAG는 4번과 15번에서 시작한다.
+  const SEQ = 'ATCGATAAGCCGTAGATAAGTCAC'
+  const SITES = [4, 15]
+  // 칸마다 A, C, G, T의 가중치. 손으로 정한 예시 값이다.
+  const WEIGHT = [
+    [-1.2, -1.0, 2.0, -1.1],
+    [1.9, -1.3, -1.1, -0.9],
+    [-1.0, -1.2, -1.3, 1.9],
+    [2.0, -1.2, -1.0, -1.1],
+    [1.5, -0.9, -0.4, -0.8],
+    [0.3, -0.8, 1.2, -0.9],
+    [0.1, 0.0, -0.1, 0.1],
+    [0.1, 0.0, 0.0, -0.1],
+  ]
+  const BIAS = -2
+  const K = WEIGHT.length
+  const LAST = SEQ.length - K + 1
+  const windows = Array.from({ length: LAST }, (_, i) => {
+    const picked = [...SEQ.slice(i, i + K)].map((b, k) => WEIGHT[k][ROWS.indexOf(b)])
+    const sum = picked.reduce((a, b) => a + b, 0)
+    return { p: i + 1, picked, sum, out: Math.max(0, sum + BIAS) }
+  })
+  const TOP = Math.max(...windows.map((w) => w.out))
+  const num = (v) => (Math.abs(v) < 0.05 ? '0.0' : `${v < 0 ? '\u2212' : ''}${Math.abs(v).toFixed(1)}`)
+
+  // 창마다 시작 시각과 머무는 시간(초)
+  const FIRST = 2.2
+  let clock = FIRST
+  for (const w of windows) {
+    w.dur = { 1: 6.6, 2: 2.3, 3: 1.8, 4: 5.2, 15: 3.2 }[w.p] || 0.56
+    w.t = clock
+    w.move = w.p === 1 ? 0 : Math.min(0.5, 0.4 * w.dur)
+    const work = w.dur - w.move
+    w.pick = [w.t + w.move + 0.04 * work, w.t + w.move + (w.dur > 4 ? 0.5 : 0.25) * work]
+    w.add = [w.pick[1], w.t + w.move + (w.dur > 4 ? 0.72 : 0.5) * work]
+    w.rise = [w.add[1], w.t + w.move + (w.dur > 4 ? 0.88 : 0.95) * work]
+    clock += w.dur
+  }
+  const DONE = clock // 마지막 창을 끝낸 때
+  const END = DONE + 5
+
+  const at = (p) => windows[p - 1].t
+  const current = (time) => windows.findLast((w) => w.t <= time) || windows[0]
+  const place = (time) => {
+    const w = current(time)
+    return w.p === 1 ? 1 : mix(w.p - 1, w.p, phase(time, w.t, w.t + w.move))
+  }
+
+  let P
+  function setup({ narrow, font }) {
+    P = narrow
+      ? { narrow, font, W: 350, H: 482, x: 7, y: 36, c: 14, h: 19, size: 12.5, px: 40, py: 92, pc: 36, ph: 30, my: 126, rh: 25, base: 436, tall: 110 }
+      : { narrow, font, W: 722, H: 470, x: 54, y: 40, c: 27, h: 28, size: 17, py: 40, pc: 27, ph: 28, my: 84, rh: 25, base: 424, tall: 122 }
+    P.panel = (pos) => (narrow ? P.px : P.x + (pos - 1) * P.c)
+    P.sum = P.my + 4 * P.rh + 24
+    P.total = P.sum + 24
+  }
+
+  function box(pen, x, y, w, h, r) {
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+  }
+  function card(pen, x, y, w, h, r = 4) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 14
+    pen.shadowOffsetY = 3
+    pen.fillStyle = '#fff'
+    box(pen, x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+  function word(pen, str, x, y, { size = 12, weight = 400, color = INK, alpha = 1, align = 'center' } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  /** DNA 서열 한 줄. 자리 번호와 염기 글자 */
+  function strand(pen, time) {
+    const { x, y, c, h, size, narrow } = P
+    card(pen, x - 4, y - 2, SEQ.length * c + 8, h + 4)
+    ;[...SEQ].forEach((b, i) => {
+      const cx = x + (i + 0.5) * c
+      if (!narrow || i === 0 || (i + 1) % 5 === 0) word(pen, String(i + 1), cx, y - 8, { size: 11, alpha: 0.6 })
+      word(pen, b, cx, y + h / 2 + size * 0.36, { size, weight: 600, color: BASE[b] })
+    })
+    // 찾은 모티프에 테두리를 남긴다.
+    for (const s of SITES) {
+      const on = phase(time, windows[s - 1].rise[1], windows[s - 1].rise[1] + 0.5)
+      if (on <= 0) continue
+      pen.fillStyle = rgba(TEAL, 0.13 * on)
+      pen.strokeStyle = rgba(TEAL, on)
+      pen.lineWidth = 2
+      box(pen, x + (s - 1) * c + 0.5, y + 0.5, 6 * c - 1, h - 1, 4)
+      pen.fill()
+      pen.stroke()
+    }
+  }
+
+  /** 가중치 표. lit[k]는 k번째 칸에서 고른 가중치가 켜진 정도 */
+  function filter(pen, x, w, lit, alpha, tags = true) {
+    if (alpha <= 0) return
+    const { my, rh, pc, py, ph, narrow } = P
+    pen.save()
+    pen.globalAlpha = alpha
+    card(pen, x - 5, my - 5, K * pc + 10, 4 * rh + 10, 5)
+    for (let k = 0; k < K; k++) {
+      ROWS.forEach((b, r) => {
+        const v = WEIGHT[k][r]
+        pen.fillStyle = v >= 0 ? rgba(TEAL, 0.05 + 0.3 * v) : rgba(CORAL, 0.05 + 0.2 * -v)
+        box(pen, x + k * pc + 1, my + r * rh + 1, pc - 2, rh - 2, 2)
+        pen.fill()
+      })
+      const on = lit[k]
+      if (!on) continue
+      const r = ROWS.indexOf(SEQ[w.p - 1 + k])
+      const cx = x + (k + 0.5) * pc
+      // 염기가 자기 행의 가중치를 고른다.
+      const from = py + ph - 3
+      pen.fillStyle = rgba(MARK, 0.42 * on)
+      pen.fillRect(cx - pc * 0.3, from, pc * 0.6, (my + r * rh + 2 - from) * on)
+      pen.fillStyle = rgba(MARK, on)
+      box(pen, x + k * pc + 0.5, my + r * rh + 0.5, pc - 1, rh - 1, 3)
+      pen.fill()
+      word(pen, num(w.picked[k]), cx, my + (r + 0.5) * rh + 4, { size: narrow ? 13 : 11.5, weight: 600, alpha: on })
+    }
+    pen.strokeStyle = rgba(TEAL, 1)
+    pen.lineWidth = 2
+    box(pen, x - 5, my - 5, K * pc + 10, 4 * rh + 10, 5)
+    pen.stroke()
+    if (tags) ROWS.forEach((b, r) => word(pen, b, x - 16, my + (r + 0.5) * rh + 5, { size: 13, weight: 600, color: BASE[b] }))
+    pen.restore()
+  }
+
+  /** 고른 값을 더하고 편향과 ReLU를 거친 점수 */
+  function tally(pen, x, w, time, alpha) {
+    if (alpha <= 0) return
+    const { pc, my, rh, sum, total } = P
+    const mid = x + (K * pc) / 2
+    const rate = K / (w.pick[1] - w.pick[0])
+    for (let k = 0; k < K; k++) {
+      const drop = clamp((time - w.pick[0]) * rate - k - 0.4)
+      if (drop <= 0) continue
+      const r = ROWS.indexOf(SEQ[w.p - 1 + k])
+      const y = mix(my + (r + 0.5) * rh + 4, sum, phase(drop, 0, 1))
+      word(pen, num(w.picked[k]), x + (k + 0.5) * pc, y, { size: P.narrow ? 13 : 12, weight: 600, color: w.picked[k] < -0.05 ? CORAL.map((v) => v * 0.85) : TEAL, alpha: alpha * drop })
+    }
+    const show = alpha * phase(time, w.add[0], mix(w.add[0], w.add[1], 0.4))
+    if (show <= 0) return
+    const cut = alpha * phase(time, mix(w.add[0], w.add[1], 0.5), w.add[1])
+    const raw = w.sum + BIAS
+    const left = `${num(w.sum)} \u2212 ${num(-BIAS)}`
+    const right = raw < 0 ? `= ${num(raw)}  \u2192  0 (ReLU)` : `= ${num(raw)}`
+    pen.font = `600 14px ${P.font}`
+    const [a, b] = [pen.measureText(left).width, pen.measureText(right).width]
+    const start = mid - (a + 7 + b) / 2
+    pen.fillStyle = rgba(INK, 0.3 * show)
+    pen.fillRect(x + 4, sum + 6, K * pc - 8, 0.8)
+    word(pen, left, start, total, { size: 14, weight: 600, align: 'left', alpha: show })
+    word(pen, right, start + a + 7, total, { size: 14, weight: 600, align: 'left', alpha: cut, color: raw < 0 ? INK : TEAL })
+  }
+
+  /** 특징 지도. 창의 첫 자리마다 막대 하나 */
+  function map(pen, time, L) {
+    const { x, c, base, tall, narrow, W } = P
+    const seen = phase(time, FIRST - 0.6, FIRST)
+    pen.save()
+    pen.globalAlpha = seen
+    word(pen, L('특징 지도: 필터가 놓인 자리마다 점수 하나', 'Feature map: one score for each filter position'), narrow ? W / 2 : x, base + 36, { size: 13, weight: 600, align: narrow ? 'center' : 'left' })
+    pen.fillStyle = rgba(INK, 0.45)
+    pen.fillRect(x - 2, base, LAST * c + 4, 1)
+    for (const w of windows) {
+      const cx = x + (w.p - 0.5) * c
+      const now = w === current(time) && time < DONE
+      const hit = w.out > 0
+      if (!narrow || w.p === 1 || w.p % 5 === 0 || hit) word(pen, String(w.p), cx, base + 16, { size: 11, alpha: now || (hit && time > w.rise[1]) ? 1 : 0.55, weight: now || (hit && time > w.rise[1]) ? 600 : 400 })
+      const up = phase(time, ...w.rise)
+      if (up <= 0) continue
+      const h = Math.max(2.5, (tall * w.out) / TOP) * up
+      const glow = now ? 1 : 1 - phase(time, w.t + w.dur, w.t + w.dur + 0.5)
+      pen.fillStyle = rgba(TEAL, hit ? 0.9 : 0.55)
+      box(pen, cx - c * 0.36, base - h, c * 0.72, h, [2, 2, 0, 0])
+      pen.fill()
+      if (glow > 0 && !hit) {
+        pen.fillStyle = rgba(MARK, glow)
+        box(pen, cx - c * 0.36, base - h - 1, c * 0.72, h + 1, 1)
+        pen.fill()
+      }
+      if (hit) word(pen, num(w.out * up), cx, base - h - 7, { size: 14, weight: 600, color: TEAL, alpha: up })
+      else word(pen, '0', cx, base - 8, { size: 11, alpha: 0.6 * up })
+    }
+    pen.restore()
+  }
+
+  function paint(pen, time, { L }) {
+    const { W, H, x, y, c, h, narrow, px, py, pc, ph, my, rh, total, base } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    const come = phase(time, 0.9, FIRST - 0.2)
+    const over = phase(time, DONE + 0.1, DONE + 1)
+    const last = time >= DONE + 0.55 // 마지막에는 찾은 자리로 돌아간 모습을 보인다
+    const w = last ? windows[SITES[1] - 1] : current(time)
+    const pos = last ? w.p : place(time)
+    const own = last ? 1 : 1 - phase(time, w.t + w.dur - 0.12, w.t + w.dur)
+    const swap = Math.abs(2 * phase(time, DONE + 0.1, DONE + 1) - 1) // 창이 바뀌는 동안 흐려진다
+    const alpha = come * swap
+    const X = P.panel(pos)
+    const t = last ? w.t + w.dur - 0.13 : time
+    const lit = w.picked.map((_, k) => phase(clamp((t - w.pick[0]) * (K / (w.pick[1] - w.pick[0])) - k), 0, 0.6) * (last ? 1 : own))
+
+    // 필터의 첫 칸에서 특징 지도로 내려가는 선
+    const guide = (p, a) => {
+      if (a <= 0) return
+      const gx = x + (p - 0.5) * c
+      pen.strokeStyle = rgba(TEAL, 0.5 * a)
+      pen.lineWidth = 1.2
+      pen.setLineDash([3, 4])
+      pen.beginPath()
+      pen.moveTo(gx, total + 10)
+      pen.lineTo(gx, base - (windows[Math.round(p) - 1].out / TOP) * P.tall * (windows[Math.round(p) - 1].out ? 1 : 0) - 24)
+      pen.stroke()
+      pen.setLineDash([])
+    }
+    if (!narrow) {
+      if (over < 1) guide(pos, phase(time, FIRST - 0.6, FIRST) * (1 - over))
+      if (over > 0) SITES.forEach((s) => guide(s, over))
+    }
+
+    strand(pen, time)
+    if (narrow) {
+      // 지금 보는 8염기를 크게 펼친다.
+      const sx = x + (pos - 1) * c
+      pen.fillStyle = rgba(TEAL, 0.09 * alpha)
+      pen.beginPath()
+      pen.moveTo(sx, y + h + 2)
+      pen.lineTo(sx + K * c, y + h + 2)
+      pen.lineTo(px + K * pc + 5, py - 4)
+      pen.lineTo(px - 5, py - 4)
+      pen.fill()
+      pen.strokeStyle = rgba(TEAL, alpha)
+      pen.lineWidth = 2
+      box(pen, sx - 1, y - 2, K * c + 2, h + 4, 4)
+      pen.stroke()
+      pen.save()
+      pen.globalAlpha = alpha
+      card(pen, px - 5, py - 4, K * pc + 10, ph, 5)
+      box(pen, px - 5, py - 4, K * pc + 10, ph, 5)
+      pen.clip()
+      ;[...SEQ].forEach((b, i) => word(pen, b, px + (i + 1.5 - pos) * pc, py + 17, { size: 18, weight: 600, color: BASE[b] }))
+      pen.restore()
+    } else {
+      pen.strokeStyle = rgba(TEAL, 0.8 * alpha)
+      pen.lineWidth = 1.2
+      for (const edge of [X - 5, X + K * pc + 5]) {
+        pen.beginPath()
+        pen.moveTo(edge, y + h + 2)
+        pen.lineTo(edge, my - 4)
+        pen.stroke()
+      }
+    }
+
+    filter(pen, X, w, lit, alpha)
+    tally(pen, X, w, t, alpha * own)
+    if (last && !narrow) {
+      const f = windows[SITES[0] - 1]
+      const fx = P.panel(f.p)
+      filter(pen, fx, f, f.picked.map(() => 1), alpha, true)
+      tally(pen, fx, f, f.t + f.dur - 0.13, alpha)
+      const gap = (fx + K * pc + X) / 2 - 8
+      word(pen, L('같은', 'same'), gap, my + 2 * rh - 4, { size: 12, weight: 600, color: TEAL, alpha })
+      word(pen, L('가중치', 'weights'), gap, my + 2 * rh + 13, { size: 12, weight: 600, color: TEAL, alpha })
+    }
+    if (!narrow) {
+      const tag = [L('필터', 'Filter'), L('8칸 × 4염기 가중치', '8 columns × 4 bases')]
+      const a = come * (1 - phase(time, at(5), at(6)))
+      tag.forEach((s, i) => word(pen, s, X + K * pc + 18, my + rh * 1.6 + 18 * i, { size: 13, weight: i ? 400 : 600, color: i ? INK : TEAL, align: 'left', alpha: a }))
+    }
+    map(pen, time, L)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 482] : [722, 470]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      const one = windows[0]
+      if (time < one.t) return L('이 서열에 GATAAG가 있을까? 작은 필터 하나가 모든 자리를 확인한다.', 'Is there a GATAAG in this sequence? One small filter checks every position.')
+      if (time < one.add[0]) return L('필터는 칸마다 네 염기의 가중치를 가지고 있다. DNA의 염기가 칸마다 가중치 하나를 고른다.', 'The filter holds one weight for each base in each column. The DNA base picks one weight per column.')
+      if (time < at(2)) return L('고른 가중치를 더하고 편향(−2.0)을 더한다. 음수가 나오면 ReLU가 0으로 바꾼다.', 'The picked weights are added, then the bias (−2.0). ReLU turns a negative result into 0.')
+      if (time < at(4)) return L('필터가 한 칸 옮겨 가서 같은 가중치로 다시 계산한다. 염기가 맞지 않아 점수는 0이다.', 'The filter moves one base and repeats the sum with the same weights. The bases do not match, so the score is 0.')
+      if (time < at(5)) return L('4번 자리에서 GATAAG가 필터와 맞는다. 앞의 여섯 칸이 모두 양수를 골라 점수가 8.5로 뛴다.', 'At position 4, GATAAG lines up with the filter. The first six columns all pick positive weights, and the score jumps to 8.5.')
+      if (time < at(15)) return L('필터는 계속 옮겨 간다. 일부만 맞는 자리는 편향을 넘지 못해 0으로 남는다.', 'The filter keeps moving. A partial match does not get past the bias and stays at 0.')
+      if (time < DONE) return L('15번 자리의 GATAAG에서도 점수가 똑같이 뛴다. 두 번째 검출기는 필요 없다.', 'The GATAAG at position 15 raises the score in the same way. No second detector is needed.')
+      return L('가중치 한 벌로 어디에 있는 모티프든 찾는다. 여기의 가중치는 예시이고, 실제 CNN은 학습으로 정한다.', 'One set of weights finds the motif wherever it sits. These weights are an example. A real CNN learns them from data.')
+    },
+    alt: ({ L }) =>
+      L(
+        '8칸 필터가 24염기 DNA 서열을 왼쪽에서 오른쪽으로 한 칸씩 훑는다. 자리마다 염기가 고른 가중치를 더해 점수를 내고, GATAAG가 있는 4번과 15번 자리에서만 특징 지도의 막대가 높게 솟는다.',
+        'An 8-column filter moves along a 24-base DNA sequence one base at a time. At each position it adds the weights picked by the bases, and the feature map rises only at positions 4 and 15, where GATAAG occurs.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

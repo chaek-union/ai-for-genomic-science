@@ -100,6 +100,14 @@ Feature map: [0.2, 0.0, 0.0, 8.5, 7.3, 0.1, ...]
                     High activations = pattern detected!
 ```
 
+<iframe src="../assets/animations/motif-filter.html" title="One filter scans DNA and finds GATAAG" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+
+![One filter scans DNA and finds GATAAG](../assets/animations/motif-filter.png)
+
+</iframe>
+
+One filter with 8 columns moves along 24 bases, and the first 14 are the sequence in Step 2. In each column, the DNA base picks one weight. The eight weights are added, the bias (−2.0) is added, and ReLU turns a negative result into 0. The score rises only when the filter starts at positions 4 and 15, where GATAAG begins. The same weights find both copies. The weights are an example, and the scores are computed from them.
+
 ### Example: GATA Motif Detection
 
 Let's detect "GATAAG" in a real sequence.
@@ -444,6 +452,14 @@ Output: "This AG pairs with the GT I saw earlier—it's an acceptor!"
 - **Basic RNN:** Gradients multiply at each step → become tiny
 - **LSTM:** Gradients can flow directly through the cell state → stay strong
 - **Intuitively:** Cell state is a protected "highway" where information travels unchanged
+
+<iframe src="../assets/animations/memory-gates.html" title="An RNN forgets the GT donor and an LSTM keeps it" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
+
+![An RNN forgets the GT donor and an LSTM keeps it](../assets/animations/memory-gates.png)
+
+</iframe>
+
+Both networks read the same gene, from the GT donor at position 100 to the AG acceptor at position 530. The height of a letter shows how much of that base is left in memory. The RNN multiplies its whole memory by 0.8 at every base, so GT is gone after about 20 bases. The LSTM closes its input gate through the intron and keeps its forget gate at 0.999, so 65% of GT remains when AG arrives. During training, the error signal shrinks by the same factors on its way back from AG. It reaches GT only in the LSTM. The sequence is simulated, and the values are examples.
 
 ### Related Application: SpliceAI as a Convolutional Alternative
 
