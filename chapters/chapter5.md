@@ -319,6 +319,14 @@ Understanding genetic variation requires the ability to accurately read DNA sequ
 - **Unique feature**: Measures ionic current changes as DNA passes through nanopore
 - **Use cases**: Structural variants, repeat expansions, rapid diagnostics
 
+The animation below shows why read length matters. One person carries five copies of a 1,500-base sequence in a row, and the reference genome has only three. A short read from inside the repeat matches every copy equally well, so the number of copies stays unclear. A long read reaches the unique sequence on both sides, and the two extra copies appear as an insertion.
+
+<iframe src="../assets/animations/repeat-reads.html" title="Short reads and long reads crossing a repeat" loading="lazy" style="display:block;width:100%;height:585px;margin:1.5em 0 1em;border:0">
+
+![Short reads and long reads crossing a repeat](../assets/animations/repeat-reads.png)
+
+</iframe>
+
 **The future:** Long-read sequencing is improving rapidly in accuracy and cost. Within 5-10 years, it may become the standard for complete genomic analysis.
 
 ### 5.2.3 Sequencing Depth and Coverage
@@ -350,6 +358,14 @@ At **100× depth:**
 - Very high confidence
 - Can detect low-frequency somatic variants (cancer, mosaicism)
 - Expensive (3× more data than 30×)
+
+The animation below follows one heterozygous position as reads accumulate. With only four reads, all of them happen to come from the same chromosome copy, and the variant is missed. At 30×, about half the reads carry the variant, while sequencing errors remain scattered as single letters.
+
+<iframe src="../assets/animations/read-pileup.html" title="How sequencing depth reveals a heterozygous variant" loading="lazy" style="display:block;width:100%;height:591px;margin:1.5em 0 1em;border:0">
+
+![How sequencing depth reveals a heterozygous variant](../assets/animations/read-pileup.png)
+
+</iframe>
 
 **Coverage uniformity** also matters:
 - Some regions are hard to sequence (GC-rich, repetitive)
@@ -512,6 +528,14 @@ To build AI models that predict variant impacts, we need training data from expe
   - Fast
 - **Limitations**: More background noise than DNase-seq
 - **Status**: Becoming the dominant method
+
+The animation below shows how open chromatin becomes an ATAC-seq peak. Tn5 cuts the exposed DNA of a neuron, and fragments from many cells pile up over that stretch. In a liver cell, nucleosomes cover the same DNA and no peak forms. The same variant therefore lies in open DNA in one cell type and in wrapped DNA in the other.
+
+<iframe src="../assets/animations/atac-peak.html" title="How open chromatin becomes an ATAC-seq peak" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
+
+![How open chromatin becomes an ATAC-seq peak](../assets/animations/atac-peak.png)
+
+</iframe>
 
 ### 5.4.3 Chromosome Conformation Capture (3C and derivatives)
 
