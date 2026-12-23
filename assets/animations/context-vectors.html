@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How attention moves the vector of one word</title>
+</head>
+<body>
+<noscript><img src="context-vectors.png" alt="The word expression ends at two places in vector space, one for each sentence" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 11장 11.2. 문맥에 따라 달라지는 벡터와 어텐션.
+ *
+ * expression이라는 단어가 두 문장에 나온다. 정적 임베딩에서는 두 문장이 같은 점을 쓴다. 어텐션은
+ * 문장의 단어마다 가중치를 매기고, 그 가중치로 벡터를 평균한 자리로 expression을 옮긴다.
+ * 자리(SPOT)는 설명을 위해 정한 2차원 값이고, 가중치와 옮겨 간 자리는 그 값에서 본문의 식
+ * (내적, 소프트맥스, 가중합)으로 계산한다. 선과 막대의 굵기와 길이가 가중치다.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const MARK = [255, 205, 72]
+  const SELF = [120, 82, 140]
+  const HUE = [[70, 104, 160], [200, 88, 66]]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  // 어텐션을 거치기 전의 단어 벡터(위쪽이 +)
+  const SPOT = {
+    expression: [0, 1],
+    We: [-0.45, -1.02], measured: [-1.2, 0.02], gene: [-1.35, 1.38], using: [-0.95, -0.62], 'RNA-seq': [-1.75, 0.72],
+    Her: [0.5, -1], facial: [1.35, 1.38], suggested: [1.1, -0.2], confusion: [1.68, 0.72],
+  }
+  const SENTENCE = [
+    ['We', 'measured', 'gene', 'expression', 'using', 'RNA-seq'],
+    ['Her', 'facial', 'expression', 'suggested', 'confusion'],
+  ]
+  const SHARP = 2.1 // 소프트맥스에 넣기 전에 내적에 곱하는 값
+  const RESULT = SENTENCE.map((words) => {
+    const q = SPOT.expression
+    const raw = words.map((w) => Math.exp(SHARP * (q[0] * SPOT[w][0] + q[1] * SPOT[w][1])))
+    const sum = raw.reduce((a, b) => a + b, 0)
+    const weight = raw.map((v) => v / sum)
+    return { weight, to: [0, 1].map((k) => words.reduce((a, w, i) => a + weight[i] * SPOT[w][k], 0)) }
+  })
+  const TOP = Math.max(...RESULT.flatMap((r) => r.weight))
+
+  // 시각(초)
+  const LINK = 2.2
+  const LOOK = [6.4, 17.6] // 문장마다 다른 단어를 살피기 시작하는 때
+  const EACH = 0.75
+  const PULL = [12, 22.4] // 벡터가 움직이는 때
+  const END = 31
+
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    const cards = narrow
+      ? [{ x: 10, y: 10, w: 330, h: 128 }, { x: 10, y: 146, w: 330, h: 128 }]
+      : [{ x: 14, y: 14, w: 326, h: 178 }, { x: 14, y: 204, w: 326, h: 178 }]
+    const space = narrow ? { x: 10, y: 284, w: 330, h: 262 } : { x: 354, y: 14, w: 354, h: 368 }
+    const unit = narrow ? [79, 80] : [84, 112]
+    P = {
+      cards, space, narrow, font: view.font, L: view.L, 
+      at: ([x, y]) => [space.x + space.w / 2 + unit[0] * x, space.y + (narrow ? 0.535 : 0.56) * space.h - unit[1] * (y - 0.12)],
+      base: narrow ? 72 : 92, tall: narrow ? 20 : 34, size: 13,
+    }
+  }
+
+  const face = (weight, size) => `${weight} ${size}px ${P.font}`
+
+  function card(pen, { x, y, w, h }) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.22)'
+    pen.shadowBlur = 9
+    pen.shadowOffsetY = 3
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 3)
+    pen.fill()
+    pen.restore()
+  }
+
+  const dot = (pen, [x, y], r, color) => {
+    pen.fillStyle = color
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fill()
+  }
+
+  function tag(pen, str, x, y, color, alpha, { weight = 600, size = 13, align = 'center' } = {}) {
+    if (alpha <= 0) return
+    pen.font = face(weight, size)
+    pen.textAlign = align
+    pen.lineWidth = 4
+    pen.lineJoin = 'round'
+    pen.strokeStyle = `rgba(255,255,255,${0.9 * alpha})`
+    pen.strokeText(str, x, y)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  /** 문장 s의 단어마다 가운데 자리와 폭 */
+  function boxes(pen, s) {
+    const c = P.cards[s]
+    const gap = 4.5
+    pen.font = face(600, P.size)
+    const wide = SENTENCE[s].map((w) => pen.measureText(w).width)
+    let x = c.x + (c.w - wide.reduce((a, b) => a + b, 0) - gap * (wide.length - 1)) / 2
+    return wide.map((w) => {
+      const box = { x: x + w / 2, w }
+      x += w + gap
+      return box
+    })
+  }
+
+  /** 단어 i를 살핀 정도와 지금 살피는 중인지 */
+  const looked = (time, s, i) => phase(time, LOOK[s] + EACH * i, LOOK[s] + EACH * i + 0.55)
+  const looking = (time, s, i) => {
+    const t = time - LOOK[s] - EACH * i
+    return Math.min(clamp(t / 0.15), clamp((EACH + 0.15 - t) / 0.15))
+  }
+
+  function sentence(pen, time, s) {
+    const c = P.cards[s]
+    const come = phase(time, 0.3 + 0.5 * s, 0.9 + 0.5 * s)
+    card(pen, c)
+    const y = c.y + P.base
+    const box = boxes(pen, s)
+    const words = SENTENCE[s]
+    const self = words.indexOf('expression')
+    const hue = HUE[s]
+
+    // 지금 보는 단어
+    words.forEach((_, i) => {
+      const a = looking(time, s, i)
+      if (a <= 0) return
+      pen.fillStyle = rgba(MARK, 0.75 * a)
+      pen.beginPath()
+      pen.roundRect(box[i].x - box[i].w / 2 - 3, y - P.size - 1, box[i].w + 6, P.size + 7, 3)
+      pen.fill()
+    })
+    words.forEach((w, i) => {
+      const v = looked(time, s, i)
+      const share = RESULT[s].weight[i]
+      // expression에서 뻗은 활. 굵기가 가중치다.
+      if (v > 0 && i !== self) {
+        const [a, b] = [box[self].x, box[i].x]
+        const top = y - P.size - 6
+        const rise = Math.min(P.base - P.size - 16, 14 + 0.3 * Math.abs(b - a)) * 1.3
+        pen.strokeStyle = rgba(hue, 0.35 + 0.5 * (share / TOP))
+        pen.lineWidth = 0.8 + 9 * share
+        pen.lineCap = 'round'
+        pen.beginPath()
+        for (let k = 0; k <= 30; k++) {
+          const u = (v * k) / 30
+          pen[k ? 'lineTo' : 'moveTo'](mix(a, b, u), top - 4 * rise * u * (1 - u) * 0.75)
+        }
+        pen.stroke()
+        pen.lineCap = 'butt'
+      }
+      // 가중치 막대
+      if (v > 0) {
+        pen.fillStyle = rgba(i === self ? SELF : hue, 0.85)
+        const h = Math.max(1.5, (P.tall * share) / TOP) * v
+        pen.fillRect(box[i].x - 7, y + 10, 14, h)
+      }
+      const strong = i === self || v * share > 0.08
+      pen.font = face(600, P.size)
+      pen.textAlign = 'center'
+      pen.fillStyle = i === self ? rgba(SELF, come) : rgba(strong ? hue : INK, come * (strong ? 1 : 0.72))
+      pen.fillText(w, box[i].x, y)
+    })
+    const low = c.y + c.h - (P.narrow ? 9 : 16)
+    tag(pen, s ? P.L('그녀의 얼굴 표정에 당황한 기색이 보였다', 'expression = showing emotion') : P.L('RNA-seq로 유전자 발현을 측정했다', 'expression = transcription activity'), c.x + c.w / 2, low, INK, 0.66 * come, { weight: 400, size: 12 })
+    return [box[self].x, P.narrow ? y + 8 : y - P.size - 2]
+  }
+
+  function paint(pen, time) {
+    const { space, at, narrow, L } = P
+    const [W, H] = narrow ? [350, 556] : [722, 396]
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    const ends = [0, 1].map((s) => sentence(pen, time, s))
+
+    card(pen, space)
+    const [ox, oy] = at([0, 0])
+    pen.strokeStyle = rgba(INK, 0.13)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(space.x + 12, oy)
+    pen.lineTo(space.x + space.w - 12, oy)
+    pen.moveTo(ox, space.y + 12)
+    pen.lineTo(ox, space.y + space.h - 12)
+    pen.stroke()
+    pen.font = face(400, 11.5)
+    pen.textAlign = 'left'
+    pen.fillStyle = rgba(INK, 0.6)
+    pen.fillText(L('벡터 공간', 'Vector space'), space.x + 12, space.y + space.h - (narrow ? 9 : 14))
+
+    const home = at(SPOT.expression)
+    const moved = [0, 1].map((s) => phase(time, PULL[s] + 0.9, PULL[s] + 3.2))
+    const now = [0, 1].map((s) => at([0, 1].map((k) => mix(SPOT.expression[k], RESULT[s].to[k], moved[s]))))
+
+    // 문장마다 가중치만큼 굵은 선이 expression을 당긴다.
+    for (const s of [0, 1]) {
+      const pull = phase(time, PULL[s], PULL[s] + 0.8)
+      if (pull <= 0) continue
+      const rest = mix(1, 0.62, phase(time, PULL[s] + 3.4, PULL[s] + 4.2))
+      SENTENCE[s].forEach((w, i) => {
+        if (w === 'expression') return
+        const share = RESULT[s].weight[i]
+        const a = at(SPOT[w])
+        pen.strokeStyle = rgba(HUE[s], (0.25 + 0.45 * (share / TOP)) * rest)
+        pen.lineWidth = 0.8 + 14 * share
+        pen.beginPath()
+        pen.moveTo(...a)
+        pen.lineTo(mix(a[0], now[s][0], pull), mix(a[1], now[s][1], pull))
+        pen.stroke()
+      })
+    }
+
+    // 단어의 자리
+    const come = phase(time, 0.6, 1.4)
+    SENTENCE.forEach((words, s) =>
+      words.forEach((w, i) => {
+        if (w === 'expression') return
+        const p = at(SPOT[w])
+        const lit = Math.max(looking(time, s, i), 0)
+        if (lit) dot(pen, p, 10, rgba(MARK, 0.85 * lit))
+        const strong = RESULT[s].weight[i] > 0.08
+        dot(pen, p, 4.2 * come, rgba(strong ? HUE[s] : INK, strong ? 1 : 0.5))
+        tag(pen, w, p[0], p[1] + (SPOT[w][1] > 1.2 ? -10 : 19), strong ? HUE[s] : INK, come * (strong ? 1 : 0.65), { size: 12.5, weight: strong ? 600 : 400 })
+      })
+    )
+
+    // 정적 임베딩: 두 문장이 같은 점을 가리킨다.
+    const link = phase(time, LINK, LINK + 1) * (1 - phase(time, LOOK[0] - 0.9, LOOK[0] - 0.2))
+    if (link > 0) {
+      ends.forEach(([x, y], s) => {
+        pen.strokeStyle = rgba(SELF, 0.7 * link)
+        pen.lineWidth = 1.6
+        pen.setLineDash([5, 4])
+        const grown = phase(time, LINK + 0.2 * s, LINK + 1.1 + 0.2 * s)
+        const bend = narrow ? [s ? 430 : 470, y + (s ? 10 : 60)] : s ? [mix(x, home[0], 0.5), y - 70] : [x + 126, y - 14]
+        pen.beginPath()
+        for (let k = 0; k <= 30; k++) {
+          const u = (grown * k) / 30
+          const q = [0, 1].map((d) => (1 - u) ** 2 * [x, y][d] + 2 * u * (1 - u) * bend[d] + u * u * home[d])
+          pen[k ? 'lineTo' : 'moveTo'](...q)
+        }
+        pen.stroke()
+        pen.setLineDash([])
+      })
+    }
+
+    // expression. 처음 자리는 빈 고리로 남는다.
+    const both = clamp(moved[0] + moved[1])
+    dot(pen, home, 6.5 * come, '#fff')
+    pen.strokeStyle = rgba(SELF, come)
+    pen.lineWidth = 1.8
+    pen.beginPath()
+    pen.arc(...home, 5.6 * come, 0, Math.PI * 2)
+    pen.stroke()
+    dot(pen, home, 5.6 * come, rgba(SELF, moved[0] === 0 || (time > LOOK[1] - 0.6 && moved[1] === 0) ? come : 0))
+    tag(pen, 'expression', home[0], home[1] - mix(12, 26, both), SELF, come * mix(1, 0.8, both), { weight: 700, size: 13 })
+    tag(pen, L('어텐션 전', 'before attention'), home[0], home[1] - 12, SELF, 0.8 * both, { weight: 400, size: 12 })
+    const gloss = [L('발현', 'transcription'), L('표정', 'emotion')]
+    for (const s of [0, 1]) {
+      if (moved[s] <= 0) continue
+      const p = now[s]
+      dot(pen, p, 7.5, '#fff')
+      dot(pen, p, 6, rgba(SELF, 1))
+      const named = phase(time, PULL[s] + 2.8, PULL[s] + 3.5)
+      tag(pen, 'expression', p[0], p[1] + 22, SELF, named, { weight: 700, size: 13 })
+      tag(pen, gloss[s], p[0], p[1] + 36, SELF, named, { weight: 400, size: 12 })
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 556] : [722, 396]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < LINK) return L('expression이라는 단어가 두 문장에 나온다. 하나는 유전자의 발현이고 하나는 얼굴의 표정이다.', 'The word expression appears in two sentences. One is about a gene, the other about a face.')
+      if (time < LOOK[0] - 0.4) return L('정적 임베딩은 단어마다 벡터가 하나다. 뜻이 달라도 두 문장이 같은 점을 쓴다.', 'A static embedding has one vector per word. Both sentences use the same point, though the meanings differ.')
+      if (time < PULL[0]) return L('어텐션은 expression을 문장의 모든 단어와 견주어 가중치를 매긴다. 막대와 선이 클수록 가중치가 크다.', 'Attention compares expression with every word in its sentence and gives each a weight: a taller bar, a thicker line.')
+      if (time < LOOK[1] - 0.4) return L('각 단어의 벡터를 가중치만큼 섞으면 새 벡터가 된다. gene과 RNA-seq 쪽으로 옮겨 간다.', 'Mixing the word vectors by those weights gives a new vector. It moves toward gene and RNA-seq.')
+      if (time < PULL[1]) return L('다른 문장에서는 같은 자리에서 시작해도 견줄 단어가 다르다. facial의 가중치가 가장 크다.', 'In the other sentence it starts from the same point but meets different words. Facial gets the largest weight.')
+      if (time < PULL[1] + 3.6) return L('이번에는 facial과 confusion 쪽으로 옮겨 간다.', 'This time the vector moves toward facial and confusion.')
+      return L('같은 단어가 문장마다 다른 벡터를 갖는다. 주변 단어가 뜻을 가른다.', 'The same word now has a different vector in each sentence. The surrounding words decide its meaning.')
+    },
+    alt: ({ L }) =>
+      L(
+        'expression이 들어 있는 두 문장과 단어의 벡터 공간이 있다. 처음에는 두 문장의 expression이 같은 점이다. 첫 문장에서는 gene과 RNA-seq의 가중치가 커서 그쪽으로, 둘째 문장에서는 facial과 confusion의 가중치가 커서 그쪽으로 옮겨 간다.',
+        'Two sentences containing the word expression, beside a vector space of words. At first both sentences share one point for expression. In the first sentence, gene and RNA-seq get large weights and pull it to their side; in the second, facial and confusion pull it to theirs.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

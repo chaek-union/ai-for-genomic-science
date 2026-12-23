@@ -69,6 +69,14 @@ umbrella → [-0.8, 0.9, -0.2, 0.6, ..., -0.5]
 
 These embeddings are learned from large text corpora so that words appearing in similar contexts get similar vectors. The mathematical distance between the "insulin" vector and "glucose" vector is small (they're similar), while the distance between "insulin" and "umbrella" is large.
 
+<iframe src="../assets/animations/word-vectors.html" title="Animation of words finding their places in vector space as sentences are read" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+
+![Insulin, glucose and glucagon close together in vector space, far from umbrella](../assets/animations/word-vectors.png)
+
+</iframe>
+
+*Nine words learn their vectors from nine sentences. Each time a sentence is read, one word moves toward the words around it, and words that fit the same sentences end up close together. The positions come from actually training a small two-dimensional embedding on these sentences; real embeddings use hundreds of dimensions and millions of sentences. Yellow marks the part being read.*
+
 Think of word embeddings like how biologists break sequences into codons (3-letter words)—the model learns meaningful "words" from the sequence, grouping together elements that appear in similar functional contexts.
 
 ### 11.1.3 Semantic Relationships in Vector Space
@@ -170,6 +178,14 @@ protein pays attention to:
   encodes: 0.03 (low - grammatical connection)
   The, a, that: 0.02 total (very low - not meaningful)
 ```
+
+<iframe src="../assets/animations/context-vectors.html" title="Animation of attention moving the vector of the word expression in two different sentences" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
+
+![The word expression at two places in vector space, one for each sentence](../assets/animations/context-vectors.png)
+
+</iframe>
+
+*Attention gives the word "expression" a different vector in each sentence. The bars and line widths show the weights, and the word moves to the weighted average of the vectors in its sentence. The starting positions are a simplified two-dimensional example, and the weights are computed from them with the dot product and softmax described below. A real model first turns each vector into its learned Query, Key and Value.*
 
 > **[Optional: The Math]**
 >
