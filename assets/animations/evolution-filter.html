@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How evolution leaves conserved columns</title>
+</head>
+<body>
+<noscript><img src="evolution-filter.png" alt="Alignment of an insulin gene segment from six vertebrates with phyloP scores" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 6.1절. 진화가 거른 자리가 종간 정렬의 보존된 열로 남는 과정.
+ *
+ * 공통 조상의 인슐린 유전자 24염기에서 시작한다. 새 돌연변이가 생긴 사본이 한 줄 내려온다. 아미노산이
+ * 바뀐 사본은 후손을 남기지 못해 사라지고, 아미노산이 그대로인 사본은 새 계통이 된다. 같은 일이 계통마다
+ * 되풀이된 뒤 여섯 종의 서열이 정렬로 남는다. 열마다 phyloP 막대가 서고, 새 변이 둘을 그 막대로 읽는다.
+ *
+ * 실제 값
+ *   서열: Ensembl의 INS 직계 상동 유전자 CDS(생쥐 Ins2, 제브라피시 ENSDARG00000035350). 인슐린 B 사슬
+ *         4~11번 아미노산. 여섯 종의 단백질 서열은 이 구간에서 모두 같다.
+ *   phyloP: UCSC hg38 phyloP100way, chr11:2160867-2160890(음의 가닥).
+ *   조상 서열과 종마다 바뀐 자리: 위 서열에 Fitch 최대 절약법을 적용한 결과.
+ *   갈라진 시기의 비율: TimeTree의 429, 352, 319, 94, 87백만 년 전.
+ * 예시
+ *   사라지는 돌연변이의 자리와 때는 예시다. 모두 아미노산을 바꾸는 염기만 골랐다.
+ */
+(() => {
+  const { clamp, mix, phase, flash, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const RED = [196, 72, 52]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MONO = "ui-monospace, Menlo, Consolas, monospace"
+
+  const ROOT = 'CAGCACCTGTGTGGCTCTCACCTG'
+  const NOW = ['CAACACCTGTGCGGCTCACACCTG', 'CAGCACCTTTGTGGTTCCCACCTG', 'CAGCACCTGTGTGGCTCCCACCTG', 'CAGCACCTCTGTGGCTCCCACTTG', 'CAACACCTGTGTGGGTCTCACCTG', 'CAGCACCTGTGTGGATCTCATCTG']
+  const PHYLOP = [4.22465, 1.85055, 0.975882, 4.22465, 2.97513, 0.476071, 6.09894, 4.34961, 0.226165, 4.59951, 4.47456, -0.523551, 5.47418, 3.47494, 0.476071, 2.97513, 6.09894, -1.64813, 3.34998, 2.35036, 5.22428, 1.47569, 3.72484, 2.35036]
+  const SAME = PHYLOP.map((_, i) => NOW.every((s) => s[i] === NOW[0][i]))
+
+  const AA = {}
+  ;['TTT TTC Phe', 'TTA TTG CTT CTC CTA CTG Leu', 'ATT ATC ATA Ile', 'ATG Met', 'GTT GTC GTA GTG Val', 'TCT TCC TCA TCG AGT AGC Ser', 'CCT CCC CCA CCG Pro', 'ACT ACC ACA ACG Thr', 'GCT GCC GCA GCG Ala', 'TAT TAC Tyr', 'TAA TAG TGA Stop', 'CAT CAC His', 'CAA CAG Gln', 'AAT AAC Asn', 'AAA AAG Lys', 'GAT GAC Asp', 'GAA GAG Glu', 'TGT TGC Cys', 'TGG Trp', 'CGT CGC CGA CGG AGA AGG Arg', 'GGT GGC GGA GGG Gly'].forEach((l) => {
+    const w = l.split(' ')
+    const name = w.pop()
+    for (const c of w) AA[c] = name
+  })
+  const put = (s, i, b) => s.slice(0, i) + b + s.slice(i + 1)
+  const amino = (s, i) => AA[s.slice(i - (i % 3), i - (i % 3) + 3)]
+
+  // 시각(초)
+  const BAD = 2.0 // 아미노산이 바뀌는 첫 사본
+  const GOOD = 5.6 // 아미노산이 그대로인 첫 사본. 이 사본이 제브라피시 계통이 된다
+  const SPLIT = 8.0
+  const TODAY = 19
+  const SCAN = [19.8, 22.6]
+  const NEW = [24, 27]
+  const END = 31
+  const when = (ma) => mix(SPLIT, TODAY, (429 - ma) / 429)
+
+  /* ---- 계통 ---- */
+
+  const node = (ma, kids, muts = []) => ({ at: when(ma), kids, muts })
+  const leaf = (row, muts) => ({ row, at: TODAY, kids: [], muts })
+  const TREE = node(429, [
+    node(352, [
+      node(319, [
+        node(94, [
+          node(87, [leaf(0, [[2, 'A', 0.25], [11, 'C', 0.5], [17, 'A', 0.75]]), leaf(1, [[8, 'T', 0.35], [14, 'T', 0.65]])]),
+          leaf(2, []),
+        ]),
+        leaf(3, [[8, 'C', 0.3], [21, 'T', 0.62]]),
+      ], [[17, 'C', 0.6]]),
+      leaf(4, [[2, 'A', 0.55], [14, 'G', 0.28]]),
+    ]),
+    leaf(5, [[14, 'A', 0], [20, 'T', 0.45]]),
+  ])
+  const LINES = []
+  ;(function walk(n, from, seq, up) {
+    n.from = from
+    n.seq = seq
+    n.up = up
+    n.muts = n.muts.map(([i, b, f]) => ({ i, b, t: mix(from, n.at, f) }))
+    let end = seq
+    for (const m of n.muts) end = put(end, m.i, m.b)
+    if (n.kids.length) {
+      for (const k of n.kids) walk(k, n.at, end, n)
+      n.lane = (n.kids[0].lane + n.kids[1].lane) / 2
+    } else {
+      n.lane = n.row
+      if (end !== NOW[n.row]) throw Error(`서열이 다르다: ${n.row}`)
+    }
+    if (up) LINES.push(n)
+  })(TREE, 0, ROOT, null)
+  const seqAt = (n, time) => n.muts.reduce((s, m) => (m.t > 0 && time >= m.t ? put(s, m.i, m.b) : s), n.seq)
+
+  // 사라지는 돌연변이. 계통마다 고르게 흩고, 아미노산을 바꾸는 것만 남긴다.
+  const LOST = (() => {
+    const random = seeded(11)
+    const out = []
+    for (let t = SPLIT + 1; t < TODAY - 0.9; t += 0.27) {
+      const live = LINES.filter((n) => n.from < t - 0.4 && t < n.at - 0.5)
+      if (!live.length) continue
+      const n = live[Math.floor(random() * live.length)]
+      const seq = seqAt(n, t)
+      for (let k = 0; k < 60; k++) {
+        const i = 6 + Math.floor(random() * 15) - (k % 3 === 0 ? 6 : 0) + (k % 5 === 0 ? 3 : 0)
+        const b = 'ACGT'[Math.floor(random() * 4)]
+        if (i < 0 || b === seq[i] || amino(put(seq, i, b), i) === amino(seq, i)) continue
+        if (out.some((o) => o.n === n && Math.abs(o.t - t) < 1.2 && Math.abs(o.i - i) < 5)) continue
+        if (n.muts.some((m) => Math.abs(m.t - t) < 0.9 && Math.abs(m.i - i) < 4)) continue
+        out.push({ n, t, i, b, seq })
+        break
+      }
+    }
+    return out
+  })()
+
+  /* ---- 배치 ---- */
+
+  let P
+  function setup({ narrow }) {
+    const first = narrow ? 6 : 0
+    const count = narrow ? 15 : 24
+    const cw = narrow ? 14.8 : 20
+    const W = narrow ? 350 : 722
+    const x0 = narrow ? W - 8 - cw * count : 226
+    P = {
+      narrow, W, first, count, cw, x0,
+      H: narrow ? 452 : 470,
+      ch: narrow ? 20 : 22,
+      top: narrow ? 62 : 64,
+      gap: narrow ? 28 : 30,
+      tree: narrow ? [8, 56] : [16, 140],
+      nameX: x0 - (narrow ? 6 : 12),
+      size: narrow ? 12 : 14,
+    }
+    P.newY = P.top + P.gap * 6 + (narrow ? 4 : 6)
+    P.zero = narrow ? 392 : 408
+    P.unit = narrow ? 17 : 17.6
+  }
+  const colX = (i) => P.x0 + (i - P.first) * P.cw
+  const shown = (i) => i >= P.first && i < P.first + P.count
+  const laneY = (lane) => P.top + P.gap * lane
+
+  /* ---- 그리기 ---- */
+
+  function text(pen, s, x, y, { size = 12, weight = 400, color = INK, a = 1, align = 'left', font } = {}) {
+    if (a <= 0) return
+    pen.font = `${weight} ${size}px ${font || P.font}`
+    pen.textAlign = align
+    pen.textBaseline = 'middle'
+    pen.fillStyle = rgba(color, a)
+    pen.fillText(s, x, y)
+  }
+
+  /** 염기 한 칸. solid는 보존된 열로 채워진 정도, hot은 노란 빛 */
+  function cell(pen, i, y, b, { a = 1, solid = 0, hot = 0, bad = 0 } = {}) {
+    if (!shown(i) || a <= 0) return
+    const x = colX(i)
+    pen.save()
+    pen.globalAlpha *= a
+    pen.fillStyle = '#fff'
+    pen.fillRect(x + 0.5, y, P.cw - 1, P.ch)
+    if (solid > 0) {
+      pen.fillStyle = rgba(BASE[b], solid)
+      pen.fillRect(x + 0.5, y, P.cw - 1, P.ch)
+    }
+    if (hot > 0) {
+      pen.fillStyle = rgba(MARK, hot)
+      pen.fillRect(x + 0.5, y, P.cw - 1, P.ch)
+    }
+    if (bad > 0) {
+      pen.strokeStyle = rgba(RED, bad)
+      pen.lineWidth = 2
+      pen.strokeRect(x + 1.5, y + 1, P.cw - 3, P.ch - 2)
+    }
+    text(pen, b, x + P.cw / 2, y + P.ch / 2 + 0.5, { size: P.size, weight: 700, color: solid > 0.5 ? [255, 255, 255] : BASE[b], align: 'center', font: MONO })
+    pen.restore()
+  }
+
+  function strand(pen, y, seq, opts = {}, each = () => ({}), a = 1) {
+    if (a <= 0) return
+    pen.save()
+    pen.globalAlpha = a
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 8
+    pen.shadowOffsetY = 2
+    pen.fillStyle = '#fff'
+    pen.fillRect(P.x0, y, P.cw * P.count, P.ch)
+    pen.restore()
+    for (let i = P.first; i < P.first + P.count; i++) cell(pen, i, y, seq[i], { ...opts, ...each(i) })
+    pen.restore()
+  }
+
+  /** 코돈 하나의 아미노산 이름 */
+  function codonTag(pen, i, y, name, a, color = INK) {
+    const c = i - (i % 3)
+    text(pen, name, colX(c) + P.cw * 1.5, y, { size: P.narrow ? 12 : 13, weight: 600, color, a, align: 'center' })
+  }
+
+  /** 계통의 줄이 놓이는 높이. 갈라진 뒤 부모의 줄에서 제 줄로 미끄러진다. */
+  function rowY(n, time) {
+    const from = n.up.up ? laneY(n.up.lane) : n === TREE.kids[0] ? stageY() : stageY() + drop()
+    return mix(from, laneY(n.lane), phase(time, n.from, n.from + 0.8))
+  }
+  const stageY = () => laneY(1.4)
+  const drop = () => (P.narrow ? 62 : 66)
+
+  function drawTree(pen, time) {
+    const [x0, x1] = P.tree
+    const at = (t) => mix(x0, x1, (t - SPLIT) / (TODAY - SPLIT))
+    const y = (lane) => laneY(lane) + P.ch / 2
+    const a = phase(time, SPLIT, SPLIT + 0.5)
+    if (a <= 0) return
+    pen.strokeStyle = rgba(TEAL, 0.85 * a)
+    pen.lineWidth = 2
+    pen.lineCap = 'round'
+    pen.lineJoin = 'round'
+    for (const n of LINES) {
+      if (time < n.from) continue
+      const go = phase(time, n.from, n.from + 0.8)
+      pen.beginPath()
+      pen.moveTo(at(n.from), y(n.up.lane))
+      pen.lineTo(at(n.from), mix(y(n.up.lane), y(n.lane), go))
+      pen.lineTo(at(Math.min(time, n.at)), mix(y(n.up.lane), y(n.lane), go))
+      pen.stroke()
+    }
+  }
+
+  /** 처음에는 사본 두 줄을 크게 보여 주고, 계통이 갈라질 때 멀어진다. 막대가 설 때 정렬이 위로 올라간다. */
+  function camera(pen, time) {
+    const near = 1 - phase(time, SPLIT - 0.2, SPLIT + 1)
+    const lift = (P.narrow ? 74 : 82) * (1 - phase(time, TODAY + 0.1, SCAN[0]))
+    const s = mix(1, P.narrow ? 1.46 : 1.4, near)
+    const cx = P.x0 + (P.cw * P.count) / 2
+    const cy = stageY() + drop() / 2 + P.ch / 2
+    pen.translate(mix(cx, P.W / 2, near) - cx * s, mix(cy + lift, P.H / 2 - 6, near) - cy * s)
+    pen.scale(s, s)
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    P.font = view.font
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, P.W, P.H)
+    pen.save()
+    camera(pen, time)
+    const done = phase(time, TODAY, TODAY + 0.6)
+    const scan = clamp((time - SCAN[0]) / (SCAN[1] - SCAN[0])) * (P.count + 1)
+    const reach = (i) => clamp(scan - (i - P.first))
+
+    // 새 변이가 놓인 두 열
+    const NEWS = [
+      { i: 12, b: 'A', t: NEW[0], left: true },
+      { i: 14, b: 'T', t: NEW[1] },
+    ]
+    for (const v of NEWS) {
+      const a = phase(time, v.t + 0.5, v.t + 1)
+      if (a <= 0) continue
+      pen.fillStyle = rgba(MARK, 0.5 * a)
+      pen.fillRect(colX(v.i), P.top - 5, P.cw, P.zero + 9 - P.top)
+    }
+
+    // 아미노산 이름
+    const early = 1 - phase(time, SPLIT - 0.4, SPLIT + 0.2)
+    const nameY = mix(P.top - 20, stageY() - 20, early)
+    const fold = Math.abs(early - 0.5) * 2 // 이름이 자리를 옮길 때 흐려진다
+    for (let c = P.first; c < P.first + P.count; c += 3) {
+      codonTag(pen, c, nameY, AA[ROOT.slice(c, c + 3)], fold)
+      pen.fillStyle = rgba(INK, 0.35 * fold)
+      pen.fillRect(colX(c) + 3, nameY + 10, P.cw * 3 - 6, 1.2)
+    }
+
+    drawTree(pen, time)
+
+    if (time < SPLIT) {
+      strand(pen, stageY(), ROOT, {}, () => ({}), phase(time, 0, 0.5))
+      text(pen, L('공통 조상', 'Common ancestor'), P.x0, stageY() - 46, { size: 12, weight: 600, a: phase(time, 0.1, 0.7) * (1 - phase(time, SPLIT - 0.4, SPLIT)) })
+      for (const { at, i, b, bad } of [{ at: BAD, i: 12, b: 'A', bad: true }, { at: GOOD, i: 14, b: 'A' }]) {
+        if (time < at) continue
+        const down = phase(time, at, at + 0.6)
+        const flip = time >= at + 0.8
+        const gone = bad ? phase(time, at + 2.3, at + 3.2) : 0
+        const y = stageY() + drop() * down + 22 * gone
+        const a = (1 - gone) * phase(time, at, at + 0.15)
+        const seq = flip ? put(ROOT, i, b) : ROOT
+        strand(pen, y, seq, {}, (k) => (k === i && flip ? { hot: mix(0.45, 1, flash(time, at + 0.8, 1)), bad: bad ? 1 : 0 } : {}), a)
+        text(pen, L('돌연변이가 생긴 자손', 'Offspring with a mutation'), P.x0, y + P.ch + (P.narrow ? 32 : 13), { size: 12, weight: 600, a: a * down * (1 - phase(time, SPLIT - 0.4, SPLIT)) })
+        const say = a * phase(time, at + 0.9, at + 1.3)
+        codonTag(pen, i, y + P.ch + 13, bad ? 'Ser' : 'Gly', say, bad ? RED : TEAL)
+      }
+    }
+
+    // 계통마다 이어지는 서열
+    for (const n of LINES) {
+      if (time < n.from || (time >= n.at && n.kids.length)) continue
+      const y = rowY(n, time)
+      const seq = seqAt(n, time)
+      strand(pen, y, seq, {}, (i) => {
+        const m = n.muts.find((q) => q.i === i && q.t <= time)
+        return { hot: m && m.t > SPLIT ? flash(time, m.t, 1.6) : 0, solid: SAME[i] ? 0.9 * reach(i) : 0 }
+      })
+    }
+    // 후손을 남기지 못한 돌연변이: 코돈만 떨어져 나가 사라진다
+    for (const { n, t, i, b, seq } of LOST) {
+      const u = (time - t) / 1.15
+      if (u <= 0 || u >= 1) continue
+      const y = rowY(n, time) + (P.narrow ? 15 : 17) * phase(u, 0.15, 1)
+      const c = i - (i % 3)
+      const mutant = put(seq, i, b)
+      for (let k = c; k < c + 3; k++) cell(pen, k, y, mutant[k], { a: 1 - phase(u, 0.55, 1), bad: k === i ? 1 : 0, hot: k === i ? 0.6 : 0 })
+    }
+
+    // 종 이름
+    const names = [L('사람', 'Human'), L('생쥐', 'Mouse'), L('개', 'Dog'), L('닭', 'Chicken'), L('개구리', 'Frog'), L('제브라피시', 'Zebrafish')]
+    names.forEach((s, r) => text(pen, s, P.nameX, laneY(r) + P.ch / 2, { size: P.narrow ? 11.5 : 13, weight: 600, a: done, align: 'right' }))
+    if (time > SPLIT) {
+      const a = 0.75 * phase(time, SPLIT + 0.8, SPLIT + 1.4)
+      text(pen, L('시간 →', 'Time →'), P.tree[0] - (P.narrow ? 2 : 0), P.top - 20, { size: 11, a })
+      if (!P.narrow) text(pen, L('현재', 'Today'), P.tree[1], P.top - 20, { size: 11, a, align: 'right' })
+    }
+
+    // phyloP 막대
+    const axis = phase(time, SCAN[0] - 0.3, SCAN[0] + 0.3)
+    if (axis > 0) {
+      text(pen, 'phyloP', P.nameX, P.zero - P.unit * 5.2, { size: P.narrow ? 12 : 13, weight: 600, a: axis, align: 'right' })
+      text(pen, L('높을수록 보존', 'higher = conserved'), P.nameX, P.zero - P.unit * 5.2 + 17, { size: 11, a: 0.75 * axis, align: 'right' })
+      text(pen, '0', P.nameX + (P.narrow ? 0 : 4), P.zero, { size: 11, a: 0.75 * axis, align: 'right' })
+      pen.fillStyle = rgba(INK, 0.45 * axis)
+      pen.fillRect(P.x0, P.zero - 0.5, P.cw * P.count, 1)
+      for (let i = P.first; i < P.first + P.count; i++) {
+        const h = PHYLOP[i] * P.unit * phase(reach(i), 0, 1)
+        pen.fillStyle = rgba(SAME[i] ? TEAL : [150, 166, 168], 0.95)
+        pen.fillRect(colX(i) + 3, Math.min(P.zero, P.zero - h), P.cw - 6, Math.abs(h))
+      }
+      if (time > SCAN[0] && time < SCAN[1]) {
+        const x = colX(P.first) + (scan / (P.count + 1)) * P.cw * P.count
+        pen.fillStyle = rgba(MARK, 0.4)
+        pen.fillRect(x - P.cw / 2, P.top - 5, P.cw, P.zero - P.top + 5)
+      }
+    }
+
+    // 새 변이
+    const row = phase(time, NEW[0] - 0.4, NEW[0] + 0.1)
+    text(pen, L('새 변이', 'New variant'), P.nameX, P.newY + P.ch / 2, { size: P.narrow ? 11.5 : 13, weight: 600, a: row, align: 'right', color: RED })
+    for (const v of NEWS) {
+      const a = phase(time, v.t, v.t + 0.5)
+      if (a <= 0) continue
+      const x = colX(v.i)
+      pen.save()
+      pen.shadowColor = 'rgba(28,52,56,0.25)'
+      pen.shadowBlur = 7
+      cell(pen, v.i, P.newY - 16 * (1 - a), v.b, { a, bad: 1 })
+      pen.restore()
+      const say = phase(time, v.t + 0.5, v.t + 0.9)
+      text(pen, v.left ? 'Gly → Ser' : 'Gly → Gly', v.left ? x - 6 : x + P.cw + 6, P.newY + P.ch / 2 + 0.5, { size: 12, weight: 600, a: say, align: v.left ? 'right' : 'left' })
+      pen.strokeStyle = `rgba(233,238,238,${say})`
+      pen.lineWidth = 4
+      pen.font = `700 13px ${P.font}`
+      pen.textAlign = 'center'
+      if (say > 0) pen.strokeText(PHYLOP[v.i].toFixed(1), x + P.cw / 2, P.zero - P.unit * PHYLOP[v.i] - 9)
+      text(pen, PHYLOP[v.i].toFixed(1), x + P.cw / 2, P.zero - P.unit * PHYLOP[v.i] - 9, { size: 13, weight: 700, a: say, align: 'center' })
+    }
+    pen.restore()
+  }
+
+  function caption(time, { L }) {
+    if (time < BAD) return L('여러 척추동물의 공통 조상이 지녔을 인슐린 유전자의 일부다. 염기 세 개가 아미노산 하나를 정한다.', 'Part of the insulin gene as a common ancestor of vertebrates probably carried it. Every three bases encode one amino acid.')
+    if (time < GOOD) return L('자손 하나에 돌연변이가 생겨 글리신(Gly)이 세린(Ser)으로 바뀐다. 인슐린이 제대로 만들어지지 않으면 후손을 남기기 어려워 이 변화는 사라진다.', 'One offspring carries a mutation that turns glycine (Gly) into serine (Ser). Without working insulin it leaves few descendants, and the change disappears.')
+    if (time < SPLIT + 0.4) return L('다른 자손은 셋째 염기가 바뀌었지만 아미노산은 여전히 글리신이다. 이 변화는 그대로 후손에게 전해진다.', 'Another offspring has a changed third base, but the codon still means glycine. This change is passed on.')
+    if (time < TODAY) return L('계통이 갈라지는 동안 같은 일이 되풀이된다. 아미노산을 바꾸는 돌연변이(붉은 테두리)는 떨어져 나가고, 바꾸지 않는 돌연변이는 쌓인다.', 'The same thing repeats as lineages split. Mutations that change an amino acid (red outline) drop out, and mutations that do not change it pile up.')
+    if (time < NEW[0] - 0.4) return L('오늘날 여섯 종의 서열을 나란히 놓으면 한 번도 바뀌지 않은 열이 드러난다. 척추동물 100종으로 계산한 phyloP 점수는 대체로 이런 열에서 높다.', 'Line up six living species and the columns that never changed stand out. PhyloP, computed from 100 vertebrates, is mostly high in these columns.')
+    if (time < NEW[1]) return L('환자에게서 새 변이를 찾으면 그 열의 점수를 읽는다. 첫째 염기의 변이는 진화가 지켜 온 자리에 있어 기능을 해칠 가능성이 크다.', 'For a new variant in a patient, read the score of its column. This one hits a base that evolution has kept, so it is likely to do harm.')
+    return L('두 칸 옆의 변이는 종마다 자유롭게 바뀐 자리에 있어 해가 없을 가능성이 크다. 같은 코돈에서도 자리마다 점수가 다르다.', 'Two bases away, a variant hits a position that has changed freely between species, so it is probably harmless. Scores differ even within one codon.')
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 452] : [722, 470]),
+    setup,
+    paint,
+    caption,
+    alt: ({ L }) => L('사람, 생쥐, 개, 닭, 개구리, 제브라피시의 인슐린 유전자 정렬과 염기마다의 phyloP 점수. 바뀌지 않은 열의 점수가 높고, 셋째 염기의 점수는 낮다.', 'Alignment of an insulin gene segment from human, mouse, dog, chicken, frog and zebrafish with a phyloP score for each base. Columns that never changed score high and third codon positions score low.'),
+  })
+})()
+</script>
+</body>
+</html>

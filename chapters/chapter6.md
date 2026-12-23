@@ -108,6 +108,14 @@ When we find a new variant in a patient, we can ask: **Does this variant occur a
 
 This doesn't give us absolute certainty—conservation is a probability, not a guarantee—but it dramatically narrows our search space.
 
+<iframe src="../assets/animations/evolution-filter.html" title="How evolution leaves conserved columns in the insulin gene" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+
+![How evolution leaves conserved columns in the insulin gene](../assets/animations/evolution-filter.png)
+
+</iframe>
+
+The animation follows 24 bases of the insulin gene from a common ancestor to six living vertebrates. The six sequences are real, and they encode exactly the same eight amino acids, so every difference between them is a change that left the protein intact. The ancestral sequence is inferred from the living species, and the mutations that disappear are drawn as examples. The bars show phyloP, a conservation score introduced in Section 6.2. The first of the two new variants, p.Gly32Ser, is a known cause of neonatal diabetes.
+
 ### Conservation Works at Multiple Levels
 
 We can measure conservation at different scales:
@@ -313,6 +321,14 @@ SIFT and PolyPhen-2 integrate multiple sources of information to predict whether
 SIFT score = 0.01 (very low) → "Deleterious"
 
 Why? Arginine never appears at this position in any species. The substitution is unprecedented in evolution, suggesting it will break function.
+
+<iframe src="../assets/animations/sift-column.html" title="How SIFT reads one column of a protein alignment" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+
+![How SIFT reads one column of a protein alignment](../assets/animations/sift-column.png)
+
+</iframe>
+
+The animation reads position 45 of the insulin precursor in 176 vertebrates and then compares two human variants at that same position. A conservation score gives one answer for a position. SIFT gives a separate answer for each amino acid that could replace the original one. The sequences come from Ensembl. The two scores are real SIFT predictions, which the tool calculates from its own protein collection.
 
 **Strengths**:
 - Simple, interpretable
@@ -667,6 +683,14 @@ The key point: **Genes under strong constraint are more likely to cause disorder
 - *BRCA1*: LOEUF = 0.11 (very constrained)
 - *CFTR*: LOEUF = 0.14 (very constrained)
 - *APOE*: LOEUF = 0.88 (less constrained—some LoF is tolerated)
+
+<iframe src="../assets/animations/lof-constraint.html" title="How missing loss-of-function variants reveal a constrained gene" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+
+![How missing loss-of-function variants reveal a constrained gene](../assets/animations/lof-constraint.png)
+
+</iframe>
+
+The animation counts loss-of-function variants in three genes drawn to the same scale, using expected and observed numbers from gnomAD v2.1.1. *SCN2A* and *ABCA8* start with almost the same expected number and end with very different scores. *INS* shows why LOEUF uses the upper end of the interval: in a very short gene, a low count can be due to chance. The observed variants sit at their real positions, and the positions of the missing ones are simulated.
 
 ---
 

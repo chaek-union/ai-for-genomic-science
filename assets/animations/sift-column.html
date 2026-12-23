@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How SIFT reads one column of a protein alignment</title>
+</head>
+<body>
+<noscript><img src="sift-column.png" alt="Amino acids found at one insulin position in 176 vertebrates, and two variants compared with them" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 6.3절. SIFT가 정렬의 한 열을 읽어 치환을 가르는 과정.
+ *
+ * 척추동물 176종의 인슐린 서열이 위로 지나간다. 45번 열을 지날 때마다 그 종의 아미노산이 오른쪽 스무 칸
+ * 가운데 제 칸에 쌓인다. 다 쌓이면 사람의 새 변이 둘을 같은 자리에서 견준다. Asp은 여러 종이 이미 쓰고 있고,
+ * Lys은 한 종도 쓰지 않는다. 같은 자리에서도 어떤 아미노산으로 바뀌었는지에 따라 답이 갈린다.
+ *
+ * 실제 값
+ *   서열: Ensembl의 INS 직계 상동 유전자(protein, aligned). 사람 단백질 41~49번. 한 종에 상동 유전자가
+ *         여럿이면 사람과 가장 비슷한 것을 썼고, 같은 종의 다른 품종은 하나만 남겼다. 사람과 비슷한 순서다.
+ *   SIFT: Ensembl VEP, ENST00000381330 c.135A>C(p.Glu45Asp) 0.47, c.133G>A(p.Glu45Lys) 0.01.
+ *         SIFT는 자체 단백질 모음으로 계산하므로 이 176종의 개수에서 바로 나온 값은 아니다.
+ */
+(() => {
+  const { clamp, mix, phase, flash } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const RED = [196, 72, 52]
+  const ACID = [214, 106, 84]
+  const BASIC = [92, 126, 178]
+  const GREY = [150, 166, 168]
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+  const kind = (c) => ('DE'.includes(c) ? ACID : 'KRH'.includes(c) ? BASIC : GREY)
+
+  const HUMAN = 'LVCGERGFF'
+  const AT = 4
+  const ROWS = 'Pongo abelii:LVCGERGFF|Macaca nemestrina:LVCGERGFF|Macaca mulatta:LVCGERGFF|Papio anubis:LVCGERGFF|Mandrillus leucophaeus:LVCGERGFF|Rhinopithecus bieti:LVCGERGFF|Chlorocebus sabaeus:LVCGERGFF|Cercocebus atys:LVCGERGFF|Rhinopithecus roxellana:LVCGERGFF|Macaca fascicularis:LVCGERGFF|Ictidomys tridecemlineatus:LVCGERGFF|Equus asinus:LVCGERGFF|Balaenoptera musculus:LVCGERGFF|Vulpes vulpes:LVCGERGFF|Physeter catodon:LVCGERGFF|Urocitellus parryii:LVCGERGFF|Canis lupus:LVCGERGFF|Prolemur simus:LVCGERGFF|Marmota marmota:LVCGERGFF|Nannospalax galili:LVCGERGFF|Delphinapterus leucas:LVCGERGFF|Monodon monoceros:LVCGERGFF|Cricetulus griseus:LVCGERGFF|Mustela putorius:LVCGERGFF|Microcebus murinus:LVCGERGFF|Phocoena sinus:LVCGERGFF|Callithrix jacchus:LVCGERGFF|Sus scrofa:LVCGERGFF|Jaculus jaculus:LVCGERGFF|Tupaia belangeri:LVCGERGFF|Neovison vison:LVCGERGFF|Peromyscus maniculatus:LVCGERGFF|Aotus nancymaae:LVCGERGFF|Oryctolagus cuniculus:LVCGERGFF|Microtus ochrogaster:LVCGERGFF|Cebus imitator:LVCGERGFF|Catagonus wagneri:LVCGERGFF|Propithecus coquereli:LVCGERGFF|Otolemur garnettii:LVCGERGFF|Mesocricetus auratus:LVCGERGFF|Saimiri boliviensis:LVCGERGFF|Rattus norvegicus:LVCGERGFF|Mus pahari:LVCGERGFF|Panthera leo:LVCGERGFF|Mus spretus:LVCGERGFF|Mus musculus:LVCGERGFF|Sciurus vulgaris:LVCGERGFF|Panthera pardus:LVCGERGFF|Mus spicilegus:LVCGERGFF|Felis catus:LVCGERGFF|Dipodomys ordii:LVCGERGFF|Ailuropoda melanoleuca:LVCGERGFF|Bos taurus:LVCGERGFF|Capra hircus:LVCGERGFF|Moschus moschiferus:LVCGERGFF|Mus caroli:LVCGERGFF|Bos indicus:LVCGERGFF|Heterocephalus glaber:LVCGDNGFF|Loxodonta africana:LVCGERGFF|Cervus hanglu:LVCGERGFF|Ovis aries:LVCGERGFF|Ursus americanus:LVCGERGFF|Chinchilla lanigera:LVCGDRGFF|Bos mutus:LVCGERGFF|Cavia porcellus:SVCQDDGFF|Geospiza fortis:LVCGERGFF|Serinus canaria:LVCGERGFF|Octodon degus:MTCGRSG-F|Anas platyrhynchos:LVCGERGFF|Anser brachyrhynchus:LVCGERGFF|Vombatus ursinus:LVCGERGFF|Phascolarctos cinereus:LVCGERGFF|Parus major:LVCGERGFF|Taeniopygia guttata:LVCGERGFF|Ficedula albicollis:LVCGERGFF|Struthio camelus:LVCGERGFF|Aquila chrysaetos:LVCGERGFF|Strigops habroptila:LVCGERGFF|Pelodiscus sinensis:LVCGERGFF|Gallus gallus:LVCGERGFF|Coturnix japonica:LVCGERGFF|Gorilla gorilla:LVCGERGFF|Crocodylus porosus:LVCGERGFF|Meleagris gallopavo:LVCGERGFF|Pan paniscus:LVCGERGFF|Ornithorhynchus anatinus:LVCGEKGFY|Camelus dromedarius:LVCGERGFF|Pan troglodytes:LVCGERGFF|Bos grunniens:LVCGERLLL|Nomascus leucogenys:LVCGERGFF|Podarcis muralis:LVCGERGFY|Latimeria chalumnae:LVCGEKGFF|Chrysemys picta:LVCGERGFF|Xenopus tropicalis:LVCGDRGFF|Terrapene carolina:LVCGERGFF|Naja naja:LICGERGFY|Chelonoidis abingdonii:LVCGERGFF|Gopherus evgoodei:LVCGERGFF|Procavia capensis:LVCGERGFF|Myotis lucifugus:IICGDQG-F|Ursus maritimus:LVCGERGFF|Salvator merianae:LVCRDRGFY|Anolis carolinensis:LVCGDRGFY|Lepisosteus oculatus:LVCGEKGFF|Pteropus vampyrus:LVCGERGFF|Paramormyrops kingsleyae:LVCGERGFF|Oryzias latipes:LVCGDRGFF|Erpetoichthys calabaricus:LVCGDRGFF|Sander lucioperca:LVCGERGFF|Carlito syrichta:LVCGERGFF|Astyanax mexicanus:LVCGPSGFF|Ictalurus punctatus:LVCGPNGFF|Laticauda laticaudata:LICGERGFY|Pseudonaja textilis:LICGERGFY|Leptobrachium leishanense:FVCGQKGFF|Myripristis murdjan:LVCGDTGFF|Labrus bergylta:LVCGERGFF|Oryzias melastigma:LVCGDRGFF|Fundulus heteroclitus:LVCGDRGFF|Xiphophorus maculatus:LVCGDRGFF|Gasterosteus aculeatus:LVCGERGFF|Pygocentrus nattereri:LVCGPSGFF|Dicentrarchus labrax:LVCGDRGFF|Cynoglossus semilaevis:LVCGDRGFF|Poecilia formosa:LVCGDRGFF|Larimichthys crocea:MVCGPRGFF|Callorhinchus milii:FVCGERGFF|Carassius auratus:LVCGPTGFF|Oncorhynchus kisutch:LVCGEKGFF|Oncorhynchus mykiss:LVCGEKGFF|Salmo salar:LVCGEKGFF|Salmo trutta:LVCGEKGFF|Lates calcarifer:LVCGDRGFF|Amphiprion ocellaris:LVCGDRGFF|Seriola dumerili:LVCGDRGFF|Amphiprion percula:LVCGDRGFF|Mastacembelus armatus:LVCGDRGFF|Seriola lalandi:LVCGDRGFF|Oncorhynchus tshawytscha:LVCGEKGFF|Acanthochromis polyacanthus:LVCGDRGFF|Hucho hucho:LVCGEKGFF|Notechis scutatus:LICGERGFY|Clupea harengus:LVCGEQGFF|Esox lucius:LVCGEKGFF|Haplochromis burtoni:LVCGDRGFF|Oreochromis niloticus:LVCGDRGFF|Astatotilapia calliptera:LVCGDRGFF|Cyprinodon variegatus:LVCGERGFY|Takifugu rubripes:LVCGDRGFF|Danio rerio:LVCGPTGFF|Sparus aurata:FVCGERGFF|Ochotona princeps:LVCGERGFF|Gadus morhua:LVCGDRGFF|Sphenodon punctatus:LVCGERGFF|Amphilophus citrinellus:LVCGDRGFF|Eptatretus burgeri:IVCGDRGFF|Scophthalmus maximus:FVCGERGFF|Cottoperca gobio:FLCGERGFF|Maylandia zebra:LVCGDRGFF|Kryptolebias marmoratus:FVCGERGFF|Poecilia reticulata:LVCGDRGFF|Stegastes partitus:LVCGDRGFF|Hippocampus comes:LVCGDRGFI|Cyprinus carpio:LVCGPRGFF|Oryzias javanicus:FVCGDRGFF|Anabas testudineus:LVCGERGFF|Petromyzon marinus:VVCGDRGFF|Nothobranchius furzeri:LVCGERGFL|Xiphophorus couchianus:FICGERGFY|Tetraodon nigroviridis:FICGERGFY|Neolamprologus brichardi:FVCGERGFF|Pundamilia nyererei:LVCGDRGFF|Betta splendens:LVCGDNGFF|Denticeps clupeoides:LVCGDGGFF|Oryzias sinensis:LVCGDNGFF|Cyclopterus lumpus:MVCGDRGFF'.split('|').map((r) => r.split(':'))
+  const ORDER = [...'EDKRHNQSTGAPVILMCFYW']
+  const COUNT = Object.fromEntries(ORDER.map((c) => [c, ROWS.filter((r) => r[1][AT] === c).length]))
+
+  // 시각(초)
+  const READ = [2.6, 15.6]
+  const FLY = 0.65
+  const CLEAR = [16.6, 17.6] // 정렬이 물러나고 사람 서열과 변이가 남는다
+  const TEST = [18.2, 23.2]
+  const END = 29
+  const POWER = 2.1
+  const passed = (time) => ROWS.length * Math.pow(clamp((time - READ[0]) / (READ[1] - READ[0])), POWER)
+  // 줄마다 읽히는 때와 제 칸에서 쌓이는 높이
+  const seen = {}
+  const TILES = ROWS.map(([, s], k) => {
+    const c = s[AT]
+    seen[c] = (seen[c] || 0) + 1
+    return { c, level: seen[c] - 1, t: READ[0] + (READ[1] - READ[0]) * Math.pow((k + 0.5) / ROWS.length, 1 / POWER) }
+  })
+
+  let P
+  function setup({ narrow }) {
+    P = narrow
+      ? { narrow, W: 350, H: 580, x0: 146, cw: 20, ch: 20, gap: 25, top: 40, read: 150, clip: [70, 236], bar: { x: 15, w: 16, base: 552, unit: 1.92 }, name: 11 }
+      : { narrow, W: 722, H: 470, x0: 160, cw: 21, ch: 22, gap: 27, top: 42, read: 226, clip: [76, 456], bar: { x: 388, w: 16, base: 426, unit: 2.75 }, name: 12 }
+  }
+  const barX = (c) => P.bar.x + ORDER.indexOf(c) * P.bar.w
+
+  function text(pen, s, x, y, { size = 12, weight = 400, color = INK, a = 1, align = 'left', font, style = '' } = {}) {
+    if (a <= 0) return
+    pen.font = `${style} ${weight} ${size}px ${font || P.font}`
+    pen.textAlign = align
+    pen.textBaseline = 'middle'
+    pen.fillStyle = rgba(color, a)
+    pen.fillText(s, x, y)
+  }
+
+  function protein(pen, y, seq, a, hot = 0, bad = 0) {
+    if (a <= 0) return
+    pen.save()
+    pen.globalAlpha *= a
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.18)'
+    pen.shadowBlur = 6
+    pen.shadowOffsetY = 2
+    pen.fillStyle = '#fff'
+    pen.fillRect(P.x0, y - P.ch / 2, P.cw * seq.length, P.ch)
+    pen.restore()
+    ;[...seq].forEach((c, i) => {
+      const x = P.x0 + i * P.cw
+      const own = i === AT
+      if (own && hot > 0) {
+        pen.fillStyle = rgba(MARK, hot)
+        pen.fillRect(x, y - P.ch / 2, P.cw, P.ch)
+      }
+      if (own && bad > 0) {
+        pen.strokeStyle = rgba(RED, bad)
+        pen.lineWidth = 2
+        pen.strokeRect(x + 1, y - P.ch / 2 + 1, P.cw - 2, P.ch - 2)
+      }
+      const color = own ? (kind(c) === GREY ? INK : kind(c)) : INK
+      text(pen, c, x + P.cw / 2, y + 0.5, { size: P.narrow ? 13 : 14, weight: own ? 700 : 400, color, a: own ? 1 : 0.6, align: 'center', font: MONO })
+    })
+    pen.restore()
+  }
+
+  /** 곁사슬의 골격. 아미노산 칸 아래로 뻗는다. */
+  function sideChain(pen, c, y, a) {
+    if (a <= 0) return
+    const carbons = { E: 3, D: 2, K: 4 }[c]
+    const step = P.narrow ? 11 : 13
+    const x = P.x0 + (AT + 0.5) * P.cw
+    const at = (i) => [x + (i ? (i % 2 ? 7 : -7) : 0), y + P.ch / 2 + 2 + (i ? 8 + step * (i - 0.4) : 0)]
+    pen.save()
+    pen.globalAlpha *= a
+    pen.strokeStyle = rgba(INK, 0.85)
+    pen.lineWidth = 2
+    pen.lineCap = pen.lineJoin = 'round'
+    pen.beginPath()
+    pen.moveTo(...at(0))
+    for (let i = 1; i <= carbons; i++) pen.lineTo(...at(i))
+    const [ex, ey] = at(carbons)
+    const side = carbons % 2 ? 1 : -1
+    const atom = (label, px, py, color, align) => {
+      text(pen, label, px, py, { size: 12, weight: 700, color, align })
+    }
+    if (c === 'K') {
+      pen.lineTo(ex - side * 12, ey + step - 2)
+      pen.stroke()
+      atom('NH₃⁺', ex - side * 16, ey + step + 2, BASIC, side < 0 ? 'left' : 'right')
+    } else {
+      // 카복실기. 이중 결합 하나와 단일 결합 하나
+      const o1 = [ex + side * 14, ey - 1]
+      const o2 = [ex - side * 4, ey + 13]
+      pen.lineTo(...o1)
+      pen.moveTo(ex, ey)
+      pen.lineTo(...o2)
+      pen.moveTo(ex + side * 2, ey + 4)
+      pen.lineTo(o1[0], o1[1] + 4)
+      pen.stroke()
+      atom('O', o1[0] + side * 7, o1[1] + 1, ACID, 'center')
+      atom('O⁻', o2[0] - side * 2, o2[1] + 7, ACID, 'center')
+    }
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    P.font = view.font
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, P.W, P.H)
+    const clear = phase(time, ...CLEAR)
+    const colX = P.x0 + AT * P.cw
+    const now = passed(time)
+
+    /* 정렬 */
+    if (clear < 1) {
+      pen.save()
+      pen.globalAlpha = 1 - clear
+      pen.beginPath()
+      pen.rect(0, P.clip[0], P.W, P.clip[1] - P.clip[0])
+      pen.clip()
+      // 읽는 자리
+      const on = phase(time, READ[0] - 0.8, READ[0] - 0.2)
+      const y0 = P.read - now * P.gap + P.gap * 0.5
+      for (let k = Math.max(0, Math.floor(now) - 9); k < Math.min(ROWS.length, now + 10); k++) {
+        const y = y0 + k * P.gap
+        let [name, seq] = ROWS[k]
+        pen.font = `italic 400 ${P.name}px ${P.font}`
+        if (pen.measureText(name).width > P.x0 - 15) name = name.replace(/^(.)\S+/, '$1.')
+        const gone = k + 0.5 < now
+        text(pen, name, P.x0 - 9, y, { size: P.name, a: 0.85, align: 'right', style: 'italic' })
+        protein(pen, y, seq, 1, gone ? 0.28 : 0)
+      }
+      pen.strokeStyle = rgba(MARK, on)
+      pen.lineWidth = 3
+      pen.strokeRect(colX - 1.5, P.read - P.ch / 2 - 2, P.cw + 3, P.ch + 4)
+      // 위아래 끝을 바탕색으로 흐린다
+      for (const [from, to] of [[P.clip[0], P.clip[0] + 26], [P.clip[1], P.clip[1] - 26]]) {
+        const g = pen.createLinearGradient(0, from, 0, to)
+        g.addColorStop(0, 'rgba(233,238,238,1)')
+        g.addColorStop(1, 'rgba(233,238,238,0)')
+        pen.fillStyle = g
+        pen.fillRect(0, Math.min(from, to), P.x0 + P.cw * 9 + 8, 26)
+      }
+      pen.restore()
+    }
+
+    /* 사람 서열 */
+    text(pen, L('사람 인슐린', 'Human insulin'), P.x0 - 9, P.top, { size: P.narrow ? 12 : 13, weight: 600, align: 'right' })
+    protein(pen, P.top, HUMAN, 1)
+    text(pen, '45', colX + P.cw / 2, P.top - P.ch / 2 - 9, { size: 11, a: 0.8, align: 'center' })
+
+    /* 쌓이는 칸 */
+    const { base, w, unit } = P.bar
+    pen.fillStyle = rgba(INK, 0.5)
+    pen.fillRect(P.bar.x - 2, base, w * 20 + 4, 1)
+    const TESTS = [
+      { c: 'D', t: TEST[0], name: 'Glu → Asp', sift: 'SIFT 0.47', verdict: L('허용', 'tolerated'), color: TEAL },
+      { c: 'K', t: TEST[1], name: 'Glu → Lys', sift: 'SIFT 0.01', verdict: L('유해', 'deleterious'), color: RED },
+    ]
+    for (const q of TESTS) {
+      const on = phase(time, q.t + 1.3, q.t + 1.7)
+      if (on <= 0) continue
+      const top = base - COUNT[q.c] * unit - 24
+      pen.fillStyle = rgba(MARK, 0.75 * on)
+      pen.fillRect(barX(q.c), top, w, base - top)
+    }
+    for (const c of ORDER) text(pen, c, barX(c) + w / 2, base + 12, { size: 13, weight: 700, color: kind(c) === GREY ? INK : kind(c), a: COUNT[c] || time < READ[1] ? 1 : c === 'K' ? 1 : 0.55, align: 'center', font: MONO })
+    const landed = {}
+    TILES.forEach((q, k) => {
+      const u = (time - q.t) / FLY
+      if (u <= 0) return
+      const tx = barX(q.c) + 1.5
+      const ty = base - (q.level + 1) * unit
+      const e = phase(u, 0, 1)
+      if (u >= 1) landed[q.c] = (landed[q.c] || 0) + 1
+      const sx = colX + 1
+      const sy = P.read - P.ch / 2 + 1
+      const x = mix(sx, tx, e)
+      const y = mix(sy, ty, e) - (P.narrow ? 0 : 40) * Math.sin(Math.PI * e)
+      const tw = mix(P.cw - 2, w - 3, e)
+      const th = mix(P.ch - 2, unit - 0.55, phase(e, 0.5, 1))
+      pen.fillStyle = rgba(e < 1 ? MARK : kind(q.c), e < 1 ? 0.95 : 0.9)
+      pen.fillRect(x, y, tw, th)
+      if (e < 0.8 && th > 9) text(pen, q.c, x + tw / 2, y + th / 2, { size: 13, weight: 700, color: kind(q.c) === GREY ? INK : kind(q.c), align: 'center', font: MONO })
+    })
+    for (const c of ORDER) {
+      if (landed[c]) text(pen, String(landed[c]), barX(c) + w / 2, base - landed[c] * unit - 10, { size: 11.5, weight: 600, align: 'center' })
+    }
+    text(pen, L('45번 자리의 아미노산', 'Amino acid at position 45'), P.bar.x + w * 20, P.narrow ? base - 222 : P.top - 6, { size: P.narrow ? 12 : 13, weight: 600, align: 'right', a: phase(time, 0.2, 0.8) })
+    text(pen, L(`한 층이 한 종 (모두 ${ROWS.length}종)`, `One layer = one species (${ROWS.length} in all)`), P.bar.x + w * 20, P.narrow ? base - 206 : P.top + 12, { size: 11, a: 0.8 * phase(time, 0.2, 0.8), align: 'right' })
+
+    /* 두 변이 */
+    if (clear > 0) {
+      sideChain(pen, 'E', P.top, clear)
+      const ys = P.narrow ? [128, 218] : [172, 306]
+      TESTS.forEach((q, i) => {
+        const a = phase(time, q.t, q.t + 0.5)
+        if (a <= 0) return
+        const y = ys[i]
+        text(pen, L(`변이 ${i + 1}`, `Variant ${i + 1}`), P.x0 - 9, y - (P.narrow ? 0 : 8), { size: P.narrow ? 12 : 13, weight: 600, align: 'right', a })
+        text(pen, q.name, P.x0 - 9, y + (P.narrow ? 16 : 10), { size: 12, align: 'right', a })
+        protein(pen, y, HUMAN.slice(0, AT) + q.c + HUMAN.slice(AT + 1), a, 0, 1)
+        sideChain(pen, q.c, y, a)
+        // 바뀐 아미노산이 제 칸으로 날아가 견준다
+        const u = phase(time, q.t + 0.7, q.t + 1.5)
+        const top = base - COUNT[q.c] * unit
+        const x = mix(colX, barX(q.c), u)
+        const ty = mix(y - P.ch / 2, top - 42, u) - 30 * Math.sin(Math.PI * u)
+        if (u > 0) {
+          pen.save()
+          pen.shadowColor = 'rgba(28,52,56,0.25)'
+          pen.shadowBlur = 6
+          pen.fillStyle = '#fff'
+          pen.fillRect(x, ty, mix(P.cw, w, u), 18)
+          pen.restore()
+          pen.strokeStyle = rgba(RED)
+          pen.lineWidth = 2
+          pen.strokeRect(x + 1, ty + 1, mix(P.cw, w, u) - 2, 16)
+          text(pen, q.c, x + mix(P.cw, w, u) / 2, ty + 9.5, { size: 12, weight: 700, color: kind(q.c), align: 'center', font: MONO })
+        }
+        const say = phase(time, q.t + 2, q.t + 2.5)
+        const sx = P.narrow ? P.x0 + 5.6 * P.cw + 6 : P.x0 + 6 * P.cw + 14
+        text(pen, q.sift, sx, y + P.ch / 2 + (P.narrow ? 14 : 20), { size: P.narrow ? 12.5 : 14, weight: 700, color: q.color, a: say })
+        text(pen, q.verdict, sx, y + P.ch / 2 + (P.narrow ? 30 : 38), { size: 12.5, weight: 600, color: q.color, a: say })
+        if (!COUNT[q.c]) text(pen, '0', barX(q.c) + w / 2, base - 10, { size: 11.5, weight: 600, align: 'center', a: say })
+      })
+    }
+  }
+
+  function caption(time, { L }) {
+    if (time < READ[0] + 2.6) return L('사람 인슐린의 45번 자리는 글루탐산(E)이다. 다른 척추동물은 같은 자리에 무엇을 쓰는지 한 종씩 읽는다.', 'Position 45 of human insulin is glutamate (E). Read, one species at a time, what other vertebrates have there.')
+    if (time < CLEAR[0]) return L('읽은 아미노산이 제 칸에 쌓인다. 대부분은 글루탐산(E)이고, 성질이 비슷한 아스파르트산(D)을 쓰는 종도 많다.', 'Each amino acid lands in its own slot. Most species have glutamate (E), and many have the similar aspartate (D).')
+    if (time < TEST[0]) return L('이제 사람에게서 찾은 변이를 이 기록에 견준다. 둘 다 45번 자리에 있다.', 'Now hold two human variants against this record. Both are at position 45.')
+    if (time < TEST[1]) return L('글루탐산이 아스파르트산으로 바뀐 변이다. 이미 41종이 쓰는 아미노산이라 SIFT는 허용된다고 예측한다.', 'Glutamate becomes aspartate. In 41 species this amino acid is already there, and SIFT predicts that the change is tolerated.')
+    return L('라이신(K)은 전하가 반대이고, 이 자리에 라이신을 쓰는 종은 없다. 같은 자리의 변이인데도 SIFT는 유해하다고 예측한다.', 'Lysine (K) carries the opposite charge, and no species here uses it. The position is the same, but SIFT predicts damage.')
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 580] : [722, 470]),
+    setup,
+    paint,
+    caption,
+    alt: ({ L }) => L('척추동물 176종의 인슐린 45번 아미노산을 쌓은 막대. 글루탐산과 아스파르트산이 대부분이고 라이신은 없다. 아스파르트산 변이의 SIFT 점수는 0.47, 라이신 변이의 점수는 0.01이다.', 'Stacked amino acids at insulin position 45 in 176 vertebrates. Most are glutamate or aspartate and none is lysine. The aspartate variant scores 0.47 in SIFT and the lysine variant scores 0.01.'),
+  })
+})()
+</script>
+</body>
+</html>

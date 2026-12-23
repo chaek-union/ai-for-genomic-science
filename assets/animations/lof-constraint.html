@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How missing loss-of-function variants reveal a constrained gene</title>
+</head>
+<body>
+<noscript><img src="lof-constraint.png" alt="Expected and observed loss-of-function variants in SCN2A, ABCA8 and INS with their LOEUF scores" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 6.6절. 기대된 LoF 변이와 관찰된 LoF 변이의 차이가 제약 점수가 되는 과정.
+ *
+ * 정지 표지 하나가 LoF 변이 하나다. 돌연변이는 두 유전자에 비슷한 수로 떨어진다. 사람 125,748명의
+ * 서열을 차례로 읽으며 찾은 변이를 유전자 아래로 내리면 ABCA8에서는 거의 다 찾고 SCN2A에서는 5개만 찾는다. 관찰을 기대로 나눈 값에 신뢰 구간을 두르고 그 위쪽 끝을 읽은 것이 LOEUF다. 아주 짧은
+ * INS는 기대가 네 개뿐이라 구간이 넓다.
+ *
+ * 실제 값 (gnomAD v2.1.1, GRCh37)
+ *   기대, 관찰, 90% 구간: lof_metrics.by_gene. SCN2A 82.7, 5, 0.031~0.127. ABCA8 81.3, 80, 0.821~1.186.
+ *                         INS 4.0, 1, 0.088~1.172.
+ *   seen: 관찰된 변이의 CDS 위치(LOFTEE HC, 필터 통과, AF < 0.1%, SNV). joins: 엑손 경계. 길이도 실제 비율이다.
+ * 예시
+ *   gone: 사라진 변이의 위치. 정지 코돈이나 스플라이스 변화가 생길 수 있는 자리에서 CpG 전이 10, 다른 전이 2,
+ *         전환 1의 비로 뽑았다. 떨어지고 발견되는 순서도 예시다.
+ */
+(() => {
+  const { clamp, mix, phase, flash, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const RED = [196, 72, 52]
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const DATA = {"SCN2A":{"len":6018,"joins":[267,386,476,605,697,970,1034,1176,1383,1671,2016,2149,2388,2562,2919,3399,3520,3675,3849,3972,4254,4308,4446,4551,4822],"seen":[477,649,823,1158,5972],"gone":[7,115,167,265,267,476,480,605,674,697,731,774,796,948,970,1014,1034,1092,1176,1333,1383,1463,1492,1495,1516,1549,1804,2016,2029,2064,2104,2217,2353,2356,2388,2454,2552,2562,2566,2769,2866,2919,2948,3094,3178,3281,3358,3399,3424,3520,3584,3585,3725,3807,3822,3849,4107,4117,4194,4254,4301,4330,4446,4543,4551,4694,4822,4854,4903,5118,5222,5353,5406,5602,5626,5644,5680,5824]},"ABCA8":{"len":4746,"joins":[96,301,466,570,797,939,1125,1273,1442,1501,1612,1788,1927,2018,2158,2278,2477,2644,2778,2916,3024,3195,3309,3429,3495,3587,3708,3826,3918,4079,4155,4250,4370,4511,4591,4647],"seen":[51,101,110,141,301,302,401,466,467,519,570,675,797,807,939,1076,1123,1273,1274,1288,1442,1442,1502,1555,1612,1612,1613,1681,1729,1771,1847,1927,2021,2032,2071,2107,2159,2200,2278,2302,2347,2404,2407,2418,2683,2778,2778,2890,2899,2916,2917,2917,2964,3025,3077,3195,3310,3429,3460,3472,3496,3532,3708,3826,3826,3827,3892,3969,4214,4243,4250,4250,4250,4339,4387,4504,4511,4597,4615,4647],"gone":[2477]},"INS":{"len":333,"joins":[187],"seen":[136],"gone":[184,187,324]}}
+  const GENES = [
+    { name: 'SCN2A', exp: 82.663, obs: 5, lo: 0.031, hi: 0.127, rain: [4.8, 9.6], sift: [11.4, 16.4], score: 20.4 },
+    { name: 'ABCA8', exp: 81.3, obs: 80, lo: 0.821, hi: 1.186, rain: [4.8, 9.6], sift: [11.4, 16.4], score: 21.9 },
+    { name: 'INS', exp: 3.9885, obs: 1, lo: 0.088, hi: 1.172, rain: [25.4, 26.3], sift: [27, 28], score: 29 },
+  ]
+  const FIRST = 1.4 // 처음 하나를 크게 보여 주는 때
+  const SMALL = 24.6 // INS가 나타나는 때
+  const END = 33.5
+
+  GENES.forEach((g, n) => {
+    Object.assign(g, DATA[g.name])
+    const random = seeded(20 + n)
+    g.marks = [...g.seen.map((p) => ({ p, seen: true })), ...g.gone.map((p) => ({ p, seen: false }))].sort((a, b) => a.p - b.p)
+    for (const m of g.marks) {
+      m.t = mix(g.rain[0], g.rain[1] - 0.6, random())
+      m.met = mix(g.sift[0] + 0.2, g.sift[1] - 0.7, random()) // 이 변이를 지닌 사람을 읽는 때
+    }
+    if (n === 0) {
+      // 처음 하나는 앞쪽 3분의 1에 떨어지는, 나중에 사라지는 변이다
+      g.lead = g.marks.find((m) => !m.seen && m.p > g.len * 0.3)
+      g.lead.t = FIRST
+    }
+  })
+
+  let P
+  function setup({ narrow }) {
+    P = narrow
+      ? { narrow, W: 350, H: 620, x0: 16, bp: 318 / 6018, r: 3.5, rows: [92, 232, 364], axis: { x: 76, w: 208, y: 440, end: 580, rows: [462, 504, 546] }, crowd: { cols: 28, dx: 11.45, dy: 25, y: 356 } }
+      : { narrow, W: 722, H: 470, x0: 18, bp: 410 / 6018, r: 4, rows: [96, 238, 378], axis: { x: 478, w: 178, y: 50, end: 432, rows: [96, 238, 378] }, crowd: { cols: 42, dx: 9.85, dy: 25, y: 352 } }
+    P.h = narrow ? 13 : 15
+    const step = P.r * 2 + 0.7
+    for (const g of GENES) {
+      // 겹치지 않게 위로 쌓는다
+      const swarm = (list, key) => {
+        const last = []
+        for (const m of list) {
+          const x = P.x0 + m.p * P.bp
+          let k = 0
+          while (last[k] !== undefined && x - last[k] < step) k++
+          last[k] = x
+          m[key] = k
+        }
+      }
+      swarm(g.marks, 'up')
+      swarm(g.marks.filter((m) => m.seen), 'down')
+    }
+    P.step = step
+  }
+  const axisX = (v) => P.axis.x + v * P.axis.w
+
+  function text(pen, s, x, y, { size = 12, weight = 400, color = INK, a = 1, align = 'left', style = '' } = {}) {
+    if (a <= 0) return
+    pen.font = `${style} ${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.textBaseline = 'middle'
+    pen.fillStyle = rgba(color, a)
+    pen.fillText(s, x, y)
+  }
+
+  /** 정지 표지 모양. hollow이면 테두리만 남는다. */
+  function stop(pen, x, y, r, a, hollow = 0) {
+    if (a <= 0) return
+    pen.beginPath()
+    for (let i = 0; i < 8; i++) {
+      const t = Math.PI / 8 + (i * Math.PI) / 4
+      pen.lineTo(x + r * 1.06 * Math.cos(t), y + r * 1.06 * Math.sin(t))
+    }
+    pen.closePath()
+    if (hollow < 1) {
+      pen.fillStyle = rgba(RED, a * (1 - hollow))
+      pen.fill()
+    }
+    if (hollow > 0) {
+      pen.strokeStyle = rgba(RED, a * hollow * 0.6)
+      pen.lineWidth = 1
+      pen.stroke()
+    }
+    if (hollow < 1) {
+      pen.fillStyle = `rgba(255,255,255,${a * (1 - hollow)})`
+      pen.fillRect(x - r * 0.55, y - r * 0.16, r * 1.1, r * 0.32)
+    }
+  }
+
+  function ribbon(pen, g, y, a, cut) {
+    if (a <= 0) return
+    const w = g.len * P.bp
+    pen.save()
+    pen.globalAlpha = a
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = 6
+    pen.shadowOffsetY = 2
+    pen.fillStyle = '#fff'
+    pen.fillRect(P.x0, y - P.h / 2, w, P.h)
+    pen.restore()
+    const ends = [0, ...g.joins, g.len]
+    for (let i = 1; i < ends.length; i++) {
+      const x = P.x0 + ends[i - 1] * P.bp
+      const wide = (ends[i] - ends[i - 1]) * P.bp
+      pen.fillStyle = rgba(TEAL, a * (i % 2 ? 0.92 : 0.72))
+      pen.fillRect(x, y - P.h / 2, wide, P.h)
+    }
+    if (cut && cut.a > 0) {
+      const x = P.x0 + cut.p * P.bp
+      pen.fillStyle = `rgba(222,228,228,${0.88 * cut.a})`
+      pen.fillRect(x, y - P.h / 2, P.x0 + w - x, P.h)
+    }
+  }
+
+  /** 서열을 읽는 사람들. 한 명이 750명을 대신한다. */
+  const PEOPLE = 125748
+  const FIGURES = Math.ceil(PEOPLE / 750)
+  function crowd(pen, time, L) {
+    const [from, to] = GENES[0].sift
+    const a = phase(time, from - 1.2, from - 0.4) * (1 - phase(time, 19, 19.6))
+    if (a <= 0) return
+    const read = clamp((time - from) / (to - from))
+    const { cols, dx, dy, y } = P.crowd
+    for (let i = 0; i < FIGURES; i++) {
+      const x = P.x0 + 5 + (i % cols) * dx
+      const top = y + Math.floor(i / cols) * dy
+      const k = read * FIGURES - i
+      const glow = read < 1 && k > 0 && k < 6
+      pen.fillStyle = glow ? rgba([232, 172, 32], a) : rgba(k > 0 ? TEAL : INK, a * (k > 0 ? 0.8 : 0.25))
+      pen.beginPath()
+      pen.arc(x, top, 2.7, 0, 7)
+      pen.fill()
+      pen.beginPath()
+      pen.roundRect(x - 3.6, top + 3.8, 7.2, 13, [3.4, 3.4, 1.5, 1.5])
+      pen.fill()
+    }
+    text(pen, L('서열을 읽은 사람', 'People read'), P.x0, y - 20, { size: 13, weight: 600, a })
+    pen.font = `600 13px ${P.font}`
+    text(pen, Math.round(read * PEOPLE).toLocaleString('en-US'), P.x0 + pen.measureText(L('서열을 읽은 사람', 'People read')).width + 7, y - 20, { size: 13, weight: 700, a })
+    text(pen, L('그림 하나가 750명', 'one figure = 750 people'), P.x0 + (cols - 1) * dx + 9, y - 20, { size: 11, a: 0.8 * a, align: 'right' })
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    P.font = view.font
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, P.W, P.H)
+
+    crowd(pen, time, L)
+
+    GENES.forEach((g, n) => {
+      const y = P.rows[n]
+      const a = n === 2 ? phase(time, SMALL, SMALL + 0.6) : phase(time, 0.1, 0.7)
+      if (a <= 0) return
+      const cut = n === 0 ? { p: g.lead.p, a: phase(time, FIRST + 0.7, FIRST + 1.2) * (1 - phase(time, g.rain[0] - 0.6, g.rain[0])) } : null
+      ribbon(pen, g, y, a, cut)
+      const closing = phase(time, g.sift[1] + 0.1, g.sift[1] + 0.9)
+
+      let rained = 0
+      let found = 0
+      for (const m of g.marks) {
+        const x = P.x0 + m.p * P.bp
+        const up = y - P.h / 2 - P.r - 2 - m.up * P.step
+        const u = (time - m.t) / 0.6
+        if (u <= 0) continue
+        rained++
+        const lead = m === g.lead ? 1 - phase(time, g.rain[0] - 0.9, g.rain[0] - 0.2) : 0
+        const r = mix(P.r, 9, lead)
+        // 사람에게서 찾은 변이는 유전자 아래로 내려가고 자리에는 테두리만 남는다. 끝까지 못 찾은 변이는 테두리가 된다.
+        const v = m.seen ? (time - m.met) / 0.7 : 0
+        stop(pen, x, mix(up - 44, up - lead * 7, phase(u, 0, 1)), r, a * clamp(u * 2.5), v > 0 ? 1 : m.seen ? 0 : closing)
+        if (v <= 0) continue
+        if (v > 0.5) found++
+        const glow = 1 - phase(v, 0.9, 1.6)
+        const dy = mix(up, y + P.h / 2 + P.r + 2 + m.down * P.step, phase(v, 0, 1))
+        if (glow > 0) {
+          pen.fillStyle = rgba(MARK, 0.9 * glow)
+          pen.beginPath()
+          pen.arc(x, dy, P.r + 3.5, 0, 7)
+          pen.fill()
+        }
+        stop(pen, x, dy, P.r, a)
+      }
+      // 이름과 개수
+      const top = y - (n === 2 ? 48 : 64)
+      text(pen, g.name, P.x0, top, { size: 14, weight: 600, a, style: 'italic' })
+      pen.font = `italic 600 14px ${P.font}`
+      const nx = P.x0 + pen.measureText(g.name).width + 12
+      const showExp = a * phase(time, g.rain[0], g.rain[0] + 0.4)
+      text(pen, L('기대', 'expected'), nx, top + 0.5, { size: 12, a: showExp })
+      pen.font = `400 12px ${P.font}`
+      text(pen, String(rained), nx + pen.measureText(L('기대', 'expected')).width + 5, top + 0.5, { size: 13, weight: 700, a: showExp })
+      const showObs = a * phase(time, g.sift[0], g.sift[0] + 0.4)
+      const oy = y + (n === 1 ? 62 : 31)
+      const ox = P.x0
+      text(pen, L('관찰', 'observed'), ox, oy, { size: 12, a: showObs })
+      pen.font = `400 12px ${P.font}`
+      text(pen, String(found), ox + pen.measureText(L('관찰', 'observed')).width + 5, oy, { size: 13, weight: 700, color: RED, a: showObs })
+    })
+
+    /* 관찰 ÷ 기대 */
+    const A = P.axis
+    const on = phase(time, GENES[0].score - 0.7, GENES[0].score - 0.1)
+    if (on <= 0) return
+    pen.fillStyle = `rgba(255,255,255,${0.75 * on})`
+    pen.fillRect(A.x - 6, A.y, 1.28 * A.w + 6, A.end - A.y)
+    pen.fillStyle = rgba(TEAL, 0.14 * on)
+    pen.fillRect(A.x, A.y, 0.35 * A.w, A.end - A.y)
+    pen.fillStyle = rgba(INK, 0.4 * on)
+    for (const v of [0, 1]) pen.fillRect(axisX(v) - 0.5, A.y, 1, A.end - A.y)
+    for (const v of [0, 0.35, 1]) text(pen, String(v), axisX(v), A.end + 11, { size: 11, a: 0.85 * on, align: 'center' })
+    text(pen, L('관찰 ÷ 기대', 'observed ÷ expected'), axisX(0.62), A.end + (P.narrow ? 27 : 27), { size: 12, weight: 600, a: on, align: 'center' })
+    text(pen, L('제약이 강함 (LOEUF < 0.35)', 'constrained (LOEUF < 0.35)'), A.x + (P.narrow ? 3 : 0), A.y - 10, { size: 11, color: TEAL, weight: 600, a: on })
+    GENES.forEach((g, n) => {
+      const y = A.rows[n]
+      const a = phase(time, g.score, g.score + 0.4)
+      if (a <= 0) return
+      if (P.narrow) text(pen, g.name, A.x - 12, y, { size: 12, weight: 600, a, align: 'right', style: 'italic' })
+      const mid = axisX(g.obs / g.exp)
+      const grow = phase(time, g.score + 0.4, g.score + 1.2)
+      const lo = mix(mid, axisX(g.lo), grow)
+      const hi = mix(mid, axisX(g.hi), grow)
+      pen.fillStyle = rgba(INK, a)
+      pen.fillRect(lo, y - 1, hi - lo, 2)
+      pen.beginPath()
+      pen.arc(mid, y, 4.5, 0, 7)
+      pen.fill()
+      const end = phase(time, g.score + 1.1, g.score + 1.5)
+      if (end > 0) {
+        pen.fillStyle = rgba(MARK, end)
+        pen.fillRect(hi - 3, y - 9, 6, 18)
+        pen.fillStyle = rgba(INK, end)
+        pen.fillRect(hi - 1, y - 9, 2, 18)
+        const right = g.hi > 0.7
+        text(pen, `LOEUF ${g.hi.toFixed(2)}`, right ? hi + 4 : hi + 8, y - (right ? 18 : 0), { size: 13, weight: 700, a: end, align: right ? 'right' : 'left' })
+      }
+    })
+  }
+
+  function caption(time, { L }) {
+    if (time < GENES[0].rain[0] - 0.4) return L('유전자 둘의 단백질 암호 부분이다. 정지 표지는 단백질을 도중에 끊는 LoF 변이 하나를 뜻한다.', 'The coding sequences of two genes. A stop sign is one loss-of-function (LoF) variant, which cuts the protein short.')
+    if (time < 10.4) return L('돌연변이율로 계산하면, 아무것도 걸러지지 않을 때 두 유전자에서 LoF 변이가 80개 남짓씩 나와야 한다.', 'Mutation rates predict just over 80 LoF variants in each gene if nothing removes them.')
+    if (time < 16.5) return L('사람 125,748명의 서열을 읽는다. 누군가에게서 찾은 변이는 유전자 아래로 내려온다.', 'Now read the genes of 125,748 people. Each variant that someone carries drops below its gene.')
+    if (time < 19.7) return L('ABCA8에서는 거의 다 찾았지만 SCN2A에서는 5개뿐이다. SCN2A의 나머지는 지닌 사람에게 해로워 다음 세대로 잘 전해지지 않은 것이다.', 'Nearly all turn up in ABCA8, but only 5 in SCN2A. The rest harm the people who carry them, so they are rarely passed on.')
+    if (time < SMALL) return L('관찰을 기대로 나누고 90% 신뢰 구간을 두른다. 구간의 위쪽 끝이 LOEUF이고, 값이 작을수록 LoF 변이를 견디지 못하는 유전자다.', 'Divide observed by expected and add a 90% confidence interval. Its upper end is LOEUF, and a low value means the gene does not tolerate LoF variants.')
+    return L('인슐린 유전자 INS는 짧아서 기대가 4개뿐이다. 하나만 관찰되었어도 구간이 넓으므로 제약이 강하다고 말할 수 없다.', 'The insulin gene INS is so short that only 4 are expected. Just one is observed, but the interval is wide, so we cannot call the gene constrained.')
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 620] : [722, 470]),
+    setup,
+    paint,
+    caption,
+    alt: ({ L }) => L('SCN2A는 LoF 변이 83개가 기대되지만 5개만 관찰되어 LOEUF가 0.13이다. ABCA8은 81개 가운데 80개가 관찰되어 1.19다. INS는 4개 가운데 1개가 관찰되었지만 구간이 넓어 1.17이다.', 'SCN2A has 83 expected and 5 observed loss-of-function variants, LOEUF 0.13. ABCA8 has 81 expected and 80 observed, LOEUF 1.19. INS has 4 expected and 1 observed, but its wide interval gives LOEUF 1.17.'),
+  })
+})()
+</script>
+</body>
+</html>
