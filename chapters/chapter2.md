@@ -302,6 +302,14 @@ Gene expression is fundamentally **stochastic** (random):
 
 **This variability isn't measurement error—it's biological reality!**
 
+<iframe src="../assets/animations/il2-in-every-cell.html" title="Animation: random transcription in forty T cells adds up to a distribution of IL2 mRNA counts" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+
+![Animation: random transcription in forty T cells adds up to a distribution of IL2 mRNA counts](../assets/animations/il2-in-every-cell.png)
+
+</iframe>
+
+**Animation: From random events in one cell to a distribution across cells**. *A simulation, not measured data. In a single T cell, the IL2 gene is on only while a transcription factor sits on its promoter, and each mRNA breaks down at its own random time, so the count rises and falls. Forty cells do the same thing out of step with one another. Lined up by mRNA count, the cells themselves form the distribution. Individual cells keep changing columns, but the broad spread remains.*
+
 The "true" expression of IL2 isn't a single number. It's a **probability distribution**:
 
 ![Distribution of IL2 expression across cells](../assets/figures/chapter2_il2_distribution.png)
@@ -574,6 +582,14 @@ Paths = 0
 **Likelihood = Number of ways this hypothesis could produce your observed data**
 
 More paths = more plausible!
+
+<iframe src="../assets/animations/counting-paths.html" title="Animation: nine globe tosses and the matching paths through three bags of marbles" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+
+![Animation: nine globe tosses and the matching paths through three bags of marbles](../assets/animations/counting-paths.png)
+
+</iframe>
+
+**Animation: Counting the paths toss by toss**. *Three of the bags are shown, each holding four marbles. At every toss, each surviving path splits into four, and only the branches whose marble matches the result go on. The all-water bag (p = 1.00) has the most paths after the first W, but the first L ends all of them. After nine tosses, 729 paths remain for p = 0.75 and 27 for p = 0.25. The spacing between paths is the same for every bag, so the height of each fan shows its likelihood.*
 
 ### Calculating the Posterior
 

@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Counting the paths that lead to the observed tosses</title>
+</head>
+<body>
+<noscript><img src="counting-paths.png" alt="Nine globe tosses and the number of matching paths through three marble bags" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * 2장. 우도는 그 가설이 관찰한 자료를 만들 수 있는 경로의 수이다.
+ *
+ * 지구본을 아홉 번 던져 W L W W W L W L W를 얻는다. 가설은 구슬 네 개가 든 주머니다. 한 번 던질 때마다
+ * 남은 경로가 구슬 네 개로 갈라지고, 관찰과 색이 맞는 가지만 살아남는다. 세로 간격은 모든 주머니에서 같으므로
+ * 부채의 높이가 곧 경로의 수다. 경로의 수는 코드에서 센다.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const MARK = [255, 205, 72]
+  const TEAL = [45, 106, 106]
+  const SEA = [92, 126, 178]
+  const LAND = [196, 176, 132]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  const TOSS = 'WLWWWLWLW'
+  // 손가락이 닿은 곳(경도, 위도). 아래 해안선으로 물과 땅을 확인한다.
+  const TOUCH = [[-150, 8], [20, 10], [-38, 22], [78, -22], [-112, -26], [-58, -10], [-165, 36], [96, 52], [-14, -22]]
+  const BAGS = [
+    { blue: 4, p: '1.00' },
+    { blue: 3, p: '0.75' },
+    { blue: 1, p: '0.25' },
+  ]
+  // 주머니마다, 던질 때마다 살아남는 가지의 수
+  for (const bag of BAGS) {
+    bag.ways = [...TOSS].map((x) => (x === 'W' ? bag.blue : 4 - bag.blue))
+    bag.total = bag.ways.reduce((list, w) => [...list, list[list.length - 1] * w], [1])
+  }
+
+  // 시각(초)
+  const AT = [3.4, 7.8, 12, 15.4, 18, 20, 22, 24, 26] // 지구본이 떨어지는 때
+  const END = 31
+  const HOP = [1.2, 1.2, 1.2, 1, 0.9, 0.8, 0.8, 0.8, 0.8]
+  const DETAIL = 4 // 이 횟수까지는 갈라진 구슬 네 개를 모두 보여 준다
+
+  // 단순하게 줄인 해안선(경도, 위도)
+  const COAST = [
+    [-17,15,-16,22,-10,30,-6,35,10,37,11,33,20,31,32,31,35,27,38,20,43,12,51,12,48,5,40,-3,40,-15,35,-20,33,-27,27,-34,18,-34,12,-17,13,-6,9,1,9,4,-8,4,-13,9],
+    [-9,37,-9,43,-1,44,-4,48,2,51,8,54,8,57,11,59,5,59,6,62,14,68,26,71,40,67,45,68,68,69,73,72,85,74,104,78,113,74,140,73,160,70,180,69,178,63,163,59,162,56,157,51,156,57,150,59,142,59,135,55,141,53,139,47,132,43,128,40,129,36,126,35,125,39,121,40,118,38,122,37,119,35,122,31,120,26,115,22,108,21,106,18,109,13,107,10,105,9,102,13,100,13,100,8,104,1,101,3,98,8,98,15,94,17,91,22,87,21,80,15,80,11,77,8,73,17,72,21,67,25,57,26,50,30,48,30,52,24,56,26,59,22,52,16,44,13,39,21,35,28,35,36,27,37,27,40,40,41,36,45,31,46,28,42,23,38,19,42,13,45,18,40,16,38,10,44,3,43,0,39,-5,36],
+    [-168,66,-156,71,-130,70,-115,68,-95,72,-82,68,-87,64,-94,60,-92,57,-82,55,-79,51,-78,58,-77,62,-70,61,-64,59,-56,52,-66,50,-60,46,-66,44,-70,42,-74,40,-76,35,-81,31,-80,25,-82,29,-90,30,-97,27,-97,21,-91,19,-87,21,-88,16,-83,15,-83,9,-78,9,-80,7,-86,11,-94,16,-105,20,-112,29,-114,31,-110,23,-117,33,-124,40,-124,48,-135,58,-150,60,-162,55,-158,58,-165,62],
+    [-78,9,-72,12,-62,10,-50,1,-35,-6,-39,-15,-41,-22,-48,-27,-54,-34,-62,-39,-66,-45,-68,-52,-74,-52,-73,-40,-71,-30,-70,-18,-76,-14,-81,-5,-78,2],
+    [114,-22,122,-18,130,-12,136,-12,140,-17,142,-11,146,-19,153,-26,150,-37,140,-38,131,-32,116,-35],
+    [-73,78,-55,82,-30,83,-18,78,-22,70,-42,60,-52,65,-55,70],
+    [-5,50,1,51,0,54,-3,58,-6,57,-4,54],
+    [130,32,136,34,141,36,142,42,145,43,141,45,139,38,132,35],
+    [109,1,117,7,118,1,115,-4,110,-2],
+    [95,5,104,-2,106,-6,101,-2],
+    [131,-1,141,-3,150,-10,143,-9,138,-8],
+    [49,-12,47,-25,44,-22,44,-16],
+    [173,-35,178,-38,172,-44,167,-46,172,-41],
+    [-180,-78,-150,-76,-120,-73,-90,-72,-62,-65,-60,-75,-30,-77,0,-70,30,-69,60,-67,90,-66,120,-66,150,-69,170,-72,180,-78],
+  ].map((flat) => {
+    // 가장자리에서 매끄럽게 잘리도록 점을 촘촘히 한다.
+    const pts = []
+    for (let i = 0; i < flat.length; i += 2) {
+      const j = (i + 2) % flat.length
+      const far = Math.hypot(flat[j] - flat[i], flat[j + 1] - flat[i + 1])
+      const n = Math.max(1, Math.ceil(Math.min(far, 200) / 6))
+      for (let k = 0; k < n; k++) pts.push([mix(flat[i], flat[j], k / n), mix(flat[i + 1], flat[j + 1], k / n)])
+    }
+    return pts
+  })
+  const isLand = ([x, y]) => COAST.some((ring) => ring.reduce((inside, [ax, ay], i) => {
+    const [bx, by] = ring[(i + 1) % ring.length]
+    return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !inside : inside
+  }, false))
+  TOUCH.forEach((spot, i) => {
+    if (isLand(spot) !== (TOSS[i] === 'L')) console.log('손가락 자리가 틀렸다', i, spot)
+  })
+
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    const W = narrow ? 350 : 722
+    const H = narrow ? 560 : 468
+    const x0 = narrow ? 66 : 122
+    const step = narrow ? 25.5 : 50.5
+    P = {
+      W, H, narrow, x0, step,
+      bagX: narrow ? 32 : 58,
+      bag: narrow ? 0.66 : 1,
+      globe: narrow ? 21 : 32,
+      row: narrow ? 58 : 56, // 지구본의 높이
+      tag: narrow ? 100 : 111, // 던진 결과의 높이
+      col: (k) => x0 + step * k, // k번째 던지기가 끝나는 자리
+      gap: narrow ? 13 : 16.5, // 가지 사이의 가장 넓은 간격
+    }
+  }
+
+  /** 세 주머니의 가운데 높이와 쓸 수 있는 높이. 경로가 끊긴 주머니는 자리를 내준다. */
+  function lanes(time) {
+    const give = phase(time, AT[2] - 1.4, AT[2] - 0.2)
+    const top = P.narrow ? 124 : 134
+    const room = P.H - top - (P.narrow ? 12 : 18)
+    const share = [mix(0.32, 0.17, give), mix(0.36, 0.6, give), mix(0.32, 0.23, give)]
+    let y = top
+    return share.map((s) => {
+      const lane = { y: y + (s * room) / 2, h: s * room - 12 }
+      y += s * room
+      return lane
+    })
+  }
+
+  /* ---- 그리는 도구 ---- */
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+  /** 구슬 하나. 파란 구슬이 물, 흰 구슬이 땅이다. */
+  function marble(pen, x, y, r, blue, alpha, ring = 0) {
+    if (alpha <= 0) return
+    pen.save()
+    pen.globalAlpha *= alpha
+    if (ring > 0) {
+      pen.fillStyle = rgba(MARK, ring)
+      pen.beginPath()
+      pen.arc(x, y, r + Math.min(3.2, 0.6 * r), 0, 6.2832)
+      pen.fill()
+    }
+    pen.fillStyle = blue ? rgba(SEA, 1) : '#fff'
+    pen.strokeStyle = blue ? 'rgba(52,80,126,0.9)' : rgba(INK, 0.55)
+    pen.lineWidth = Math.min(1, 0.22 * r)
+    pen.beginPath()
+    pen.arc(x, y, r, 0, 6.2832)
+    pen.fill()
+    pen.stroke()
+    if (r > 3) {
+      pen.fillStyle = blue ? 'rgba(255,255,255,0.45)' : 'rgba(38,56,58,0.1)'
+      pen.beginPath()
+      pen.arc(x - 0.32 * r, y - 0.34 * r, 0.26 * r, 0, 6.2832)
+      pen.fill()
+    }
+    pen.restore()
+  }
+
+  /** 끈으로 묶은 주머니. 안에 든 구슬 네 개가 비쳐 보인다. */
+  function sack(pen, x, y, s, blue, alpha) {
+    pen.save()
+    pen.globalAlpha *= alpha
+    pen.translate(x, y)
+    pen.scale(s, s)
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.24)'
+    pen.shadowBlur = 8
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#f3e9d6'
+    pen.beginPath()
+    pen.moveTo(-9, -25)
+    pen.bezierCurveTo(-34, -14, -37, 27, -20, 30)
+    pen.bezierCurveTo(-8, 33, 8, 33, 20, 30)
+    pen.bezierCurveTo(37, 27, 34, -14, 9, -25)
+    pen.bezierCurveTo(13, -31, 15, -36, 17, -39)
+    pen.bezierCurveTo(8, -35, -8, -35, -17, -39)
+    pen.bezierCurveTo(-15, -36, -13, -31, -9, -25)
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+    pen.strokeStyle = 'rgba(132,108,66,0.75)'
+    pen.lineWidth = 1.2
+    pen.stroke()
+    pen.strokeStyle = 'rgba(132,108,66,1)'
+    pen.lineWidth = 2.6
+    pen.beginPath()
+    pen.moveTo(-10, -25.5)
+    pen.quadraticCurveTo(0, -22.5, 10, -25.5)
+    pen.stroke()
+    ;[[-9.5, -4], [9.5, -4], [-9.5, 14.5], [9.5, 14.5]].forEach(([mx, my], i) => marble(pen, mx, my, 8, i < blue, 1))
+    pen.restore()
+  }
+
+  /** 해안선이 있는 지구본. lon, lat이 보는 쪽의 한가운데, 곧 손가락이 닿는 곳이다. */
+  function globe(pen, x, y, r, lon, lat, tilt) {
+    const rad = Math.PI / 180
+    const [sin, cos] = [Math.sin(lat * rad), Math.cos(lat * rad)]
+    pen.save()
+    pen.translate(x, y)
+    pen.shadowColor = 'rgba(28,52,56,0.3)'
+    pen.shadowBlur = 8
+    pen.shadowOffsetY = 3
+    pen.fillStyle = rgba(SEA, 1)
+    pen.beginPath()
+    pen.arc(0, 0, r, 0, 6.2832)
+    pen.fill()
+    pen.shadowColor = 'transparent'
+    pen.clip()
+    pen.rotate(tilt)
+    pen.fillStyle = rgba(LAND, 1)
+    pen.strokeStyle = 'rgba(120,100,60,0.6)'
+    pen.lineWidth = 0.6
+    for (const ring of COAST) {
+      let seen = false
+      const pts = ring.map(([a, b]) => {
+        const d = (a - lon) * rad
+        const cb = Math.cos(b * rad)
+        const sb = Math.sin(b * rad)
+        const z = sin * sb + cos * cb * Math.cos(d)
+        let px = cb * Math.sin(d)
+        let py = cos * sb - sin * cb * Math.cos(d)
+        if (z < 0) {
+          const n = Math.hypot(px, py) || 1
+          px = (px / n) * 1.02
+          py = (py / n) * 1.02
+        } else seen = true
+        return [px * r, -py * r]
+      })
+      if (!seen) continue
+      pen.beginPath()
+      pts.forEach((p, i) => pen[i ? 'lineTo' : 'moveTo'](...p))
+      pen.closePath()
+      pen.fill()
+      pen.stroke()
+    }
+    pen.rotate(-tilt)
+    const shade = pen.createRadialGradient(-0.35 * r, -0.4 * r, 0.1 * r, 0, 0, r)
+    shade.addColorStop(0, 'rgba(255,255,255,0.35)')
+    shade.addColorStop(0.55, 'rgba(255,255,255,0)')
+    shade.addColorStop(1, 'rgba(20,40,60,0.3)')
+    pen.fillStyle = shade
+    pen.fillRect(-r, -r, 2 * r, 2 * r)
+    pen.restore()
+  }
+
+  /** 던진 지구본. 앞 자리에서 튀어 올라 돌면서 다음 자리에 떨어진다. */
+  function toss(pen, time) {
+    const { globe: r, row, col, narrow } = P
+    let k = AT.findIndex((at, i) => time < at - HOP[i])
+    if (k < 0) k = AT.length
+    // 지금 날고 있는 던지기
+    const fly = AT.findIndex((at, i) => time >= at - HOP[i] && time < at)
+    const start = [col(0) - (narrow ? 20 : 34), row]
+    const spot = (i) => (i < 0 ? start : [col(i + 1), row])
+    const face = (i) => (i < 0 ? [10, 15] : TOUCH[i])
+    let x, y, lon, lat, tilt = 0
+    if (fly >= 0) {
+      const u = clamp((time - AT[fly] + HOP[fly]) / HOP[fly])
+      const [a, b] = [spot(fly - 1), spot(fly)]
+      x = mix(a[0], b[0], u)
+      y = row - (narrow ? 30 : 22) * 4 * u * (1 - u) * (narrow ? 0.9 : 1)
+      const [f, g] = [face(fly - 1), face(fly)]
+      const e = 1 - (1 - u) ** 1.6
+      lon = mix(f[0], g[0] + 360 * (g[0] > f[0] ? 1 : 2), e)
+      lat = mix(f[1], g[1], e) + 50 * Math.sin(Math.PI * e)
+      tilt = 0.7 * Math.sin(Math.PI * e)
+    } else {
+      const i = AT.filter((at) => time >= at).length - 1
+      ;[x, y] = spot(i)
+      ;[lon, lat] = face(i)
+      // 손가락이 닿은 곳
+      const on = i < 0 ? 0 : phase(time, AT[i], AT[i] + 0.15)
+      globe(pen, x, y, r, lon, lat, 0)
+      if (on > 0) {
+        const land = TOSS[i] === 'L'
+        pen.strokeStyle = rgba(MARK, on)
+        pen.lineWidth = narrow ? 2.4 : 3
+        pen.beginPath()
+        pen.arc(x, y, narrow ? 4.5 : 6.5, 0, 6.2832)
+        pen.stroke()
+        pen.fillStyle = land ? rgba(LAND, 1) : rgba(SEA, 1)
+      }
+      return
+    }
+    globe(pen, x, y, r, lon, lat, tilt)
+  }
+
+  /* ---- 갈라지는 경로 ---- */
+
+  /**
+   * 주머니 하나의 경로. done번까지 끝났고 grow만큼 다음 가지가 자랐다.
+   * 가지 높이는 끝에 있는 가지들의 한가운데이고, 끝의 간격은 모든 주머니에서 같다.
+   */
+  function paths(pen, bag, lane, time, spaceAt, spaceWide) {
+    const { col, narrow } = P
+    const n = AT.filter((at) => time >= at).length // 관찰한 던지기의 수
+    const dead = bag.total.findIndex((v) => v === 0)
+    const last = dead > 0 ? Math.min(n, dead) : n
+    if (!last) return
+    const k = last - 1 // 지금 자라는 단계의 앞 단계
+    const age = time - AT[k]
+    const detail = k < DETAIL && bag.total[k] <= 9
+    const live = bag.total[k + 1] > 0
+    // 갈라짐, 맞는 구슬 고르기, 맞지 않는 가지 지우기의 정도
+    const grow = phase(age, 0.1, detail ? 0.9 : 0.6)
+    const pick = detail ? phase(age, 1, 1.4) : 1
+    const drop = detail ? phase(age, k < 2 ? 1.9 : 1.6, k < 2 ? 2.8 : 2.3) : 1
+    const width = (list, j, to) => list.slice(j, to).reduce((a, b) => a * b, 1)
+    /** ways대로 갈라지고 끝의 간격이 space일 때 j단계 i번째 가지의 높이 */
+    const height = (ways, j, i, to, space) => {
+      const m = width(ways, j, to)
+      const all = width(ways, 0, to)
+      return ((i + 0.5) * m - all / 2) * space
+    }
+    const before = bag.ways.slice(0, k)
+    const wide = [...before, 4]
+    const after = bag.ways.slice(0, k + 1)
+    const s0 = spaceAt(k)
+    const s1 = spaceAt(k + 1)
+    const sw = spaceWide(k)
+    /** 앞 단계까지의 가지는 세 배치(전, 네 갈래, 남은 갈래) 사이를 옮겨 간다. */
+    const y = (j, i) => {
+      const a = height(before, j, i, k, s0)
+      const c = live ? height(after, j, i, k + 1, s1) : height(before, j, i, k, s0)
+      if (!detail) return lane.y + mix(a, c, grow)
+      return lane.y + mix(mix(a, height(wide, j, i, k + 1, sw), grow), c, drop)
+    }
+    const curve = (xa, ya, xb, yb) => {
+      const m = (xa + xb) / 2
+      pen.moveTo(xa, ya)
+      pen.bezierCurveTo(m, ya, m, yb, xb, yb)
+    }
+    const ended = dead > 0 && last === dead ? drop : 0
+    const INKED = 0.8
+    /** 선의 굵기는 그 단계 가지 사이의 간격에 맞춘다. 빽빽한 곳도 농도가 고르다. */
+    const thick = (gap) => Math.min(1.6, 0.6 * gap)
+    const span = Math.abs(y(k, bag.total[k] - 1) - y(k, 0)) + mix(s0, live ? s1 : s0, grow)
+    /** 빽빽한 단계에서는 앞 단계의 선을 옅게 이어 그려 갈라지는 자리가 비어 보이지 않게 한다. */
+    const carry = (j, to, gap) => {
+      if (gap > 2.6 || bag.total[j] < 2) return
+      const fade = pen.createLinearGradient(col(j), 0, Math.max(col(j) + 1, to), 0)
+      fade.addColorStop(0, rgba(TEAL, 0.62))
+      fade.addColorStop(1, rgba(TEAL, 0))
+      pen.strokeStyle = fade
+      pen.lineWidth = thick(span / bag.total[j])
+      pen.beginPath()
+      for (let i = 0; i < bag.total[j]; i++) {
+        pen.moveTo(col(j), y(j, i))
+        pen.lineTo(to, y(j, i))
+      }
+      pen.stroke()
+    }
+    /** 가지 사이가 화소보다 좁으면 선 대신 같은 농도의 면으로 칠한다. 선으로 그리면 물결무늬가 생긴다. */
+    const FINE = narrow ? 1.1 : 0.6
+    const block = (xa, xb, top, bottom, gap) => {
+      pen.fillStyle = rgba(TEAL, 0.6 * INKED)
+      pen.fillRect(xa, top - gap / 2, xb - xa, bottom - top + gap)
+    }
+    // 이미 살아남은 가지
+    for (let j = 1; j <= k; j++) {
+      pen.strokeStyle = rgba(TEAL, INKED * (1 - 0.65 * ended))
+      pen.lineWidth = bag.total[j] > 1 ? thick(span / bag.total[j]) : 1.6
+      pen.beginPath()
+      const w = bag.ways[j - 1]
+      if (w > 1 && span / bag.total[j] >= FINE) {
+        const kept = [pen.strokeStyle, pen.lineWidth]
+        carry(j - 1, mix(col(j - 1), col(j), 0.7), span / bag.total[j])
+        ;[pen.strokeStyle, pen.lineWidth] = kept
+        pen.beginPath()
+      }
+      const fine = span / bag.total[j]
+      if (bag.total[j] > 1 && fine < FINE) {
+        block(col(j - 1), col(j), y(j, 0), y(j, bag.total[j] - 1), fine)
+        continue
+      }
+      for (let i = 0; i < bag.total[j]; i++) curve(col(j - 1), y(j - 1, Math.floor(i / w)), col(j), y(j, i))
+      pen.stroke()
+    }
+    // 새로 갈라지는 가지
+    const x = col(k + 1)
+    const w = bag.ways[k]
+    const blueKept = TOSS[k] === 'W'
+    const xb = mix(col(k), x, grow)
+    if (detail) {
+      const r = Math.min(narrow ? 4.6 : 6, sw * 0.42)
+      for (let i = 0; i < bag.total[k]; i++)
+        for (let c = 0; c < 4; c++) {
+          const blue = c < bag.blue
+          const keep = blue === blueKept
+          const order = blueKept ? c : c - bag.blue
+          const ya = y(k, i)
+          const open = mix(ya, lane.y + height(wide, k + 1, 4 * i + c, k + 1, sw), grow)
+          const yb = keep ? mix(open, lane.y + height(after, k + 1, w * i + order, k + 1, s1), drop) : open
+          const show = keep ? 1 : 1 - drop
+          if (show <= 0) continue
+          pen.strokeStyle = keep ? rgba(TEAL, mix(0.45, INKED, pick)) : rgba(INK, 0.3 * show * (1 - 0.5 * pick))
+          pen.lineWidth = keep ? 1.6 : 1
+          pen.beginPath()
+          curve(col(k), ya, xb, mix(ya, yb, grow))
+          pen.stroke()
+          marble(pen, xb, mix(ya, yb, grow), mix(r, Math.min(narrow ? 4.6 : 6, s1 * 0.42), drop), blue, grow * (keep ? 1 : show * (1 - 0.55 * pick)), keep ? pick * (1 - drop) : 0)
+        }
+    } else if (live) {
+      if (w > 1 && s1 >= FINE) carry(k, mix(col(k), xb, 0.7), s1)
+      pen.strokeStyle = rgba(TEAL, INKED)
+      pen.lineWidth = thick(s1)
+      pen.beginPath()
+      const tips = bag.total[k + 1]
+      if (tips > 1 && s1 < FINE) block(col(k), xb, lane.y - ((tips - 1) / 2) * s1, lane.y + ((tips - 1) / 2) * s1, s1)
+      else for (let i = 0; i < tips; i++) {
+        const ya = y(k, Math.floor(i / w))
+        curve(col(k), ya, xb, mix(ya, lane.y + height(after, k + 1, i, k + 1, s1), grow))
+      }
+      pen.stroke()
+      if (s1 > 3) for (let i = 0; i < bag.total[k + 1]; i++) marble(pen, xb, mix(y(k, Math.floor(i / w)), lane.y + height(after, k + 1, i, k + 1, s1), grow), Math.min(4.6, s1 * 0.4), blueKept, grow)
+    }
+    // 끊긴 주머니
+    const tip = ended > 0 ? col(dead) - (narrow ? 14 : 30) : xb
+    const count = ended > 0 ? 0 : drop > 0.5 || !detail ? bag.total[last] : bag.total[k]
+    const known = k > 0 || drop > 0.5
+    if (known) {
+      const size = mix(narrow ? 15 : 17, narrow ? 17 : 23, phase(time, AT[8], AT[8] + 1) * (count > 0 ? 1 : 0))
+      const out = P.lang === 'ko' ? `경로 ${count}개` : `${count} ${count === 1 ? 'path' : 'paths'}`
+      const at = ended > 0 ? tip + (narrow ? 22 : 40) : xb + (narrow ? 7 : 13)
+      const shown = ended > 0 ? ended : detail ? 1 - phase(age, 0, 0.3) + drop : 1
+      if (narrow && !ended) {
+        text(pen, at, lane.y + 5, String(count), clamp(shown), { size, weight: 600, color: TEAL })
+      } else text(pen, at, lane.y + size * 0.35, out, clamp(shown), { size, weight: 600, color: ended > 0 ? INK : TEAL })
+    }
+  }
+
+  function paint(pen, time, view) {
+    P.font = view.font
+    P.lang = view.lang
+    const { W, H, narrow, bagX, bag: scale, tag, col } = P
+    const L = view.L
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    // 던진 결과
+    for (let k = 0; k < TOSS.length; k++) {
+      const on = phase(time, AT[k] + 0.05, AT[k] + 0.35)
+      const x = col(k + 1)
+      const r = narrow ? 9.5 : 11.5
+      const water = TOSS[k] === 'W'
+      if (on <= 0) {
+        pen.strokeStyle = rgba(INK, 0.18)
+        pen.lineWidth = 1
+        pen.beginPath()
+        pen.arc(x, tag, r, 0, 6.2832)
+        pen.stroke()
+        continue
+      }
+      pen.fillStyle = `rgba(255,205,72,${0.9 * motion.flash(time, AT[k], 2.6)})`
+      pen.beginPath()
+      pen.arc(x, tag, r + 4, 0, 6.2832)
+      pen.fill()
+      marble(pen, x, tag, r, water, on)
+      text(pen, x, tag + 4.4, TOSS[k], on, { size: narrow ? 11.5 : 13, weight: 600, align: 'center', color: water ? [255, 255, 255] : INK })
+    }
+    toss(pen, time)
+    const key = narrow ? 11 : 12
+    text(pen, narrow ? 8 : 18, tag - (narrow ? 4 : 13), L('W 물', 'W water'), 0.9, { size: key, weight: 600, color: SEA })
+    text(pen, narrow ? 8 : 18, tag + (narrow ? 10 : 3), L('L 땅', 'L land'), 0.9, { size: key, weight: 600 })
+
+    // 끝의 간격은 자리가 허락하는 만큼 넓게 잡되 모든 주머니에 똑같이 쓴다.
+    const rows = lanes(time)
+    const fit = (counts) => Math.min(P.gap, ...counts.map((c, b) => (c > 1 ? rows[b].h / c : 99)))
+    const spaceAt = (j) => fit(BAGS.map((bag) => bag.total[j]))
+    const spaceWide = (j) => fit(BAGS.map((bag) => (bag.total[j] <= 9 ? 4 * bag.total[j] : bag.total[j + 1])))
+    BAGS.forEach((bag, b) => {
+      const come = phase(time, 0.2 + 0.35 * b, 0.8 + 0.35 * b)
+      const gone = bag.total[9] ? 0 : phase(time, AT[1] + 2, AT[1] + 2.8)
+      paths(pen, bag, rows[b], time, spaceAt, spaceWide)
+      sack(pen, bagX, rows[b].y - (narrow ? 4 : 5), scale * mix(1, 0.78, gone) * mix(0.8, 1, come), bag.blue, come * mix(1, 0.5, gone))
+      text(pen, bagX, rows[b].y + mix(narrow ? 31 : 43, narrow ? 27 : 36, gone), `p = ${bag.p}`, come * mix(1, 0.6, gone), { size: narrow ? 11.5 : 13, weight: 600, align: 'center' })
+    })
+  }
+
+  function caption(time, view) {
+    const L = view.L
+    if (time < AT[0]) return L('주머니 하나가 가설 하나이다. 파란 구슬은 물, 흰 구슬은 땅이고, p는 물의 비율이다.', 'Each bag is one hypothesis about Earth. Blue marbles are water, white marbles are land, and p is the share of water.')
+    if (time < AT[1]) return L('지구본의 손가락이 물에 닿았다. 구슬 네 개 가운데 파란 구슬로 가는 경로만 이 결과를 만들 수 있다.', 'The finger lands on water. Of the four marbles in each bag, only the blue ones give a path that matches.')
+    if (time < AT[2]) return L('이번에는 땅이다. 파란 구슬만 든 주머니는 땅을 만들 수 없으므로 경로가 모두 끊긴다.', 'Now it lands on land. The bag with only blue marbles cannot produce land, so all its paths end.')
+    if (time < AT[8] + 0.8) return L('던질 때마다 남은 경로가 다시 갈라지고, 관찰과 맞는 가지만 이어진다.', 'With every toss, each surviving path splits again, and only the branches that match the result go on.')
+    return L('아홉 번의 결과를 만드는 경로가 p = 0.75에는 729개, p = 0.25에는 27개이다. 이 경로의 수가 우도의 크기를 정한다.', 'The same nine tosses can arise in 729 ways if p = 0.75, but in only 27 ways if p = 0.25. This count of paths sets the likelihood.')
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: (view) => (view.narrow ? [350, 560] : [722, 468]),
+    setup,
+    paint,
+    caption,
+    alt: (view) => view.L('지구본을 아홉 번 던지는 동안 구슬 주머니 세 개에서 관찰과 맞는 경로가 갈라져 각각 0개, 729개, 27개가 되는 애니메이션', 'Animation: as a globe is tossed nine times, the paths that match the results branch out from three marble bags and end at 0, 729 and 27'),
+  })
+})()
+</script>
+</body>
+</html>
