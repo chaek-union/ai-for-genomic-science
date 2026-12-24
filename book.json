@@ -1,5 +1,8 @@
 {
     "title": "AI for Genomic Science",
     "root": ".",
-    "cover": "assets/figures/front-cover.jpg"
+    "cover": {
+        "en": "assets/ai-for-genomic-science-cover-en.png",
+        "ko": "assets/ai-for-genomic-science-cover-ko.png"
+    }
 }
