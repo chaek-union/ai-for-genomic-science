@@ -1,8 +1,8 @@
 # AI for Genomic Science
 
-Welcome to **AI for Genomic Science**
+Author: [Joon-Yong An, Korea University](https://joonanlab.github.io/team/)
 
-Author: [*Joon-Yong An*, Korea University](https://joonanlab.github.io/team/)
+*Last updated: December 24, 2026*
 
 ![Front cover of AI for Genomic Science](assets/ai-for-genomic-science-cover-en-v2.png)
 
@@ -37,21 +37,6 @@ Math concepts are explained in dedicated **Math Boxes** with concrete biological
 ### Real Case Studies
 
 Learn from peer-reviewed research papers and real genomic datasets—from rare-disease variant triage and deep-intronic splicing diagnosis to single-cell atlases and virtual-cell benchmarks.
-
----
-
-## What You Will Learn
-
-By the end of this book, you will be able to:
-
-- Understand the fundamental concepts of machine learning, Bayesian inference, and deep learning
-- Explain how AI methods predict the functional effects of coding and non-coding genetic variants
-- Use pretrained genomic models to analyze DNA and RNA sequences
-- Interpret results from tools such as CADD, REVEL, DeepSEA, BPNet, Enformer, SpliceAI, and DNABERT
-- Understand how language models and state-space architectures process long genomic sequences
-- Analyze single-cell omics datasets and critically evaluate single-cell foundation models
-- Assess evaluation traps and experimental validation loops in genomic AI literature
-- Write basic Python code for bioinformatics analyses
 
 ---
 
@@ -147,6 +132,6 @@ See how AI resolves cellular heterogeneity at single-cell resolution, powers sin
 
 ## License
 
-This book is licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). You may share and adapt it for non-commercial purposes if you give credit. Commercial use is not permitted. See [LICENSE](LICENSE) for details.
+This book is licensed under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). You may share it for non-commercial purposes if you give credit, without distributing modified versions. Commercial use and distribution of derivative works are not permitted. See [LICENSE](LICENSE) for details.
 
 Figures and other material from third parties keep their original licenses, as noted in their captions.
