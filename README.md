@@ -4,7 +4,7 @@ Welcome to **AI for Genomic Science**
 
 Author: [*Joon-Yong An*, Korea University](https://joonanlab.github.io/team/)
 
-![Front cover of AI for Genomic Science](assets/ai-for-genomic-science-cover-en.png)
+![Front cover of AI for Genomic Science](assets/ai-for-genomic-science-cover-en-v2.png)
 
 ---
 
