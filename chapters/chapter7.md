@@ -1,132 +1,26 @@
 # Chapter 7: Machine Learning Ensemble Methods for Variant Interpretation
 
-**[Interactive: Chapter 7](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter7.html)**
-
-It is 2 PM on a Tuesday, and the weekly lab meeting has turned into a heated debate. A graduate student is presenting a rare variant in *SCN1A* — a sodium channel gene associated with epilepsy — found in a patient with developmental delays and uncontrolled seizures. She pulls up the prediction scores on the projector, and the room erupts.
-
-"SIFT says it's tolerated."
-
-"But PolyPhen says probably damaging — score of 0.89!"
-
-"The CADD score is only 12. That's below the usual cutoff of 15."
-
-"Wait — look at the conservation track. This residue is in a highly constrained region. PhyloP is 4.7."
-
-"It's a leucine-to-proline substitution in a transmembrane helix. Prolines are helix breakers. Does anyone's structural predictor have an opinion?"
-
-"It appears once in gnomAD out of 125,000 alleles. That's rare, but not absent."
-
-The PI leans back in her chair and looks at the ceiling. "So we have four tools, three contradictory opinions, one structural concern, and a frequency that proves nothing either way. Which do we trust?" A silence settles over the room.
-
-This is the variant interpretation problem at its most honest — and it plays out in research labs and clinical genetics programs every day. No single tool commands enough authority to close the debate, because each tool was built to capture a different signal, each has its own blind spots, and the signals themselves sometimes point in opposite directions. What the field needed was not yet another individual tool, but a principled way to combine them. This chapter is about how machine learning ensemble methods provide exactly that.
+[Interactive: Chapter 7](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter7.html)
 
 ---
 
-## The Biological Challenge
+At 2 PM on a Tuesday, Dr. Sarah An's clinical genomics lab is reviewing a rare missense variant in *SCN1A*—a voltage-gated sodium channel gene linked to severe pediatric epilepsy—identified in a child with developmental delay and refractory seizures. The substitution is `ENST00000674923.1:c.434T>C` (`p.Met145Thr`, GRCh38 `chr2:166,056,450 A>G`), replacing a hydrophobic methionine with a polar threonine inside the first transmembrane helix of repeat I (segment S1, residues 129–146). When the fellow projects the single-tool annotations on the screen, the scores pull the group in conflicting directions. Nucleotide conservation is extreme (`phyloP100way = 9.12`, `phastCons100way = 1.00`), and the allele is completely absent from 1,456,296 exome chromosomes in gnomAD v4. SIFT scores the substitution at `0.00` (deleterious) but attaches a low-confidence alignment diversity warning. PolyPhen-2 lands at `0.702` ("possibly damaging"), squarely inside its gray zone below the high-confidence `0.909` HumVar threshold. Because each single-axis tool captures only one slice of biology and carries its own calibration quirks, manual eyeballing leaves clinicians uncertain how much weight to assign each score. Combining complementary signals through machine learning ensembles—and later through self-supervised and weakly supervised deep models—gives the lab a quantitative score (`CADD = 27.2`, `REVEL = 0.956`) grounded in statistical training.
 
-Genetic variant interpretation faces a fundamental problem: no single feature perfectly predicts functional impact. Conservation matters, but not all conserved positions are functionally critical. Predicted protein changes matter, but not all amino acid substitutions affect function. Allele frequency matters, but rare variants aren't always disorder-causing.
+## The biological challenge of multi-signal variant integration
 
-In Chapter 6, we explored individual prediction tools—each capturing one aspect of variant biology. But variants are complex, multifaceted entities. A variant in a highly conserved residue might still be neutral if it preserves chemical properties. A variant at a poorly conserved position might still have functional impact if it disrupts a critical binding site.
+No single evolutionary or structural feature separates pathogenic from benign variants across the entire genome. Cross-species conservation detects purifying selection in ancient enzymes and ion channels yet misses recent primate regulatory elements and rapidly evolving domains. Structural predictors locate catalytic-pocket clashes yet lose resolution inside intrinsically disordered regions lacking experimental coordinates. Population allele frequency eliminates common neutral polymorphisms yet cannot by itself distinguish a novel pathogenic mutation from the tens of thousands of ultra-rare benign mutations carried by every healthy person. Meanwhile, single-axis tools exhibit predictable statistical trade-offs: SIFT yields conservative alignments that miss subtle structural perturbations, whereas PolyPhen-2 HumDiv trades higher false-positive rates for greater sensitivity. Across 4.5 to 5.0 million variants in a whole genome—or 20,000 to 30,000 exonic variants in a clinical exome—reconciling dozens of overlapping annotations by hand is infeasible and irreproducible. Machine learning ensemble methods formalize that integration by learning feature weights, nonlinear interactions, and calibrated scores across thousands to millions of labeled or evolutionarily simulated variants. The sections below examine three generations of variant effect prediction: feature-integration models (CADD v1.0 through v1.7 and DANN), supervised and unsupervised meta-predictors (MetaLR, MetaSVM, Eigen, and REVEL), and modern deep evolutionary and structural models (EVE, ESM1b, PrimateAI-3D, AlphaMissense, CPT-1, and popEVE), alongside the benchmark circularity pitfalls and ClinGen clinical calibration frameworks governing their real-world use.
 
-**Why we can't just pick the "best" tool:**
+## 7.1 Ensemble learning and error reduction
 
-First, there is no single "best" tool. Different tools excel at different tasks:
-- Conservation scores work well for ancient, slowly-evolving proteins
-- Functional predictors work well for enzymes and structured domains
-- Population frequencies work well for common variants but are unreliable for rare ones
-- Splicing predictors work well near exon-intron boundaries but nowhere else
+### 7.1.1 Complementary signals and variance reduction
 
-Second, the scale of the problem is enormous. Whole-genome sequencing identifies 4-5 million variants per person. Whole-exome sequencing still yields 20,000-30,000 variants. Even after filtering to coding variants in known disorder genes, hundreds of candidates remain.
+Combining independent estimators reduces prediction error whenever individual models make partially uncorrelated mistakes, a statistical property familiar from aggregating multiple expert measurements of an unknown physical quantity. Suppose predictor A captures 70% of truly damaging variants at a 20% false-positive rate because it emphasizes deep sequence conservation, while predictor B captures 65% at a 10% false-positive rate because it emphasizes protein core packing. Relying solely on predictor A discards structural context. Learning a joint decision boundary over both outputs separates concordant damaging calls, concordant benign calls, and discordant edge cases where one signal is informative and the other is noisy. In genomic variant interpretation, historical ensemble methods fall into two main architectural families before the arrival of end-to-end protein and genomic foundation models. Feature-integration ensembles such as CADD (linear SVM in v1.0, L2-regularized logistic regression in v1.1–v1.7) and DANN (deep neural network) ingest raw nucleotide, conservation, transcript, and epigenomic annotations directly and learn feature weights from evolutionary training proxies. Meta-predictors such as MetaLR, MetaSVM, Eigen, and REVEL treat existing variant predictors as input features and combine their scores via logistic regression, support vector machines, spectral decomposition, or random forests. Comparing both families reveals how training-label selection—evolutionary proxies, curated clinical databases, or unsupervised statistics—shapes downstream generalization and circularity risk far more strongly than model complexity alone.
 
-Third, individual tools make errors in predictable patterns. SIFT tends to be conservative (fewer false positives but more false negatives). PolyPhen-2 tends to be aggressive (fewer false negatives but more false positives). Understanding and compensating for these systematic biases requires analyzing thousands of validated examples—a job for machine learning.
+## 7.2 CADD: combined annotation dependent depletion
 
-**The computational solution:** Instead of choosing one tool or manually weighing evidence, we can train machine learning models to automatically:
-- Learn which features are most informative
-- Learn when each tool can be trusted
-- Combine multiple weak signals into strong predictions
-- Adapt to different variant types (missense, splice, regulatory)
-- Continuously improve as more validated examples become available
+### 7.2.1 Proxy-neutral evolutionary training and avoided frequency circularity
 
-This approach, called **ensemble learning**, treats each prediction tool as a "voter" in a committee. Think of it like a scientific panel review—no single reviewer decides; the committee vote reduces individual bias. The machine learning model learns how much weight to give each voter, under what circumstances, and how to combine their votes into a final prediction. The result: predictions that are more accurate than any single tool alone.
-
----
-
-## Learning Objectives
-
-By the end of this chapter, you will be able to:
-
-- [ ] Explain the concept of ensemble learning and why it improves variant prediction
-- [ ] Describe how CADD integrates 63 annotations into a single deleteriousness score
-- [ ] Understand the difference between linear models (CADD) and neural networks (DANN)
-- [ ] Compare meta-predictors (MetaLR, MetaSVM) that combine existing tools
-- [ ] Evaluate the specialized design of REVEL for rare missense variants
-- [ ] Interpret ensemble scores in clinical contexts and understand their limitations
-- [ ] Apply ensemble methods to prioritize variants in whole-exome sequencing data
-
----
-
-## 7.1 The Wisdom of Crowds: Why Ensemble Learning Works
-
-Imagine you're trying to estimate the weight of a large pumpkin at a county fair. You could:
-1. Ask one expert judge
-2. Ask multiple people and take the average
-3. Ask multiple people, but weight experts' guesses more heavily
-
-Option 3 is ensemble learning. Even if no single person knows the exact weight, combining many estimates—especially when you know who tends to overestimate or underestimate—often gives very accurate results.
-
-The same principle applies to variant prediction. We have dozens of "expert judges" (prediction tools), each with its own strengths and biases. Ensemble methods learn to combine them optimally.
-
-### 7.1.1 The Value of Combination
-
-Consider a simple example. Tool A correctly identifies 70% of variants with functional impact but has a 20% false positive rate. Tool B correctly identifies 65% but has only a 10% false positive rate. If you simply pick the "better" tool (A), you miss opportunities:
-
-- When A and B both predict functional impact → very likely true
-- When A predicts impact but B doesn't → less certain
-- When neither predicts impact → very likely neutral
-- When B predicts impact but A doesn't → might be worth investigating
-
-An ensemble method can learn these patterns from thousands of validated examples, automatically discovering the best way to combine tools.
-
-### 7.1.2 Three Types of Ensemble Methods
-
-**1. Feature Integration (CADD)**  
-Combines raw features (conservation scores, frequencies, structural predictions) directly. The model learns which features matter and how to weight them. Think of this as giving the model the raw ingredients and letting it learn the recipe.
-
-**2. Meta-Prediction (MetaLR, MetaSVM, REVEL)**  
-Combines outputs from existing prediction tools. Instead of learning from raw features, these models learn from what other tools predict. Think of this as combining expert opinions.
-
-**3. Neural Network Ensembles (DANN)**  
-Uses neural networks instead of linear models to capture complex, nonlinear relationships between features. Can learn interactions between features that linear models miss.
-
-Each approach has trade-offs in interpretability, computational cost, and accuracy. We'll explore each in detail.
-
----
-
-## 7.2 CADD: Combined Annotation Dependent Depletion
-
-CADD (pronounced "cad") was one of the first successful ensemble methods for variant interpretation. Published in 2014 and continuously updated, CADD scores are now among the most widely used in clinical genetics.
-
-### 7.2.1 The Core Idea
-
-CADD asks a clever question: **How different is this variant from what we'd expect to see in typical human genetic variation?**
-
-The reasoning: variants that cause disorders are rare in the population precisely because natural selection removes them. If we can quantify how "unusual" a variant is compared to common variation, we can estimate its likelihood of having functional impact.
-
-CADD doesn't directly predict "disorder-causing" vs "neutral." Instead, it predicts "looks like common variants" vs "looks like rare, selected-against variants." This subtle difference makes CADD applicable across many contexts.
-
-### 7.2.2 Training Strategy
-
-CADD uses a clever training approach:
-
-**Positive examples (variants likely to be selected against):**
-- Simulated de novo mutations (randomly generated variants that haven't been through natural selection yet)
-- These represent what the genome would look like without selective pressure
-
-**Negative examples (variants tolerated by selection):**
-- Common variants from population databases (allele frequency > 1%)
-- These passed through generations of selection, so they're probably neutral
-
-The model learns to distinguish "looks like it hasn't been filtered by selection" (potentially functional) from "looks like it survived selection" (probably neutral).
+Combined Annotation Dependent Depletion (CADD; Kircher et al., 2014; Rentzsch et al., 2019; Schubach et al., 2024) solved a central problem in genomic machine learning: curated clinical databases like ClinVar and HGMD are tiny, heavily biased toward well-studied coding genes, and nearly empty in noncoding DNA. CADD therefore avoids clinical pathogenicity labels during training and constructs two massive genome-wide training classes directly from evolutionary divergence. The proxy-neutral ("observed") class consists of approximately 14.7 to 15 million human-lineage-derived alleles that became fixed or nearly fixed in modern humans (derived allele frequency ≥95% in human populations, with fewer than 5% still polymorphic in 1000 Genomes) relative to the inferred human–chimpanzee/ape ancestral sequence reconstructed from Ensembl EPO MSAs. Because these substitutions arose on the human branch and swept to fixation across the species, purifying selection filtered out strongly deleterious changes before they could fix. The contrast ("simulated") class consists of an equal number of de novo variants simulated under an empirical mutation model that accounts for CpG hypermutability, local sequence context, and regional mutation rate variations without any selective filter. Training a classifier to distinguish simulated unfiltered mutations from fixed human-derived alleles lets CADD score every one of the ~9 billion possible single-nucleotide substitutions and tens of millions of indels across coding and noncoding DNA alike. Crucially, CADD excludes variant-level human population allele frequency from its input features. That exclusion enables scoring novel mutations unseen in population catalogs without double-counting allele-frequency rules during clinical interpretation (Kircher et al., 2014; Schubach et al., 2024).
 
 <iframe src="../assets/animations/cadd-training.html" title="How CADD learns from common and simulated variants" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
@@ -134,297 +28,55 @@ The model learns to distinguish "looks like it hasn't been filtered by selection
 
 </iframe>
 
-The animation follows both training sets with simulated data. On the left, chromosomes are copied from one generation to the next, and mutations that damage conserved positions are lost along the way. The variants that become common are therefore rare in exons, while the simulated mutations land on exons as often as anywhere else. On the right, each variant is placed by two of its annotations, and the model learns the straight boundary that best separates the two sets. The two sets overlap because many simulated mutations are harmless, so the score measures how far a variant lies on the simulated side. It is not a verdict on disease.
+*Animation: Schematic illustration of CADD's selection-contrast logic on a simplified two-feature population simulation. In actual CADD training, the selection-filtered class consists of ~14.7–15 million human-lineage-derived alleles fixed or nearly fixed in humans (derived allele frequency ≥95%) relative to the human–ape ancestor, contrasted against context-matched simulated de novo mutations across hundreds of expanded genomic features.*
 
-### 7.2.3 The 63 Annotations
+### 7.2.2 Annotations, model evolution from v1.0 to v1.7, and Phred scaling
 
-CADD integrates 63 different features across multiple categories:
-
-**Sequence Conservation (15 annotations)**
-- PhyloP scores at different evolutionary depths (vertebrate, mammal, primate)
-- PhastCons conservation
-- GERP scores
-- These capture how much the position is conserved across species
-
-**Functional Predictions (12 annotations)**
-- SIFT scores
-- PolyPhen-2 scores
-- Predicted protein structure changes
-- Changes in predicted protein stability
-- These estimate direct functional effects
-
-**Regulatory Annotations (20 annotations)**
-- Overlap with DNase hypersensitive sites
-- Overlap with transcription factor binding sites
-- Histone modification patterns (H3K4me1, H3K4me3, H3K27ac, etc.)
-- CpG islands
-- These identify variants in regulatory regions
-
-**Transcript Annotations (8 annotations)**
-- Gene model information
-- Exon/intron boundaries
-- Distance to splice sites
-- Predicted splicing changes
-- These provide genomic context
-
-**Population Genetics (8 annotations)**
-- Local nucleotide diversity
-- Background selection statistics
-- Recombination rates
-- These capture regional genetic variation patterns
-
-CADD doesn't just use these 63 features—it learns their relative importance from data.
-
-### 7.2.4 The Model
-
-CADD uses a linear classifier that learns weights for each feature and combines them into a final score. You can think of this as a weighted vote: each of the 63 features casts a "vote," and CADD learns how much to trust each voter.
+In its original release (CADD v1.0; Kircher et al., 2014), the feature matrix combined 63 distinct genomic annotations spanning phylogenetic conservation (phyloP, phastCons, GERP++ across primate, mammalian, and vertebrate trees), Variant Effect Predictor (VEP) transcript consequences, protein-level scores (SIFT, PolyPhen-2, Grantham), ENCODE chromatin and transcription factor tracks, splice-site proximity, and regional sequence-context statistics. Those 63 annotations were expanded via one-hot encoding, missingness indicators, and pairwise interaction terms into 949 numeric model features averaged across 10 linear Support Vector Machines (SVMs). Beginning with CADD v1.1 and continuing through v1.7 (Rentzsch et al., 2019; Schubach et al., 2024), the model architecture moved from linear SVMs to L2-regularized logistic regression over consequence-crossed interaction features, which runs faster, calibrates probabilities cleanly, and preserves per-feature interpretability. CADD v1.7 (Schubach et al., 2024) substantially modernized the feature set to more than 100 annotations by integrating deep-learning outputs directly as features. New inputs include zero-shot ESM-1v protein language model scores (covering missense variants, in-frame indels, and stop-gains), RegSeq regulatory convolutional neural network predictions (matching Enformer accuracy on MPRA benchmarks at a fraction of the computational cost), Zoonomia 241-mammal phyloP conservation, APARENT2 3′UTR polyadenylation scores (raising 3′UTR average precision from `0.105` to `0.381`), and Roulette local mutability estimates. Those additions lifted ProteinGym deep mutational scanning Spearman correlation from `0.217` to `0.250` and ClinVar AUROC to `0.982` (Schubach et al., 2024). Applied to Dr. Sarah An's verified *SCN1A* variant (`ENST00000674923.1:c.434T>C`, `p.Met145Thr`, GRCh38 `chr2:166,056,450 A>G`, domain I S1 transmembrane helix), CADD assigns a Phred score of `27.2`, placing it in the top ~0.19% of all possible human single-nucleotide substitutions. Positive feature contributions come from extreme vertebrate and mammalian conservation (`phyloP100way = 9.12`, `phastCons100way = 1.00`), deleterious amino acid consequence in a transmembrane helix (`SIFT = 0.00`, `PolyPhen-2 = 0.702`), and canonical transcript context—with zero contribution from gnomAD allele frequency, because CADD deliberately omits variant population frequency from its feature matrix. Even at `CADD = 27.2`, Phred ranks remain continuous indices on a genome-wide scale: roughly 74% of all possible missense substitutions score below `20`, while roughly 76% of substitutions scoring `≥ 20` are noncoding (Kircher et al., 2014), so clinical interpretation combines CADD with gene-level constraint, segregation, and ClinGen-calibrated thresholds.
 
 > **[Optional: The Math]**
 >
-> CADD uses a **Support Vector Machine (SVM)** — a type of linear classifier. An SVM learns weights (*w*) for each feature (*x*) and combines them:
+> CADD v1.0 trained a linear Support Vector Machine over its expanded feature vector $\mathbf{x}$ (949 features derived from 63 annotations, including interaction terms), computing a raw decision value $z = \mathbf{w}^\top \mathbf{x} + b$. From CADD v1.1 through v1.7, the model uses L2-regularized logistic regression over expanded annotations and consequence-crossed interaction features, estimating the posterior probability that a variant belongs to the simulated unfiltered class:
 >
-> score = *w*₁*x*₁ + *w*₂*x*₂ + ... + *w*₆₃*x*₆₃ + *b*
+> $$P(\text{simulated} \mid \mathbf{x}) = \frac{1}{1 + \exp\!\bigl(-(\mathbf{w}^\top \mathbf{x} + b)\bigr)}$$
 >
-> Where *x*ᵢ are the 63 feature values, *w*ᵢ are learned weights (positive weights increase the score; negative weights decrease it), and *b* is a bias term. For example, if PhyloP conservation is *x*₁ = 5.2 and its learned weight is *w*₁ = 0.3, it contributes 0.3 × 5.2 = 1.56 to the final score.
+> Raw scores $z$ for all ~9 billion possible GRCh38 SNVs are then ranked and transformed onto a Phred-like logarithmic scale:
+>
+> $$\text{CADD}_{\text{Phred}} = -10 \log_{10}\!\left(\frac{\text{rank}}{N_{\text{total}}}\right)$$
+>
+> A Phred score of `10` corresponds to the top 10% most deleterious substitutions genome-wide, `20` to the top 1%, `30` to the top 0.1%, and `40` to the top 0.01%.
 
-### 7.2.5 CADD Scores: Interpretation
+## 7.3 DANN: nonlinear feature integration
 
-CADD outputs scores on a **phred-like scale**:
-- CADD = 10 → variant is in the top 10% of deleteriousness (one in 10)
-- CADD = 20 → top 1% (one in 100)
-- CADD = 30 → top 0.1% (one in 1,000)
-- CADD = 40 → top 0.01% (one in 10,000)
+Linear and logistic models capture feature interactions only when researchers explicitly engineer pairwise cross-terms. Deep Annotation of geNetic variatioN (DANN; Quang et al., 2015) tested whether a multilayer neural network could learn nonlinear feature interactions automatically from the exact same 949 expanded input features and fixed-versus-simulated training labels constructed for CADD v1.0. DANN used a feedforward architecture containing three hidden layers of 1,000 hyperbolic tangent (`tanh`) units each with `0.1` dropout regularization, initialized via stacked denoising autoencoders before supervised fine-tuning. On CADD's own held-out test set separating simulated de novo variants from fixed human-lineage-derived alleles, classification accuracy rose from `58.2%` for the linear SVM and `59.8%` for logistic regression to `66.1%` for DANN—roughly a 19% relative reduction in classification error and a 14% relative gain in AUROC (Quang et al., 2015). That jump confirmed that nonlinear cross-annotation interactions carry real evolutionary signal in tabular genomic data. Subsequent independent clinical benchmarking told a more cautionary story, however: on held-out ClinVar missense variants in Ioannidis et al. (2016), DANN scored AUROC `0.833`, trailing CADD (`0.902`), Eigen (`0.910`), MetaLR (`0.917`), MetaSVM (`0.933`), and REVEL (`0.957`). Its dense hidden layers also reduced per-feature interpretability, and the original 2015 weights were never updated to absorb newer genomic annotations. DANN therefore remains a useful historical milestone illustrating nonlinear tabular modeling, while contemporary clinical workflows use CADD v1.7, calibrated missense predictors, and the modern deep models covered in Section 7.8.
 
-Higher scores indicate greater predicted deleteriousness.
+## 7.4 Meta-predictors: MetaLR, MetaSVM, and Eigen
 
-**Rough prioritization heuristics:**
-- CADD < 15: often lower priority, but not automatically neutral
-- CADD 15-20: intermediate priority
-- CADD 20-30: higher priority for follow-up
-- CADD > 30: very high predicted deleteriousness, requiring careful review
+### 7.4.1 Supervised meta-predictors: MetaLR and MetaSVM
 
-**Important caveats:**
-- CADD scores are continuous—there's no hard cutoff
-- Scores should be interpreted in clinical context
-- High CADD scores don't prove causation
-- Low CADD scores don't rule out functional impact in all cases
+Meta-predictors treat outputs from established single-axis tools as input features and train a second-layer model to combine them. MetaLR (logistic regression) and MetaSVM (radial-kernel support vector machine) were developed across 87.3 million precomputed human exomic nonsynonymous SNVs (nsSNVs) in dbNSFP (Dong et al., 2015). Both methods apply exclusively to missense substitutions—never to noncoding, intronic, or structural variants. Both classifiers were trained on curated UniProt variants (14,191 Mendelian disease-associated versus 22,001 neutral missense substitutions), avoiding ClinVar during training. Both classifiers ingest exactly ten features: nine component deleteriousness and conservation scores from dbNSFP (`SIFT`, `PolyPhen-2` [HumDiv/HumVar], `GERP++`, `MutationTaster`, `MutationAssessor`, `FATHMM`, `LRT`, `SiPhy`, and `phyloP`) plus the maximum minor allele frequency (`MMAF`) across 1000 Genomes populations. Neither PROVEAN, VEST, nor CADD is among the inputs to MetaLR or MetaSVM (Dong et al., 2015). Output scales also differ between the two sister methods: MetaLR outputs a calibrated probability from `0` to `1` with a default decision threshold of `0.5`, whereas MetaSVM outputs an unbounded raw SVM decision margin centered at `0` (`> 0` deleterious; only its dbNSFP rankscore rescales onto `0–1`). Embedding 1000 Genomes allele frequency directly inside MetaLR and MetaSVM boosted historical benchmark separation over common polymorphisms, yet created a serious clinical liability: because ACMG/AMP classification already evaluates population frequency under dedicated criteria (`BA1`, `BS1`, `PM2`), ClinGen explicitly excludes allele-frequency-incorporating meta-predictors like MetaLR and MetaSVM from `PP3`/`BP4` computational evidence calibration to prevent double-counting population frequency (Bergquist et al., 2025).
 
-### 7.2.6 Example: CADD in Practice
+### 7.4.2 Unsupervised spectral ensembling: Eigen
 
-Think of a CADD score like a pathologist grading a biopsy — it combines multiple features (conservation, structural impact, population frequency) into a single pathogenicity score. A high CADD score doesn't make the final diagnosis, but it tells you which specimen to look at more closely.
+Supervised meta-predictors inherit any selection biases or circularity present in their clinical training databases. Eigen (Ionita-Laza et al., 2016) broke that dependence by introducing an unsupervised spectral meta-predictor trained with zero disease or benign labels. Eigen models a variant's vector of conservation and functional scores as a two-component latent mixture (functional versus non-functional) whose component scores are conditionally independent given true functional status. Under that factor structure, cross-block covariances between independent annotation categories reflect each annotation's accuracy directly. Computing the leading eigenvector of the block-covariance matrix recovers optimal unsupervised feature weights directly from unlabeled genomic data. Using this spectral procedure, Eigen generated precomputed scores across 76.7 million coding and 419,000 noncoding variants (Ionita-Laza et al., 2016). Because Eigen never sees ClinVar, HGMD, or UniProt labels during training, it eliminates supervised label leakage while outperforming CADD v1.0 and GWAVA across ClinVar coding variants (`AUROC = 0.910` in Ioannidis et al., 2016), GWAS fine-mapping loci, and eQTL benchmarks. Eigen thus previewed the label-free philosophy that later powered unsupervised deep evolutionary models such as EVE and ESM1b.
 
-Let's return to Dr. Chen's *SCN1A* variant:
+## 7.5 REVEL: rare missense variant ensembling
+
+### 7.5.1 Rare-variant training design and random forest architecture
+
+In clinical exome diagnostics, common polymorphisms (`MAF > 1%`) are removed automatically during initial frequency filtering. The genuinely hard classification problem is distinguishing pathogenic missense mutations from rare neutral missense polymorphisms (`MAF < 1%`) that share low allele counts. Rare Exome Variant Ensemble Learner (REVEL; Ioannidis et al., 2016) was engineered expressly for that rare missense regime. REVEL restricts scope strictly to missense substitutions and excludes population allele frequency from its feature matrix so scores remain orthogonal to gnomAD filtering. Its training set paired 6,182 HGMD v2015.2 disease-associated missense mutations (added after August 2012 to prevent overlap with constituent tools' training sets) against 123,706 rare neutral exome sequencing variants with allele frequencies between `0.1%` and `1%` drawn from ESP, ARIC, and 1000 Genomes. ClinVar was held completely out as an independent evaluation cohort (Test Set 2). REVEL integrates 18 individual scores generated by 13 complementary tools: MutPred, FATHMM v2.3, VEST 3.0, PolyPhen-2, SIFT, PROVEAN, MutationAssessor, MutationTaster, LRT, GERP++, SiPhy, phyloP, and phastCons. To combine those 18 correlated scores nonlinearly without overfitting, REVEL trains a random forest of 1,000 binary classification trees, each grown on a bootstrap sample of variants using a random subset of input scores at every split; the final REVEL score (`0` to `1`) is the proportion of the 1,000 trees voting pathogenic.
 
 ```
-Variant: chr2:166,848,542 A>C (GRCh38)
-Gene: SCN1A
-Change: Leu1231Pro (leucine to proline at position 1,231)
-CADD score: 28.3
+                 Is VEST 3.0 > 0.7?
+                /                  \
+              Yes                   No
+              /                      \
+    Is PolyPhen-2 > 0.9?       Is phyloP > 3.0?
+       /           \             /          \
+     Yes            No         Yes           No
+     /               \         /              \
+  Pathogenic       Neutral  Pathogenic      Neutral
 ```
-
-What does CADD = 28.3 tell us?
-
-1. **Rank:** This variant is in the top 0.15% of all possible variants by deleteriousness
-2. **Support from features:**
-   - High PhyloP conservation (contributes positively)
-   - PolyPhen-2 "probably damaging" (contributes positively)
-   - Changes leucine to proline in transmembrane domain (structural disruption, contributes positively)
-   - Low population frequency (contributes positively)
-3. **Interpretation:** The score of 28.3 suggests this variant likely has functional impact and warrants further investigation
-
-However, CADD alone doesn't establish causation. We'd still need segregation with the disorder in the family, functional studies, absence in large control databases, and other clinical evidence.
-
----
-
-## 7.3 DANN: Deep Learning Improves on CADD
-
-CADD uses a linear model, which assumes features combine additively. But biological relationships are often nonlinear and interactive. For example:
-- A variant might only matter if it's in a conserved region AND disrupts protein structure
-- Conservation might matter more in some functional domains than others
-- Frequency thresholds might depend on gene constraint
-
-**DANN (Deep Annotation of geNetic variatioN)** addresses this by using a neural network instead of a linear model.
-
-### 7.3.1 From Linear to Nonlinear
-
-CADD computes: score = *w*₁*x*₁ + *w*₂*x*₂ + ... + *b*
-
-DANN computes: score = neural_network(*x*₁, *x*₂, ..., *x*₆₃)
-
-The neural network can learn complex, nonlinear relationships between the 63 features—interactions that a linear model cannot capture.
-
-**What does this enable?**
-
-1. **Feature interactions:** DANN can learn "if conservation is high AND the amino acid change is drastic, then increase the score dramatically"
-2. **Context-dependent weighting:** DANN can learn "conservation matters more for transmembrane domains than for flexible loops"
-3. **Nonlinear thresholds:** DANN can learn more flexible boundaries between damaging and neutral
-
-### 7.3.2 The DANN Architecture
-
-DANN uses a neural network with input, hidden, and output layers. The same 63 features used by CADD serve as inputs. The network was trained with the same strategy as CADD (simulated vs. common variants).
-
-### 7.3.3 DANN vs CADD Performance
-
-DANN shows modest but consistent improvements over CADD:
-
-**On ClinVar variants (known functional impact):**
-- CADD: 77% correctly ranked above median
-- DANN: 79% correctly ranked above median
-
-**On validated neutral variants:**
-- CADD: 74% correctly ranked below median
-- DANN: 76% correctly ranked below median
-
-The improvement seems small (2-3%), but at the scale of clinical genetics—where thousands of variants must be prioritized—this translates to hundreds of additional correctly classified variants.
-
-### 7.3.4 The Interpretability Trade-off
-
-CADD's linear model is interpretable: you can see exactly how much each feature contributed to the final score. DANN's neural network is a "black box": you can't easily explain why it gave a specific score.
-
-This matters in clinical genetics. When counseling patients, being able to say "this variant scores high because it's in a highly conserved region, disrupts protein structure, and is absent from population databases" is more compelling than "the neural network gave it a high score."
-
-**Current practice:**
-- Use CADD for primary scoring and reporting (interpretability)
-- Use DANN as a secondary check for difficult cases
-- Report both scores when they disagree substantially
-
----
-
-## 7.4 Meta-Predictors: Combining Existing Tools
-
-CADD and DANN work directly with 63 raw features. But what if you want to combine existing prediction tools (SIFT, PolyPhen-2, MutationTaster, etc.) without retraining everything from scratch?
-
-**Meta-predictors** take the outputs of multiple existing tools as inputs and learn to combine them optimally.
-
-### 7.4.1 The Meta-Prediction Strategy
-
-Think of meta-prediction as a "second opinion" approach:
-
-1. Run the variant through many existing tools:
-   - SIFT → score 1
-   - PolyPhen-2 → score 2
-   - PROVEAN → score 3
-   - MutationTaster → score 4
-   - ... (and so on)
-
-2. Train a machine learning model on these tool scores:
-   - Inputs: scores from existing tools
-   - Labels: known functional impact / neutral variants from ClinVar
-   - Learn: which tools to trust, when to trust them, how to combine them
-
-3. Output a meta-score that's more accurate than any individual tool
-
-### 7.4.2 MetaLR and MetaSVM
-
-**MetaLR** and **MetaSVM** are sister methods that differ only in their machine learning algorithm:
-- **MetaLR:** Uses logistic regression (a simpler, more interpretable model)
-- **MetaSVM:** Uses support vector machines (can capture slightly more complex patterns)
-
-Both integrate scores from **10 existing tools:**
-1. SIFT
-2. PolyPhen-2 (HumDiv)
-3. PolyPhen-2 (HumVar)
-4. LRT (Likelihood Ratio Test)
-5. MutationTaster
-6. MutationAssessor
-7. FATHMM
-8. PROVEAN
-9. VEST
-10. CADD
-
-Notice that CADD itself is one of the inputs—meta-predictors can use other ensemble methods as features!
-
-### 7.4.3 Interpreting Meta-Scores
-
-MetaLR and MetaSVM output scores from 0 to 1:
-- **0.0-0.3:** Likely neutral
-- **0.3-0.5:** Uncertain
-- **0.5-0.7:** Likely functional impact
-- **0.7-1.0:** Very likely functional impact
-
-**Clinical usage:**
-- MetaSVM score > 0.83 → strong evidence for functional impact
-- MetaLR score > 0.81 → strong evidence for functional impact
-
-These thresholds are chosen to maximize specificity (minimize false positives) in clinical settings.
-
-### 7.4.4 Advantages and Limitations
-
-**Advantages:**
-- Easy to implement (just run existing tools and combine scores)
-- Uses decades of tool development
-- Each tool provides different biological perspective
-- Relatively interpretable (can see which tools drove the prediction)
-
-**Limitations:**
-- Dependent on quality of input tools
-- If all tools have the same blind spot, the meta-predictor inherits it
-- Cannot learn from raw features (limited by what tools provide)
-- Computationally expensive (must run 10 different tools)
-
----
-
-## 7.5 REVEL: Specialized for Rare Missense Variants
-
-Most ensemble methods treat all variants equally. But clinical genetics has a specific problem: **rare missense variants** in exome sequencing data.
-
-Why are rare missense variants challenging?
-1. Too rare to have reliable population frequency data
-2. Too new to have functional studies or clinical reports
-3. Missense changes are subtle (just one amino acid)—harder to predict than truncating variants
-4. Occur in variable domains where conservation is weak
-
-**REVEL (Rare Exome Variant Ensemble Learner)** was specifically designed for this problem.
-
-### 7.5.1 REVEL's Design Philosophy
-
-REVEL makes several key choices:
-
-**1. Focus exclusively on missense variants**  
-Doesn't try to handle splice variants, indels, or regulatory variants. Allows optimization for the specific challenges of missense prediction.
-
-**2. Use only rare variants in training**  
-- Positive examples: ClinVar variants associated with Mendelian disorders (allele frequency < 0.1%)
-- Negative examples: rare variants from ESP (allele frequency < 0.1%)
-- This better reflects the clinical use case: interpreting rare variants in patients
-
-**3. Integrate a specific set of 13 tools**  
-Selected for complementary strengths in missense variant prediction: MutPred, FATHMM v2.3, VEST 3.0, PolyPhen-2, SIFT, PROVEAN, MutationAssessor, MutationTaster, LRT, GERP++, SiPhy, phyloP, and phastCons.
-
-**4. Use a random forest classifier**  
-Random forests are ensemble methods within an ensemble method!
-
-### 7.5.2 Random Forests: Ensemble of Ensembles
-
-**What is a random forest?**
-
-Imagine you want to classify variants, so you train a decision tree:
-
-```
-                 Is SIFT < 0.05?
-                /              \
-              Yes               No
-              /                  \
-    Is PolyPhen > 0.9?     Is PhyloP > 3?
-       /      \              /        \
-     Yes      No           Yes        No
-     /         \            /          \
-  Functional  Neutral  Functional   Neutral
-```
-
-One tree can overfit to training data and make errors. A **random forest** builds hundreds of trees, each trained on:
-- A random subset of variants (sampling with replacement)
-- A random subset of features
-
-Then votes: majority vote across all trees gives the final prediction.
-
-**Why this works:**
-- Different trees make different errors
-- Averaging over many trees reduces overfitting
-- Captures complex, nonlinear patterns
-- Robust to noisy features
-
-REVEL trains 500 decision trees and averages their predictions.
 
 <iframe src="../assets/animations/random-forest-vote.html" title="How the trees of a random forest reach one score" loading="lazy" style="display:block;width:100%;height:583px;margin:1.5em 0 1em;border:0">
 
@@ -432,179 +84,137 @@ REVEL trains 500 decision trees and averages their predictions.
 
 </iframe>
 
-The animation grows a small random forest on simulated data. Each tree draws its own rows (variants) and its own few columns (tools), then looks for the cut that best separates functional variants from neutral ones. Because the trees see different data, the same new variant reaches a "functional" leaf in some trees and a "neutral" leaf in others. The share of "functional" votes swings widely after a few trees and settles as the forest grows to 500. That share is the score.
+*Animation: Vote stabilization across a simulated 500-tree random forest drawn over 13 predictor columns. Each tree resamples variants and features, so individual trees disagree on a new variant while the aggregate vote fraction converges smoothly; the published REVEL model grows 1,000 trees over 18 scores from those 13 tools (Ioannidis et al., 2016).*
 
-### 7.5.3 REVEL Scores: Interpretation
+### 7.5.2 Scope, operating points, and clinical role of REVEL
 
-REVEL outputs scores from 0 to 1, calibrated specifically for rare missense variants:
-- **REVEL > 0.75:** Strong evidence for functional impact
-- **REVEL 0.5-0.75:** Moderate evidence
-- **REVEL 0.25-0.5:** Uncertain
-- **REVEL < 0.25:** Likely neutral
+On independent rare missense variants in ClinVar Test Set 2, REVEL achieved an overall AUROC of `0.957` (and `0.908` across all HGMD Test Set 1 variants), outperforming every individual constituent tool and earlier ensemble (`P < 10⁻¹²`; Ioannidis et al., 2016). Published operating points illustrate the sensitivity–specificity trade-off across its continuous `0–1` score. At a threshold of `0.50`, REVEL achieves `75.4%` sensitivity and `89.1%` specificity. Raising the threshold to `0.75` lowers sensitivity to `52.1%` while raising specificity to `96.7%`. On Dr. Sarah An's *SCN1A* `p.Met145Thr` variant (`chr2:166,056,450 A>G`), REVEL assigns a score of `0.956`. That score places the variant well inside the ClinGen `PP3_Strong` pathogenic evidence band (`≥ 0.932`; Pejaver et al., 2022) and resolves the ambiguity left by PolyPhen-2 (`0.702`). REVEL's specialization also defines its strict boundaries: it scores only rare coding missense variants and cannot be applied to nonsense or frameshift truncations, small indels, or noncoding variants. Splice-region substitutions require dedicated splicing models such as SpliceAI (Chapter 10), while noncoding regulatory variants require sequence-to-function deep models such as DeepSEA, BPNet, Enformer, Borzoi, and AlphaGenome (Chapters 8–10).
 
-**Performance on rare missense variants:**
-- Sensitivity: 75% (correctly identifies variants with functional impact)
-- Specificity: 92% (correctly identifies neutral variants)
+## 7.6 Method comparison, circularity pitfalls, and MAVE benchmarks
 
-This outperforms individual tools and general-purpose ensemble methods on rare missense variants specifically.
+Comparing traditional ensemble architectures side by side clarifies how variant scope, training labels, and feature sources determine published performance, while exposing why global clinical benchmarks can mislead. On the independent rare-missense ClinVar Test Set 2 benchmark of Ioannidis et al. (2016)—where ClinVar variants were excluded from REVEL's HGMD training set—ranking order ran REVEL (`0.957`) > MetaSVM (`0.933`) > MetaLR (`0.917`) > Eigen (`0.910`) > CADD v1.3 (`0.902`) > DANN (`0.833`). Subsequent updates to CADD v1.7 (incorporating ESM-1v and RegSeq) raised its genome-wide ClinVar AUROC to `0.982` (Schubach et al., 2024). High headline AUROCs above `0.93–0.98` on global ClinVar benchmarks nevertheless create a dangerous illusion of solved variant prediction because of Type 1 and Type 2 circularity (Grimm et al., 2015). Type 1 circularity occurs when identical variants (or closely correlated database entries) appear in both training data—directly or inside a constituent tool—and test evaluation. Type 2 circularity occurs when nearly all labeled variants inside a given protein share the same clinical label, allowing a model to score high simply by memorizing gene-level pathogenicity priors while failing to distinguish causal from benign substitutions within the same protein (Grimm et al., 2015). Quantifying this distortion across 197,904 ClinVar missense variants revealed that a completely variant-blind gene-identity null model—assigning every substitution in a gene the same score based purely on gene identity—reaches a global AUROC of `0.921`, leaving only `+0.036` to `+0.044` of real headroom on pooled ClinVar benchmarks (Harrizi et al., 2026, bioRxiv preprint). When predictors are evaluated within each gene—matching the actual clinical task of interpreting a VUS in a known disease gene—predictor rankings reverse, with AlphaMissense moving from third place globally to first place within genes and matching rankings measured across 47 human deep mutational scanning (DMS) assays (Harrizi et al., 2026, bioRxiv preprint). Multiplexed Assays of Variant Effect (MAVEs) and DMS benchmarks such as ProteinGym (>250 experimental assays spanning >2.7 million variants; Notin et al., 2023) therefore supply an essential circularity-free testbed. Across 12 clinical genes, MAVEs (>10 million variants assayed to date) have already enabled reclassification of 55% (937 of 1,711) of variants of uncertain significance (McEwen et al., 2025). Yet MAVE–predictor comparisons also reveal systematic biological blind spots: variant effect predictors correlate tightly with one another (mean Spearman `ρ = 0.84`) while correlating much more modestly with experimental MAVE measurements (mean `ρ = 0.43`), because computational models disproportionately capture buried, conserved core stability effects whereas experimental assays capture surface protein-protein interactions, intrinsically disordered domains, and splicing perturbations (Livesey & Marsh, 2026).
 
-### 7.5.4 When to Use REVEL
+| Method | Model family | Training labels | Input features | Variant scope | Published ClinVar AUROC |
+|---|---|---|---|---|---|
+| CADD v1.0 / v1.7 | Linear SVM (v1.0) → L2 logistic regression (v1.1–v1.7) | ~15M fixed human-derived (DAF ≥95%) vs simulated de novo | 63 annotations → 949 features (v1.0); >100 incl. ESM-1v, RegSeq, Zoonomia (v1.7); no AF | All SNVs & indels | `0.902` (v1.3, Ioannidis 2016); `0.982` (v1.7, Schubach 2024) |
+| DANN | 3×1,000 `tanh` MLP | Same evolutionary proxy sets as CADD v1.0 | 949 expanded CADD v1.0 features | All SNVs | `0.833` (Ioannidis 2016) |
+| MetaLR / MetaSVM | Logistic regression / RBF SVM | UniProt (14,191 disease vs 22,001 neutral) | 9 dbNSFP scores + 1000G MMAF (no CADD, PROVEAN, VEST) | Missense nsSNVs only | `0.917` (MetaLR) / `0.933` (MetaSVM; Ioannidis 2016) |
+| Eigen | Unsupervised spectral factor model | None (unsupervised) | Coding & noncoding conservation and functional tracks | Coding & noncoding SNVs | `0.910` (Ioannidis 2016) |
+| REVEL | Random forest (1,000 trees) | 6,182 HGMD disease vs 123,706 rare neutral (AF 0.1–1%) | 18 scores from 13 tools; no AF | Rare missense only | `0.957` (Ioannidis 2016) |
 
-**Use REVEL for:**
-- Rare missense variants (MAF < 0.1%)
-- Variants in coding exons
-- Patient variant interpretation in exome sequencing
-- Prioritizing candidate disorder-causing variants
+![Three paradigms of variant effect prediction](../assets/figures/chapter7_figure1_vep_three_paradigms.png)
 
-**Don't use REVEL for:**
-- Common variants (MAF > 1%)—not designed for these
-- Splice-site variants—use SpliceAI or MaxEntScan instead
-- Indels—use CADD or DANN instead
-- Regulatory variants—use DeepSEA or Enformer (Chapters 7-8)
+*Figure 7.1. Three architectural paradigms for computational variant effect prediction. (a) Proxy-neutral genome-wide feature integration (CADD v1.7) contrasting fixed human-derived alleles against simulated de novo mutations without clinical labels. (b) Supervised meta-predictors split by circularity risk: MetaSVM/MetaLR embed population allele frequency (creating double-counting that excludes them from ClinGen PP3/BP4), whereas REVEL excludes allele frequency and trains on rare missense variants. (c) Self- and weakly supervised deep models (detailed in Section 7.8) separated by input modality—deep MSAs (EVE), MSA-free protein language models (ESM1b), 3D structures with primate benign alleles (PrimateAI-3D, raising NDD de novo enrichment from `1.36×` to `2.0×`) or weak population tuning (AlphaMissense, covering 71M missense variants and reaching ClinGen `PP3_Strong`), and cross-gene population calibration (popEVE).*
 
-**Clinical tip:** Many labs use a tiered approach:
-1. CADD for initial filtering (all variant types)
-2. REVEL for refining missense variant calls
-3. Specialized tools for splice/regulatory variants
-4. Manual review of high-scoring variants
+## 7.7 Clinical score selection and ACMG/AMP calibration
 
----
+### 7.7.1 Variant-class routing and ClinGen PP3/BP4 local likelihood calibration
 
-## 7.6 Comparing Ensemble Methods
-
-Let's compare the ensemble methods we've covered:
-
-| Method | Type | # Features | Variant Types | Best For | Output Scale |
-|--------|------|-----------|---------------|----------|--------------|
-| **CADD** | Linear (SVM) | 63 | All | General screening | Phred (10-40) |
-| **DANN** | Neural network | 63 | All | Complex cases | 0-1 |
-| **MetaLR** | Meta (logistic) | 10 tools | All | Combining tools | 0-1 |
-| **MetaSVM** | Meta (SVM) | 10 tools | All | Combining tools | 0-1 |
-| **REVEL** | Meta (random forest) | 13 tools | Missense only | Rare missense | 0-1 |
-
-### 7.6.1 Performance Comparison
-
-On a benchmark set of 5,000 ClinVar variants and 5,000 common variants:
-
-| Method | Sensitivity | Specificity | AUC |
-|--------|------------|-------------|-----|
-| SIFT | 66% | 82% | 0.84 |
-| PolyPhen-2 | 72% | 79% | 0.87 |
-| CADD | 77% | 88% | 0.91 |
-| DANN | 79% | 89% | 0.92 |
-| MetaSVM | 81% | 90% | 0.93 |
-| REVEL* | 75% | 92% | 0.93 |
-
-*REVEL evaluated only on rare missense variants
-
-**Key observations:**
-1. Ensemble methods outperform individual tools
-2. Neural networks (DANN) slightly outperform linear models (CADD)
-3. Meta-predictors (MetaSVM) perform best overall
-4. REVEL optimizes for specificity at the cost of sensitivity
-5. No method is perfect—all make errors
-
-### 7.6.2 Agreement Between Methods
-
-When methods agree, confidence is high. For a random set of 1,000 rare variants in disorder genes:
-- CADD and DANN agree (both high or both low): 87%
-- CADD and MetaSVM agree: 82%
-- All four agree: 71%
-
-The 29% where they disagree are the challenging cases that require expert review.
-
----
-
-## 7.7 Practical Considerations: Using Ensemble Methods
-
-### 7.7.1 Choosing the Right Tool
-
-**Decision tree for method selection:**
+Translating continuous computational scores into clinical diagnoses requires matching both the biological variant class and formal ACMG/AMP evidence weights. Routing starts by variant consequence: rare missense substitutions use a single calibrated missense predictor (such as REVEL, AlphaMissense, or ESM1b); protein-truncating nonsense and frameshift variants are evaluated primarily through gene constraint (`LOEUF`, `s_het`), transcript expression, and nonsense-mediated decay rules (`PVS1`); splice-region and deep-intronic candidates require dedicated splicing models such as SpliceAI or AbSplice (Chapter 10); and distal noncoding regulatory candidates require sequence-to-function deep learning models such as DeepSEA, BPNet, Enformer, Borzoi, or AlphaGenome (Chapters 8–10). Historically, laboratories applied rigid binary cutoffs (`REVEL > 0.5`, `CADD > 20`) or counted how many predictors agreed by majority vote, awarding at most Supporting ACMG/AMP evidence (`PP3` or `BP4`). The ClinGen Sequence Variant Interpretation Working Group replaced arbitrary cutoffs with a quantitative local positive likelihood ratio (`lr+`) calibration framework assuming a prior pathogenicity probability of `4.41%` (Pejaver et al., 2022; Bergquist et al., 2025). Under this probabilistic calibration, continuous score intervals map directly to Supporting (`lr+ ≥ 2.41`), Moderate (`lr+ ≥ 5.79`), or Strong (`lr+ ≥ 33.53`) pathogenic (`PP3`) or benign (`BP4`, `lr+ ≤ 0.416`, `≤ 0.173`, `≤ 0.030`) evidence strengths. REVEL, MutPred2, BayesDel, VEST4, AlphaMissense, ESM1b, and VARITY_R all reach `PP3_Strong` at their highest calibrated intervals (for example, `REVEL ≥ 0.932` reaches `PP3_Strong`, `0.773–0.931` reaches `PP3_Moderate`, `0.644–0.772` reaches `PP3_Supporting`, and `≤ 0.290` supports `BP4`). Formal calibration also demonstrated that legacy developer cutoffs fail to meet even Supporting pathogenicity evidence—including `SIFT ≤ 0.050` (`lr+ = 0.048`, 95% bounds `0.025–0.075`), `CADD ≥ 20.0` (`lr+ = 0.157`, `0.107–0.215`, falling inside `BP4_Moderate`), and `PolyPhen-2 ≥ 0.902` (`lr+ = 1.993`, `1.560–2.492`; Pejaver et al., 2022), as well as newer defaults such as `AlphaMissense ≥ 0.564` and `ESM1b ≤ −7.5` (Bergquist et al., 2025). ClinGen therefore recommends selecting one pre-specified, calibrated predictor genome-wide and avoiding ad hoc consensus voting across correlated tools, while excluding allele-frequency-embedding meta-predictors (MetaLR, MetaSVM) from `PP3`/`BP4` scoring.
 
 ```
-Is the variant missense?
-├─ Yes → Is it rare (MAF < 0.1%)?
-│        ├─ Yes → Use REVEL (primary) + CADD (secondary)
-│        └─ No → Use CADD
-└─ No → What type?
-         ├─ Truncating (nonsense, frameshift) → likely functional; confirm with gene constraint
-         ├─ Splice-region → Use SpliceAI
-         └─ Regulatory → Use DeepSEA or Enformer (Chapters 7-8)
+Variant consequence routing
+├─ Missense (rare)      → One pre-selected ClinGen-calibrated predictor (e.g., REVEL, AlphaMissense, ESM1b)
+├─ Truncating (LoF)     → PVS1 NMD/exon-usage rules + gene constraint (LOEUF / s_het)
+├─ Splice / intronic    → SpliceAI / AbSplice (Chapter 10)
+├─ Noncoding regulatory → CADD v1.7 screening + DeepSEA / Enformer / Borzoi / AlphaGenome (Chapters 8–10)
+└─ Structural / repeat  → Long-read SV / LongTR + gene dosage / TAD disruption (Chapters 5 & 9)
 ```
 
-### 7.7.2 Interpreting Conflicting Scores
+![Circularity-controlled ClinVar AUROC and ClinGen local likelihood calibration](../assets/figures/chapter7_figure2_circularity_calibration.png)
 
-When ensemble methods disagree, consider:
+*Figure 7.2. Benchmark circularity and ClinGen ACMG/AMP local likelihood calibration. (a) Vertical ClinVar AUROC benchmark separating Ioannidis et al. (2016) rare-missense Test Set 2 (`DANN 0.833` to `REVEL 0.957`) from the Harrizi et al. (2026) pooled ClinVar gene-identity null (`0.921`, `n = 197,904`), where top predictors add only `+0.036` to `+0.044` headroom above gene identity alone. (b) Top: continuous ClinGen REVEL `[0–1]` calibration strip (`<=0.290` BP4, `0.291–0.643` Indeterminate containing legacy cutoff `0.50`, `0.644–0.772` `PP3_Supp`, `0.773–0.931` `PP3_Mod`, and `>=0.932` `PP3_Strong` containing *SCN1A* `p.Met145Thr = 0.956`). Bottom: Pejaver et al. (2022) Table 3 empirical local `lr+` values and 95% bounds for legacy developer defaults (`SIFT <= 0.05`: `0.048 [0.025–0.075]`; `CADD >= 20.0`: `0.157 [0.107–0.215]`; `PolyPhen-2 >= 0.902`: `1.993 [1.560–2.492]`) against ClinGen thresholds (`BP4_Mod 0.173`, `BP4_Supp 0.416`, `PP3_Supp 2.41`, `PP3_Mod 5.79`, `PP3_Strong 33.53`). Because ClinGen requires the conservative lower 95% bound to clear `2.41`, all three legacy defaults fail pathogenic support (and Bergquist et al., 2025 showed similar indeterminacy for default `AlphaMissense >= 0.564` and `ESM1b <= -7.5` thresholds).*
 
-**1. Check the raw features**  
-If CADD is high but REVEL is low: examine conservation, structure, and frequency independently. Often reveals why tools disagree.
+### 7.7.2 Resolution of conflicting computational evidence
 
-**2. Consider variant type**  
-If splice variant, don't trust REVEL (designed for missense). If in regulatory region, even high CADD may miss enhancer disruption.
+When clinical curators inspect raw features behind a borderline or unexpected score—for instance, high `CADD = 32` paired with low `REVEL = 0.22`—systematic diagnosis resolves most conflicts. First, check variant consequence and splicing proximity. A missense substitution near an exon boundary can disrupt a splice donor or exonic splicing enhancer (`CADD` and `SpliceAI` high) while changing a poorly conserved amino acid (`REVEL` low). Second, inspect population allele counts in gnomAD v4.1 across all genetic ancestries, because allele presence incompatible with Mendelian prevalence overrides any computational score regardless of magnitude. Third, verify domain-level regional missense constraint (`MCR`/`MPC`) and structural disorder. Three-dimensional structure-driven predictors lose sensitivity inside disordered tails, whereas MSA-driven models lose sensitivity in young or primate-specific proteins. Fourth, prioritize primary functional evidence—published electrophysiology, enzyme kinetics, MAVE functional scores, or family co-segregation—above all in silico predictions. Treating computational scores strictly as one calibrated pillar inside the full ACMG/AMP framework prevents over-reliance on any single algorithm.
 
-**3. Examine population data**  
-If variant appears multiple times in gnomAD, likely neutral regardless of scores. If completely absent and in constrained gene, scores matter more.
+## 7.8 Beyond traditional ensembles: self-supervised and weakly supervised models (2021–2026)
 
-**4. Look for functional studies**  
-Published experiments trump predictions. Check OMIM, ClinVar, PubMed for functional data.
+Between 2021 and 2026, missense variant prediction underwent a decisive architectural shift away from supervised meta-predictors trained on curated clinical databases toward self-supervised evolutionary models, protein language models, and weakly supervised structural networks that never train on ClinVar or HGMD. EVE (Evolutionary model of Variant Effect; Frazer et al., 2021) trained a Bayesian variational autoencoder directly on deep MSAs across more than 140,000 organisms with zero clinical labels, scoring 36 million variants across 3,219 disease genes (average ClinVar AUROC `0.91`, reaching ~90% accuracy when excluding the 25% most uncertain predictions) and matching or surpassing high-throughput DMS assays on *BRCA1*, *TP53*, *PTEN*, *MSH2*, and *SCN5A*. ESM1b (Brandes et al., 2023) removed even the MSA bottleneck by computing zero-shot log-likelihood ratios from a 650-million-parameter protein language model across all ~450 million human missense variants spanning 42,336 protein isoforms; it reached global ClinVar AUROC `0.905` (versus `0.885` for EVE), outperformed 45 predictors including REVEL (`0.419`) on DMS benchmarks (Spearman `0.426`), and flagged ~1.8 million isoform-sensitive variants whose predicted effect changes across alternative transcripts. PrimateAI-3D (Gao et al., 2023) combined voxelized 3D protein structures and MSAs in a semisupervised 3D convolutional network trained solely on 4.5 million common primate benign variants, ranking first across six clinical benchmarks and raising neurodevelopmental de novo enrichment from `1.36×` to `2.0×` across 290 intellectual disability genes. AlphaMissense (Cheng et al., 2023) adapted the AlphaFold structural trunk with MSA masked language modeling and weak fine-tuning on human and primate allele-frequency labels (again with zero ClinVar supervision) to score all 71 million human missense variants (216 million substitutions), reaching ClinVar AUROC `0.940` (versus `0.911` for EVE), resolving `92.9%` of ClinVar test variants at 90% precision (versus `67.1%` for EVE), and attaining ProteinGym Spearman `0.514` across 72 proteins. CPT-1 (Jagota et al., 2023) demonstrated that cross-protein transfer learning from DMS assays of just five human proteins (integrating EVE, ESM-1v, MSAs, and AlphaFold2) lifts unseen-gene ClinVar specificity at 95% sensitivity to `68%` (compared with `55%` for EVE and `27%` for ESM-1v). Finally, popEVE (Orenbuch et al., 2025) addressed a subtle limitation shared by single-protein models: raw evolutionary scores are not comparable *across* genes because genes differ in baseline haploinsufficiency and dosage sensitivity. By coupling EVE and ESM-1v with UK Biobank and gnomAD population variation inside a latent Gaussian process, popEVE calibrates missense severity proteome-wide—discovering 123 novel neurodevelopmental disorder genes across 31,058 trios (>15× de novo enrichment), distinguishing childhood from adult mortality ($P < 0.001$), ranking the causal de novo variant first in `98%` of proband-only exomes, and eliminating the European ancestry bias present in AlphaMissense and REVEL (Orenbuch et al., 2025).
 
-**5. When in doubt, use multiple lines of evidence**  
-- Segregation in family
-- Multiple affected individuals with same variant
-- Functional assays (luciferase, electrophysiology, etc.)
-- Animal models
+| Modern model (2021–2026) | Core architecture & supervision | Clinical labels in training? | Signature advance & verified performance |
+|---|---|---|---|
+| EVE (Frazer et al., 2021) | Bayesian VAE on deep MSAs (>140k organisms) | None | 36M variants across 3,219 genes; ClinVar AUROC `0.91`; matches DMS on *BRCA1*/*TP53*/*PTEN* |
+| ESM1b (Brandes et al., 2023) | 650M-parameter protein language model (zero-shot LLR) | None | MSA-free, isoform-aware across 42,336 isoforms (~1.8M isoform-sensitive); ClinVar `0.905`, DMS `ρ = 0.426` |
+| PrimateAI-3D (Gao et al., 2023) | Semisupervised 3D-CNN on structures + 4.5M primate benign variants | None | Raises NDD de novo enrichment `1.36× → 2.0×` across 290 intellectual disability genes |
+| AlphaMissense (Cheng et al., 2023) | AlphaFold-derived trunk + MSA MLM + weak AF fine-tuning | None | All 71M human missense variants; ClinVar `0.940` (`92.9%` at 90% precision); ProteinGym `ρ = 0.514` |
+| CPT-1 (Jagota et al., 2023) | Cross-protein transfer from 5 human DMS assays | None (DMS only) | `68%` specificity at `95%` sensitivity across 24,155 unseen-gene ClinVar variants |
+| popEVE (Orenbuch et al., 2025) | EVE + ESM-1v + UKB/gnomAD latent Gaussian process | None | Proteome-wide cross-gene calibration; 123 novel NDD genes; ranks causal DNV #1 in `98%` of exomes; ancestry-unbiased |
 
----
+## Chapter synthesis
 
-## Summary
-
-**Main Points:**
-
-- Ensemble learning combines multiple weak signals into strong predictions, outperforming individual tools
-- CADD integrates 63 genomic annotations using a linear model, providing broadly applicable deleteriousness scores on a phred-like scale
-- DANN uses neural networks to capture nonlinear feature interactions, improving on CADD's linear model by a few percentage points
-- Meta-predictors (MetaLR, MetaSVM) combine outputs from existing tools, learning which tools to trust and when
-- REVEL specializes in rare missense variants, using random forests (500 decision trees voting together) to achieve high specificity in clinical settings
-- The ensemble approach is like a scientific panel review—no single reviewer decides; the committee vote reduces individual bias
-- No single method is perfect; combining multiple ensemble methods and incorporating clinical context improves accuracy
-- Ensemble scores help prioritize variants but don't replace thorough evaluation including segregation, functional studies, and clinical assessment
+Machine learning ensembles moved variant interpretation from conflicting single-axis heuristics to unified quantitative scoring, while exposing fundamental lessons about training proxies, circularity, and clinical calibration. CADD established genome-wide feature integration by contrasting ~14.7–15 million fixed or nearly fixed human-lineage-derived alleles (DAF ≥95%) against context-matched simulated de novo mutations without using variant allele frequency as a feature. Its model evolved from a 949-feature linear SVM (v1.0) to L2-regularized logistic regression over >100 annotations including ESM-1v, RegSeq, Zoonomia, and APARENT2 in CADD v1.7 (ClinVar AUROC `0.982`). DANN proved that a 3×1,000 `tanh` neural network extracts nonlinear evolutionary signal (`58.2% → 66.1%` on CADD's test set) yet lagged on ClinVar missense evaluation (`0.833`). Meta-predictors diverged by supervision and scope: MetaLR and MetaSVM combined nine dbNSFP scores plus 1000 Genomes MMAF on UniProt missense variants (excluded from ClinGen `PP3`/`BP4` calibration due to embedded allele frequency), Eigen demonstrated label-free spectral ensembling (`0.910`), and REVEL trained 1,000 random-forest trees across 18 scores from 13 tools on HGMD plus rare neutral variants (`0.1%–1%` AF) to reach `0.957` on held-out ClinVar missense variants. Crucially, modern benchmarking showed that global ClinVar AUROCs suffer severely from Type 1/Type 2 circularity and gene-identity confounding (a variant-blind gene-identity null reaches `0.921`), making within-gene evaluation and ProteinGym/MAVE assays indispensable. In clinical genetics, ClinGen local likelihood calibration (Pejaver et al., 2022; Bergquist et al., 2025) replaced ad hoc multi-tool voting with a single pre-selected calibrated predictor capable of reaching `PP3_Strong`. Finally, self-supervised and weakly supervised models—EVE, ESM1b, PrimateAI-3D, AlphaMissense, CPT-1, and popEVE—bypassed clinical label circularity altogether for coding proteins, leaving noncoding chromatin, splicing, and gene-expression prediction directly from raw DNA sequence as the central challenge for Part 3.
 
 ---
 
 <details>
-<summary><strong>📖 Key Terms</strong></summary>
+<summary>Key terms</summary>
 
 | Term | Definition |
-|------|-----------|
-| **Deleteriousness score** | A quantitative measure of how likely a variant is to have functional impact or be selected against |
-| **Ensemble learning** | Machine learning approach that combines multiple models or features to improve prediction accuracy |
-| **Feature integration** | Ensemble strategy that combines raw data (e.g., conservation scores, frequencies) directly |
-| **Meta-prediction** | Ensemble strategy that combines outputs from existing prediction tools |
-| **Phred-scaled score** | Logarithmic scale where score X means "top 10^(-X/10)" (e.g., 20 = top 1%, 30 = top 0.1%) |
-| **Random forest** | Ensemble method that combines predictions from many decision trees to reduce overfitting |
-| **Support Vector Machine (SVM)** | Linear classifier that finds the optimal boundary between classes in high-dimensional space |
-| **Training data** | Validated examples (with known labels) used to train machine learning models |
-| **Sensitivity** | Proportion of variants with functional impact correctly identified (true positive rate) |
-| **Specificity** | Proportion of neutral variants correctly identified (true negative rate) |
+|---|---|
+| CADD (Combined Annotation Dependent Depletion) | Genome-wide deleteriousness predictor contrasting fixed/nearly fixed human-derived alleles (DAF ≥95%) against simulated de novo mutations via L2 logistic regression (v1.1–v1.7) |
+| ClinGen PP3/BP4 calibration | Probabilistic mapping of continuous computational predictor scores to ACMG/AMP Supporting, Moderate, or Strong pathogenic/benign evidence using local positive likelihood ratios |
+| Deep Mutational Scanning (DMS) / MAVE | High-throughput experimental assay measuring functional consequences of thousands to millions of variants directly in cells, providing circularity-free benchmarks |
+| Eigen | Unsupervised spectral meta-predictor that learns annotation weights from unlabeled covariance structure without clinical training labels |
+| Ensemble learning | Machine learning approach combining multiple features or constituent models to reduce variance and systematic single-tool bias |
+| Gene-identity confounding (Type 2 circularity) | Benchmark artifact in which predictors achieve high global AUROC by memorizing gene-level pathogenic/benign label ratios while failing to separate variants within a gene |
+| Meta-predictor | Second-layer model (such as MetaLR, MetaSVM, or REVEL) combining scores output by existing individual variant predictors |
+| Phred-scaled C-score | Logarithmic rank rescaling (`-10 log10(rank / N)`) where `10` = top 10%, `20` = top 1%, and `30` = top 0.1% genome-wide |
+| Random forest | Ensemble of bootstrap-sampled decision trees grown over random feature subsets whose averaged vote reduces overfitting (1,000 trees in REVEL) |
+| Type 1 circularity | Benchmark leakage in which identical variants appear in both training data (directly or via constituent tools) and test evaluation |
 
 </details>
 
 ---
 
-## Test Your Understanding
+## Review questions
 
-1. Why does combining multiple prediction tools often work better than using the single "best" tool? Explain using the concept of complementary information.
+1. Explain why combining multiple complementary predictors reduces variance and systematic bias compared with choosing a single conservation or structural tool, and contrast that statistical benefit with ClinGen's clinical recommendation to apply one pre-selected calibrated predictor for `PP3`/`BP4`.
 
-2. CADD uses common variants as negative training examples, reasoning that natural selection has already filtered out variants with functional impact. What are potential limitations of this assumption? When might it fail?
+2. CADD trains on ~14.7–15 million fixed or nearly fixed human-lineage-derived alleles (DAF ≥95%) contrasted against context-matched simulated de novo mutations, while omitting variant allele frequency from its feature matrix. Why does this proxy design avoid clinical label bias and enable noncoding scoring, and under what biological conditions (such as recessive or late-onset alleles) can selection proxies fail?
 
-3. DANN improves on CADD by using neural networks instead of linear models. Explain in biological terms what kinds of relationships between features a neural network can learn that a linear model cannot.
+3. DANN lifted accuracy on CADD's held-out evolutionary test set from `58.2%` (SVM) to `66.1%`, yet achieved lower AUROC (`0.833`) than CADD (`0.902`) on independent ClinVar missense variants. Explain why improved performance on a proxy training objective does not automatically translate to clinical pathogenicity ranking.
 
-4. MetaSVM and REVEL both use ensemble learning but perform differently on rare missense variants. Why does REVEL outperform MetaSVM specifically for this variant class?
+4. Contrast MetaSVM (`Dong et al., 2015`), Eigen (`Ionita-Laza et al., 2016`), and REVEL (`Ioannidis et al., 2016`) across training data, allele-frequency usage, model family, and ClinGen `PP3`/`BP4` eligibility.
 
-5. A variant has CADD = 32, DANN = 0.95, MetaSVM = 0.45, and REVEL = 0.22. What might explain these conflicting scores? How would you interpret this variant?
+5. A coding missense variant near an exon-intron boundary receives `CADD v1.7 = 32`, `SpliceAI = 0.88`, and `REVEL = 0.22`. What biological mechanism best explains those conflicting scores, and which tool governs clinical interpretation here?
 
-6. Why is interpretability important in clinical variant interpretation? Describe a situation where you'd prefer CADD over DANN despite DANN's higher accuracy.
+6. Why can a variant-blind gene-identity null model achieve AUROC `0.921` across global ClinVar missense variants (`Harrizi et al., 2026`), and how do within-gene evaluation and ProteinGym MAVE/DMS assays eliminate Type 1 and Type 2 circularity?
 
-7. Many ensemble methods are trained on ClinVar variants, which are heavily biased toward coding variants in well-studied genes. How might this affect their performance on regulatory variants or variants in poorly characterized genes?
+7. Explain why raw developer cutoffs (`AlphaMissense ≥ 0.564`, `ESM1b ≤ −7.5`) fail to qualify even as Supporting ACMG/AMP evidence under ClinGen calibration (`Bergquist et al., 2025`), and describe how local positive likelihood ratios convert continuous scores into graded clinical evidence.
 
-8. If you were designing a new ensemble method for structural variants (deletions, duplications > 1 kb), what features would you integrate and why?
+8. Compare how EVE, ESM1b, AlphaMissense, and popEVE solve different bottlenecks left by traditional ensembles—including MSA dependence, isoform specificity, structural context, and cross-gene severity calibration.
+
+---
+
+## Further reading
+
+### Feature-integration ensembles and meta-predictors
+
+- Kircher, M. et al. (2014). A general framework for estimating the relative pathogenicity of human genetic variants. *Nature Genetics*, 46, 310–315.
+- Quang, D., Chen, Y. & Xie, X. (2015). DANN: A deep learning approach for annotating the pathogenicity of genetic variants. *Bioinformatics*, 31, 761–763.
+- Dong, C. et al. (2015). Comparison and integration of deleteriousness prediction methods for nonsynonymous SNVs in whole exome sequencing studies. *Human Molecular Genetics*, 24, 2125–2137.
+- Ionita-Laza, I., McCallum, K., Xu, B. & Buxbaum, J. D. (2016). A spectral approach integrating functional genomic annotations for coding and noncoding variants. *Nature Genetics*, 48, 214–220.
+- Ioannidis, N. M. et al. (2016). REVEL: An ensemble method for predicting the pathogenicity of rare missense variants. *American Journal of Human Genetics*, 99, 877–885.
+- Rentzsch, P., Witten, D., Cooper, G. M., Shendure, J. & Kircher, M. (2019). CADD: Predicting the deleteriousness of variants throughout the human genome. *Nucleic Acids Research*, 47, D886–D894.
+- Schubach, M., Maass, T., Nazaretyan, L., Röner, S. & Kircher, M. (2024). CADD v1.7: Using protein language models, regulatory CNNs and other nucleotide-level scores to improve genome-wide variant predictions. *Nucleic Acids Research*, 52, D1143–D1154.
+
+### Circularity, benchmarking, MAVEs, and clinical calibration
+
+- Grimm, D. G. et al. (2015). The evaluation of tools used to predict the impact of missense variants is hindered by two types of circularity. *Human Mutation*, 36, 513–523.
+- Pejaver, V. et al. (2022). Calibration of computational tools for missense variant pathogenicity classification and ClinGen recommendations for PP3/BP4 criteria. *American Journal of Human Genetics*, 109, 2163–2177.
+- Notin, P. et al. (2023). ProteinGym: Large-scale benchmarks for protein fitness prediction and design. *Advances in Neural Information Processing Systems (NeurIPS)*, 36.
+- Bergquist, T. et al. (2025). Calibration of additional computational tools expands ClinGen recommendation options for variant classification with PP3/BP4 criteria. *Genetics in Medicine*, 27, 101402.
+- McEwen, A. E. et al. (2025). Multiplexed assays of variant effect for clinical variant interpretation. *Nature Reviews Genetics*, 26, 709–726.
+- Livesey, B. J. & Marsh, J. A. (2026). Why variant effect predictors and multiplexed assays of variant effect disagree. *Nature Communications*, 17.
+- Harrizi, I. et al. (2026). Gene identity, not variant effect, drives global ClinVar variant-effect predictor benchmarks. *bioRxiv* (preprint), 10.64898/2026.08.21.746180.
+
+### Self-supervised and weakly supervised variant effect models
+
+- Frazer, J. et al. (2021). Disease variant prediction with deep generative models of evolutionary data. *Nature*, 599, 91–95.
+- Brandes, N., Goldman, G., Wang, C. H., Ye, C. J. & Ntranos, V. (2023). Genome-wide prediction of disease variant effects with a deep protein language model. *Nature Genetics*, 55, 1512–1522.
+- Cheng, J. et al. (2023). Accurate proteome-wide missense variant effect prediction with AlphaMissense. *Science*, 381, eadg7492.
+- Gao, H. et al. (2023). The landscape of tolerated genetic variation in humans and primates. *Science*, 380, eabn8197.
+- Jagota, M. et al. (2023). Cross-protein transfer learning substantially improves disease variant prediction. *Genome Biology*, 24, 182.
+- Orenbuch, R. et al. (2025). Proteome-wide model for human disease genetics using dual resolution. *Nature Genetics*, 57, 2909–2919.

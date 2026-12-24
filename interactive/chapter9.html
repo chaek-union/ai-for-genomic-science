@@ -86,15 +86,15 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 auto;max-width:
     <div class="plot-card-title t" data-ko="크로마틴 특성 변화 예측" data-en="Predicted Chromatin Feature Changes">Predicted Chromatin Feature Changes</div>
     <div class="ctrl-row">
       <select class="styled-select" id="variant-select" onchange="renderVariant()">
-        <option value="gata1">rs745112 — TAL1 인핸서 (C→T, K562 세포)</option>
-        <option value="hbb">rs334 — HBB 프로모터 TATA box (A→T, β-지중해빈혈)</option>
-        <option value="cftr">rs75527207 — CFTR 인핸서 (G→A, HepG2 간세포)</option>
+        <option value="myc">rs6983267 — 8q24 MYC 인핸서 TCF7L2 약화 (G→T, 대장암 GWAS)</option>
+        <option value="ctcf">rs4409785 — CTCF 결합 부위 생성 (T→C, H1-hESC, Basset 검증)</option>
+        <option value="sort1">rs12740374 — SORT1 간 인핸서 CEBPA 생성 (G→T, HepG2)</option>
       </select>
     </div>
     <div id="plot-variant" style="height:420px"></div>
     <div class="insight-box t" id="variant-note"
-         data-ko="TAL1 인핸서 변이는 K562 적혈구 세포에서만 크로마틴 변화를 예측합니다 — 세포 유형 특이적 조절 변이의 특징입니다."
-         data-en="The TAL1 enhancer variant predicts chromatin changes specifically in K562 erythroid cells — characteristic of a cell-type-specific regulatory variant.">
+         data-ko="rs6983267(G→T)는 8q24 MYC 인핸서의 TCF7L2 결합 친화도를 낮추며, rs4409785(T→C)와 rs12740374(G→T)는 각각 CTCF 및 CEBPA 모티프를 새로 생성합니다(예시 점수)."
+         data-en="rs6983267 (G→T) weakens TCF7L2 binding at the 8q24 MYC enhancer, whereas rs4409785 (T→C) and rs12740374 (G→T) create de novo CTCF and CEBPA motifs (illustrative scores).">
     </div>
   </div>
 </div>
@@ -210,35 +210,35 @@ function renderArch() {
 
 // ─── SECTION 2: VARIANT EFFECT ────────────────────────────
 const VARIANTS = {
-  gata1:{
-    features:['GATA1 결합','GATA2 결합','H3K27ac','DNase I','H3K4me1','RNA Pol II'],
-    featuresEn:['GATA1 binding','GATA2 binding','H3K27ac','DNase I','H3K4me1','RNA Pol II'],
-    cells:['K562 (적혈구)','K562 (적혈구)','K562 (적혈구)','K562 (적혈구)','K562 (적혈구)','K562 (적혈구)'],
-    cellsEn:['K562 (erythroid)','K562 (erythroid)','K562 (erythroid)','K562 (erythroid)','K562 (erythroid)','K562 (erythroid)'],
-    ref:[0.88,0.82,0.79,0.85,0.72,0.68],
-    alt:[0.17,0.21,0.27,0.28,0.31,0.19],
-    noteKo:'TAL1 인핸서 변이(C→T): K562 적혈구 세포에서 GATA1/GATA2 결합 및 인핸서 활성이 크게 감소합니다. 이 변이는 세포 유형 특이적 조절 효과를 가집니다.',
-    noteEn:'TAL1 enhancer variant (C→T): Large decreases in GATA1/GATA2 binding and enhancer activity specifically in K562 erythroid cells — a cell-type-specific regulatory effect.',
+  myc:{
+    features:['TCF7L2 결합','H3K27ac','DNase I','H3K4me1','p300 결합','H3K4me3'],
+    featuresEn:['TCF7L2 binding','H3K27ac','DNase I','H3K4me1','p300 binding','H3K4me3'],
+    cells:['HCT116 (대장)','HCT116 (대장)','HCT116 (대장)','HCT116 (대장)','HCT116 (대장)','HCT116 (대장)'],
+    cellsEn:['HCT116 (colon)','HCT116 (colon)','HCT116 (colon)','HCT116 (colon)','HCT116 (colon)','HCT116 (colon)'],
+    ref:[0.86,0.78,0.82,0.74,0.69,0.14],
+    alt:[0.24,0.38,0.44,0.62,0.29,0.12],
+    noteKo:'rs6983267 (G→T, 8q24 MYC 인핸서): 위험 대립유전자 G에서 보호 대립유전자 T로 바뀌면 TCF7L2 결합과 활성 인핸서 신호가 감소합니다(Pomerantz et al., 2009; Alipanahi et al., 2015 기반 예시 값).',
+    noteEn:'rs6983267 (G→T, 8q24 MYC enhancer): Switching from the risk G allele to the protective T allele weakens TCF7L2 binding and active enhancer marks (illustrative values based on Pomerantz et al., 2009; Alipanahi et al., 2015).',
   },
-  hbb:{
-    features:['TATA-BP 결합','H3K4me3','H3K27ac','DNase I','RNA Pol II','H3K36me3'],
-    featuresEn:['TATA-BP binding','H3K4me3','H3K27ac','DNase I','RNA Pol II','H3K36me3'],
-    cells:['K562 (적혈구)','K562 (적혈구)','K562 (적혈구)','K562 (적혈구)','K562 (적혈구)','K562 (적혈구)'],
-    cellsEn:['K562 (erythroid)','K562 (erythroid)','K562 (erythroid)','K562 (erythroid)','K562 (erythroid)','K562 (erythroid)'],
-    ref:[0.92,0.87,0.75,0.88,0.91,0.65],
-    alt:[0.08,0.31,0.29,0.42,0.15,0.58],
-    noteKo:'HBB TATA box 변이(A→T, β-지중해빈혈): TATA-BP 결합이 거의 완전히 사라지고 RNA Pol II 점유율이 급감합니다. 활성 프로모터 마커 전체가 감소하는 패턴입니다.',
-    noteEn:'HBB TATA box variant (A→T, β-thalassemia): Near-complete loss of TATA-BP binding and sharp drop in RNA Pol II occupancy. All active promoter markers decrease together.',
+  ctcf:{
+    features:['CTCF 결합','DNase I','RAD21 결합','SMC3 결합','H3K27ac','H3K4me3'],
+    featuresEn:['CTCF binding','DNase I','RAD21 binding','SMC3 binding','H3K27ac','H3K4me3'],
+    cells:['H1-hESC','H1-hESC','H1-hESC','H1-hESC','H1-hESC','H1-hESC'],
+    cellsEn:['H1-hESC','H1-hESC','H1-hESC','H1-hESC','H1-hESC','H1-hESC'],
+    ref:[0.03,0.01,0.04,0.03,0.05,0.04],
+    alt:[0.89,0.73,0.71,0.68,0.14,0.06],
+    noteKo:'rs4409785 (T→C, 백반증, 류마티스 관절염 GWAS): C 대립유전자가 새로운 CTCF 결합 모티프를 생성해 H1-hESC 염색질 접근성을 0.8%에서 73.24%로 높이며 11/11 ENCODE CTCF ChIP-seq에서 검증되었습니다(Kelley et al., 2016; DNase 외 트랙은 예시 값).',
+    noteEn:'rs4409785 (T→C, vitiligo/rheumatoid arthritis GWAS): The C allele creates a de novo CTCF binding site, raising Basset H1-hESC accessibility from 0.8% to 73.24% and validated in 11/11 ENCODE CTCF ChIP-seq datasets (Kelley et al., 2016; non-DNase tracks illustrative).',
   },
-  cftr:{
-    features:['HNF4A 결합','H3K27ac','DNase I','H3K4me1','FOXA1 결합','H3K4me3'],
-    featuresEn:['HNF4A binding','H3K27ac','DNase I','H3K4me1','FOXA1 binding','H3K4me3'],
+  sort1:{
+    features:['CEBPA 결합','H3K27ac','DNase I','H3K4me1','FOXA1 결합','H3K4me3'],
+    featuresEn:['CEBPA binding','H3K27ac','DNase I','H3K4me1','FOXA1 binding','H3K4me3'],
     cells:['HepG2 (간세포)','HepG2 (간세포)','HepG2 (간세포)','HepG2 (간세포)','HepG2 (간세포)','HepG2 (간세포)'],
     cellsEn:['HepG2 (liver)','HepG2 (liver)','HepG2 (liver)','HepG2 (liver)','HepG2 (liver)','HepG2 (liver)'],
-    ref:[0.78,0.71,0.83,0.69,0.74,0.15],
-    alt:[0.14,0.18,0.22,0.35,0.19,0.13],
-    noteKo:'CFTR 인핸서 변이(G→A): HepG2 간세포에서 HNF4A 결합 및 인핸서 활성이 크게 감소합니다. H3K4me1이 부분적으로 유지되어 인핸서가 활성→포이즈드 상태로 전환됨을 시사합니다.',
-    noteEn:'CFTR enhancer variant (G→A): Large decreases in HNF4A binding and enhancer activity specifically in HepG2 liver cells. H3K4me1 partially maintained, suggesting a shift from active to poised enhancer state.',
+    ref:[0.11,0.28,0.34,0.55,0.42,0.09],
+    alt:[0.86,0.79,0.81,0.74,0.68,0.12],
+    noteKo:'rs12740374 (G→T, 1p13 SORT1 간 인핸서): T 대립유전자가 간세포 특이적 CEBPA(C/EBP) 결합 부위를 새로 만들어 SORT1 발현을 높이고 혈중 LDL 콜레스테롤을 낮춥니다(Musunuru et al., 2010; Kelley, 2020 기반 예시 값).',
+    noteEn:'rs12740374 (G→T, 1p13 SORT1 liver enhancer): The minor T allele creates a hepatocyte-specific CEBPA (C/EBP) binding site that increases hepatic SORT1 expression and lowers LDL cholesterol (illustrative values based on Musunuru et al., 2010; Kelley, 2020).',
   }
 };
 

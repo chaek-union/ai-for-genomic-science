@@ -1,306 +1,81 @@
 # Chapter 2: From Biological Intuition to Deep Learning
 
-**[Interactive Lab: Chapter 2](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter2.html)** — Toss the 3D globe, explore priors, and try the variant calling simulator!
+[Interactive Lab: Chapter 2](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter2.html) — Explore 2D globe-tossing posterior updating, Prior × Likelihood = Posterior sensitivity, the IL-2 probabilistic expression histogram, and training as climbing the posterior.
 
-You're in your room, and there's a small globe-shaped ball sitting on your desk—one of those foam stress balls shaped like Earth. Out of boredom between problem sets, you toss it in the air and catch it with your eyes closed. Your right index finger lands on... **water**. You try again. **Water**. Again. **Land**. After 9 tosses, you've recorded: **W L W W W L W L W** (6 water, 3 land).
-
-*"So Earth is about 67% water?"* you think.
-
-But wait—are you *certain*? What if you just got lucky? What if the true proportion is actually 70%, and you happened to get 6 out of 9 by chance? Or maybe it's 60%? You decide to keep going. After 100 tosses, you have: **71 water, 29 land**. Now you're more confident: *"Okay, probably around 71% water."*
-
-**What just happened in your brain?**
-
-You started with complete uncertainty. Each toss gave you evidence. You continuously updated your belief about Earth's water proportion. By the 100th toss, you had a much sharper, more confident estimate.
-
-**This is Bayesian reasoning**—and you do it every day without realizing it:
-- Troubleshooting failed PCRs
-- Deciding if a gene expression change is real or noise
-- Evaluating whether a called variant is real or a sequencing error
-- Interpreting your professor's claim that "this exam will be easy"
-
-Your brain is already a sophisticated Bayesian inference machine. This chapter will show you that:
-1. **You already think probabilistically** (you just didn't have the vocabulary)
-2. **Biology itself operates on probability distributions** (not fixed values)
-3. **Deep learning formalizes this intuition** at massive scale
-
-By understanding this connection, neural networks will transform from mysterious black boxes into intuitive tools that strengthen what you already do naturally.
+Between problem sets, you pick up a foam stress ball printed like Earth, toss it into the air, catch it with your eyes closed, and check whether your right index finger lands on water (W) or land (L). After nine tosses you record `W L W W W L W L W`—six waters and three lands, suggesting that roughly 67% of Earth's surface is water. Because nine tosses is a small sample, a true proportion of 60% or 70% could easily produce six waters by chance, so you keep tossing until you reach 100 observations: 71 waters and 29 lands. Your estimate tightens around 71%, and your confidence grows with the extra evidence. Without writing down a single equation, you just performed Bayesian inference: starting from uncertainty, weighing incoming data against prior expectations, and continuously updating your beliefs. Biologists execute this same logic whenever they troubleshoot a failed PCR, evaluate a borderline RNA-seq fold change, inspect read support behind a called variant, or gauge whether a professor's promise of an "easy exam" is trustworthy. Tracing how everyday intuition connects to probability distributions in biology and then to maximum a posteriori (MAP) estimation demystifies neural network training at genomic scale.
 
 ---
 
-## Learning Objectives
+## Learning objectives
 
 By the end of this chapter, you will be able to:
 
-- [ ] Explain the concepts of prior and posterior probability and apply them to biological reasoning
-- [ ] Describe with concrete examples how Bayesian reasoning connects to everyday scientific judgment
-- [ ] Understand that biological measurements follow probability distributions rather than fixed values
-- [ ] Explain how Maximum A Posteriori (MAP) estimation corresponds to minimizing the loss function in deep learning
-- [ ] Critically evaluate uncertainty and training data bias inherent in deep learning model predictions
+- Define prior probability, likelihood, and posterior probability and apply them to everyday and experimental genomic decisions.
+- Explain why single-cell gene expression, protein conformations, evolutionary selection, and immune memory follow probability distributions.
+- Compute exact discrete and continuous Bayesian updates for the globe-tossing experiment using consistent four-marble bags and binomial likelihoods.
+- Connect deep learning loss functions, L1/L2 regularization, and gradient descent to negative log-likelihood, priors, and MAP estimation.
+- Distinguish epistemic from aleatoric uncertainty and evaluate model calibration, ClinGen likelihood ratios, and out-of-distribution failure modes.
 
 ---
 
-## Your Brain Already Does Bayesian Inference
+## Everyday Bayesian inference
 
-### You're a Natural Statistician
+### Intuitive belief updating
 
-Every moment, your brain makes predictions and updates beliefs. Let's see this in action.
+Human judgment continuously blends background expectations with new observations. Four everyday and laboratory scenarios show the same mathematical rule operating underneath very different contexts.
 
-#### Example 1: "Mom Said I'd Lose Weight in College!"
+#### Example 1: First-semester college weight at Korea University
 
-**Before starting university (Prior belief):**
+Before matriculating, your mother reassures you that busy campus walks and independent living mean you will probably lose weight in college, setting your prior belief near a 65% probability of losing weight. During your first semester at Korea University, new evidence accumulates rapidly: makgeolli gatherings at Central Plaza twice a week, three continuous days of Daedongje festival food and drinks, Goyeonjeon celebrations, post-exam late-night chimaek, and 1 AM convenience-store ramyeon during finals. By the end of the term you have gained 7 kg. Because that social-dining record strongly contradicts the weight-loss hypothesis, your posterior belief shifts sharply—down to roughly 5% for losing weight, up to 85% for gaining weight (leaving 10% for staying stable). Strong evidence overwhelmed an optimistic prior without any conscious probability calculation.
 
-Your mom confidently told you: *"Don't worry about the tuition—you'll lose weight in college! Students are always busy, walking everywhere, no time to eat much."*
+#### Example 2: Reliability of an "easy exam" announcement
 
-```
-Your initial belief:
-• Probability of losing weight: 65%
-• Reasoning: Busy schedule, independent living, more exercise
-```
+Two weeks before midterms, a professor whose last three exams averaged 68%, 71%, and 65% announces that the upcoming exam will be easy. Drawing on past semesters—when "easy" still meant difficult roughly four times out of five—your prior of 70% confidence that the exam will be hard shifts only modestly downward to a posterior of 55%. When the exam actually averages 87%, that outcome becomes strong new evidence; the updated posterior turns into your next prior, dropping your expectation of a brutal exam to roughly 45% the next time the same professor makes that promise.
 
-**First semester reality (New evidence):**
+#### Example 3: Differential gene expression evidence
 
-You're a student at Korea University. The actual data you observe:
+In an RNA-seq experiment with `n = 3` biological replicates per condition, Gene X averages 45.3 TPM in controls and 52.1 TPM after treatment (`p = 0.048`). Weighing every piece of evidence together gives a much clearer picture than `p < 0.05` alone: the fold-change is modest (`52.1 / 45.3 = 1.15`, an absolute shift of 6.8 TPM), the p-value sits right on the threshold, and `n = 3` carries wide sampling uncertainty, yet Gene X sits in a pathway previously known to respond to the drug. Combining that pathway prior with weak statistical likelihood leads to a calibrated posterior judgment—roughly 65% confidence that the change is genuine, meriting qRT-PCR validation before building a mechanism around it.
 
-```
-Weekly schedule includes:
-• Central Plaza: Makgeolli (rice wine) gatherings 2x/week
-• Daedongje (university festival): 3 days of continuous eating and drinking
-• Goyeonjeon (Korea-Yonsei rivalry game): Epic celebration with traditional Korean food and drinks
-• Late-night chimaek (fried chicken + beer): Every time you finish an exam
-• Convenience store ramyeon: 1 AM study fuel
-```
+#### Example 4: Variant call verification
 
-**End of first semester (Posterior belief):**
+Inspecting whole-genome sequencing reads at `chr7:55,242,466` (reference `A`, called alternate `G`), you see 8 `G` reads and 2 `A` reads at 10× total depth, mostly Q30+ base quality, inside a moderately repetitive locus. Most positions in a human genome match the reference (~99.9% prior), and low coverage in a repetitive track raises error risk, yet observing 8 high-quality `G` reads is far more plausible under a true heterozygous `A/G` genotype (sampling variation around 50/50) than under a ~2% per-read sequencing error rate, lifting your posterior confidence to roughly 70%. Checking gnomAD adds decisive external evidence: this exact substitution appears in 15 of 280,000 alleles (~140,000 diploid individuals; allele frequency ~0.00005; [Karczewski et al., 2020, Nature](https://doi.org/10.1038/s41586-020-2308-7)) across multiple populations with no artifact flags, pushing your posterior to roughly 95%. Deep neural callers such as DeepVariant ([Poplin et al., 2018, Nature Biotechnology](https://doi.org/10.1038/nbt.4235)) automate this exact inference across billions of genomic sites.
 
-```
-Actual outcome: Gained 7 kg
+### Formal structure of Bayes' rule
 
-Updated beliefs:
-• Probability of losing weight: 5% ← Dramatically decreased!
-• Probability of gaining weight: 85% ← Reality hit hard
-• Mom's prediction accuracy: 10% ← Love you mom, but...
-```
-
-**What happened here?**
-
-You performed Bayesian inference:
-1. **Prior:** Mom's belief that college = weight loss (65% confident)
-2. **Evidence:** Actual data from Central Plaza, Daedongje, Goyeonjeon showed high-calorie social culture
-3. **Likelihood:** This evidence strongly contradicts the prior belief
-4. **Posterior:** Updated to 85% confident that college = weight GAIN
-
-**The math you didn't know you were doing:**
-
-```
-Updated Belief (Posterior) ∝ How well hypothesis explains evidence (Likelihood) 
-                             × What you believed before (Prior)
-
-P(weight loss | college life data) = Very low!
-P(weight gain | college life data) = Very high!
-```
-
-The evidence (makgeolli at Central Plaza, festival food, late-night chimaek) completely overwhelmed your prior belief. This is Bayesian updating in action — when strong evidence contradicts your prior, you update your beliefs accordingly.
-
-Your brain did this automatically. You didn't consciously calculate probabilities, but you naturally weighted the evidence (all those makgeolli nights) against your prior belief (mom's prediction) and reached a new conclusion.
-
-#### Example 2: "This Exam Will Be Easy"
-
-**Two weeks before the exam:** Your professor announces, "Don't worry everyone, this exam will be easy!"
-
-**Your automatic Bayesian reasoning:**
-
-```
-Prior beliefs about exam difficulty:
-Based on past exams from this professor:
-• Last 3 exams: Average score was 68%, 71%, 65%
-• Students always complain exams are hard
-• Professor has said "easy" before... but wasn't
-
-Initial belief: "Probably still going to be hard" → 70% confident it's hard
-
-Evidence: Professor said "easy"
-Likelihood: How often does "professor says easy" actually mean easy?
-  Based on past experience: 20% of the time
-  
-Updated belief (Posterior):
-"Still probably hard, but maybe slightly easier?" → 55% confident it's hard
-```
-
-**After the exam:** It was actually easy! Average score: 87%
-
-**Your brain updates again for next time:**
-
-```
-New posterior becomes your next prior!
-
-Next time professor says "easy":
-Prior: 45% confident it's hard (down from 70%)
-"Okay, maybe I should trust them more now"
-```
-
-This is Bayesian learning from experience! Each outcome updates your beliefs for future predictions.
-
-#### Example 3: Is This Gene Differentially Expressed?
-
-You're analyzing RNA-seq data. Gene X shows:
-- Control: mean = 45.3 TPM (n=3 biological replicates)
-- Treatment: mean = 52.1 TPM (n=3 replicates)
-- p-value = 0.048
-
-**Your automatic Bayesian reasoning:**
-
-```
-Question: "Is this change real or just noise?"
-
-What you consider (even if unconsciously):
-• Fold-change: 52.1/45.3 = 1.15 → small, modest evidence
-• P-value: 0.048 → barely crosses 0.05 threshold
-• Sample size: Only n=3 → high uncertainty
-• Biology: Gene X is in a pathway known to respond to this treatment → increases plausibility
-• Effect size: Absolute difference only 6.8 TPM → biologically meaningful?
-
-Your conclusion: "Probably real, but I should validate with qRT-PCR"
-                 → ~65% confidence it's a true change
-```
-
-**Notice what you did:**
-- Combined multiple pieces of evidence
-- Weighted each piece differently (biological knowledge matters!)
-- Didn't just rely on p-value
-- Expressed uncertainty (not "yes/no" but "probably")
-
-**This is Bayesian thinking!**
-
-You integrated:
-- **Prior:** Knowledge about the pathway (increases belief in real change)
-- **Likelihood:** Statistical evidence (fold-change, p-value, n)
-- **Posterior:** Updated belief incorporating everything (~65% confident)
-
-#### Example 4: Is This Called Variant Real?
-
-You're reviewing whole-genome sequencing data. The variant caller identified a SNP at position chr7:55,242,466:
-
-```
-Reference: A
-Called variant: G
-Read support: 8 reads with G, 2 reads with A
-Total depth: 10 reads
-Base quality scores: mostly Q30+ (high confidence)
-```
-
-**Your brain's automatic Bayesian analysis:**
-
-```
-Starting belief (Prior):
-• Most positions match reference: 99.9%
-• True variant rate: ~0.1% per position
-
-Evidence observed:
-+ 8/10 reads support the variant
-+ High base quality (Q30+)
-- BUT: Only 10× depth (somewhat low)
-- Position is in a repetitive region (increases error likelihood)
-
-Two competing hypotheses:
-
-H1: Real heterozygous variant (A/G genotype)
-  Expected read distribution: ~50% A, ~50% G
-  Observed: 20% A, 80% G → doesn't match perfectly, but sampling variation?
-  
-H2: Sequencing error (true genotype A/A)
-  Expected: All A reads, but some errors
-  Error rate in this region: ~2%
-  Observed: 80% errors seems too high for random errors...
-
-Updated belief (Posterior):
-"Probably real, but confidence is moderate" → ~70% confident
-"Should check in validation dataset or with different sequencing platform"
-```
-
-**What happens with more evidence?**
-
-```
-Additional evidence: You check gnomAD database
-• This exact variant seen in 15/280,000 people (allele frequency ~ 0.00005)
-• Found in multiple populations
-• No evidence of being a common sequencing artifact
-
-Updated posterior:
-"Very likely real" → 95% confident
-
-This is exactly what tools like DeepVariant do—but at genome-wide scale!
-```
-
-**Key point:** 
-
-Variant calling is fundamentally a Bayesian problem:
-- **Prior:** Most positions match reference, true variants are rare
-- **Likelihood:** What's the probability of seeing this read pattern if it's real vs. error?
-- **Posterior:** Confidence that variant is real
-
-Deep learning tools like DeepVariant learn to compute these posteriors automatically from millions of examples!
-
-### The Bayesian Formula (Don't Panic!)
-
-You've been doing this intuitively. Here's the formal version:
+All four judgments share one proportional relationship:
 
 ```
 Posterior ∝ Likelihood × Prior
 
 P(Hypothesis | Data) ∝ P(Data | Hypothesis) × P(Hypothesis)
-      ↑                        ↑                    ↑
-  What you believe        How well this          What you believed
-  AFTER seeing data    hypothesis explains      BEFORE seeing data
-                        what you observed
 ```
 
-**In plain English:**
+In words, updated belief after observing data is proportional to how well the hypothesis explains the observation multiplied by prior plausibility before seeing the data.
 
-> **Your updated belief about something = (How well it explains what you observed) × (What you thought before observing)**
+| Scenario | Prior | Likelihood evidence | Posterior |
+|----------|-------|---------------------|-----------|
+| First-semester weight | Lose weight (65%) | Central Plaza makgeolli, Daedongje, Goyeonjeon, late-night chimaek | Gain weight (85%) |
+| Professor's "easy exam" | Hard exam (70%) | Announcement historically reliable ~20% of the time | Still likely hard (55%) |
+| RNA-seq Gene X | Pathway responsive (~60%) | Fold-change 1.15, `p = 0.048`, `n = 3` | Moderate confidence (~65%) |
+| WGS variant `chr7:55,242,466` | Reference match (~99.9%) | 8/10 Q30+ reads plus 15/280,000 gnomAD alleles | High confidence (~95%) |
 
-**Real examples from your life:**
-
-| Situation | Prior | Likelihood | Posterior |
-|-----------|-------|------------|-----------|
-| College weight | Mom says you'll lose weight (65%) | Central Plaza makgeolli, Daedongje, Goyeonjeon chimaek | Actually gained weight (85%) |
-| Professor says "easy exam" | Past exams were hard (70%) | Prof said "easy" but was wrong before | Still probably hard (55%) |
-| Gene expression | Pathway expected to respond (60%) | Small fold-change, p=0.048 | Moderately confident (65%) |
-| Called variant | Most positions match reference (99.9%) | 8/10 reads + seen in gnomAD | Likely real (95%) |
-
-**The best part:** Your brain weights evidence automatically. Strong evidence (makgeolli nights at Central Plaza, variant in gnomAD database) can overwhelm an optimistic or pessimistic prior. Weak evidence (professor says "easy") barely moves your belief.
+Strong observations (an entire semester of late-night snacks or independent population sightings in gnomAD) override an initial prior, whereas noisy or low-reliability cues budge beliefs only slightly.
 
 ---
 
-## Biology Is Fundamentally Probabilistic
+## Probabilistic structure of biological systems
 
-Here's a profound insight that will change how you think about biology. Biology doesn't operate with fixed values. It operates with probability distributions.
+Biological systems operate as probability distributions across cells, conformations, populations, and time. Reporting a single mean summary compresses away biological variability that directly shapes cellular function and model interpretation.
 
-### What Does This Mean?
+### Example 1: Single-cell gene expression distributions
 
-**Common misconception:** "Gene X is expressed at 47.3 TPM"
+Single-cell RNA sequencing of genetically identical T cells drawn from the same donor, tissue, and time point reveals wide cell-to-cell dispersion in *IL2* (interleukin-2) transcript counts.
 
-**Reality:** Gene X's expression is a *probability distribution* across cells, time, and conditions.
+![Molecule counts per cell](../assets/figures/chapter2_il2_molecule_counts_v2.png)
 
-Let's see why.
+*Figure 2.1. Single-cell IL2 mRNA molecule counts across 10 genetically identical T cells (`[0, 3, 15, 7, 0, 11, 2, 19, 5, 9]`). Counts span 0 to 19 molecules per cell (two cells carry zero detectable transcripts), with an exact mean of 7.1 molecules per cell, sample standard deviation of 6.42, and sample coefficient of variation of 90.4% (~90%).*
 
-### Example 1: Gene Expression is a Distribution, Not a Number
-
-Imagine you do single-cell RNA-seq on "identical" T cells from the same person, same tissue, same moment. You measure IL2 (interleukin-2) expression:
-
-![Molecule counts per cell](../assets/figures/chapter2_il2_molecule_counts.png)
-
-**Figure: IL2 expression varies dramatically across individual cells**. *Single-cell measurements of IL2 (interleukin-2) mRNA molecules in 10 "identical" T cells from the same sample. Despite being genetically identical cells in the same condition, expression ranges from 2 to 19 molecules per cell, with a mean of 8.3. This huge variability (coefficient of variation ~70%) is not measurement error—it's biological reality driven by stochastic transcription.*
-
-**Why does this happen?**
-
-Gene expression is fundamentally **stochastic** (random):
-- Transcription factors bind and unbind randomly
-- RNA polymerase initiation is probabilistic—sometimes it starts, sometimes it doesn't
-- mRNA molecules degrade at random times
-- Cells are in different cell cycle phases
-- Local microenvironment varies slightly between cells
-
-**This variability isn't measurement error—it's biological reality!**
+This dispersion reflects physical molecular stochasticity: transcription factors bind and dissociate randomly at the promoter, RNA polymerase initiates in discrete bursts, mRNA transcripts decay at random lifetimes, and cells occupy distinct cell-cycle phases and local microenvironments.
 
 <iframe src="../assets/animations/il2-in-every-cell.html" title="Animation: random transcription in forty T cells adds up to a distribution of IL2 mRNA counts" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
@@ -308,280 +83,85 @@ Gene expression is fundamentally **stochastic** (random):
 
 </iframe>
 
-**Animation: From random events in one cell to a distribution across cells**. *A simulation, not measured data. In a single T cell, the IL2 gene is on only while a transcription factor sits on its promoter, and each mRNA breaks down at its own random time, so the count rises and falls. Forty cells do the same thing out of step with one another. Lined up by mRNA count, the cells themselves form the distribution. Individual cells keep changing columns, but the broad spread remains.*
+*Animation: From random events in one cell to a distribution across cells.* A simulation, not measured data. In a single T cell, the *IL2* gene is on only while a transcription factor sits on its promoter, and each mRNA breaks down at its own random time, so the count rises and falls. Forty cells do the same thing out of step with one another. Lined up by mRNA count, the cells themselves form the distribution. Individual cells keep changing columns, but the broad spread remains.
 
-The "true" expression of IL2 isn't a single number. It's a **probability distribution**:
+Measuring hundreds or thousands of cells from that same population exposes a smooth, right-skewed probability distribution with substantial zero-inflation.
 
-![Distribution of IL2 expression across cells](../assets/figures/chapter2_il2_distribution.png)
+![Distribution of IL2 expression across cells](../assets/figures/chapter2_il2_distribution_v2.png)
 
-**Figure: IL2 expression as a probability distribution**. *The same data shown as a probability distribution rather than individual cell measurements. Most cells (31%) express 1-5 molecules, but there's substantial spread: 12% express nothing, while 10% express more than 15 molecules. This distribution shape—not just the mean—is the biological reality.*
+*Figure 2.2. Population-level IL2 mRNA distribution across n = 1,000 T cells (12% with 0 molecules, 31% with 1–5, 28% with 6–10, 19% with 11–15, and 10% above 15). Unlike the discrete 10-cell sample in Figure 2.1, a large cell population resolves the full skewed shape of transcriptional bursting.*
 
-**Implications:**
+Stating that "*IL2* is expressed at 7.1 molecules per cell" reports only the center of a broad distribution (and note that absolute single-cell molecule counts are distinct from relative bulk units such as TPM, transcripts per million). Capturing the biological state requires characterizing dispersion and shape alongside the mean.
 
-When we say "IL2 is expressed at 8.3 TPM," we're really reporting the **center of a distribution**, not a fixed truth. The full story requires the entire distribution—mean, variance, shape.
+### Example 2: Protein conformational ensembles
 
-**This matters for AI/ML:** Deep learning models should predict distributions, not just point estimates!
-
-### Example 2: Protein Folding is an Ensemble, Not a Structure
-
-**What you learned in biochemistry:** "Protein X folds into structure Y"
-
-**What actually happens:** Protein X samples a *statistical ensemble* of conformations:
+In solution, a protein samples a thermodynamic ensemble of conformations governed by temperature, pH, post-translational modifications, and binding partners.
 
 ![Protein conformational states](../assets/figures/chapter2_protein_conformations.png)
 
-**Figure: Proteins exist as an ensemble of conformational states**. *Rather than adopting a single rigid structure, proteins constantly fluctuate between different conformations. The native state (lowest energy) is most probable (75%), but the protein regularly visits alternative conformations (20%), partially unfolded states (4%), and rarely completely unfolds (1%). This distribution changes with temperature, pH, mutations, and binding partners.*
+*Figure 2.3. Illustrative conformational occupancy of a folded protein: 75% in the lowest-energy native state, 20% across alternative conformations, 4% partially unfolded, and 1% unfolded.*
 
-The protein constantly fluctuates! It:
-- Spends most time in the native state (most stable)
-- Occasionally visits alternative conformations
-- Rarely unfolds completely
-- The distribution changes with temperature, pH, mutations, binding partners
+AlphaFold 2 outputs a single high-probability static structure—analogous pedagogically to a MAP point estimate—paired with a per-residue confidence score (pLDDT), without returning a full conformational posterior. Quantitatively, pLDDT correlates closely with experimental local accuracy ($\text{lDDT-C}\alpha$, $r = 0.76$ across 10,795 protein chains; [Jumper et al., 2021, Nature](https://doi.org/10.1038/s41586-021-03819-2)), corresponding to median $\text{C}\alpha$ coordinate errors of 0.6 Å for pLDDT > 90, 1.1 Å for 80–90, 1.5 Å for 70–80, and 3.5 Å below 70 ([Terwilliger et al., 2023, Nature Methods](https://doi.org/10.1038/s41592-023-02087-4)). Low pLDDT (<50) often marks intrinsically disordered or flexible segments, yet static confidence scores carry clear limits: mutation-induced shifts in pLDDT ($\Delta\text{pLDDT}$) do not predict thermodynamic stability changes $\Delta\Delta G$ ($r = -0.17$; [Pak et al., 2023, PLoS ONE](https://doi.org/10.1371/journal.pone.0282689)), and static single-structure predictions can miss alternative fold-switching states.
 
-**AlphaFold doesn't predict the full conformational ensemble**. It predicts a highly plausible static structure for many folded proteins, which you can think of as a MAP-like point estimate for teaching purposes. The pLDDT score is a per-residue confidence estimate; low pLDDT often flags flexible or disordered regions, but it is not a full posterior distribution over conformations.
+### Example 3: Evolutionary selection as distribution updating
 
-```
-High pLDDT (>90): Sharp peak → protein is rigid, well-defined structure
-Low pLDDT (<50): Flat distribution → protein is flexible, intrinsically disordered
-```
-
-### Example 3: Evolution is Bayesian Updating Over Generations
-
-Evolution literally performs Bayesian inference at the population level!
-
-**Before environmental change (Prior distribution):**
+Natural selection shifts trait frequencies across generations through a mathematical structure closely analogous to Bayesian updating. Under an idealized clonal-selection (replicator-equation) model—setting aside diploid recombination and incomplete heritability, which attenuate selection response in sexually reproducing populations—suppose an ancestral giraffe population begins with 80% short necks (<2 m), 15% medium necks, and 5% long necks.
 
 ![Giraffe Neck Length Distribution](../assets/figures/chapter2_giraffe_before.png)
 
-**Figure: Giraffe neck length distribution before environmental change**. *In the ancestral giraffe population, most individuals (80%) had short necks (<2m), with progressively fewer having medium (15%) or long (5%) necks. This represents the "prior" distribution before selection pressure.*
+*Figure 2.4. Ancestral prior distribution of neck lengths before an environmental shift: 80% short, 15% medium, and 5% long.*
 
-**Environmental change occurs:** Climate shifts, tall trees become dominant food source.
+When climate shifts favor tall canopy trees, suppose survival-to-reproduction probabilities (the fitness likelihoods) equal 8% for short necks, 35% for medium necks, and 72% for long necks. Multiplying prior frequencies by fitness likelihoods (`0.80 × 0.08 = 0.064`, `0.15 × 0.35 = 0.0525`, `0.05 × 0.72 = 0.036`; total `0.1525`) and normalizing yields the exact Generation 1 distribution: 42.0% short, 34.4% medium, and 23.6% long. Applying the same selection likelihood a second generation (`0.420 × 0.08 = 0.0336`, `0.344 × 0.35 = 0.1205`, `0.236 × 0.72 = 0.1700`; total `0.3240`) shifts the population to 10.4% short, 37.2% medium, and 52.5% long.
 
-**Survival rates (Likelihood):**
+![Giraffe Neck Length — After Evolutionary Selection](../assets/figures/chapter2_giraffe_after_v2.png)
 
-```
-P(survive to reproduce | short neck) = 8%   ← Can't reach food
-P(survive to reproduce | medium neck) = 35% ← Can reach some food
-P(survive to reproduce | long neck) = 72%  ← Can reach most food
-```
+*Figure 2.5. Trait-frequency shift under repeated selection. Under exact discrete Bayesian/replicator updating from `[80%, 15%, 5%]` with survival-to-reproduction likelihoods `[8%, 35%, 72%]`, frequencies shift to `[42.0%, 34.4%, 23.6%]` after Generation 1 and `[10.4%, 37.2%, 52.5%]` after Generation 2 (Generation 2 displayed values sum to 100.1% due to one-decimal rounding).*
 
-**After several generations (Posterior distribution):**
-
-![Giraffe Neck Length — After Evolutionary Selection](../assets/figures/chapter2_giraffe_after.png)
-
-**Figure: Giraffe neck length distribution after natural selection**. *After multiple generations of selection for tall tree feeding, the distribution has sharply shifted. Long necks increased from 5% to 60% (12× increase!), medium necks doubled from 15% to 28%, while short necks decreased from 80% to 12%. This is Bayesian updating in action: the population "learned" which trait is adaptive based on survival data.*
-
-**This is Bayesian updating!**
+Each generation multiplies the prior frequency distribution by fitness likelihood and normalizes, updating population traits in proportion to reproductive evidence:
 
 ```
-P(long neck | survival) ∝ P(survival | long neck) × P(long neck)
-       ↑                         ↑                      ↑
-  New frequency              Fitness advantage      Old frequency
-   (Posterior)                 (Likelihood)           (Prior)
+P(trait | survival) ∝ P(survival | trait) × P(trait)
 ```
 
-Evolution updates the population distribution based on environmental "evidence"! Natural selection is nature's way of performing Bayesian inference. Populations "learn" which traits are adaptive through survival data.
+### Example 4: Adaptive immune repertoire updating
 
-### Example 4: Your Immune System Learns Like a Bayesian
+The adaptive immune system executes sequential updating within a single organism. Before encountering a novel virus, naive B cells express millions of diverse receptors of which roughly 0.01% bind the pathogen effectively (a broad, diffuse prior). During infection, B cells whose receptors fail to bind undergo apoptosis while binding clones divide, expand, and undergo affinity maturation (likelihood selection). After clearance, memory B cells form an enriched posterior repertoire in which roughly 80% of antigen-specific memory clones bind effectively—an 8,000-fold enrichment—becoming an informed prior that enables rapid secondary responses upon re-exposure or vaccination.
 
-Your immune system is a clear example of Bayesian learning in action.
+| Biological phenomenon | Single-number caricature | Full probabilistic view |
+|-----------------------|--------------------------|-------------------------|
+| Gene expression | "IL2 = 7.1 molecules/cell" | `P(mRNA count | cell type, state, time)` |
+| Protein structure | "Protein X adopts fold S" | `P(conformation | sequence, environment)` |
+| Evolution | "Population has long necks" | `P(trait | selection regime, generation)` |
+| Immune memory | "Antibody Y neutralizes virus Z" | `P(binding efficacy | antigen, exposure history)` |
+| Genetic penetrance | "Variant causes disease" | `P(phenotype | genotype, background, environment)` |
 
-**First exposure to pathogen (Prior):**
-
-```
-Your immune system has never seen this virus.
-
-Antibody repertoire: Millions of random antibodies
-Success rate: ~0.01% of antibodies can bind this pathogen
-```
-
-**During infection (Observing data):**
-
-```
-B cells produce antibodies and test them:
-• Antibody A tries to bind virus → FAIL → B cell dies
-• Antibody B tries to bind virus → FAIL → B cell dies
-• Antibody C tries to bind virus → SUCCESS! → B cell survives & multiplies
-• Antibody D tries to bind virus → SUCCESS! → B cell survives & multiplies
-...
-
-Evidence accumulates: "These specific antibodies work against the pathogen!"
-```
-
-**After infection (Posterior = Immunological memory):**
-
-```
-Memory B cells: Enriched for successful antibodies
-Success rate: ~80% of memory B cells produce effective antibodies
-
-Your immune system "learned" from data!
-Improvement: 0.01% → 80% (8,000× better!)
-```
-
-**Upon re-infection:**
-
-```
-Prior = Posterior from last time
-→ Rapid, effective response because you "remember" which antibodies work
-
-This is why vaccines work!
-```
-
-**The Bayesian interpretation:**
-
-1. **Prior:** Broad distribution of random antibodies (uniform prior)
-2. **Likelihood:** Which antibodies successfully bind pathogen (data)
-3. **Posterior:** Enriched distribution favoring effective antibodies (learned)
-4. **Next infection:** Start with this posterior as new prior (memory)
-
-### The Pattern: Biology = Probability Distributions
-
-Notice the theme?
-
-| Phenomenon | Not "The Value" | But "The Distribution" |
-|------------|----------------|------------------------|
-| Gene expression | "Gene X = 50 TPM" | P(expression &#124; cell, state, time) |
-| Protein structure | "Folds to structure S" | P(conformation &#124; sequence, environment) |
-| Evolution | "Giraffes have long necks" | P(trait &#124; environment, time) |
-| Immune response | "Antibody Y fights virus Z" | P(antibody effective &#124; pathogen, history) |
-| Genetic penetrance | "Mutation causes disease" | P(disease &#124; genotype, background, environment) |
-| Transcription | "Gene is ON" | P(transcription event &#124; TF levels, chromatin state) |
-
-**Important implication:** When we do biology, we're not discovering fixed truths—we're characterizing probability distributions over biological states!
-
-**Why this matters for AI:**
-
-Modern AI tools should:
-- Output distributions, not just point estimates
-- Quantify uncertainty
-- Update beliefs as new evidence arrives
-
-Understanding this probabilistic foundation helps you use and interpret AI tools correctly!
+Because biological measurements arise from distributions, genomic AI systems gain reliability when they report calibrated uncertainty alongside point predictions.
 
 ---
 
-## The Globe-Tossing Experiment: Learning from Data
+## Formal Bayesian updating in the globe-tossing experiment
 
-Now let's formalize these intuitions with a clear example from Richard McElreath's *Statistical Rethinking*.
+To make these ideas mathematically exact, return to Richard McElreath's globe-tossing experiment from *Statistical Rethinking*. From nine tosses (`W L W W W L W L W`, giving 6 water and 3 land), the sample fraction `6 / 9 = 0.67` provides a point estimate, while Bayesian inference assigns plausibility across every candidate water proportion `p`.
 
-### The Setup
+### Uniform prior over discrete hypotheses
 
-Back to your room with that globe-shaped ball.
-
-You've never actually checked what proportion of Earth is water. Time to find out!
-
-**Your method:**
-1. Toss the ball in the air
-2. Catch it with your eyes closed
-3. Note what's under your right index finger: **Water (W)** or **Land (L)**
-4. Repeat many times
-
-**First 9 tosses:** W L W W W L W L W
-
-**Data summary:** 6 Water, 3 Land
-
-**Question:** What proportion of Earth is water?
-
-### The Naïve Answer
-
-*"I got water 6 out of 9 times, so Earth must be 6/9 = 67% water!"*
-
-**But wait—are you certain?**
-
-- What if the true proportion is 70%, and you just happened to get 6 W's by chance?
-- What if it's 60%, and you got slightly lucky?
-- With only 9 tosses, there's substantial uncertainty!
-
-**Bayesian approach:** Express belief as a **probability distribution** over all possible proportions, not a single number!
-
-### Considering Different Hypotheses
-
-Let's evaluate several candidate hypotheses:
-
-```
-H₁: p = 0.00 (0% water - all land)
-H₂: p = 0.25 (25% water)
-H₃: p = 0.50 (50% water)
-H₄: p = 0.75 (75% water)
-H₅: p = 1.00 (100% water - all ocean)
-```
-
-### Before Any Data: The Prior
-
-You've never checked before. You have no idea what to expect.
+Begin with five discrete candidate proportions: `p = 0.00` (all land), `0.25`, `0.50`, `0.75`, and `1.00` (all ocean). With no prior preference among them, each candidate receives an equal uniform prior of 20% (`0.20`).
 
 ![Prior Belief (Uniform Distribution)](../assets/figures/chapter2_prior_uniform.png)
 
-**Figure: Uniform prior distribution**. *Before observing any data, all hypotheses are equally plausible. Each of the five water proportions (0%, 25%, 50%, 75%, 100%) has equal 20% probability. This represents complete uncertainty—we have no reason to favor one hypothesis over another.*
+*Figure 2.6. Uniform prior across five discrete water proportions, assigning 20% probability to each hypothesis before observing any tosses.*
 
-This is called a **uniform prior**—no hypothesis is favored initially.
+### Likelihood through the garden of forking paths
 
-### After Seeing Data: The Likelihood
+Represent every hypothesis as a bag containing exactly *four marbles* (blue = water, white = land) so that every bag spans the identical sample space of $4^9 = 262{,}144$ possible nine-draw sequences with replacement:
 
-Now comes the clever part. We ask:
+- `p = 0.00` (0 blue, 4 white): cannot produce water, so $0^6 \times 4^3 = 0$ matching paths.
+- `p = 0.25` (1 blue, 3 white): 1 choice per `W` and 3 choices per `L`, yielding $1^6 \times 3^3 = 27$ matching paths.
+- `p = 0.50` (2 blue, 2 white): 2 choices per `W` and 2 choices per `L`, yielding $2^6 \times 2^3 = 64 \times 8 = 512$ matching paths.
+- `p = 0.75` (3 blue, 1 white): 3 choices per `W` and 1 choice per `L`, yielding $3^6 \times 1^3 = 729$ matching paths.
+- `p = 1.00` (4 blue, 0 white): cannot produce land, so $4^6 \times 0^3 = 0$ matching paths.
 
-**"For each hypothesis, how likely would we observe 6 W and 3 L?"**
-
-This is the **likelihood**: P(data | hypothesis)
-
-#### Understanding Likelihood Through the "Garden of Forking Paths"
-
-This is Richard McElreath's clever intuitive explanation!
-
-Imagine each hypothesis as a bag of marbles:
-- **Blue marbles** = water
-- **White marbles** = land
-
-**For p = 0.50 (bag has 1 blue, 1 white marble):**
-
-```
-Toss 1: W
-  Ways to get W: 1 (pick the blue marble)
-  Paths so far: 1
-
-Toss 2: L
-  For each previous path, ways to get L: 1 (pick white marble)
-  Paths so far: 1 × 1 = 1
-
-Toss 3: W
-  Ways to get W: 1
-  Paths so far: 1 × 1 = 1
-
-Continue for all 9 tosses (6 W's and 3 L's)...
-
-Total paths: 1^6 × 1^3 = 1
-```
-
-**For p = 0.75 (bag has 3 blue, 1 white marble):**
-
-```
-Each W: 3 ways (pick any of 3 blue marbles)
-Each L: 1 way (pick the 1 white marble)
-
-Total paths: 3^6 × 1^3 = 729 paths!
-```
-
-**For p = 0.25 (bag has 1 blue, 3 white marbles):**
-
-```
-Each W: 1 way
-Each L: 3 ways
-
-Total paths: 1^6 × 3^3 = 27 paths
-```
-
-**For p = 0.00 or p = 1.00:**
-
-```
-Can't produce both W and L from these bags
-Paths = 0
-```
-
-**The key point:**
-
-**Likelihood = Number of ways this hypothesis could produce your observed data**
-
-More paths = more plausible!
+Keeping bag size fixed at four marbles across every hypothesis is essential; shrinking the `p = 0.50` bag to two marbles would compare $2^9 = 512$ sequences against $4^9 = 262{,}144$ sequences and falsely collapse `p = 0.50` to a single path. Across all five four-marble bags, `0 + 27 + 512 + 729 + 0 = 1,268` paths match the observed sequence `W L W W W L W L W`.
 
 <iframe src="../assets/animations/counting-paths.html" title="Animation: nine globe tosses and the matching paths through three bags of marbles" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
 
@@ -589,853 +169,267 @@ More paths = more plausible!
 
 </iframe>
 
-**Animation: Counting the paths toss by toss**. *Three of the bags are shown, each holding four marbles. At every toss, each surviving path splits into four, and only the branches whose marble matches the result go on. The all-water bag (p = 1.00) has the most paths after the first W, but the first L ends all of them. After nine tosses, 729 paths remain for p = 0.75 and 27 for p = 0.25. The spacing between paths is the same for every bag, so the height of each fan shows its likelihood.*
+*Animation: Counting the paths toss by toss.* Three of the bags are shown, each holding four marbles. At every toss, each surviving path splits into four, and only the branches whose marble matches the result go on. The all-water bag (`p = 1.00`) has the most paths after the first W, but the first L ends all of them. After nine tosses, 729 paths remain for `p = 0.75` and 27 for `p = 0.25`. The spacing between paths is the same for every bag, so the height of each fan shows its likelihood.
 
-### Calculating the Posterior
+### Posterior probabilities after normalization
 
-Now we combine prior and likelihood using the Bayesian formula:
+Multiplying each hypothesis's path count by its equal uniform prior (`0.20`) and dividing by the total `1,268` surviving paths yields the exact discrete posterior distribution:
 
-![Posterior ∝ Likelihood × Prior (After Normalization)](../assets/figures/chapter2_posterior_calculation.png)
+- `p = 0.00`: `0 / 1,268 = 0.0%`
+- `p = 0.25`: `27 / 1,268 = 2.1%` (2.13%)
+- `p = 0.50`: `512 / 1,268 = 40.4%` (40.38%)
+- `p = 0.75`: `729 / 1,268 = 57.5%` (57.49%)
+- `p = 1.00`: `0 / 1,268 = 0.0%`
 
-**Figure: Final posterior probabilities after 9 tosses**. *After multiplying likelihood (paths) by prior and normalizing, we get the posterior distribution. The data (6W, 3L) provides overwhelming evidence for p=0.75, which receives 97.6% of the probability mass. The hypothesis p=0.25 gets only 2.3%, and p=0.50 is nearly ruled out at 0.1%. The extreme values (p=0 and p=1.0) are impossible since we observed both water and land.*
+![Posterior ∝ Likelihood × Prior (After Normalization)](../assets/figures/chapter2_posterior_calculation_v2.png)
 
-**Result:** After seeing 6 W and 3 L:
-- 97.6% confidence that p ≈ 0.75
-- 2.3% confidence that p ≈ 0.25
-- Other values nearly ruled out
+*Figure 2.7. Exact discrete Bayesian normalization after 6 waters and 3 lands across four-marble hypotheses. (a) Consistent path counts (`0, 27, 512, 729, 0`; total `1,268`). (b) Dividing by `1,268` yields the normalized posterior probabilities: `p = 0.75` carries 57.5%, `p = 0.50` retains 40.4%, `p = 0.25` drops to 2.1%, and extreme hypotheses (`0.00` and `1.00`) drop to 0.0%.*
 
-### Visualizing Bayesian Updating
+After only nine tosses, `p = 0.75` leads at 57.5%, yet `p = 0.50` still holds 40.4% probability, showing genuine small-sample uncertainty that leaves 50% water clearly plausible.
 
-Let's see how beliefs evolve with each toss:
+### Continuous sequential updating and sample-size sharpening
+
+Extending the hypothesis grid from five discrete points to every continuous proportion `p ∈ [0, 1]` yields a smooth Beta posterior curve (`Beta(W + 1, L + 1)` under a uniform `Beta(1, 1)` prior) that shifts and narrows with every additional toss.
 
 ![Bayesian Updating in Globe Tossing Example](../assets/figures/chapter2_bayesian_updating.png)
 
-**Figure: Sequential Bayesian updating with each observation**. *Starting from a flat uniform prior (blue line), each observation shifts and sharpens the distribution. After the first water (W, orange line), belief shifts toward higher p values. After one water and one land (W L, green line), the distribution centers around p=0.5. After all 9 tosses with 6 waters and 3 lands (red line), the distribution forms a sharp peak around p=0.67. Notice how each piece of evidence updates the previous belief, and more data leads to stronger confidence (narrower distribution).*
+*Figure 2.8. Sequential continuous updating from a flat uniform prior (`Beta(1, 1)`) through one water (`Beta(2, 1)`), one water and one land (`Beta(2, 2)`), and nine tosses with 6W/3L (`Beta(7, 4)` peaking at `p = 0.67`).*
 
-**Key observations:**
-
-1. **Each toss updates beliefs** - the distribution shifts and sharpens
-2. **More data = more confidence** - the peak gets narrower
-3. **Evidence accumulates** - early random fluctuations smooth out
-4. **Never 100% certain** - there's always some uncertainty (the distribution has width)
-
-### The Value of More Data
-
-Let's continue tossing!
+Continuing to 100 tosses (71 water, 29 land) produces the much sharper `Beta(72, 30)` posterior.
 
 ![The Value of More Data - Posterior after 100 tosses](../assets/figures/chapter2_map_100tosses.png)
 
-**Figure: Posterior distribution sharpens greatly with more data**. *After 100 tosses (71W, 29L), the posterior distribution becomes much narrower and taller. The MAP estimate shifts slightly to 0.71, and the 95% credible interval shrinks from (0.45-0.85) with 9 tosses to (0.62-0.79) with 100 tosses. This demonstrates a fundamental principle: more data reduces uncertainty, giving us sharper, more confident predictions.*
+*Figure 2.9. Posterior sharpening with sample size. With 9 tosses (`Beta(7, 4)`), the 95% equal-tailed credible interval spans `0.35–0.88` (95% highest posterior density interval `0.37–0.89`). After 100 tosses (`Beta(72, 30)`), the MAP estimate moves to `0.71` and the 95% credible interval tightens to `0.62–0.79`.*
 
-**With 100 tosses:**
-- Best estimate: p ≈ 0.71 (71%)
-- 95% credible interval: 0.62 - 0.79
-- Much sharper than with 9 tosses!
+### Binomial likelihood formulation
 
-More data doesn't just change your point estimate—it **reduces uncertainty**. The posterior distribution becomes tighter, narrower, more confident.
+The exact path ratios from the four-marble bags match the binomial probability mass function identically, because dividing each path count by $4^9$ recovers $p^6(1-p)^3$.
 
-### The Bayesian Formulation
-
-The core idea is simple: for each candidate proportion (p = 0.25, p = 0.50, p = 0.75, etc.), we ask "how consistent is this hypothesis with what we observed?" The hypothesis that best explains the observed pattern of water and land carries the most weight. After 9 tosses (6 water, 3 land), p = 0.75 explains the data far better than p = 0.50 — which is why our belief shifts strongly toward it.
-
-The exact calculations behind this (using the **binomial probability formula**) are shown below for those who want the details.
-
-> **[Optional: The Math]**
+> *Optional: The Math*
 >
-> For each possible proportion p:
+> For `k` waters in `n` independent tosses with true water fraction `p`, the binomial likelihood is:
 >
 > ```
-> Posterior(p) ∝ Likelihood(data | p) × Prior(p)
->
-> Where Likelihood is the binomial probability:
-> L(p | k successes in n trials) = C(n,k) × p^k × (1-p)^(n-k)
->
-> C(n,k) = "n choose k" = n! / (k!(n-k)!)
+> L(p | k, n) = C(n, k) × p^k × (1 - p)^(n - k),   where C(n, k) = n! / [k! (n - k)!]
 > ```
 >
-> **For our data (6 W in 9 tosses):**
+> For 6 waters in 9 tosses (`C(9, 6) = 84`):
 >
 > ```
-> L(p=0.75) = C(9,6) × 0.75^6 × 0.25^3
->           = 84 × 0.178 × 0.0156
->           = 0.234
->
-> L(p=0.67) = C(9,6) × 0.67^6 × 0.33^3
->           = 84 × 0.090 × 0.036
->           = 0.272 (highest!)
->
-> L(p=0.50) = C(9,6) × 0.50^6 × 0.50^3
->           = 84 × 0.0156 × 0.125
->           = 0.164
+> L(p = 0.75) = 84 × 0.75^6 × 0.25^3 = 84 × 0.1780 × 0.0156 = 0.234
+> L(p = 0.67) = 84 × 0.67^6 × 0.33^3 = 84 × 0.0905 × 0.0359 = 0.273  (peak at p = 6/9)
+> L(p = 0.50) = 84 × 0.50^6 × 0.50^3 = 84 × 0.0156 × 0.1250 = 0.164
+> L(p = 0.25) = 84 × 0.25^6 × 0.75^3 = 84 × 0.000244 × 0.4219 = 0.00865
 > ```
 >
-> The peak of the likelihood is at p = 6/9 = 0.67, which is the maximum likelihood estimate (MLE). But Bayesian inference gives us the entire distribution, not just the peak!
+> Normalizing `[0, 0.00865, 0.164, 0.234, 0]` gives `2.1%`, `40.4%`, and `57.5%`, agreeing exactly with the four-marble path counts.
 
 ---
 
-## From Bayesian Inference to Deep Learning
+## From Bayesian inference to deep learning
 
-Now for the key connection: **How does deep learning relate to all this Bayesian reasoning?**
+### Computational trade-offs and MAP estimation
 
-### The Ideal vs. The Practical
-
-**Ideal Bayesian inference:**
-
-```
-For EVERY possible hypothesis, calculate:
-Posterior(hypothesis | data) = [Likelihood × Prior] / Evidence
-
-Keep the ENTIRE distribution!
-```
-
-**Problem:** For complex problems, this is computationally impossible.
-
-**Example: AlphaFold predicting protein structure**
-
-- Input: 300 amino acid sequence
-- Output: 3D coordinates for ~5,000 atoms
-- Possible conformations: ~10^300 (more than atoms in the universe!)
-- Computing exact posterior over all conformations: Would take trillions of years
-
-**What do we do?**
-
-We make a practical compromise:
-
-**Deep Learning solution:**
-
-*"Let's find the SINGLE BEST hypothesis (maximum posterior) really quickly!"*
-
-```
-Bayesian (ideal):
-"Structure 1: 28%, Structure 2: 19%, Structure 3: 15%, Structure 4: 12%, ..."
-→ Keep full probability distribution over all structures
-
-Deep Learning (practical):
-"Structure 1 is most likely!"
-→ Find the single best answer fast
-```
-
-This approximation is called **Maximum A Posteriori (MAP) estimation**.
-
-### Understanding MAP: Back to the Globe
-
-Let's make this concrete with our globe-tossing example.
+Exact Bayesian inference computes and stores `Posterior(H | D)` over the entire parameter space. For a 300-amino-acid protein containing roughly 5,000 atoms and an astronomical ~10^300 possible 3D conformations—or a neural network with millions of continuous weights—integrating over the entire posterior is computationally intractable. Standard deep learning adopts a tractable compromise called Maximum A Posteriori (MAP) estimation: gradient descent locates a single high-posterior mode quickly without storing the entire distribution.
 
 ![Understanding MAP: Back to the Globe - Posterior after 9 tosses](../assets/figures/chapter2_map_9tosses.png)
 
-**Figure: Posterior distribution and MAP estimate after 9 tosses**. *The posterior distribution (teal curve) shows our beliefs about the water proportion after observing 6 waters and 3 lands. The distribution peaks around p=0.67, which is the Maximum A Posteriori (MAP) estimate—the single most likely value. However, the distribution has substantial width, indicating uncertainty: plausible values range from roughly 0.45 to 0.85.*
+*Figure 2.10. Continuous `Beta(7, 4)` posterior density after 9 tosses (6W, 3L). Full Bayesian inference retains the entire density curve—whose 95% equal-tailed credible interval spans `0.35–0.88` (95% HPDI `0.37–0.89`)—whereas MAP estimation reports only the single peak at `p = 0.67` (67% water).*
 
-**Two ways to use this distribution:**
+For a single parameter `p` on the globe, storing the entire `Beta(7, 4)` curve is trivial, showing both its peak (`MAP = 0.67`) and its wide 95% credible interval (`0.35–0.88`). For protein structures or deep sequence models with millions of parameters, finding a single MAP estimate runs orders of magnitude faster while sacrificing automatic uncertainty intervals.
 
-**Full Bayesian approach:**
-```
-"I believe Earth is:
- - 75% water with 40% confidence
- - 70% water with 35% confidence  
- - 67% water with 25% confidence
- - 80% water with 15% confidence
- ..."
+### Loss functions and negative log-likelihood
 
-Keep the ENTIRE distribution in memory!
-```
-
-**MAP approach (what deep learning does):**
-```
-"Earth is most likely 75% water."
-→ Just report the PEAK of the distribution
-→ Ignore the rest
-```
-
-**Why MAP?**
-
-It's **much faster** and uses **much less memory**. For the globe example, the difference is small. But for AlphaFold predicting protein structures:
+In the discrete globe example, the four-marble path counts rank the candidate hypotheses directly: `p = 0.25` yields 27 paths, `p = 0.50` yields 512 paths, and `p = 0.75` yields 729 paths. Deep learning turns maximizing likelihood into minimizing a loss function—the negative natural logarithm (`-ln`) of the probability the model assigns to the observed truth:
 
 ```
-Full Bayesian:
-Store probability for 10^300 possible structures
-→ Impossible!
-
-MAP:
-Find the single most probable structure
-→ Doable in hours!
+Loss = -ln(probability assigned to the true label)
 ```
 
-### The Mathematical Connection: Loss Functions
+For a true genetic variant (`y = 1`) evaluated by a variant caller predicting `ŷ`:
 
-Now let's understand **how** deep learning finds that peak (the MAP estimate).
+- High confidence and correct (`ŷ = 0.95`): `-ln(0.95) = 0.051` (tiny penalty).
+- Complete uncertainty (`ŷ = 0.50`): `-ln(0.50) = 0.693` (moderate penalty).
+- Confidently wrong (`ŷ = 0.10`): `-ln(0.10) = 2.303` (steep penalty).
 
-#### What is a Loss Function?
+Using the natural logarithm turns products of independent probabilities into sums of per-example losses, preventing numerical underflow and letting gradient descent minimize total error cleanly.
 
-Think back to the globe example. For each hypothesis (p = 0.25, 0.50, 0.75, etc.), we calculated how many "paths" could produce our data:
-
-```
-Hypothesis | Paths (Likelihood) | Which means...
------------|-------------------|----------------
-p = 0.25   | 27 paths          | Somewhat plausible
-p = 0.50   | 1 path            | Very implausible!
-p = 0.75   | 729 paths         | Very plausible!
-```
-
-**We want to find the hypothesis with the MOST paths (highest likelihood).**
-
-Deep learning does this by turning it into an optimization problem:
-
-```
-Instead of: "Find hypothesis with most paths"
-
-We say: "Find hypothesis that minimizes 'badness'"
-
-Where "badness" = How unlikely the data is under this hypothesis
-```
-
-This "badness" is called the **loss function**.
-
-#### Loss Function = "How Wrong Am I?"
-
-Let's make this concrete with variant calling.
-
-**Scenario:** You're training a neural network to predict if variants are real or sequencing errors.
-
-**Training example:**
-- Variant features: 8/10 reads support alternate allele, high base quality
-- True label: Real variant (y = 1)
-
-**Your neural network's prediction:** 
-- Probability it's real: 0.95 (ŷ = 0.95)
-
-**How do we measure if this prediction is good?**
-
-```
-Loss = "How surprised should I be if the true label is y, 
-        but my model predicted ŷ?"
-
-If y = 1 (real variant):
-  Prediction ŷ = 0.95 → Loss = 0.05 (low! Good prediction!)
-  Prediction ŷ = 0.50 → Loss = 0.69 (medium, uncertain)
-  Prediction ŷ = 0.10 → Loss = 2.30 (high! Bad prediction!)
-```
-
-**The mathematical trick:**
-
-```
-Loss = -log(probability of truth)
-
-If model says 95% confident and is correct:
-Loss = -log(0.95) = 0.05 ✓
-
-If model says 10% confident but truth is opposite:
-Loss = -log(0.10) = 2.30 ✗
-```
-
-**Why use a logarithm here?**
-
-The key intuition is that logarithms flip high confidence into a small number and low confidence into a large number. This converts the problem from "maximize how right I am" into "minimize how wrong I am" — and minimization is something computers do efficiently, like rolling downhill to find the lowest point.
-
-Most importantly: **minimizing loss is mathematically identical to maximizing how well the model explains the data.** This connects directly back to the Bayesian likelihood — more on this just below.
-
-> **[Optional: The Math]**
+> *Optional: The Math*
+>
+> Minimizing negative natural-log likelihood is algebraically identical to maximizing likelihood:
 >
 > ```
-> Loss = -log P(data | parameters)
->
-> High probability (0.9) → Small negative log (0.1) → Small loss ✓
-> Low probability (0.1) → Large negative log (2.3) → Large loss ✗
->
-> It converts "maximize probability" into "minimize loss"
-> (Computers are better at minimizing than maximizing!)
+> Loss(θ) = -ln P(data | θ) = -Σ_i ln P(y_i | x_i, θ)
 > ```
 >
-> **Three-variant example:**
+> Across three variant-calling examples:
+> - Variant 1 (True = real, predicted `0.9` real): `Loss₁ = -ln(0.9) = 0.105`
+> - Variant 2 (True = error, predicted `0.2` real → `0.8` error): `Loss₂ = -ln(0.8) = 0.223`
+> - Variant 3 (True = real, predicted `0.7` real): `Loss₃ = -ln(0.7) = 0.357`
+> - Total loss = `0.105 + 0.223 + 0.357 = 0.685`
+>
+> Different likelihood families correspond directly to standard deep learning losses: Bernoulli/binomial negative log-likelihood yields binary cross-entropy, while Gaussian negative log-likelihood with constant variance yields mean squared error (MSE).
+
+### Neural network training as posterior maximization
+
+Training starts from random initial weights (high loss, low posterior density) and iteratively nudges parameters downhill along the negative gradient of the loss—equivalently climbing uphill on the log-posterior curve—until successive updates no longer reduce error and the weights settle near the MAP peak.
+
+![Training Process = Climbing to the MAP Peak](../assets/figures/chapter2_training_climb_v2.png)
+
+*Figure 2.11. Dual view of iterative neural network optimization toward the Beta(7, 4) MAP estimate (`theta = 0.67`). (a) Ascending posterior density across five parameter updates (`theta = 0.15, 0.35, 0.52, 0.62, 0.67`). (b) Equivalent gradient descent down the negative log-posterior loss landscape to the global minimum at the same parameter value.*
+
+### Regularization as an explicit prior
+
+Suppose two models fit a training set nearly equally well: Model A uses compact weights `[0.3, -0.2, 0.1]` (loss `0.50`), whereas Model B uses extreme weights `[25.7, -31.4, 18.9]` (loss `0.45`). In Bayesian terms, an informative prior centered at zero encodes Occam's razor—preferring smoother, simpler parameter values unless data strongly demand large weights. Adding a regularization penalty to the loss implements this exact prior inside deep learning:
+
+- L1 regularization penalizes the sum of absolute weights (`λ Σ |w_i|`), corresponding mathematically to a Laplace prior that drives weak weights to zero and promotes sparsity.
+- L2 regularization (weight decay) penalizes the sum of squared weights (`λ Σ w_i^2`), corresponding mathematically to a Gaussian prior that shrinks large weights smoothly.
+
+> *Optional: The Math*
+>
+> Under L1 regularization (`Total Loss = Data Loss + λ Σ |w_i|`) with `λ = 0.01`:
 >
 > ```
-> Variant 1: True label = Real (1), Model predicts 0.9
->   Loss₁ = -log(0.9) = 0.105
->
-> Variant 2: True label = Error (0), Model predicts 0.2
->   Loss₂ = -log(0.8) = 0.223  [0.2 for "real" means 0.8 for "error"]
->
-> Variant 3: True label = Real (1), Model predicts 0.7
->   Loss₃ = -log(0.7) = 0.357
->
-> Total Loss = 0.105 + 0.223 + 0.357 = 0.685
-> ```
-
-#### Connecting to Bayesian Likelihood
-
-Remember the Bayesian formula? We want to find the hypothesis that best explains the observed data — that is, we want to **maximize the likelihood** P(data | hypothesis).
-
-In deep learning, we flip the sign and call this the loss:
-
-```
-Minimizing loss = Maximizing likelihood
-```
-
-**Same goal, same logic as Bayesian inference — just expressed differently.**
-
-**Goal of training:** Adjust model parameters (weights) to minimize total loss across all training examples.
-
-When loss is minimized → Model's predictions match the data well → We found the maximum likelihood!
-
-### Training = Climbing to the Peak
-
-Now we understand:
-- **Loss function** = How badly the model explains the data
-- **Minimizing loss** = Maximizing how well the model explains the data
-- This is **exactly** what Bayesian inference does with likelihood!
-
-**The training process:**
-
-```
-Step 1: Start with random parameters (random hypothesis)
-        Loss is high (model explains data poorly)
-        Starting point: gray dot at low posterior
-
-Step 2: Adjust parameters slightly
-        Calculate new loss
-        Did loss decrease? Good! Keep this change.
-        Did loss increase? Bad! Try different direction.
-        Moving upward: pink dot
-
-Step 3: Continue adjusting parameters
-        Loss keeps decreasing
-        Model explains data better
-        Climbing higher: yellow dot
-
-Step 4: Keep moving toward the peak
-        Posterior probability increasing
-        Getting closer: yellow dot near top
-
-Step 5: Reach the maximum!
-        Found the peak! (MAP estimate)
-        Green dot at the highest point
-        Stop when loss stops decreasing
-```
-
-**Visualizing this:**
-
-![Training Process = Climbing to the MAP Peak](../assets/figures/chapter2_training_climb.png)
-
-**Figure: Gradient descent climbs to the maximum posterior**. *Training a neural network is like climbing a hill to find the peak. Starting from a random position (Step 1, gray dot at bottom left with low posterior probability), the algorithm iteratively adjusts parameters to move uphill. At each step (Steps 2-5, marked by colored dots), the loss decreases (equivalently, posterior probability increases). The red dashed line marks the Maximum A Posteriori (MAP) estimate—the highest point on the posterior distribution. Step 5 (green dot) reaches the peak, where the model's parameters best explain the observed data. This is gradient ascent on the posterior landscape (or equivalently, gradient descent on the loss landscape).*
-
-This process is called **gradient descent**—we "descend" down the loss landscape (or equivalently, "ascend" up the posterior landscape) to find the peak.
-
-### One More Thing: Preferring Simpler Models
-
-Remember in the globe example, we could use different priors?
-
-```
-Uniform prior: All hypotheses equally likely initially
-Informative prior: Some hypotheses more likely before seeing data
-```
-
-Deep learning has something similar: **preferring simpler models**.
-
-**The idea:**
-
-```
-Imagine two models both explain the data perfectly:
-
-Model A: Uses weights [0.3, -0.2, 0.1]
-         Simple, small numbers
-
-Model B: Uses weights [25.7, -31.4, 18.9]
-         Complex, large numbers
-
-Which do you trust more?
-```
-
-Most scientists (and mathematicians) prefer Model A because of **Occam's Razor**: "Simpler explanations are usually better."
-
-**In deep learning, we implement this preference through something called regularization:**
-
-```
-Modified Loss = How wrong the model is + Penalty for complexity
-```
-
-Think of it like a scoring system in a science fair: a project gets points for accuracy, but loses points for being unnecessarily complicated. A model with extreme, bloated weights (like Model B) pays a heavier penalty, even if it fits the training data slightly better. This pushes the model toward simpler, more generalizable solutions — just like Occam's Razor.
-
-> **[Optional: The Math]**
->
-> ```
-> Total Loss = Original Loss + λ × (sum of weight magnitudes)
->                  ↓                          ↓
->            Likelihood term        "Prior" that prefers simplicity
+> Model A: 0.50 + 0.01 × (0.3 + 0.2 + 0.1)    = 0.50 + 0.006 = 0.506
+> Model B: 0.45 + 0.01 × (25.7 + 31.4 + 18.9) = 0.45 + 0.760 = 1.210
 > ```
 >
-> **Example with λ = 0.01:**
->
-> ```
-> Model A: Loss = 0.50, Weights = [0.3, -0.2, 0.1]
->   Total = 0.50 + 0.01 × (0.3 + 0.2 + 0.1) = 0.50 + 0.006 = 0.506
->
-> Model B: Loss = 0.45, Weights = [25.7, -31.4, 18.9]
->   Total = 0.45 + 0.01 × (25.7 + 31.4 + 18.9) = 0.45 + 0.76 = 1.21
->
-> Even though Model B fits data slightly better (0.45 < 0.50),
-> Model A wins because it's much simpler!
-> Total: 0.506 < 1.21
-> ```
+> Despite Model B's slightly lower raw training loss (`0.45` vs. `0.50`), the Laplace prior penalty selects the simpler Model A (`0.506 < 1.210`).
 
-This complexity penalty is like having a **prior belief** that weights should be small!
+### Correspondence between Bayesian inference and deep learning
 
-```
-Bayesian: Prior = "I believe simpler hypotheses are more likely"
-Deep Learning: Regularization = "Penalize large weights"
+| Bayesian inference | Deep learning counterpart | Practical role |
+|--------------------|---------------------------|----------------|
+| Likelihood `P(D | θ)` | Negative log-likelihood loss (cross-entropy, MSE, Poisson) | Scores how well parameters explain training labels |
+| Prior `P(θ)` | Regularization penalty (L1 = Laplace, L2 = Gaussian) | Constrains parameter complexity toward simpler solutions |
+| Posterior `P(θ | D)` | Trained parameter distribution | Integrates data evidence with prior constraints |
+| Point summary (MAP) | Standard trained network weights | Fast single-mode solution tractable across millions of parameters |
+| Sequential updating | Gradient descent / fine-tuning | Iteratively moves parameters toward higher posterior probability |
 
-Same idea, different implementation!
-```
+### Epistemic uncertainty, aleatoric uncertainty, and practical approximations
 
-### Summary: The Bayesian-Deep Learning Dictionary
-
-| Bayesian Inference | Deep Learning | Intuition |
-|-------------------|---------------|-----------|
-| Likelihood P(data\|hypothesis) | Loss function | "How well does this explain the data?" |
-| Maximize likelihood | Minimize loss | Same goal, flipped! |
-| Prior P(hypothesis) | Regularization penalty | "Prefer simpler explanations" |
-| Posterior P(hypothesis\|data) | Trained model | "Best explanation after seeing data" |
-| Full probability distribution | Single best parameters (MAP) | Trade full info for speed |
-| Bayesian updating | Training (gradient descent) | Improve guess iteratively |
-
-**Deep learning is Bayesian inference with a practical twist:**
-1. **Approximation:** Find single best answer (MAP) instead of full distribution
-2. **Optimization:** Turn "maximize posterior" into "minimize loss"
-3. **Scale:** Handle millions of parameters efficiently with GPUs
-4. **Speed:** Compute in seconds/hours instead of years
-5. **Flexibility:** Learn complex non-linear patterns through neural networks
-
-### Why Not Keep the Full Distribution?
-
-**Why do we settle for MAP (single best answer) instead of full Bayesian inference?**
-
-**Computational cost:**
-
-```
-Full Bayesian:
-"Variant pathogenicity could be:
- 65% with 30% confidence,
- 70% with 40% confidence,
- 60% with 20% confidence, ..."
-→ Store and compute with entire distribution
-→ Very slow for complex models
-
-Deep Learning (MAP):
-"Variant is 67% likely pathogenic"
-→ Single number
-→ 1000× faster
-```
-
-**For real problems:**
-- Full Bayesian deep learning: Days to weeks of computation
-- Standard deep learning: Minutes to hours
-- Difference: 100-1000× speedup
-
-**When full Bayesian deep learning is used:**
-
-Some applications DO keep uncertainty estimates:
-
-```python
-# Bayesian Neural Network
-predictions = model.predict(variant, num_samples=100)
-mean_pred = predictions.mean()
-uncertainty = predictions.std()
-
-print(f"Pathogenic: {mean_pred:.1%} ± {uncertainty:.1%}")
-# "This variant is 73% ± 12% likely pathogenic"
-```
-
-This is valuable when:
-- Medical diagnosis (need to know uncertainty!)
-- Autonomous vehicles (safety critical)
-- Drug discovery (expensive to test, want confidence)
-- Scientific discovery (want to know what we don't know)
-
-**Recent research:** Bayesian deep learning is an active area! Methods like:
-- Monte Carlo Dropout
-- Variational inference
-- Ensemble methods
-
-...provide uncertainty estimates at reasonable computational cost.
+Because MAP training discards the width of the posterior, modern genomic machine learning deploys lightweight approximations—including deep ensembles, Monte Carlo dropout, variational inference, and conformal prediction—to recover uncertainty at practical cost. Crucially, uncertainty divides into two distinct sources: *epistemic uncertainty* reflects limited training data or model disagreement and shrinks as new measurements arrive, whereas *aleatoric uncertainty* reflects irreducible biological stochasticity or assay replicate noise that persists even with infinite data. In regulatory genomics, DEGU distills an ensemble's mean and spread into a single student model with separate epistemic and aleatoric heads; distilling DeepSTARR on just 25% of STARR-seq training sequences matches standard full-data training accuracy while preserving calibrated uncertainty ([Zhou et al., 2026, npj Artificial Intelligence](https://doi.org/10.1038/s44387-025-00053-3)). For single-cell spatial transcriptomics, TISSUE provides model-agnostic conformal prediction intervals whose 67% interval widths correlate with actual absolute prediction error at Spearman `0.67` across datasets, flagging uncertain spatial imputations before downstream statistical testing ([Sun et al., 2024, Nature Methods](https://doi.org/10.1038/s41592-024-02184-y)).
 
 ---
 
-## Why This Connection Matters for Genomics
+## Practical implications for genomic AI
 
-Understanding the Bayesian foundation of deep learning helps you use AI tools more effectively and critically.
+### Confidence calibration and clinical likelihood ratios
 
-### Interpret Model Confidence Correctly
+A model output such as "94% pathogenic" is a posterior probability conditioned on the training dataset's label distribution and feature coverage, not an absolute guarantee. Clinical genetics formalizes how computational scores enter Bayesian variant classification: the ClinGen Sequence Variant Interpretation working group calibrated 13 missense variant predictors into ACMG/AMP PP3 (pathogenic) and BP4 (benign) evidence tiers using a 4.41% gnomAD prior probability of pathogenicity and local positive likelihood ratios ($\text{LR}^+ = 2.41$ for supporting, `5.79` for moderate, `33.53` for strong, and `1,124` for very strong evidence; [Pejaver et al., 2022, AJHG](https://doi.org/10.1016/j.ajhg.2022.10.013)). Treating model outputs as calibrated likelihood ratios that combine with clinical phenotype, segregation, and functional assays prevents over-interpreting raw softmax probabilities.
 
-**Scenario:** A variant predictor outputs "94% pathogenic"
+### Data scaling and posterior uncertainty
 
-**Without Bayesian thinking:**
-*"94% means it's definitely pathogenic!"*
+Just as expanding globe observations from 9 tosses to 100 shrinks the 95% credible interval from `0.35–0.88` to `0.62–0.79`, expanding genomic training sets from thousands to millions of variants or cells narrows parameter uncertainty and stabilizes generalization. Conversely, rare genetic syndromes, under-sampled cell states, and newly discovered regulatory classes sit in wide-posterior regimes where point predictions fluctuate sharply across training runs.
 
-**With Bayesian understanding:**
-*"94% is the posterior probability based on training data. But if this variant is very different from training examples—like a novel population or gene—the real uncertainty might be much higher. I should validate experimentally for important decisions."*
+### Out-of-distribution failure modes
 
-**Key questions to ask:**
-- Was the model trained on data similar to mine?
-- How certain is the model really? (Does it give uncertainty estimates?)
-- Is this variant similar to what the model has seen before?
+Standard neural networks are notoriously overconfident when test inputs depart from their training distribution. Benchmark evaluations under dataset shift—including genomic out-of-distribution tests—show that vanilla neural networks and post-hoc temperature scaling become confidently wrong as shift grows, whereas deep ensembles remain substantially better calibrated ([Ovadia et al., 2019, NeurIPS](https://doi.org/10.48550/arxiv.1906.02530)). Recent evaluation of genomic language models confirms the same pattern: in-distribution calibration is strong (<8% expected calibration error, ECE), yet calibration degrades sharply under regulatory shift from promoters to enhancers; adding a lightweight epistemic network (epinet) halves HyenaDNA's promoter-to-enhancer ECE from 16.3% to 8.1% ([Hearne et al., 2026, bioRxiv preprint](https://doi.org/10.64898/2026.03.19.712858)). Whenever a model trained predominantly on European cohorts or reference cell lines is applied to an underrepresented ancestry or novel tissue, true uncertainty rises even if the reported point score stays high.
 
-### Understand Why More Data Helps
+### Bayesian experimental design
 
-Remember the globe tossing?
-- **9 tosses:** Estimate p = 0.67, but wide uncertainty (0.45 - 0.85)
-- **100 tosses:** Estimate p = 0.71, narrow uncertainty (0.62 - 0.79)
-
-**In genomics:**
-```
-Variant predictor trained on 1,000 variants:
-→ Medium confidence, may miss rare patterns
-
-Same predictor trained on 1,000,000 variants:
-→ High confidence, better generalization
-
-Why? More data = sharper posterior = more confident predictions!
-```
-
-This explains why:
-- Large datasets lead to better models
-- Models improve over time as more data accumulates
-- Rare variant prediction is harder (less training data)
-
-### Recognize When Models Fail
-
-**The out-of-distribution problem:**
-
-```
-Training data: 95% European ancestry variants
-Your sample: African-specific variant
-
-Bayesian perspective:
-"My model learned P(pathogenic | features, European data)
- But you're asking about P(pathogenic | features, African data)
- These can be very different!
- My uncertainty should be HIGH, but standard models won't tell you this."
-```
-
-**What this means for you:**
-- Be cautious when your data differs from training data
-- Check if training data matches your population/condition
-- When possible, use models trained on diverse datasets
-
-### Design Better Experiments
-
-**Bayesian thinking guides experimental design:**
-
-```
-Goal: Find causal variant for disease
-
-Step 1: Start with highest prior
-→ Try exome sequencing (coding variants in known genes)
-
-Step 2: Update based on results
-→ Nothing found? Prior for coding variant decreases
-→ Expand to whole genome (regulatory regions)
-
-Step 3: Keep updating
-→ Still nothing? Consider structural variants, epigenetics
-
-Each negative result updates your beliefs about where to look next!
-```
-
-**Practical example:**
-
-You're validating 100 predicted pathogenic variants but can only test 10 in the lab.
-
-**How to choose?**
-```
-Rank by: (Model confidence) × (Biological plausibility) × (Clinical importance)
-
-This combines:
-- Posterior from model (computational evidence)
-- Prior from biology (what we know about the gene)  
-- Value of information (which answer helps most)
-```
-
-This Bayesian approach maximizes what you learn from limited experiments.
+Bayesian updating also structures multi-step experimental search. Diagnostic pipelines begin where prior probability is highest (coding exons in known disease genes), update downward when exome sequencing returns negative, and expand to whole-genome regulatory, structural, and epigenetic hypotheses. When laboratory capacity permits testing only 10 of 100 candidate variants, ranking candidates by combining computational evidence, biological prior plausibility, and expected value of information—as in active-learning loops from Chapter 1—extracts far more insight per experiment than testing raw top-score predictions blindly.
 
 ---
 
-**The Big Picture:**
+## Math box: Bayes' theorem and components
 
-Deep learning isn't a black box when you understand its Bayesian foundation:
-- **Loss function** = maximize likelihood of data
-- **Regularization** = encode prior beliefs
-- **Training** = find maximum posterior
-- **Predictions** = best guess given what the model learned
+*This optional section writes out the formal equations behind the globe-tossing examples above.*
 
-This understanding helps you:
-- Know when to trust predictions
-- Recognize model limitations
-- Design better experiments
-- Interpret results critically
+### Complete Bayes' theorem
+
+```
+P(H | D) = [P(D | H) × P(H)] / P(D)
+```
+
+where `P(H | D)` is the posterior, `P(D | H)` is the likelihood, `P(H)` is the prior, and `P(D) = Σ_i P(D | H_i) P(H_i)` is the normalizing evidence ensuring posterior probabilities sum to 1.
+
+### Normalization for the four-marble globe example
+
+Using four-marble path counts (`0, 27, 512, 729, 0`) and equal uniform priors (`0.20` each):
+
+```
+Evidence = (0 × 0.2) + (27 × 0.2) + (512 × 0.2) + (729 × 0.2) + (0 × 0.2)
+         = 0 + 5.4 + 102.4 + 145.8 + 0
+         = 253.6
+
+P(p = 0.75 | 6W, 3L) = 145.8 / 253.6 = 57.5%  (57.49%)
+P(p = 0.50 | 6W, 3L) = 102.4 / 253.6 = 40.4%  (40.38%)
+P(p = 0.25 | 6W, 3L) =   5.4 / 253.6 =  2.1%  (2.13%)
+```
+
+### Binomial likelihood and sequential updating
+
+For `k` successes in `n` binary trials, `L(p | k, n) = C(n, k) p^k (1 - p)^(n - k)`, with `C(9, 6) = 84` giving `L(p = 0.75) = 0.234`, `L(p = 0.67) = 0.273`, and `L(p = 0.50) = 0.164`. Updating sequentially produces the identical final posterior because the posterior after observation 1 serves directly as the prior for observation 2:
+
+```
+P(p | W, L) ∝ P(L | p) × P(p | W)
+```
 
 ---
 
-## Math Box: Bayes' Theorem and Components
+## Core takeaways
 
-*You can skip this section and still understand the concepts! This is for those curious about the formal mathematics.*
-
-### The Complete Formula
-
-```
-P(H|D) = [P(D|H) × P(H)] / P(D)
-
-Where:
-P(H|D) = Posterior - what we want to know
-P(D|H) = Likelihood - how well H explains D
-P(H) = Prior - what we believed before D
-P(D) = Evidence - total probability of seeing D
-```
-
-### Calculating Evidence (Normalization)
-
-```
-P(D) = Σ P(D|Hᵢ) × P(Hᵢ)  for all hypotheses i
-```
-
-This ensures probabilities sum to 1.0!
-
-**Globe example:**
-
-```
-P(6W,3L) = P(6W,3L | p=0) × P(p=0)
-         + P(6W,3L | p=0.25) × P(p=0.25)
-         + P(6W,3L | p=0.50) × P(p=0.50)
-         + P(6W,3L | p=0.75) × P(p=0.75)
-         + P(6W,3L | p=1) × P(p=1)
-
-         = 0×0.2 + 27×0.2 + 1×0.2 + 729×0.2 + 0×0.2
-         = 0 + 5.4 + 0.2 + 145.8 + 0
-         = 151.4
-
-Then:
-P(p=0.75 | 6W,3L) = (729×0.2) / 151.4 = 145.8 / 151.4 = 96.3%
-```
-
-### Binomial Likelihood
-
-For globe-tossing (or any binary outcome repeated n times):
-
-```
-L(p | k successes in n trials) = C(n,k) × p^k × (1-p)^(n-k)
-
-Where:
-C(n,k) = "n choose k" = n! / (k! × (n-k)!)
-       = Number of ways to arrange k successes in n trials
-
-Example: 6 waters in 9 tosses
-C(9,6) = 9! / (6! × 3!) = 362880 / (720 × 6) = 84
-
-For p = 0.75:
-L(p=0.75) = 84 × 0.75^6 × 0.25^3
-          = 84 × 0.178 × 0.0156
-          = 0.234 (23.4% chance of seeing this data if p=0.75)
-```
-
-### Updating with Each Observation
-
-Bayesian inference can be done sequentially:
-
-```
-Posterior after observation 1 becomes prior for observation 2:
-
-After W:    P(p | W)
-After W,L:  P(p | W,L) ∝ P(L | p) × P(p | W)
-                              ↑
-                    This was posterior after W,
-                    now becomes prior for L!
-```
-
-This is how your brain updates beliefs with each piece of evidence!
-
----
-
-## Summary
-
-**Main Points:**
-
-1. **You already think like a Bayesian** - Your brain naturally combines prior beliefs with new evidence in daily situations: troubleshooting PCR, interpreting "easy exam" claims, evaluating gene expression changes, and determining if called variants are real
-
-2. **Biology operates on probability distributions** - Gene expression, protein structures, evolution, and immune responses are all inherently stochastic, not deterministic
-
-3. **The globe-tossing example illustrates core Bayesian concepts:**
-   - **Prior:** Beliefs before observing data
-   - **Likelihood:** How well each hypothesis explains observed data (the "garden of forking paths")
-   - **Posterior:** Updated beliefs after observing data
-   - **More data → sharper confidence**
-
-4. **Deep learning is practical Bayesian inference:**
-   - Loss function ≈ Negative log-likelihood
-   - Regularization ≈ Prior
-   - Training ≈ Finding maximum posterior (MAP)
-   - Trade-off: Full distribution for speed and scalability
-
-5. **Understanding this connection helps you:**
-   - Interpret model confidence correctly
-   - Recognize when predictions are reliable vs. uncertain
-   - Design better training data
-   - Combine evidence appropriately
-   - Critically evaluate AI tools
-
-6. **Foundation models use Bayesian principles:**
-   - Pre-training creates an informed prior
-   - Fine-tuning updates with task-specific data
-   - Enables learning from fewer examples
-
-**The Big Picture:**
-
-```
-Your Biological Intuition (already Bayesian)
-              ↓
-Formalized in Bayes' Theorem
-              ↓
-Approximated by Deep Learning (for scale)
-              ↓
-Applied to Genomics (AlphaFold, DeepVariant, etc.)
-```
-
-Deep learning isn't magic—it's a practical, scalable implementation of reasoning you already do naturally!
-
-*"All models are wrong, but some are useful." - George Box*
-
-*In biology, we work with probability distributions, not certainties. Bayesian inference and deep learning help us handle this uncertainty at the scale that modern genomics demands.*
+Everyday scientific reasoning and cellular biology share a common probabilistic grammar: biological quantities such as single-cell transcript counts, protein conformational states, allele frequencies under selection, and immune repertoires are probability distributions updated by evidence. Formalizing that updating via Bayes' theorem—maintaining consistent sample spaces such as four-marble bags (`57.5%` for `p = 0.75`, `40.4%` for `p = 0.50`, `2.1%` for `p = 0.25` after 6W/3L) and tracking credible intervals (`0.35–0.88` at `n = 9` narrowing to `0.62–0.79` at `n = 100`)—maps directly onto deep learning. Standard neural network training performs tractable MAP estimation by minimizing negative natural-log likelihood plus prior-equivalent regularization (L1 Laplace or L2 Gaussian), while modern calibration frameworks—including ClinGen likelihood ratios, epistemic-versus-aleatoric distillation (DEGU), conformal intervals (TISSUE), and ensembles—recover the uncertainty needed to catch out-of-distribution failures in real genomic studies. As George Box observed, *"All models are wrong, but some are useful."*
 
 ---
 
 <details>
-<summary><strong>📖 Key Terms</strong></summary>
+<summary>Key terms</summary>
 
 | Term | Definition |
 |------|-----------|
-| **Bayesian inference** | Updating beliefs about hypotheses using observed data via Bayes' theorem |
-| **Prior P(H)** | Initial belief about a hypothesis before seeing data |
-| **Likelihood P(D\|H)** | Probability of observing data given a hypothesis is true |
-| **Posterior P(H\|D)** | Updated belief after observing data |
-| **Maximum A Posteriori (MAP)** | Finding the single most probable hypothesis (what deep learning does) |
-| **Probability distribution** | Description of all possible values and their probabilities |
-| **Stochastic** | Involving randomness or probability (not deterministic) |
-| **Garden of forking paths** | Intuitive visualization of how data arise under different hypotheses |
-| **Evidence P(D)** | Total probability of observing data across all hypotheses (normalization constant) |
-| **Foundation model** | Model pre-trained on massive data, creating an informed prior for downstream tasks |
+| Bayesian inference | Updating probability distributions over hypotheses given observed data via Bayes' theorem |
+| Prior `P(H)` | Probability assigned to a hypothesis before incorporating new observations |
+| Likelihood `P(D | H)` | Probability of observing the data assuming a specific hypothesis |
+| Posterior `P(H | D)` | Updated probability distribution over hypotheses after incorporating data |
+| Maximum A Posteriori (MAP) | Single parameter point maximizing the posterior density |
+| Credible interval | Parameter range containing a specified fraction (such as 95%) of posterior probability mass |
+| Negative log-likelihood | Loss function `-ln P(D | θ)` minimized to match predictions to observations |
+| Regularization (L1/L2) | Complexity penalty corresponding to Laplace (L1) or Gaussian (L2) priors on network weights |
+| Epistemic uncertainty | Uncertainty arising from limited data or model disagreement, reducible with more observations |
+| Aleatoric uncertainty | Irreducible uncertainty stemming from biological stochasticity or experimental measurement noise |
+| Calibration | Agreement between a model's stated confidence probabilities and empirical accuracy rates |
+| Out-of-distribution (OOD) shift | Mismatch between training data and new test populations, tissues, or experimental conditions |
 
 </details>
 
 ---
 
-## Test Your Understanding: Can You Answer These?
+## Review questions
 
 <details>
-<summary><strong>1. You're analyzing a rare variant (chr15:28,197,037 A>G) found in one ASD patient. The variant caller reports "95% confidence." Your lab mate says "95% confident means it's definitely real—let's publish!" What would you tell them using Bayesian reasoning?</strong></summary>
+<summary>1. Evaluating a "95% confidence" rare ASD variant call (`chr15:28,197,037 A>G`)</summary>
 
-**Answer:**
-
-The 95% confidence is misleading without considering the **prior probability** that a variant is real.
-
-**Bayesian reasoning:**
-```
-Posterior (is it real?) ∝ Likelihood (evidence from reads) × Prior (how rare are real variants?)
-
-Prior considerations:
-• Most genome positions match reference (~99.9%)
-• Real rare variants are very uncommon (~0.1% per position)
-• Sequencing errors happen (~1-2% in difficult regions)
-
-Additional checks needed:
-1. Is this in a repetitive region? (increases error prior)
-2. What's the read depth? (10× vs 100× matters!)
-3. Is it in gnomAD? (external evidence updates posterior)
-4. Does it segregate with disease in family? (genetic evidence)
-```
-
-**The key point:** "95% confidence" from the caller is just the **likelihood** (how well this hypothesis explains the read data). But your true confidence (posterior) must also consider how **rare** real variants are (prior). 
-
-A 95% likelihood × low prior (rare variants) might only give ~60-70% true posterior confidence. You need validation!
-
-**Real-world lesson:** Tools like DeepVariant give you one number, but you need to think Bayesianly about whether to trust it based on biological context.
+Modern variant callers such as DeepVariant ([Poplin et al., 2018](https://doi.org/10.1038/nbt.4235)) output posterior genotype probabilities rather than raw likelihoods, yet those posteriors reflect the implicit prior and error distribution of the caller's training benchmarks. At an ultra-rare candidate *de novo* locus in a single patient, true variants are far rarer than common benchmark variants (~0.1% per base overall, and ~70 *de novo* SNVs across 3 billion bases), while local repetitive sequence, low read depth (10× vs. 100×), or mapping artifacts can raise the local error rate well above the training average. Because of this prior mismatch and local miscalibration, a nominal 95% score should trigger targeted checks—inspecting read pileups and repeat annotations, checking gnomAD allele frequencies, verifying parental sequencing and family segregation, and confirming with orthogonal sequencing before claiming a causal finding.
 
 </details>
 
 <details>
-<summary><strong>2. You're doing RNA-seq on cancer vs. normal tissue (n=3 each). Gene X shows: Control = 50 TPM (±5), Cancer = 55 TPM (±8), p=0.04. Your advisor says "p<0.05, so it's differentially expressed—add it to the paper!" Why might this be wrong from a Bayesian perspective?</strong></summary>
+<summary>2. Interpreting a borderline RNA-seq p-value (`50 ± 5` vs. `55 ± 8` TPM, `n = 3`, `p = 0.04`)</summary>
 
-**Answer:**
-
-The p-value only tells you the **likelihood** (probability of seeing this data if there's no difference), but ignores the **prior** (how likely is this gene to be truly differentially expressed?) and the **biological uncertainty**.
-
-**Why biology operates on probability distributions, not fixed values:**
-```
-The measurements you see:
-• Control: 50 TPM (±5) → Actually a distribution: [45, 48, 50, 52, 55]
-• Cancer: 55 TPM (±8) → Even wider distribution: [47, 52, 55, 58, 63]
-
-These distributions OVERLAP heavily!
-• Some control samples: 52-55 TPM
-• Some cancer samples: 47-52 TPM
-• The "difference" might just be sampling biological noise
-```
-
-**Bayesian considerations:**
-1. **Effect size:** Only 1.1× fold-change (55/50)—biologically meaningful?
-2. **Sample size:** n=3 is tiny—huge uncertainty in the true distribution
-3. **Prior:** Is Gene X in a pathway known to be altered in this cancer? If no prior evidence → should be more skeptical
-4. **Biological variation:** ±5 vs ±8 shows high variability → distributions overlap substantially
-
-**Better approach:**
-- Calculate **posterior probability** that true difference > 1.5× fold-change (biologically meaningful threshold)
-- Consider: "Given this data AND what we know about cancer biology, what's the probability this gene is truly differentially expressed?"
-- Validate with qRT-PCR or check in TCGA dataset (updating posterior with new evidence!)
-
-**Key principle:** p-values ignore prior knowledge and biological context. Bayesian thinking asks: "Given everything we know, how confident should we really be?"
+A p-value is the tail probability of observing data at least as extreme as the sample assuming the null hypothesis of zero difference holds—$P(\text{data as extreme or more extreme} \mid H_0)$—not the point likelihood and not the posterior probability that the gene is truly differentially expressed. With `n = 3` replicates per group, a 1.1-fold mean shift (`55 / 50`), and wide standard deviations (`±5` and `±8` TPM), the control and cancer expression distributions overlap heavily. A Bayesian assessment combines the noisy observed difference with prior pathway plausibility and asks for the posterior probability that the true fold-change exceeds a biologically meaningful threshold (such as 1.5-fold), then updates that belief with external validation such as qRT-PCR or an independent cohort like TCGA.
 
 </details>
 
 <details>
-<summary><strong>3. AlphaFold predicts a protein structure with "very high confidence" (pLDDT > 90). But when your experimentalist colleague tries to crystallize it, the structure is completely different. Using the Bayesian framework, explain what went wrong and how AlphaFold's training relates to prior beliefs.</strong></summary>
+<summary>3. High AlphaFold confidence (`pLDDT > 90`) disagreeing with a crystal structure</summary>
 
-**Answer:**
-
-AlphaFold's prediction is a **MAP estimate** (maximum a posteriori—single best guess) based on what it learned during training. The error illustrates the **limitation of priors** learned from training data.
-
-**What AlphaFold actually does (Bayesian view):**
-```
-Prior: Patterns learned from ~200,000 known protein structures in PDB
-       (mostly from model organisms, crystallizable proteins, structured domains)
-       
-Likelihood: How well does each structure explain the amino acid sequence?
-
-Posterior (pLDDT > 90): "Given training data, this structure is highly probable"
-```
-
-**What went wrong—Out-of-Distribution Problem:**
-```
-AlphaFold's "prior" (training data) was biased:
-• Trained mostly on: Crystallizable proteins, stable folds, model organisms
-• Your protein might be: Intrinsically disordered, membrane protein, human-specific
-
-The "very high confidence" means:
-"I'm 90% sure this is correct... IF your protein is like the ones I was trained on"
-
-But your protein is OUT-OF-DISTRIBUTION:
-• Different organism/condition than training data
-• Post-translational modifications not in training
-• Context-dependent folding (in vivo vs in vitro)
-• Intrinsically disordered region (not well-represented in PDB)
-```
-
-**Deep learning trade-off:**
-- ✅ **Fast & scalable:** Can predict millions of structures
-- ✅ **Learns complex patterns:** Better than physics-based methods for typical proteins
-- ❌ **Overconfident:** Doesn't know what it doesn't know (no uncertainty distribution)
-- ❌ **Prior-dependent:** Only as good as training data
-
-**Lesson for genomics:** When using AI tools (DeepVariant, AlphaFold, variant effect predictors):
-1. Check if YOUR data matches the training distribution
-2. "High confidence" ≠ "definitely correct"—it means "confident based on what I've seen before"
-3. Validate experimentally, especially for novel contexts
-4. Understand the prior (training data bias)
-
-**Key principle:** Deep learning gives MAP estimates based on training data priors. Always check if your biological question matches what the model was trained on!
+AlphaFold outputs a single static MAP-like structure conditioned on structural priors learned from the Protein Data Bank—roughly 140,000 experimental structures available at AlphaFold 2's April 2018 training cutoff (and more than 200,000 entries today), heavily enriched for stable, crystallizable domains from well-studied organisms. Although pLDDT correlates closely with experimental accuracy in distribution ($r = 0.76$, median $\text{C}\alpha$ error 0.6 Å above 90; [Jumper et al., 2021](https://doi.org/10.1038/s41586-021-03819-2); [Terwilliger et al., 2023](https://doi.org/10.1038/s41592-023-02087-4)), high confidence remains conditional on the target resembling training folds and does not capture out-of-distribution contexts such as missing ligands or binding partners, post-translational modifications, fold-switching alternative conformations, crystal-packing shifts, or mutational destabilization ($\Delta\text{pLDDT}$ correlates poorly with $\Delta\Delta G$, $r = -0.17$; [Pak et al., 2023](https://doi.org/10.1371/journal.pone.0282689)). Whenever a biological target lies outside the training distribution or depends on cellular context, experimental verification remains essential.
 
 </details>
+
+---
+
+## Further reading
+
+- Hearne et al. (2026). Improving genomic language model reliability under distribution shift. *bioRxiv* (preprint). [DOI: 10.64898/2026.03.19.712858](https://doi.org/10.64898/2026.03.19.712858)
+- Jumper et al. (2021). Highly accurate protein structure prediction with AlphaFold. *Nature* 596, 583–589. [DOI: 10.1038/s41586-021-03819-2](https://doi.org/10.1038/s41586-021-03819-2)
+- Karczewski et al. (2020). The mutational constraint spectrum quantified from variation in 141,456 humans. *Nature* 581, 434–443. [DOI: 10.1038/s41586-020-2308-7](https://doi.org/10.1038/s41586-020-2308-7)
+- McElreath, R. (2020). *Statistical Rethinking: A Bayesian Course with Examples in R and Stan* (2nd ed.). Chapman and Hall/CRC.
+- Ovadia et al. (2019). Can you trust your model's uncertainty? Evaluating predictive uncertainty under dataset shift. *NeurIPS 2019*. [DOI: 10.48550/arxiv.1906.02530](https://doi.org/10.48550/arxiv.1906.02530)
+- Pak et al. (2023). Using AlphaFold to predict the impact of single mutations on protein stability and function. *PLoS ONE* 18, e0282689. [DOI: 10.1371/journal.pone.0282689](https://doi.org/10.1371/journal.pone.0282689)
+- Pejaver et al. (2022). Calibration of computational tools for missense variant pathogenicity classification and ClinGen recommendations for PP3/BP4 criteria. *American Journal of Human Genetics* 109, 2163–2177. [DOI: 10.1016/j.ajhg.2022.10.013](https://doi.org/10.1016/j.ajhg.2022.10.013)
+- Sun, E. D., Ma, R., Navarro Negredo, P., Brunet, A. & Zou, J. (2024). TISSUE: uncertainty-calibrated prediction of single-cell spatial transcriptomics improves downstream analyses. *Nature Methods* 21, 444–454. [DOI: 10.1038/s41592-024-02184-y](https://doi.org/10.1038/s41592-024-02184-y)
+- Terwilliger et al. (2023). AlphaFold predictions are valuable hypotheses and accelerate but do not replace experimental structure determination. *Nature Methods* 21, 110–116. [DOI: 10.1038/s41592-023-02087-4](https://doi.org/10.1038/s41592-023-02087-4)
+- Zhou, Z., Rizzo, K., Christensen, R., Tang, Z. & Koo, P. K. (2026). Uncertainty-aware genomic deep learning with knowledge distillation. *npj Artificial Intelligence*. [DOI: 10.1038/s44387-025-00053-3](https://doi.org/10.1038/s44387-025-00053-3)

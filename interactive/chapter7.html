@@ -46,25 +46,25 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 2rem}
 <section class="hero">
   <div class="hero-ch">Chapter 7</div>
   <h1 data-ko="ML 앙상블 방법" data-en="ML Ensemble Methods"></h1>
-  <p class="hero-sub" data-ko="여러 약한 분류기를 결합해 강력한 예측 시스템을 만드는 방법과, CADD·REVEL·PolyPhen의 성능을 비교합니다." data-en="How combining weak classifiers creates powerful predictors — and how CADD, REVEL, and PolyPhen compare in practice."></p>
+  <p class="hero-sub" data-ko="여러 변이 예측 신호를 결합하는 앙상블 학습 원리와, REVEL·MetaSVM·CADD·DANN의 ClinVar 벤치마크 성능을 비교합니다." data-en="How combining complementary variant signals works in ensemble learning — and how REVEL, MetaSVM, CADD, and DANN compare on ClinVar benchmarks."></p>
   <div class="hero-scroll" onclick="document.querySelector('.section').scrollIntoView({behavior:'smooth'})">&#9662; scroll</div>
 </section>
 
 <!-- Section 1: Ensemble Voting Animation -->
 <section class="section">
-  <div class="section-label" data-ko="앙상블 투표 — 군중이 더 현명한 이유" data-en="Ensemble Voting — Why Crowds Are Smarter"></div>
-  <h2 class="section-title" data-ko="개별 분류기 5개 vs. 앙상블" data-en="5 Individual Classifiers vs. the Ensemble"></h2>
-  <p class="section-body" data-ko="각 분류기는 약 75–85%의 정확도를 보이지만, 다수결 앙상블은 ~92%를 달성합니다. 아래 버튼으로 개별 투표가 나타나고 앙상블이 집계되는 과정을 단계별로 확인하세요." data-en="Each individual classifier achieves ~75–85% accuracy, but majority-vote ensemble reaches ~92%. Step through the animation to watch individual votes appear and the ensemble tally build up."></p>
+  <div class="section-label" data-ko="앙상블 투표 — 상호보완적 변이 예측기 결합" data-en="Ensemble Voting — Combining Complementary Predictors"></div>
+  <h2 class="section-title" data-ko="개별 변이 예측기 5개 vs. 앙상블" data-en="5 Variant Effect Predictors vs. an Ensemble"></h2>
+  <p class="section-body" data-ko="SIFT, PolyPhen-2, CADD v1.7, REVEL, AlphaMissense처럼 서로 다른 신호(보존성·구조·기능 주석·단백질 언어 모델)를 쓰는 예측기를 결합하면 오차를 줄일 수 있습니다(단, 임상 ACMG/AMP PP3/BP4에서는 임의 다수결 대신 사전 선택된 단일 보정 도구를 권장합니다)." data-en="Predictors drawing on distinct signals—conservation, structure, functional annotations, and protein language models (SIFT, PolyPhen-2, CADD v1.7, REVEL, AlphaMissense)—make complementary errors that ensembling can reduce. In clinical ACMG/AMP PP3/BP4 workflows, however, ClinGen recommends a single pre-selected calibrated tool rather than ad hoc consensus voting."></p>
   <div class="stat-row">
     <div class="stat-card">
-      <div class="stat-label" data-ko="개별 평균 정확도" data-en="Avg Individual Accuracy"></div>
-      <div class="stat-value">80%</div>
-      <div class="stat-sub" data-ko="5개 분류기 평균" data-en="mean of 5 classifiers"></div>
+      <div class="stat-label" data-ko="개별 평균 정확도(예시)" data-en="Avg Individual Accuracy (Illustrative)"></div>
+      <div class="stat-value">84%</div>
+      <div class="stat-sub" data-ko="5개 예측기 평균" data-en="mean of 5 predictors"></div>
     </div>
     <div class="stat-card">
-      <div class="stat-label" data-ko="앙상블 정확도" data-en="Ensemble Accuracy"></div>
+      <div class="stat-label" data-ko="앙상블 정확도(예시)" data-en="Ensemble Accuracy (Illustrative)"></div>
       <div class="stat-value" id="ensemble-acc-val">—</div>
-      <div class="stat-sub" data-ko="다수결 투표" data-en="majority vote"></div>
+      <div class="stat-sub" data-ko="가중 결합" data-en="weighted ensemble"></div>
     </div>
   </div>
   <div class="btn-row">
@@ -75,7 +75,7 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 2rem}
   </div>
   <div class="plot-box">
     <div id="vote-plot" style="height:420px"></div>
-    <p class="plot-caption" data-ko="막대는 각 분류기의 정확도입니다. 마지막 단계에서 앙상블 결과가 표시됩니다." data-en="Bars show each classifier's accuracy. The final step reveals the ensemble result."></p>
+    <p class="plot-caption" data-ko="희귀 미스센스 변이 예시에서 개별 예측기와 결합 앙상블의 정확도 비교. 마지막 단계에서 앙상블 결과가 나타납니다." data-en="Illustrative rare-missense accuracy across individual Chapter 7 predictors and a combined ensemble. The final step reveals the ensemble result."></p>
   </div>
 </section>
 
@@ -83,12 +83,12 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 2rem}
 
 <!-- Section 2: ROC Curves -->
 <section class="section">
-  <div class="section-label" data-ko="ROC 곡선 — CADD · REVEL · PolyPhen 비교" data-en="ROC Curves — Comparing CADD, REVEL, PolyPhen"></div>
-  <h2 class="section-title" data-ko="어떤 도구가 병원성 변이를 가장 잘 잡아내나?" data-en="Which Tool Best Identifies Pathogenic Variants?"></h2>
-  <p class="section-body" data-ko="ROC 곡선은 모든 임계값에 걸쳐 민감도(TPR)와 특이도(1-FPR) 사이의 트레이드오프를 보여줍니다. AUC가 1에 가까울수록 성능이 좋습니다. 대각선은 무작위 분류기를 나타냅니다." data-en="ROC curves show the trade-off between sensitivity (TPR) and specificity (1-FPR) across all thresholds. AUC closer to 1 is better. The diagonal line represents a random classifier."></p>
+  <div class="section-label" data-ko="ROC 곡선 — Ioannidis et al. (2016) ClinVar 벤치마크" data-en="ROC Curves — Ioannidis et al. (2016) ClinVar Benchmark"></div>
+  <h2 class="section-title" data-ko="ClinVar 미스센스 벤치마크에서 어떤 도구가 가장 높게 점수를 얻나?" data-en="How Do Ensemble Methods Rank on ClinVar Missense Variants?"></h2>
+  <p class="section-body" data-ko="ROC 곡선은 모든 임계값에 걸쳐 민감도(TPR)와 위양성률(FPR)의 트레이드오프를 보여줍니다. 아래 AUC는 Ioannidis et al. (2016) ClinVar Test Set 2의 실측치(REVEL 0.957, MetaSVM 0.933, CADD 0.902, DANN 0.833)를 반영하며, 실제 임상 평가는 유전자 정체성 교란을 피하기 위해 유전자 내 평가와 MAVE/DMS 벤치마크를 병행해야 합니다." data-en="ROC curves show sensitivity (TPR) versus false positive rate (FPR) across all thresholds. The AUCs below match Ioannidis et al. (2016) ClinVar Test Set 2 (REVEL 0.957, MetaSVM 0.933, CADD 0.902, DANN 0.833); note that whole-ClinVar AUCs can be inflated by gene-identity confounding and must be paired with within-gene and MAVE/DMS benchmarks."></p>
   <div class="plot-box">
     <div id="roc-plot" style="height:500px"></div>
-    <p class="plot-caption" data-ko="호버하여 각 임계값에서의 TPR/FPR을 확인하세요. REVEL AUC 0.92, CADD AUC 0.85, PolyPhen AUC 0.80." data-en="Hover to see TPR/FPR at each threshold. REVEL AUC 0.92, CADD AUC 0.85, PolyPhen AUC 0.80."></p>
+    <p class="plot-caption" data-ko="Ioannidis et al. (2016) ClinVar Test Set 2 AUC 기준: REVEL 0.957 > MetaSVM 0.933 > CADD 0.902 > DANN 0.833 (곡선 형태는 AUC에 맞춘 예시)." data-en="Aligned to Ioannidis et al. (2016) ClinVar Test Set 2 AUCs: REVEL 0.957 > MetaSVM 0.933 > CADD 0.902 > DANN 0.833 (curves parameterized to match published AUCs)."></p>
   </div>
 </section>
 
@@ -96,12 +96,12 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 2rem}
 
 <!-- Section 3: CADD Score Distribution -->
 <section class="section">
-  <div class="section-label" data-ko="CADD 점수 분포" data-en="CADD Score Distribution"></div>
-  <h2 class="section-title" data-ko="CADD 점수 20이 왜 임계값인가?" data-en="Why Is CADD Score 20 the Threshold?"></h2>
-  <p class="section-body" data-ko="ClinVar의 병원성 변이와 gnomAD의 흔한(양성) 변이의 CADD phred 점수 분포를 겹쳐 보면 ~15–20 사이에서 명확한 분리가 나타납니다. CADD 20은 상위 1% 유해 변이에 해당합니다." data-en="Overlapping CADD phred score distributions for pathogenic (ClinVar) vs benign (common gnomAD) variants show clear separation around 15–20. CADD 20 corresponds to the top 1% most deleterious variants."></p>
+  <div class="section-label" data-ko="CADD Phred 점수 분포" data-en="CADD Phred Score Distribution"></div>
+  <h2 class="section-title" data-ko="CADD 점수 20의 의미와 연속 점수의 한계" data-en="What Does CADD = 20 Mean—and Why Avoid Hard Cutoffs?"></h2>
+  <p class="section-body" data-ko="CADD Phred 점수는 게놈 전체 가능한 치환의 순위를 로그 스케일로 표현합니다(20 = 상위 1%, 30 = 상위 0.1%). 병원성 변이는 높은 점수에 몰리지만, Kircher et al. (2014)이 경고했듯 절대적인 단일 경계는 없으며 임상에서는 ClinGen의 연속 우도비 보정을 사용합니다." data-en="CADD Phred scores express genome-wide deleteriousness rank on a log scale (20 = top 1%, 30 = top 0.1%). Pathogenic variants cluster at higher scores, but as Kircher et al. (2014) emphasized, no single hard cutoff separates pathogenic from benign alleles; clinical workflows instead calibrate continuous scores via local likelihood ratios."></p>
   <div class="plot-box">
     <div id="cadd-plot" style="height:460px"></div>
-    <p class="plot-caption" data-ko="x축: CADD phred 점수 (0–40), y축: 밀도. 수직 점선: CADD = 20 (권장 임계값)." data-en="x: CADD phred score (0–40), y: density. Vertical dashed line at CADD = 20 (recommended threshold)."></p>
+    <p class="plot-caption" data-ko="x축: CADD Phred 점수 (0–40), y축: 상대 밀도. 수직 점선: CADD = 20 (상위 1% 순위 기준선, 절대적 병원성 경계 아님)." data-en="x: CADD Phred score (0–40), y: relative density. Vertical dashed line marks CADD = 20 (top 1% rank reference, not a hard clinical cutoff)."></p>
   </div>
 </section>
 
@@ -121,7 +121,7 @@ const plotLabels = {
   'vote-plot': {
     yaxis: { ko: '정확도', en: 'Accuracy' },
     annotations: [
-      { ko: '개별 평균 80%', en: 'Indiv. avg 80%' }
+      { ko: '개별 평균 84%', en: 'Indiv. avg 84%' }
     ]
   },
   'roc-plot': {
@@ -129,9 +129,10 @@ const plotLabels = {
     yaxis: { ko: '진양성률 (TPR)', en: 'True Positive Rate (TPR)' },
     traces: [
       { ko: null, en: null }, // AUC fill (no legend)
-      { ko: 'REVEL (AUC = 0.92)', en: 'REVEL (AUC = 0.92)' },
-      { ko: 'CADD (AUC = 0.85)',  en: 'CADD (AUC = 0.85)'  },
-      { ko: 'PolyPhen (AUC = 0.80)', en: 'PolyPhen (AUC = 0.80)' },
+      { ko: 'REVEL (AUC = 0.957)', en: 'REVEL (AUC = 0.957)' },
+      { ko: 'MetaSVM (AUC = 0.933)', en: 'MetaSVM (AUC = 0.933)' },
+      { ko: 'CADD (AUC = 0.902)', en: 'CADD (AUC = 0.902)' },
+      { ko: 'DANN (AUC = 0.833)', en: 'DANN (AUC = 0.833)' },
       { ko: '무작위 분류기', en: 'Random classifier' }
     ]
   },
@@ -190,13 +191,13 @@ const cfg = { responsive: true, displayModeBar: false };
 
 // ── Ensemble Voting Animation ─────────────────────────────────────────────────
 const classifiers = [
-  { name: 'DeepSEA',    acc: 0.82, color: '#38bdf8' },
-  { name: 'Enformer',   acc: 0.79, color: '#4ade80' },
-  { name: 'SpliceAI',   acc: 0.84, color: '#a78bfa' },
-  { name: 'CADD-v2',    acc: 0.77, color: '#fb923c' },
-  { name: 'PrimateAI',  acc: 0.78, color: '#f472b6' }
+  { name: 'SIFT',          acc: 0.76, color: '#38bdf8' },
+  { name: 'PolyPhen-2',    acc: 0.80, color: '#4ade80' },
+  { name: 'CADD v1.7',     acc: 0.85, color: '#fb923c' },
+  { name: 'REVEL',         acc: 0.89, color: '#a78bfa' },
+  { name: 'AlphaMissense', acc: 0.90, color: '#f472b6' }
 ];
-const ensembleAcc = 0.92;
+const ensembleAcc = 0.93;
 let voteStage = 0; // 0=empty, 1-5=each classifier, 6=ensemble
 
 function buildVotePlot(stage) {
@@ -227,18 +228,18 @@ function buildVotePlot(stage) {
     yaxis: { gridcolor:'#22222e', range:[0, 1.05], title: currentLang==='ko' ? '정확도' : 'Accuracy', titlefont:{size:12},
       tickformat:'.0%' },
     shapes: [{
-      type:'line', x0:-0.5, x1:5.5, y0:0.8, y1:0.8,
+      type:'line', x0:-0.5, x1:5.5, y0:0.84, y1:0.84,
       line:{color:'#7a756d',width:1,dash:'dot'}
     }],
     annotations: [{
-      x: 5.4, y: 0.81, text: currentLang==='ko' ? '개별 평균 80%' : 'Indiv. avg 80%',
+      x: 5.4, y: 0.85, text: currentLang==='ko' ? '개별 평균 84%' : 'Indiv. avg 84%',
       showarrow:false, font:{size:10,color:'#7a756d'}, xanchor:'right'
     }],
     margin: { t:30, r:30, b:60, l:70 }
   }, cfg);
 
   if (stage >= 6) {
-    document.getElementById('ensemble-acc-val').textContent = '92%';
+    document.getElementById('ensemble-acc-val').textContent = '93%';
   }
 }
 
@@ -261,31 +262,31 @@ buildVotePlot(0);
 
 // ── ROC Curves ────────────────────────────────────────────────────────────────
 (function buildROC() {
-  // Generate ROC-like curves parametrically
-  function rocCurve(auc, n, seed) {
-    let s = seed;
-    function r() { s = (s * 9301 + 49297) % 233280; return s / 233280; }
+  // Exact power-law ROC parameterization: y = x^k has integral 1 / (k + 1) = AUC => k = (1 - AUC) / AUC
+  function rocCurve(auc, n) {
+    const k = (1 - auc) / auc;
     const pts = [[0,0]];
     for (let i = 1; i < n; i++) {
-      const t = i / n;
-      const fpr = t;
-      const tpr = Math.min(1, Math.pow(t, 1 / (auc / (1 - auc)) * 0.5) + (r()-0.5)*0.015);
-      pts.push([fpr, Math.max(pts[pts.length-1][1], tpr)]);
+      const fpr = i / n;
+      const tpr = Math.min(1, Math.pow(fpr, k));
+      pts.push([fpr, tpr]);
     }
     pts.push([1,1]);
     return pts;
   }
 
+  // Ioannidis et al. (2016) ClinVar Test Set 2 AUCs
   const tools = [
-    { name:'REVEL',    auc:0.92, color:'#4ade80', seed:42 },
-    { name:'CADD',     auc:0.85, color:'#38bdf8', seed:77 },
-    { name:'PolyPhen', auc:0.80, color:'#a78bfa', seed:13 }
+    { name:'REVEL',   auc:0.957, color:'#4ade80' },
+    { name:'MetaSVM', auc:0.933, color:'#fb923c' },
+    { name:'CADD',    auc:0.902, color:'#38bdf8' },
+    { name:'DANN',    auc:0.833, color:'#a78bfa' }
   ];
 
   const traces = tools.map(t => {
-    const pts = rocCurve(t.auc, 100, t.seed);
+    const pts = rocCurve(t.auc, 120);
     return {
-      type:'scatter', mode:'lines', name:`${t.name} (AUC = ${t.auc})`,
+      type:'scatter', mode:'lines', name:`${t.name} (AUC = ${t.auc.toFixed(3)})`,
       x: pts.map(p => p[0]),
       y: pts.map(p => p[1]),
       line: { color: t.color, width: 2.5 },
@@ -302,7 +303,7 @@ buildVotePlot(0);
   });
 
   // AUC fill for REVEL
-  const revelPts = rocCurve(0.92, 100, 42);
+  const revelPts = rocCurve(0.957, 120);
   traces.unshift({
     type:'scatter', mode:'none', fill:'tozeroy', fillcolor:'rgba(74,222,128,0.06)',
     x: revelPts.map(p=>p[0]), y: revelPts.map(p=>p[1]),

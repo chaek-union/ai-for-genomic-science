@@ -2,195 +2,39 @@
 
 **[Interactive: Chapter 10](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter10.html)**
 
-Something puzzling is happening in the β-globin locus. Regulatory sequences such as the locus control region can sit tens of kilobases from the globin genes they control. A variant in one of these noncoding elements may alter gene expression even though no protein-coding exon is changed. The variant is whispering instructions across a long genomic distance, and the gene on the other end is listening.
-
-How? The convolutional networks we've studied so far struggle with that question. Their effective receptive field — the genomic window they can use for one prediction — can be much smaller than the distances over which enhancers, silencers, and insulators act. CNN-based tools like DeepSEA faithfully report the local chromatin state at the variant site, but they have limited ability to connect that site to a distant target gene.
-
-Many enhancer-promoter interactions span tens to hundreds of kilobases, and some stretch beyond 1 million bases. These long-range interactions are not edge cases — they are fundamental to how gene regulation works, especially in development and tissue-specific contexts. A model that cannot see across these distances will always be missing part of the story.
-
-The answer involves an architectural idea borrowed from machine translation: a mechanism called *attention* that lets a model look at every position in a sequence simultaneously and learn which distant positions talk to each other. This is exactly the problem transformers were designed to solve — not in genomics initially, but in natural language processing. Welcome to transformers.
+At the human β-globin locus, the locus control region (LCR) sits 50–60 kb upstream of the *HBB* gene, yet single-nucleotide variants and deletions inside that distal element severely reduce β-globin transcription and cause β-thalassemia without touching a single coding exon. Convolutional networks studied in Chapter 9 struggle with this regime because their effective receptive fields remain bounded to a few dozen kilobases. DeepSEA reports local chromatin changes inside a 1-kb window, and Basenji2 spreads information through dilated blocks across roughly 32–40 kb, leaving longer-range enhancer–promoter links out of reach. Across mammalian genomes, functional enhancers frequently operate tens to hundreds of kilobases from their target promoters, and developmental enhancers can act across more than 1 Mb. Addressing direct sequence-to-sequence communication across wide genomic windows drew genomics to the transformer architecture originally introduced for machine translation (Vaswani et al., 2017). Self-attention compares every position in a sequence directly with every other position in a single layer. Combining convolutional stems for local motif extraction with transformer self-attention launched a rapid progression from Enformer (196,608 bp) to Borzoi (524 kb) and megabase-scale multimodal prediction in AlphaGenome (1 Mb). Parallel benchmarking exposed critical limits in distal enhancer sensitivity and personal-genome prediction. Alongside true attention models, this chapter also examines contrasting non-transformer sequence frameworks—Sei for large-scale chromatin sequence classification and SpliceAI for 10-kb dilated-convolutional splicing prediction—and tracks how newer tissue-aware and transformer-based splicing models (Pangolin, AbSplice, SpliceTransformer, and SpliceAI2) close clinical diagnostic gaps.
 
 ---
 
-## The Biological Challenge: Beyond Local Context
+## Biological role of long-range interactions
 
-### Why Long-Range Interactions Matter
-
-The genome isn't a simple linear instruction manual where each gene operates independently. Instead, it's a complex three-dimensional structure where regulatory elements communicate across vast genomic distances:
-
-**Chromatin Looping in Gene Regulation:**
-- Enhancers routinely regulate genes 100,000-1,000,000 bases away
-- ENCODE data shows the median enhancer-promoter distance is ~120 kb
-- Some regulatory interactions span megabases (multiple genes apart)
-- Cell-type-specific gene expression depends on these long-range interactions
-
-Think of it this way: a transcription factor doesn't just check its immediate neighborhood—it scans the entire accessible genome to find its binding partners, wherever they are. Enhancers can "reach across" vast genomic distances to activate a promoter, much like two people can have a conversation across a large room.
-
-**The Splicing Challenge:**
-- Human genes average 27,000 bases, but some exceed 2 million bases
-- The *dystrophin* gene (DMD) spans 2.2 million bases with 79 exons
-- Splicing decisions depend on regulatory elements scattered throughout introns
-- Cryptic splice sites can be activated by variants thousands of bases away
-- More than 60% of disorder-causing variants in some genes affect splicing
+Eukaryotic genomes fold into three-dimensional chromatin loops and topologically associating domains (TADs) orchestrated by cohesin extrusion and CTCF boundary elements, bringing distal enhancers into physical proximity with target gene promoters across wide linear distances. Functional perturbation maps clarify the empirical distance distribution of these contacts. CRISPR interference (CRISPRi) screening in K562 cells measured a median enhancer-to-TSS distance of 24.1 kb for high-confidence upstream enhancer–gene pairs (Gasperini et al., 2019). A complementary Flow-FISH CRISPRi benchmark found that 84% of functional distal regulatory elements reside within 100 kb of their target promoters (Fulco et al., 2019). Earlier ENCODE 5C chromosome conformation analyses also noted an asymmetric ~120 kb upstream looping preference across sampled loci (Sanyal et al., 2012), while iconic developmental enhancers such as the *SHH* limb enhancer act across roughly 1 Mb. Long-range sequence dependencies govern pre-mRNA splicing as well. Human protein-coding genes have a median length of approximately 27 kb (with a mean near 66 kb), and giant loci such as *DMD* (dystrophin) span 2.2 Mb across 79 exons. Across Mendelian disease overall, roughly 10–15% of pathogenic mutations disrupt splicing, rising to 57–64% among ClinVar pathogenic intronic variants and 56–58% among pathogenic synonymous variants (You et al., 2024). Because splice-site recognition integrates branchpoints, exonic splicing enhancers (ESEs), intronic splicing silencers (ISSs), and competing cryptic sites scattered thousands of bases across introns, sequence models for both transcription and splicing must synthesize regulatory signals far beyond a 1-kb local window.
 
 ---
 
-## Learning Objectives
+## Learning objectives
 
-By the end of this chapter, you will be able to:
+After completing this chapter, you will be able to:
 
-- [ ] Explain why CNNs struggle with long-range genomic interactions and what limits their receptive field
-- [ ] Describe how the attention mechanism works and why it enables modeling arbitrary distances
-- [ ] Understand the transformer architecture and its key components (self-attention, positional encoding, feedforward layers)
-- [ ] Compare transformer-based genomic models such as Enformer with related sequence-to-chromatin models such as Sei
-- [ ] Explain how SpliceAI uses dilated convolutions to achieve long-range predictions for splicing
-- [ ] Interpret attention weights to understand which genomic positions influence predictions
-- [ ] Apply transformer-based models to predict variant effects on gene expression and splicing
-- [ ] Recognize when long-range sequence context matters for a biological question
-
----
-
-## 10.1 The Limits of Convolutional Neural Networks
-
-Before we introduce transformers, let's understand exactly why CNNs face challenges with long-range interactions—and what that means biologically.
-
-### 10.1.1 Receptive Fields in CNNs
-
-Recall from Chapter 9 that CNNs use filters (kernels) that slide across sequences, detecting local patterns. Each convolutional layer has a **receptive field**—the span of input sequence that can influence a single output position.
-
-**How receptive fields grow:**
-- Layer 1 with kernel size 3: receptive field = 3 bp
-- Layer 2 (stacking on Layer 1): receptive field = 5 bp
-- Layer 3: receptive field = 7 bp
-- Each additional layer adds (kernel_size - 1) to the receptive field
-
-To reach a receptive field of 100,000 bp with kernel size 3:
-- You'd need ~50,000 convolutional layers
-- Computationally infeasible (gradient vanishing, memory explosion)
-
-**DeepSEA's approach:**
-- Input: 1,000 bp
-- Receptive field: entire input (through pooling and multiple layers)
-- Can't see beyond its 1,000 bp window
-
-**Basenji's approach (Chapter 9):**
-- Input: 131,072 bp (~131 kb)
-- Multiple convolutional and pooling layers
-- Effective receptive field: ~20,000-40,000 bp
-- Better, but still limited for megabase-scale interactions
-
-### 10.1.2 Biological Consequences of Limited Receptive Fields
-
-**Example 1: Enhancer-Promoter Interactions**
-
-The *β-globin* locus control region (LCR) contains enhancers 50-60 kb upstream of the *HBB* gene. Variants in the LCR cause β-thalassemia by reducing *HBB* expression.
-
-- **CNN with 20 kb receptive field**: If analyzing the promoter region, it cannot "see" LCR enhancers
-- **Consequence**: Misses critical regulatory variants
-- **Experimental validation**: 15-20% of disorder-causing variants affect long-range regulation
-
-**Example 2: Splicing Across Large Genes**
-
-The *DMD* gene (dystrophin) spans 2.2 million bases:
-- 79 exons scattered across 2.2 Mb
-- Intronic variants can affect splicing of distant exons
-- Splicing enhancers and silencers located throughout introns
-
-A variant in intron 20 might affect exon 25 inclusion 50 kb away, but standard CNNs can't integrate this information.
-
-### 10.1.3 Attempts to Extend CNN Receptive Fields
-
-Researchers tried several approaches:
-
-**1. Dilated Convolutions (Atrous Convolutions)**
-- Introduce gaps in the filter to cover more distance
-- Can exponentially increase receptive field: 3 → 9 → 27 → 81 bp
-- Used successfully in SpliceAI (discussed in Section 10.5)
-- Trade-off: May miss intermediate positions
-
-**2. Extremely Deep Networks**
-- Stack many convolutional layers
-- Problems: vanishing gradients, overfitting, computational cost
-
-**3. Larger Input Windows**
-- Basenji uses 131 kb inputs
-- Memory scales with input length
-- Still can't handle megabase-scale interactions
-
-**None of these fully solve the long-range interaction problem.** We need a fundamentally different architecture—one that can relate any position to any other position regardless of distance.
-
-Enter transformers.
+- Explain why finite receptive fields constrain standard and dilated CNNs on long-range enhancer–promoter regulation and large-intron splicing.
+- Derive scaled dot-product self-attention, multi-head attention, and relative positional encodings in genomic transformers.
+- Describe the exact architectures, track outputs, and benchmarks of Enformer (196,608 bp), Borzoi (524 kb), AlphaGenome (1 Mb), and AlphaGenome 2.
+- Evaluate major empirical limitations of reference-trained sequence-to-expression models, including distal enhancer attenuation, cell-type-specific accessibility drop-off, cross-individual personal-genome failure, and fine-tuning asymmetry.
+- Distinguish non-transformer regulatory frameworks (Sei's dual-path residual dilated CNN + B-spline architecture and SpliceAI's 16-block dilated residual CNN) from true attention architectures.
+- Interpret SpliceAI benchmarks accurately across held-out GENCODE transcripts (0.98 PR-AUC, 95% top-k accuracy), MFASS (0.47–0.49 AUPRC), GTEx RNA-seq, and next-generation splicing models (Pangolin, AbSplice, SpliceTransformer, SpliceAI2).
+- Apply clinical caveats—including ≥500-bp search windows, moderate delta-score thresholds, and RNA-seq validation—to deep-intronic pseudoexon interpretation.
 
 ---
 
-## 10.2 Transformers: From Language to DNA
+## 10.1 Receptive-field limits of convolutional neural networks
 
-### 10.2.1 Transformers in Natural Language Processing
+Every convolutional layer has a receptive field specifying the contiguous span of input nucleotides capable of influencing a single output position. Stacking standard convolutions with kernel width $k = 3$ and stride 1 expands the receptive field slowly—3 bp after layer 1, 5 bp after layer 2, and 7 bp after layer 3, adding only $(k - 1) = 2$ bp per layer—so covering 100,000 bp without pooling or dilation demands roughly 50,000 layers, an intractable depth prone to vanishing gradients and prohibitive memory cost. DeepSEA's 1,000-bp window pools across local features to score only its central 200-bp bin and remains blind to regulatory sequence outside that 1-kb span. Basenji and Basenji2 expand the input to 131,072 bp by combining 128× max-pooling downsampling with stacked dilated convolutions, pushing the effective receptive field to roughly 32–40 kb (Chapter 9). Although that span captures proximal enhancers and many upstream pairs near the 24.1-kb CRISPRi median, distal enhancers sitting 50–500 kb away—and megabase-scale developmental loops—still fall outside the CNN's effective reach. At the β-globin cluster, the locus control region sits 50–60 kb upstream of the *HBB* promoter and harbors regulatory variants that diminish *HBB* transcription and cause β-thalassemia; a convolutional model with a 20–35 kb receptive field cannot transmit sequence changes at the LCR directly to the *HBB* transcription start site. At the 2.2-Mb *DMD* gene, 79 exons are separated by introns tens to hundreds of kilobases wide containing exonic enhancers, intronic silencers, and potential cryptic splice sites. A deep intronic substitution tens of kilobases from flanking exons can activate a pseudoexon or alter downstream exon definition outside short-window filters. Extending convolutional reach with aggressive dilation—such as a dilation base of 3 where $d = 1, 3, 9, 27$ yields width-3 receptive fields of $3 \to 9 \to 27 \to 81$ bp, compared with the doubling $d = 1, 2, 4, 8 \to 3, 7, 15, 31$ bp schedule in Chapter 9—works well up to ~10 kb as demonstrated by SpliceAI in Section 10.6, yet wide dilation gaps dilute intermediate sequence signals. Resolving pairwise communication across hundreds of kilobases required an architecture in which any genomic bin can interact directly with any other bin in a single layer.
 
-Transformers were introduced in the 2017 paper "Attention Is All You Need" by Vaswani et al. for machine translation. The key point: replace sequential processing with parallel processing based on attention mechanisms.
+---
 
-**Why transformers work for language:**
-- Words far apart in a sentence can be deeply related
-  - "The cat, which I saw at the shelter last week, was adorable."
-  - "cat" and "was" are 10 words apart but directly related (subject-verb)
-- Traditional RNNs process sequentially, struggling with long-range dependencies
-- Transformers use **self-attention** to relate every word to every other word directly
+## 10.2 Transformer architecture for genomic sequences
 
-**Biological analogy:**
-- Genomic regulatory elements work like words in a sentence
-- An enhancer 500 kb away is like a word 10 positions back
-- Both require understanding relationships across distance
-- Both benefit from attention mechanisms
-
-### 10.2.2 The Self-Attention Mechanism
-
-Self-attention is the core idea. Here's how it works:
-
-**The Basic Idea:**
-For each position in a sequence, attention computes how much to "attend to" every other position. Positions that are relevant get high attention scores; irrelevant positions get low scores.
-
-**Three Components (the QKV framework):**
-
-For each sequence position, we create three vectors:
-1. **Query (Q)**: "What am I looking for?"
-2. **Key (K)**: "What do I represent?"
-3. **Value (V)**: "What information do I carry?"
-
-**How it works step-by-step:**
-
-Imagine analyzing a genomic sequence with three positions (simplified):
-
-```
-Position 1: TATA box (promoter element)
-Position 2: random intronic sequence  
-Position 3: GATA motif (enhancer element)
-```
-
-**Step 1: Create Q, K, V vectors**
-Each position gets Query, Key, and Value vectors (learned during training):
-- Position 1 (TATA): Q₁, K₁, V₁
-- Position 2 (random): Q₂, K₂, V₂  
-- Position 3 (GATA): Q₃, K₃, V₃
-
-**Step 2: Compute attention scores**
-For Position 1, we want to know: "Which other positions are relevant to me?"
-
-Calculate: Q₁ · K₁, Q₁ · K₂, Q₁ · K₃ (dot products)
-
-The dot product measures similarity—high values mean "these positions should interact."
-
-**Step 3: Normalize with softmax**
-Convert scores to probabilities that sum to 1:
-- Attention(1→1) = 0.2 (some self-attention)
-- Attention(1→2) = 0.1 (low—random sequence not relevant)
-- Attention(1→3) = 0.7 (high—enhancer-promoter interaction!)
-
-**Step 4: Weighted sum of values**
-Output for Position 1 = 0.2 × V₁ + 0.1 × V₂ + 0.7 × V₃
-
-Position 1's representation now incorporates strong information from Position 3 (the enhancer), weak information from Position 2.
-
-**The key point:** This happens in parallel for ALL positions, and they can all attend to each other regardless of distance.
+Introduced for machine translation (Vaswani et al., 2017), the transformer replaces sequential recurrence and fixed local kernels with parallel self-attention over every pair of positions in an input sequence. In natural language, self-attention connects a subject and verb separated by a long intervening clause directly without propagating state through every intervening word. In genomic DNA, the identical operation lets a promoter bin query enhancer bins, splice junctions, or CTCF insulators tens to hundreds of kilobases away in one step. Each sequence position (or downsampled genomic bin) is projected by learned weight matrices into three vectors: a Query ($Q$) encoding what regulatory signal that position seeks, a Key ($K$) encoding what regulatory identity that position advertises, and a Value ($V$) carrying the numerical feature representation to pass along when matched. Consider a simplified three-position locus containing a promoter TATA box (position 1), neutral intronic DNA (position 2), and a distal GATA enhancer (position 3). Computing dot products between position 1's query ($Q_1$) and every key ($K_1, K_2, K_3$) measures compatibility across all positions simultaneously, regardless of intervening distance. Scaling those raw dot products by $1/\sqrt{d_k}$ and passing them through a softmax function converts compatibility scores into nonnegative attention weights summing to 1—for example, 0.20 on the promoter itself, 0.10 on neutral intronic DNA, and 0.70 on the distal GATA enhancer. Multiplying each position's Value vector by its attention weight and summing ($0.20 V_1 + 0.10 V_2 + 0.70 V_3$) produces an updated promoter representation infused directly with distal enhancer features. Running multiple attention heads in parallel lets separate heads specialize in distinct genomic relationships—such as enhancer–promoter communication, CTCF boundary insulation, or exon–intron coordination—before concatenating their outputs into a position-wise feedforward network.
 
 The animation below runs both approaches on the β-globin locus. The locus control region (LCR) lies about 54 kb from the *HBB* promoter. In the convolution layers, each position reads only its neighbors, so the signal from the LCR spreads sideways a little per layer and never reaches the promoter. In the attention layer, the promoter's query is compared with the key at every position, the LCR gets the largest weights, and its values arrive in a single step. Scrambling the LCR then changes only the attention-based prediction. The features and weights are simulated. Being able to reach an enhancer does not guarantee that a trained model uses it, so each prediction still has to be tested.
 
@@ -202,259 +46,119 @@ The animation below runs both approaches on the β-globin locus. The locus contr
 
 > **[Optional: The Math]**
 >
-> **Attention function:**
+> *Scaled dot-product attention*
 >
 > $$\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V$$
 >
-> Where:
-> - $Q$: Query matrix (sequence_length × d_k)
-> - $K$: Key matrix (sequence_length × d_k)  
-> - $V$: Value matrix (sequence_length × d_v)
-> - $d_k$: dimension of key vectors (scaling factor prevents tiny gradients)
-> - $QK^T$: produces attention scores for all position pairs
-> - softmax: normalizes to probabilities
-> - Result: weighted sum of values based on attention
+> Here $Q \in \mathbb{R}^{L \times d_k}$, $K \in \mathbb{R}^{L \times d_k}$, and $V \in \mathbb{R}^{L \times d_v}$ are query, key, and value matrices across $L$ sequence bins, and dividing by $\sqrt{d_k}$ keeps dot-product variance stable so softmax gradients do not saturate.
 >
-> **Multi-head attention:**
+> *Multi-head attention*
 >
-> Instead of one attention mechanism, use multiple "heads" in parallel:
-> $$\text{MultiHead}(Q,K,V) = \text{Concat}(\text{head}_1, ..., \text{head}_h)W^O$$
-> where each head$_i = \text{Attention}(QW_i^Q, KW_i^K, VW_i^V)$
+> $$\text{MultiHead}(Q, K, V) = \text{Concat}(\text{head}_1, \dots, \text{head}_h)W^O, \quad \text{head}_i = \text{Attention}(QW_i^Q, KW_i^K, VW_i^V)$$
 >
-> Different heads can specialize: Head 1 might learn promoter-enhancer interactions; Head 2 might learn exon-exon interactions; Head 3 might learn CTCF-CTCF (chromatin loop) interactions.
+> *Positional encodings*
 >
-> **Positional Encoding:**
-> Transformers process all positions in parallel, losing sequence order information. To preserve order, positional encodings are added to input embeddings:
+> Because plain self-attention is permutation-invariant, transformers inject positional information. The original NLP transformer added absolute sinusoidal encodings to input embeddings:
+>
 > $$PE_{(pos, 2i)} = \sin\left(\frac{pos}{10000^{2i/d}}\right), \quad PE_{(pos, 2i+1)} = \cos\left(\frac{pos}{10000^{2i/d}}\right)$$
+>
+> Genomic regulation depends on relative offset between an enhancer and promoter, which stays constant regardless of where a genomic window is cropped. Enformer therefore uses Transformer-XL relative positional encodings constructed from 192 custom basis functions (exponential decay, central-mask, and gamma functions, in both symmetric and asymmetric forms), which ablation studies showed outperform standard sinusoidal encodings across genomic tracks (Avsec et al., 2021).
 
 ---
 
-## 10.3 Enformer: Transformers for Gene Expression Prediction
+## 10.3 Enformer: hybrid CNN-transformer modeling of gene expression
 
-### 10.3.1 From Basenji to Enformer
-
-**Basenji (Chapter 9 recap):**
-- CNN-based architecture
-- Input: 131,072 bp (~131 kb)
-- Predicts gene expression and chromatin marks
-- Limitation: ~20-40 kb effective receptive field
-
-**Enformer (Avsec et al., 2021):**
-- Transformer-based architecture  
-- Input: 196,608 bp (~197 kb)
-- **Key change**: Attention mechanism for long-range interactions
-- **Result**: higher prediction accuracy than Basenji2, especially for CAGE-based gene expression, with a larger effective receptive field for distal regulatory elements
-
-### 10.3.2 Enformer Architecture
-
-Enformer combines both approaches: CNNs for local patterns, transformers for long-range interactions.
-
-**Architecture overview:**
+Running quadratic $O(L^2)$ self-attention directly on individual nucleotides across ~200,000 bp would require $4 \times 10^{10}$ pairwise attention scores per layer and exhaust GPU memory. Enformer (Avsec et al., 2021) solved this bottleneck with a hybrid architecture pairing a convolutional downsampling stem with deep multi-head transformer blocks. Seven convolutional blocks with attention pooling retain stronger motif-position fidelity than plain max pooling while shrinking the 196,608-bp input 128-fold into 1,536 spatial bins (128 bp per bin, 1,536 channels) tractable for 11 transformer blocks. Each transformer block runs 8 parallel attention heads equipped with Transformer-XL relative positional encodings using custom exponential, central-mask, and gamma basis functions so the model captures distance-dependent enhancer attenuation and strand-asymmetric directional effects. A cropping layer trims 320 edge bins from each flank to avoid boundary artifacts and outputs quantitative Poisson predictions across 896 central 128-bp bins covering 114,688 bp. Like Basenji2, Enformer trains jointly on both human (5,313 tracks: 2,131 TF ChIP, 1,860 histone ChIP, 684 DNase/ATAC, and 638 CAGE) and mouse (1,643 tracks) genomes via separate species-specific output heads, doubling regulatory sequence diversity during training. Scoring a candidate variant compares predictions across all 5,313 human tracks between the 196,608-bp reference window and the alternate-allele window centered on the locus, quantifying both local chromatin shifts and distal CAGE transcription-start-site changes up to ~100 kb away. On held-out human protein-coding genes, Enformer lifted mean CAGE gene-expression correlation from 0.81 (Basenji2) to 0.85, closing roughly one-third of the remaining gap toward the ~0.94 experimental replicate ceiling while improving held-out predictions across histone ChIP, TF ChIP, and chromatin accessibility tracks (Avsec et al., 2021). Gradient-based contribution analyses confirmed that Enformer draws on sequence features up to 100 kb from promoters—roughly fivefold farther than Basenji2—highlighting distal enhancers concordant with H3K27ac and CRISPRi perturbation maps as well as CTCF boundary motifs associated with TAD insulation, though sequence attention does not replace direct physical Hi-C contact mapping or functional perturbation.
 
 ```
-Input: 196,608 bp DNA sequence
+Input: 196,608 bp DNA sequence (4 × 196,608 one-hot matrix)
    ↓
 [Convolutional Stem]
-- 7 convolutional blocks
-- Reduces sequence length (downsampling)
-- Extracts local features
-- Output: 1,536 positions × 1,536 features
+- 7 convolutional blocks with attention pooling (128× downsampling)
+- Output: 1,536 spatial bins × 1,536 channels (128 bp per bin)
    ↓
-[Transformer Layers]  
-- 11 transformer blocks
-- Multi-head self-attention
-- Each position can attend to all others
-- Learns long-range dependencies
+[Transformer Tower]
+- 11 transformer blocks × 8 attention heads per layer
+- Transformer-XL relative positional encodings (exponential, central-mask, gamma basis functions)
+- Direct all-pairs communication across the 197-kb window
    ↓
-[Prediction Heads]
-- Predicts 5,313 experimental tracks:
-  * CAGE (gene expression)
-  * DNase-seq (accessibility)
-  * H3K4me3, H3K27ac, etc. (histone marks)
-- Outputs: bin-level predictions across sequence
+[Cropping + Pointwise Layers]
+- Trims 320 edge bins per side → 896 central 128-bp bins (114,688 bp)
+   ↓
+[Species-Specific Output Heads]
+- Human head: 5,313 tracks (2,131 TF ChIP, 1,860 histone ChIP, 684 DNase/ATAC, 638 CAGE)
+- Mouse head: 1,643 tracks (trained jointly across human and mouse genomes)
 ```
-
-**Why this hybrid approach?**
-- **CNNs excel at**: Local motifs (TATA boxes, TF binding sites)
-- **Transformers excel at**: Long-range interactions (enhancer-promoter)
-- **Together**: Best of both—recognize motifs AND their long-distance relationships
-
-### 10.3.3 Enformer for Variant Effect Prediction
-
-**How to predict variant effects:**
-
-1. **Reference prediction:** Input 197 kb sequence centered on gene/variant → get predictions for all 5,313 tracks
-
-2. **Variant prediction:** Input same sequence with variant substituted → get predictions for all tracks
-
-3. **Calculate difference:**
-   - Δ expression = prediction(variant) - prediction(reference)
-   - Positive Δ: variant increases expression
-   - Negative Δ: variant decreases expression
-
-**Example: Enhancer variant analysis**
-
-Hypothetical example: a variant 85 kb upstream of *FOXP2* lies in a brain-active enhancer. Enformer can compare reference and alternate sequences across a ~200 kb window and predict whether the alternate allele changes CAGE or chromatin-track outputs near *FOXP2*. Such a prediction would prioritize the variant for follow-up, but it would still need eQTL, reporter, CRISPRi, or other functional evidence.
-
-### 10.3.4 Enformer Performance
-
-Performance metrics (Avsec et al., 2021) depend on the assay and evaluation split. For CAGE gene-expression prediction at human protein-coding genes, the reported mean correlation increased from 0.81 for Basenji2 to 0.85 for Enformer. Across genome-wide tracks, Enformer also improved prediction of CAGE, histone marks, transcription factor binding, and DNA accessibility on held-out genomic regions.
-
-By visualizing attention weights and contribution scores, researchers found evidence that Enformer uses biologically meaningful sequence context:
-
-1. **Promoter-enhancer grammar:** contribution scores highlight distal enhancer-like sequences, often agreeing with H3K27ac and CRISPRi enhancer data
-
-2. **CTCF-associated boundaries:** attention and contribution patterns can reflect CTCF/TAD-boundary sequence features
-
-3. **Splicing regulatory elements:** sequence models can highlight exons and intronic elements that may influence splice-site choice
-
-**This is remarkable, but subtle:** Enformer learned sequence features associated with distal regulation and TAD boundaries from linear DNA sequence alone. This is not the same as measuring 3D chromatin contacts directly.
 
 ---
 
-## 10.4 Sei: Sequence-to-Chromatin State Prediction
+## 10.4 Post-Enformer sequence-to-function models and personal-genome limitations
 
-### 10.4.1 The Chromatin State Segmentation Challenge
+### 10.4.1 Borzoi, AlphaGenome, and AlphaGenome 2
 
-Chromatin states represent distinct functional categories of genomic regions:
-- **Active promoter:** H3K4me3+, H3K27ac+, DNase+
-- **Strong enhancer:** H3K4me1+, H3K27ac+, DNase+
-- **Poised enhancer:** H3K4me1+, H3K27me3+
-- **Heterochromatin:** H3K9me3+, repressed
-- **Transcribed region:** H3K36me3+
+Three architectural waves between 2024 and 2026 pushed sequence-to-function transformers past Enformer's 197-kb context, 128-bp bin granularity, and CAGE-only expression readouts. Borzoi (Linder et al., 2025) expanded the input window to 524 kb, coupled 8 transformer blocks to a U-Net upsampling decoder restoring 32-bp spatial resolution, and trained across 7,611 human tracks integrating ENCODE and GTEx RNA-seq coverage alongside CAGE, DNase, ATAC, and ChIP profiles. Predicting full-length RNA-seq coverage enabled Borzoi to unify transcription level, alternative splicing, and alternative polyadenylation within a single network. Borzoi outperformed Enformer on gene expression (Pearson R = 0.87), extended CRISPRi enhancer–gene linking out to 262 kb, improved fine-mapped GTEx eQTL variant classification (AUROC 0.794 versus 0.747) and effect-size rank correlation (Spearman 0.334 versus 0.227), and achieved strong predictions on polyadenylation QTLs (paQTL AUPRC 0.64–0.74) and junction-proximal sQTLs, though cross-tissue alternative splicing remained difficult (Linder et al., 2025). AlphaGenome (Avsec et al., 2026) achieved true 1-Mb sequence-to-function modeling at single-base-pair resolution by combining a U-Net encoder–decoder, a sequence-parallel transformer trunk, and a dedicated 2D pairwise contact-map head. Across 5,930 human and 1,128 mouse tracks, AlphaGenome jointly predicts 11 experimental modalities—RNA-seq, CAGE, PRO-cap, DNase, ATAC, splice sites, splice-site usage, splice junctions, histone ChIP, TF ChIP, and 2D chromatin contact maps—using teacher-to-student distillation so an entire 1-Mb multimodal variant score runs in under one second on an H100 GPU. AlphaGenome reached leading accuracy on 22 of 24 genomic track benchmarks and 25 of 26 variant-effect benchmarks, raising fine-mapped GTEx eQTL sign AUROC to 0.80 versus Borzoi's 0.75 (41% versus 19% recall at 90% sign accuracy), improving eQTL Spearman correlation to 0.49 versus 0.39, leading 6 of 7 splicing benchmarks, and dissecting somatic oncogenic insertions such as *TAL1* −7.5 kb (`chr1:47,239,296:C>ACG` hg38) across accessibility, histone marks, transcription, and chromatin contacts simultaneously (Avsec et al., 2026). Extending this framework to single-cell states and unobserved cellular contexts, AlphaGenome 2 (Gayoso et al., 2026, preprint) introduced a Feature-wise Linear Modulation (FiLM)-conditioned 1-Mb U-Net and multi-query RoPE transformer incorporating 3,977 single-cell RNA/ATAC pseudobulks and CpG methylation alongside zero-shot expression conditioning via an scRNA-seq autoencoder. That conditioning raised GTEx cross-tissue log-fold-change correlation from 0.61 to 0.71, increased TenK10K single-cell eQTL recall at 90% precision from 16% to 30%, and lifted ENCODE-rE2G CRISPRi enhancer–gene AUPRC from 0.73 to 0.78 overall and from 0.48 to 0.62 at 100–2,500 kb distances (Gayoso et al., 2026).
 
-**The Sei approach:**
-- Predicts chromatin states directly from sequence
-- Learns from large collections of experimental chromatin and TF-binding profiles
-- Provides sequence-class scores that can be compared between reference and alternate alleles
-- Is best viewed as a related sequence-to-function model rather than a full transformer model
+![Enformer, Borzoi, and AlphaGenome architectures and GTEx eQTL benchmarks](../assets/figures/chapter10_figure1_enformer_borzoi_alphagenome.png)
 
-### 10.4.2 Sei Architecture
+*Figure 10.1. Evolution from Enformer to Borzoi and AlphaGenome. (a) Architectural scaling across DNA input context (`196,608 bp` → `524,288 bp` → `1,048,576 bp`), U-Net skip-connection upsampling (`128 bp` → `32 bp` → `1 bp`), and multi-modal output heads (`5,313 H / 1,643 M` tracks in Enformer; `7,611` human tracks in Borzoi; `5,930 H / 1,128 M` tracks across 11 modalities plus 2D contact head in AlphaGenome). (b) GTEx eQTL benchmarks partitioned by evaluation set (Set 1: Enformer vs Borzoi in Linder et al., 2025; Set 2: Borzoi vs AlphaGenome in Avsec et al., 2026) comparing sign AUROC (`0.747 → 0.794` and `0.750 → 0.800`), recall at 90% sign accuracy (`19% → 41%`), and effect-size Spearman `r` (`0.227 → 0.334` and `0.390 → 0.490`).*
 
-**Sei (Chen et al., 2022)** uses a deep sequence model to predict regulatory profiles and summarize them into sequence classes:
+### 10.4.2 Distal attenuation, cell-type specificity, and personal-genome failure
+
+Rapid scaling from Enformer to AlphaGenome coincided with four benchmark studies exposing deep structural limits in reference-trained sequence-to-expression models. First, systematic sequence-context ablation revealed severe distal enhancer attenuation in Enformer: a tiny 1-kb promoter window accounts for roughly two-thirds of Enformer's explained expression variance ($R^2$), whereas the distal two-thirds of the 196-kb input contributes only ~1% (Karollus, Mauermeier & Gagneur, 2023). Across 522 CRISPRi-validated enhancers, Enformer's predicted effect sizes decayed roughly as $1/\text{distance}$, yielding a median predicted expression drop of ~4% compared with ~20% measured experimentally—a bias rooted in escalating enhancer class imbalance at longer distances where true enhancers occupy a vanishingly small fraction of flanking sequence. Second, stratified accessibility benchmarks revealed a sharp cell-type-specificity blindspot: Enformer's median Pearson R dropped from 0.76 in broadly shared open-chromatin peaks active across more than 300 profiles down to 0.10 in the most cell-type-specific peaks (with Sei AUC dropping from 0.99 to 0.75 and eQTL direction AUC from 0.77 to 0.59), precisely where complex-trait GWAS heritability is enriched 14- to 49-fold (Kathail et al., 2024). Third, two independent personal-genome benchmarks exposed a stark divergence between cross-gene prediction and cross-individual genetic variation. Evaluating 839 ROSMAP human brain cortex whole genomes paired with RNA-seq, Enformer achieved a respectable cross-gene correlation (r = 0.58) yet collapsed to a mean cross-individual correlation of r = 0.01 across 6,825 genes, with 33% (195 of 598) of statistically reliable genes showing inverted sign (anti-correlated with true expression), whereas a simple linear PrediXcan model reached mean r = 0.26 across 921 genes with zero sign inversions (Sasse et al., 2023). Parallel evaluation of 421 Geuvadis lymphoblastoid cell lines (3,259 eGenes) confirmed zero-centered cross-individual correlations with symmetric positive and negative tails across Enformer, Basenji2, ExPecto, and Xpresso despite strong cross-gene Spearman correlations of 0.32–0.55 (Huang et al., 2023). Reference-trained models frequently detect that a promoter-proximal driver SNV alters expression magnitude while assigning the wrong directional sign. Fourth, recent fine-tuning studies uncovered a subtle generalization asymmetry: fine-tuning Enformer or Borzoi on paired personal genomes and RNA-seq using pairwise contrastive objectives (such as Variformer) rescues cross-individual directionality for held-out individuals at genes seen during fine-tuning—lifting sign agreement from 60.2% to 97.4% and mean r from 0.06 to 0.28, matching PrediXcan—yet fails to generalize to unseen genes held out from fine-tuning (Drusinsky et al., 2026; Rastogi et al., 2026). Closing the unseen-gene personal-variation gap remains one of the defining open problems in genomic deep learning.
+
+---
+
+![Distal enhancer decay, cross-individual paradox, and personal-genome fine-tuning asymmetry](../assets/figures/chapter10_figure2_distal_personal_limits.png)
+
+*Figure 10.2. Structural limitations of reference-genome-trained sequence-to-expression models. (a) Distal attenuation (Karollus et al., 2023): `~2/3` of Enformer's explained variance stems from `1-kb` promoter proximity versus `~1%` from the distal two-thirds of its `196-kb` window, and predicted enhancer knockdown (`~4%`) underestimates measured CRISPRi effects (`~20%`). (b) Cross-gene versus cross-individual paradox (Sasse et al., 2023; Kathail et al., 2024): Enformer achieves `r = 0.58` across genes but collapses to `mean r = 0.01` across individuals (`n = 6,825`, with `195/598 [33%]` reliably predicted genes inverted, compared with PrediXcan `r = 0.26`, `n = 921`, `0%` inverted; Huang et al., 2023 independently observed zero-centered cross-individual correlations across `3,259` eGenes), while chromatin accessibility drops from `R = 0.76` (ubiquitous) to `0.10` (cell-type-specific). (c) Personal-genome fine-tuning (Drusinsky et al., 2026; Rastogi et al., 2026) boosts sign agreement (`60.2% → 97.4%`) and mean `r` (`0.06 → 0.28`) on seen training genes, yet yields no generalization gain on unseen genes (shown with baseline markers and no numerical bar height).*
+
+## 10.5 Contrasting non-transformer regulatory models: Sei
+
+Sei (Chen et al., 2022) provides a valuable architectural contrast to Enformer because it achieves massive chromatin-profile breadth with zero transformer blocks and zero attention layers. Sei processes 4,096-bp DNA inputs through a dual-path linear and nonlinear residual convolutional encoder followed by residual dilated convolutional layers, a 256 × 16 B-spline spatial basis projection layer that aggregates spatial features smoothly without attention weights, and a fully connected output head. Trained across 21,907 experimental chromatin profiles—9,471 transcription factor binding profiles, 10,064 histone modification profiles, and 2,372 chromatin accessibility profiles, reaching an average AUROC of 0.972 and AUPRC of 0.409—Sei maps those thousands of correlated predictions into 40 interpretable sequence classes obtained by Louvain clustering of 30 million genome tiles covering more than 97.4% of the human genome (Chen et al., 2022). Grouped into Promoter (P), Enhancer (E1–E12), CTCF, TF, Polycomb (PC), Heterochromatin (HET), Transcription (TN), and Low-signal (L) families, Sei's sequence classes summarize learned sequence grammar directly as distinct annotations separate from ChromHMM epigenomic segmentations. Scoring a variant computes its shift vector across all 40 sequence classes between reference and alternate alleles, yielding compact, directional regulatory summaries verified on real disease mutations in Chen et al. (2022). The limb-malformation *SHH* enhancer mutation `chr7:156,583,949 G>C` produces a selective loss of the E1 enhancer class, and the *XIST* regulatory variant `chrX:73,072,592 G>C` produces a sharp gain in the CTCF class. Similarly, the somatic *TERT* promoter mutation `chr5:1,295,161 T>G` drives a strong Promoter (P) class gain, while the erythroid variant *HBM* `chr16:209,709 T>C` yields an E12 erythroblast enhancer gain. Comparing Sei with Enformer highlights a core design trade-off: compact dilated CNNs with B-spline pooling achieve broad epigenomic coverage across 21,907 local profiles at low inference cost, whereas hybrid transformers allocate capacity to long-range enhancer–promoter communication across hundreds of kilobases.
 
 ```
 Input: 4,096 bp DNA sequence
    ↓
-[CNN Encoder] — extracts local sequence features
+[Dual-Path Linear + Nonlinear Residual CNN Encoder]
    ↓
-[Sequence representation layers] — integrate information across the 4 kb window
+[Residual Dilated Convolutional Stack] (no self-attention layers)
    ↓
-[Prediction Heads]
-- Predicts 21,907 TF binding profiles
-- Predicts chromatin accessibility
-- Predicts histone modification patterns
+[256 × 16 B-Spline Spatial Basis Layer + Fully Connected Head]
    ↓
-[Chromatin State Classification]
-- Maps predictions to 40 distinct chromatin states
-- Tissue-specific state predictions
+Output: 21,907 chromatin profiles (9,471 TF + 10,064 histone + 2,372 accessibility)
+   ↓
+[Sequence-Class Projection]
+- Projects 21,907 track outputs onto 40 Louvain-clustered sequence classes (P, E, CTCF, TF, PC, HET, TN, L)
 ```
-
-### 10.4.3 Sei for Noncoding Variant Interpretation
-
-**Sei's approach:**
-
-1. **Sequence class scoring:** Each sequence gets a "class score" for chromatin states
-
-2. **Variant effect as class shift:**
-   - Reference: "active enhancer" score = 0.92
-   - Variant: "active enhancer" score = 0.23
-   - Δ = -0.69: variant disrupts enhancer function
-
-**Example application:**
-
-Variant rs7903146 near *TCF7L2* (type 2 diabetes GWAS hit):
-
-```
-Reference sequence:
-- Active enhancer (pancreatic islet): 0.88
-- Weak enhancer (liver): 0.34
-- Quiescent (brain): 0.02
-
-Variant sequence:
-- Active enhancer (pancreatic islet): 0.12  ← decreased!
-- Weak enhancer (liver): 0.31  ← minimal change
-- Quiescent (brain): 0.03  ← no change
-
-Interpretation: Variant disrupts enhancer specifically in 
-pancreatic islet cells, where TCF7L2 regulates insulin 
-secretion. This matches the tissue specificity of type 2 
-diabetes.
-```
-
-### 10.4.4 Interpretability Through Attention
-
-One advantage of attention mechanisms: **interpretability**.
-
-For a sequence predicted as "strong enhancer":
-- High attention to position 500-510 (AP-1 motif)
-- High attention to position 1200-1210 (ETS motif)
-- Low attention to other regions
-- **Interpretation:** AP-1 and ETS binding drive enhancer activity
 
 ---
 
-## 10.5 SpliceAI: Predicting Splicing from Sequence
+## 10.6 Splicing prediction: SpliceAI and next-generation models
 
-### 10.5.1 The Splicing Prediction Challenge
+### 10.6.1 Exact SpliceAI-10k dilated residual architecture
 
-**Pre-mRNA splicing:**
-- Removes introns, joins exons
-- Critical for gene expression
-- Highly regulated, tissue-specific
-- Errors cause ~15% of genetic disorders
-
-**Splicing signals:**
-- **Splice sites:** GT-AG consensus at exon-intron boundaries
-- **Exonic splicing enhancers (ESEs):** Promote exon inclusion
-- **Intronic splicing silencers (ISSs):** Suppress cryptic sites
-
-**The challenge:** Splicing signals can be >1,000 bp from splice sites. Deep intronic variants can activate cryptic sites. The *DMD* gene spans 2.2 million base pairs, with variants deep in introns capable of causing Duchenne muscular dystrophy.
-
-### 10.5.2 SpliceAI Architecture
-
-**SpliceAI (Jaganathan et al., 2019)** uses dilated convolutions to achieve long-range predictions without a full transformer architecture.
+Pre-mRNA splicing removes introns and joins exons with single-nucleotide accuracy, guided by canonical GT–AG dinucleotides, polypyrimidine tracts, branchpoints, exonic splicing enhancers (ESEs), and intronic splicing silencers (ISSs) distributed thousands of nucleotides away from exon boundaries. SpliceAI (Jaganathan et al., 2019) demonstrated that a carefully structured dilated residual CNN—with no transformer or attention layers—predicts splice sites directly from 10,000 nt of flanking primary pre-mRNA sequence (±5,000 nt around each scored base). The full SpliceAI-10k model contains exactly 32 dilated convolutional layers organized into 16 residual blocks (two convolutional layers of 32 filters per block, with skip connections summed into the output stream every fourth block) arranged in four stages of four blocks each. Stage 1 uses four blocks with kernel width $W = 11$ and dilation $AR = 1$ (adding 80 nt), Stage 2 uses four blocks with $W = 11$ and $AR = 4$ (adding 320 nt), Stage 3 uses four blocks with $W = 21$ and $AR = 10$ (adding 1,600 nt), and Stage 4 uses four blocks with $W = 41$ and $AR = 25$ (adding 8,000 nt). Summing those per-stage receptive-field increments ($\sum 2(W - 1)D = 80 + 320 + 1{,}600 + 8{,}000$) yields an exact 10,000-nt sequence span, while an ensemble of five independently trained models reduces prediction variance. Early stages with $AR = 1$ and $AR = 4$ detect local donor and acceptor consensus motifs, branchpoints, and ESEs. Deeper stages with $AR = 10$ and $AR = 25$ integrate exon definition across distant introns. At every nucleotide position, the output head emits three mutually exclusive softmax probabilities: splice acceptor, splice donor, or neither.
 
 ```
-Input: Up to 10,000 bp sequence (centered on potential splice site)
+Input: Pre-mRNA sequence (±5,000 nt flanking context around scored region)
    ↓
-[Residual Blocks with Dilated Convolutions]
-Block 1: dilation = 1 (local context)
-Block 2: dilation = 2
-Block 3: dilation = 4  
-Block 4: dilation = 8
-...
-Block 8: dilation = 128
+Stage 1: 4 residual blocks, kernel width W = 11, dilation AR = 1   → adds    80 nt
+Stage 2: 4 residual blocks, kernel width W = 11, dilation AR = 4   → adds   320 nt
+Stage 3: 4 residual blocks, kernel width W = 21, dilation AR = 10  → adds 1,600 nt
+Stage 4: 4 residual blocks, kernel width W = 41, dilation AR = 25  → adds 8,000 nt
+   (skip connection summed every 4th block; exact span = Σ 2(W − 1)D = 10,000 nt)
    ↓
-[Output Predictions at Each Position]
-- Acceptor splice site probability
-- Donor splice site probability  
-- Probability position is in exon
+3-class Softmax Output at Every Nucleotide Position:
+  • P(acceptor splice site)
+  • P(donor splice site)
+  • P(neither)
 ```
 
-**Why this works:**
-- Early layers (dilation=1,2): detect local motifs (GT-AG, ESEs)
-- Later layers (dilation=16,32): integrate distant regulatory elements
-- Residual connections: prevent vanishing gradients in deep network
-- Total receptive field: ~10,000 bp
+### 10.6.2 Delta scores, cryptic splicing, and realistic clinical benchmarks
 
-### 10.5.3 SpliceAI Predictions and Scores
+To evaluate a genetic variant, SpliceAI computes reference and alternate site probabilities across surrounding positions (default window ±50 nt, expandable to ±500 nt or more) and reports four delta scores capturing acceptor loss ($\Delta_{\text{AL}}$), acceptor gain ($\Delta_{\text{AG}}$), donor loss ($\Delta_{\text{DL}}$), and donor gain ($\Delta_{\text{DG}}$). Developer heuristics group the maximum $\Delta$ score into high-recall ($\ge 0.2$), standard ($\ge 0.5$), and high-precision ($\ge 0.8$) bands. Evaluating SpliceAI rigorously requires keeping three distinct benchmark regimes separate. On held-out GENCODE reference transcripts (1,652 genes and 14,289 donor–acceptor pairs across chromosomes 1, 3, 5, 7, and 9), SpliceAI-10k achieved 0.98 PR-AUC and 95% top-$k$ accuracy (the threshold where precision equals recall at the top $k$ predicted sites), far outperforming local motif tools such as MaxEntScan (Jaganathan et al., 2019). Predicting variant effects on splicing is much harder than locating canonical reference junctions: on the 27,733-variant MFASS experimental splicing assay (Cheung et al., 2019), SpliceAI achieves an AUPRC of 0.47–0.49 (Zeng & Li, 2022). On GTEx RNA-seq validation in the original study, sensitivity at $\Delta \ge 0.5$ reached 71% near exon boundaries and 41% for deep intronic variants, validating at 75% the rate of canonical GT/AG disruptions, with 21 of 28 (75%) confirmed in autism spectrum disorder patient lymphoblastoid cell lines (Jaganathan et al., 2019). Clinical interpretation of exonic synonymous variants also demands caution: *CFTR* `c.1584G>A` (`p.Glu528=`, a synonymous glutamate-to-glutamate substitution at the terminal $-1$ nucleotide of exon 11) weakens the 5′ splice donor consensus—not an internal ESE—produces only partial and haplotype-dependent exon 11 skipping or intron 11 retention, and carries conflicting/benign ClinVar classifications (Bampi et al., 2020). Precomputed SpliceAI scores are routinely integrated through VEP plugins, dbNSFP-style resources, and clinical pipelines (ClinVar itself does not natively store SpliceAI scores for every entry) and must always be evaluated alongside transcript expression, population frequency, and RNA evidence.
 
-**SpliceAI score for variants:**
-
-- 0.0-0.2: Low impact
-- 0.2-0.5: Moderate impact  
-- 0.5-0.8: High impact
-- 0.8-1.0: Very high impact (likely disrupts splicing)
-
-**Types of splicing effects detected:**
-
-1. **Splice site disruption:** Variant at GT or AG → loss of canonical splice site → score ~0.9-1.0
-2. **Cryptic splice site activation:** Variant creates new GT-AG or strengthens weak cryptic site → score 0.5-0.9
-3. **Exon skipping:** Variant in ESE weakens exon definition → exon skipped in mature mRNA → score 0.3-0.7
-4. **Intron retention:** Variant weakens splice sites → intron retained in mRNA → score 0.3-0.6
-
-The animation below follows the second type, cryptic splice site activation. SpliceAI scores every position of a pre-mRNA from the 5,000 nt on each side. Deep in the intron, a single C>T change turns GC into GT, and that position now scores as a donor site. An AG that was already present 47 nt before it scores as an acceptor site as well. If the cell uses both sites, the 47 nt between them stay in the mRNA as a pseudoexon. Because 47 is not a multiple of 3, the reading frame of the next exon shifts and soon reaches a stop codon. The sequence and scores are simulated.
+The animation below follows cryptic splice site activation. SpliceAI scores every position of a pre-mRNA from the 5,000 nt on each side. Deep in the intron, a single C>T change turns GC into GT, and that position now scores as a donor site. An AG that was already present 47 nt before it scores as an acceptor site as well. If the cell uses both sites, the 47 nt between them stay in the mRNA as a pseudoexon. Because 47 is not a multiple of 3, the reading frame of the next exon shifts and soon reaches a stop codon. The sequence and scores are simulated.
 
 <iframe src="../assets/animations/cryptic-splice-site.html" title="A deep intronic variant creates a donor site and adds a pseudoexon" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
@@ -462,206 +166,43 @@ The animation below follows the second type, cryptic splice site activation. Spl
 
 </iframe>
 
-### 10.5.4 SpliceAI in Clinical Genetics
+### 10.6.3 Tissue-aware and transformer successors: Pangolin, AbSplice, SpliceTransformer, and SpliceAI2
 
-**Performance on known splicing variants:**
-
-Jaganathan et al. (2019) tested SpliceAI on:
-- 27,733 variants with experimental splicing data
-- Area under ROC curve: 0.98
-- Sensitivity: 95% at 95% specificity
-- **Far better than previous tools (MaxEntScan, etc.)**
-
-**Example: Synonymous variant with splicing impact**
-
-Patient with cystic fibrosis:
-- Known *CFTR* variant: c.1584G>A
-- Amino acid change: None (synonymous, L→L)
-- Previously classified: likely neutral
-- SpliceAI score: 0.87 (disrupts ESE)
-- Functional studies: confirmed exon 11 skipping
-- **Reclassified as having functional impact**
-
-Precomputed SpliceAI annotations are commonly used through tools such as VEP plugins, dbNSFP-style annotation resources, and clinical analysis pipelines. ClinVar itself should not be described as containing SpliceAI scores for all variants.
+Four major splicing advances after 2019 addressed SpliceAI's tissue-agnostic binary outputs, modest variant precision, and 10-kb window ceiling. Pangolin (Zeng & Li, 2022) adapted SpliceAI's dilated CNN to train across four tissues (heart, liver, brain, testis) in four mammalian species, predicting both splice-site probability and quantitative splice usage. Pangolin surpassed SpliceAI on held-out chromosomes (top-1 accuracy 79% versus 75%, AUPRC 0.85 versus 0.77), the 27,733-variant MFASS benchmark (AUPRC 0.56 versus 0.47), MaPSy (r = 0.61 versus 0.50), and ClinVar extended splice regions (0.90 versus 0.87). Benchmarking across 16,213 GTEx RNA-seq samples covering 49 tissues and 8.8 million rare variants, AbSplice (Wagner et al., 2023) revealed that out-of-the-box SpliceAI achieves only 12% precision at 20% recall (auPRC 5%) for tissue-specific aberrant splicing. Combining SpliceAI and MMSplice with SpliceMap (a tissue-specific catalog of expressed splice sites and reference usage $\Psi_{\text{ref}}$) tripled precision in AbSplice-DNA, and adding RNA-seq from clinically accessible tissues (AbSplice-RNA) raised precision to ~60% at 20% recall. Bringing genuine transformer attention to splicing, SpliceTransformer (SpTransformer; You et al., 2024) combined a CNN encoder with an 8-layer Sinkhorn transformer over 9,000-nt inputs to predict splice class and usage across 15 GTEx tissues (~85% top-$k$ accuracy, 91% AU-PRC). The study reported brain-specific splice enrichment in autism, schizophrenia, and bipolar disorder and validated 10 of 12 (83%) kidney RNA-seq predictions in diabetic nephropathy. Most recently, SpliceAI2 (Jaganathan et al., 2026, preprint) introduced a 20-block MetaFormer reading 196,608-bp sequences trained across 10 mammalian species, 314,745 bulk RNA-seq samples, and ENCODE long-read transcripts to predict quantitative splice-site usage, pairwise 1,024 × 1,024 junction matrices, and full Viterbi-decoded transcripts conditioned on 147 RNA-binding proteins, outperforming SpliceAI, Pangolin, and AlphaGenome on GTEx sQTLs (auROC 0.76), cryptic GT/AG activation (auPRC 0.77), and UK Biobank plasma proteomics (r = −0.504). Even with stronger models, independent clinical audits stress persistent operational caveats: optimal SpliceAI cutoffs are frequently lower than developer defaults, exonic variant prediction lags intronic prediction (median prAUC 0.419 versus 0.773), 18.0% of genes express alternative sites missing from standard annotations (Smith & Kitzman, 2023), and deep-intronic pseudoexons often fail default 50-bp windows (Pitsava et al., 2025).
 
 ---
 
-## 10.6 Attention Mechanisms: What Transformers Learn
+![Exact SpliceAI-10k architecture and clinical splicing benchmarks](../assets/figures/chapter10_figure3_spliceai_absplice.png)
 
-### 10.6.1 Visualizing Genomic Attention
+*Figure 10.3. Exact SpliceAI-10k architecture and tissue-aware splicing benchmarks. (a) Top: pre-mRNA exon–intron structure (`5' GT`, branch-point `A`, polypyrimidine tract `Py`, `3' AG`) showing why expanding the default `±50 nt` search radius to `±500 nt` captures deep-intronic pseudoexon-creating variants. Bottom: exact 4-stage, 16-residual-block dilated CNN (`W/AR = 11/1, 11/4, 21/10, 41/25`, cumulative `10,000-nt` flanking context with skip summation every 4 blocks) feeding a 3-class softmax and four max-over-window delta scores (`AL`, `DL`, `AG`, `DG`; summary `DS = max`). (b) Left: GTEx 49-tissue splicing precision at 20% recall rises from `12%` (SpliceAI DNA-only) to `~36%` (3×, AbSplice-DNA with SpliceMap) and `~60%` (AbSplice-RNA). Right: MFASS (`27,733` variants) splicing AUPRC improves from `0.47` (SpliceAI) to `0.56` (Pangolin).*
 
-One of the most useful aspects of transformer models is that we can visualize what they learn by examining attention weights.
+## 10.7 Regulatory patterns and limits of attention interpretability
 
-**What are attention weights?**
-- Quantify how much each position "attends to" every other position
-- Ranges from 0 (no attention) to 1 (maximum attention)
-- Can be visualized as heatmaps
-
-**Example: Enformer attention for β-globin locus**
-
-```
-Analyzing HBB gene promoter region:
-     Promoter  LCR      Intergenic  Downstream
-Pos:  [0]    [50kb]     [75kb]      [100kb]
-
-Attention weights from promoter position:
-- Self (promoter): 0.15
-- LCR (50 kb away): 0.78  ← Strong attention!
-- Intergenic: 0.02
-- Downstream: 0.05
-
-Interpretation: Model assigns high relevance to a distal regulatory region.
-This is a hypothesis about enhancer-promoter regulation, not proof of a
-physical loop by itself.
-```
-
-**Comparing with chromatin data:**
-- Enformer contribution scores can prioritize distal enhancers validated by CRISPRi
-- Attention around TAD boundaries shows patterns consistent with reduced cross-boundary information flow
-- High attention is not the same as a measured Hi-C contact
-
-### 10.6.2 Attention Patterns Reveal Regulatory Grammar
-
-**Discovered patterns:**
-
-1. **Promoter-Enhancer Syntax:** distal regulatory sequences can contribute to promoter predictions; CTCF/TAD-boundary patterns can shape how information flows across the input window
-
-2. **Splice Site Recognition:** Attention between donor and acceptor sites; strong attention within exons (exon definition); attention to regulatory elements (ESEs, ISSs)
-
-3. **Motif Co-occurrence:** AP-1 and ETS motifs attend to each other, suggesting cooperative TF binding—this matches known TF partnerships
-
-### 10.6.3 Limitations of Attention Interpretability
-
-**Attention is not causation:**
-- High attention doesn't prove a functional relationship
-- May reflect correlation, not mechanism
-- Need experimental validation
-
-**Good practice:**
-- Use attention as hypothesis-generating tool
-- Combine with other evidence (conservation, functional data)
-- Validate computationally-driven hypotheses experimentally
+Attention weights inside transformer layers quantify how much each query bin aggregates information from every key bin on a 0–1 scale, allowing visual inspection of long-range sequence dependencies. At the β-globin locus, an illustrative attention profile from the *HBB* promoter bin might allocate 0.15 weight locally, 0.78 weight to the distal LCR ~50 kb upstream, and minimal weight (0.02–0.05) to neutral intergenic or downstream regions, nominating the LCR as a major sequence driver of predicted promoter output. Across genome-wide analyses, attention and input-gradient contribution patterns inside genuine transformer models capture three classes of regulatory grammar. In transcriptional transformers such as Enformer and Borzoi, attention highlights distal enhancer motifs concordant with CRISPRi perturbation screens and reflects reduced cross-boundary information flow across CTCF motifs marking TAD boundaries. In transformer-based splicing models such as SpliceTransformer (You et al., 2024) and AlphaGenome (Avsec et al., 2026)—unlike original SpliceAI, which is a dilated CNN without attention layers—self-attention links donor and acceptor sites directly across introns while tracking exonic enhancers and intronic silencers. Within active enhancers, attention heads also pair cooperative transcription factor motifs such as AP-1 and ETS, matching biochemically characterized protein–protein partnerships. Despite its visual appeal, attention weight magnitude is neither necessary nor sufficient proof of causal physical interaction. High attention between a distal sequence bin and a promoter bin shows that the model routed numerical features from that bin to minimize training loss, yet that routing can reflect correlated sequence composition, shared GC content, or indirect statistical proxies without a physical chromatin loop. Conversely, sequence-ablation studies proved that Enformer can display plausible local attention while severely underestimating true distal enhancer effect sizes (Karollus et al., 2023). In multi-layer transformers with residual paths and multiple heads, values mix across every layer, meaning single-layer attention heatmaps rarely capture the complete causal pathway from nucleotide to output. Rigorous genomic interpretability therefore combines attention visualization with perturbation-based attributions (in silico mutagenesis or gradient × input) and treats resulting links as falsifiable hypotheses verified against Hi-C contacts, CRISPRi screens, eQTL colocalization, or patient RNA-seq.
 
 ---
 
-## Case Study 1: Enformer Prioritizes Enhancer-Promoter Links
+## 10.8 Case study 1: enhancer–promoter prioritization with Enformer
 
-### Background
-
-Avsec et al. (2021) tested whether Enformer contribution scores could prioritize candidate enhancer-gene links without requiring new cell-type-specific Hi-C data for every prediction.
-
-**Experimental setup:**
-- Compared Enformer-derived scores against large CRISPRi enhancer perturbation datasets
-- Evaluated whether candidate enhancers that affect gene expression receive higher model-derived scores
-- Compared sequence-only predictions with methods that use biochemical annotations such as H3K27ac and contact-frequency information
-
-### Results
-
-**Enhancer prioritization:** Enformer contribution scores ranked validated enhancer-gene pairs above many nonvalidated candidates across CRISPRi datasets. The model was competitive with some annotation-based enhancer prioritization approaches, even though its input was DNA sequence.
-
-**TAD-boundary signal:** Attention analyses showed patterns around TAD boundaries that were consistent with reduced information flow across boundaries. This supports the idea that the model learned sequence features associated with genome organization, but it should not be read as a direct Hi-C substitute.
-
-### Biological Insights
-
-**Discovered regulatory grammar:**
-1. **Distal context matters:** enhancer-like sequences beyond the reach of older CNN receptive fields can influence promoter-level predictions
-2. **Boundary features matter:** CTCF-associated boundary sequence can affect how information is integrated across a locus
-3. **Promoter competition:** Enhancers between two promoters split attention, matching models of enhancer sharing
+Sequence-only contribution scores in Enformer were evaluated to test whether a transformer could prioritize true enhancer–gene links without requiring new cell-type-specific Hi-C or H3K27ac maps for every locus (Avsec et al., 2021). The benchmark tested Enformer against two K562 CRISPRi enhancer perturbation datasets—the Flow-FISH screen (Fulco et al., 2019) and the single-cell RNA-seq screen (Gasperini et al., 2019)—and compared sequence-only gradient attributions against the Activity-by-Contact (ABC) model, which relies on experimental H3K27ac, DNase-seq, and Hi-C contact frequencies. Enformer ranked validated CRISPRi enhancer–gene pairs substantially above non-validated candidates and outperformed Basenji2 across distance bins up to ~100 kb. On proximal-to-mid-range enhancers, sequence-only attributions approached the prioritization accuracy of annotation-based ABC scores. Attention patterns around TAD boundaries also reflected attenuated information flow across convergent CTCF motifs, and enhancers situated between competing promoters split contribution weights consistent with enhancer-sharing models. Follow-up sequence ablation provided an essential quantitative qualification (Karollus et al., 2023). Although Enformer ranks proximal enhancers accurately, its predicted effect sizes decay sharply with distance, yielding a median ~4% predicted drop versus ~20% measured experimentally across 522 validated CRISPRi enhancers, while the distal two-thirds of the 196-kb window accounted for only ~1% of explained expression variance. Newer multimodal models—Borzoi out to 262 kb, AlphaGenome across 1 Mb, and AlphaGenome 2 lifting ENCODE-rE2G CRISPRi AUPRC from 0.48 to 0.62 at 100–2,500 kb—partially narrow this distance decay, yet sequence-only enhancer prioritization still performs best when paired with experimental chromatin contact or perturbation data.
 
 ---
 
-## Case Study 2: SpliceAI Identifies Causative Variant in Undiagnosed Patient
+## 10.9 Case study 2: deep-intronic pseudoexon diagnosis with genome sequencing, SpliceAI, and RNA-seq
 
-### Clinical Scenario
-
-**Patient presentation:**
-- 8-year-old with progressive muscle weakness
-- Family history: negative
-- Symptoms: difficulty walking, elevated creatine kinase
-- Suspected: muscular dystrophy
-
-**Genetic testing:**
-- Duchenne/Becker muscular dystrophy panel: negative
-- Whole-exome sequencing: negative (no coding variants in known genes)
-- Next step: genome sequencing
-
-### Genome Analysis
-
-**Initial findings:**
-- 4.3 million variants total
-- After filtering: 127 rare variants in genes related to muscle function
-- Manual review: no obvious candidates in coding regions
-
-**SpliceAI analysis:**
-- Ran SpliceAI on all 127 variants
-- One variant flagged: c.663+784C>T in *DYSF* (dysferlin gene)
-- Location: 784 bp into intron 7 (deep intronic)
-- SpliceAI score: 0.91 (very high)
-
-**Prediction details:**
-```
-Reference sequence:
-- No cryptic splice sites predicted
-- Normal exon 7 - exon 8 splicing
-
-Variant sequence:  
-- Creates cryptic donor site (GT) at +784
-- Predicts pseudoexon inclusion
-- 47 bp insertion in mRNA
-- Frameshift → premature stop codon
-```
-
-### Experimental Validation
-
-**RT-PCR from patient muscle biopsy:**
-- Results: aberrant transcript with 47 bp insertion confirmed
-- Sequencing: exactly as predicted
-
-**Protein analysis:**
-- Western blot: reduced dysferlin protein
-- Diagnosis: **dysferlinopathy** (limb-girdle muscular dystrophy type 2B)
-
-### Impact
-
-**For this patient:**
-- Ended diagnostic odyssey (4 years of uncertainty)
-- Enabled family planning (genetic counseling)
-- Informed prognosis and management
-
-**Broader implications:**
-- ~5-10% of unsolved cases may harbor splicing variants
-- Many clinical labs now run SpliceAI routinely
-- Integrated into variant interpretation pipelines
+Real-world clinical diagnosis of deep-intronic splicing mutations illustrates both the diagnostic power of sequence models and the danger of relying on default settings alone. In a clinical genomics cohort of 353 families (754 participants) with suspected rare Mendelian disorders who remained undiagnosed after prior gene-panel or exome sequencing, short-read genome sequencing paired with RNA-seq and splicing analysis uncovered five diagnostic deep-intronic variants creating aberrant pseudoexons far from canonical exon boundaries (Pitsava et al., 2025). Those verified pathogenic deep-intronic variants—spanning genes including *PEX1* (`c.1359+601A>G`, Zellweger spectrum disorder), *ARID1B* (`c.3235+700C>G`), *CRPPA* (`c.789+973C>G`), and *DBT* (`c.1282-4218G>A`)—sat 600 to more than 4,200 bp inside introns, completely outside standard exome capture targets. By creating or strengthening cryptic donor or acceptor signals paired with a latent flanking splice site (the general mechanism illustrated in the cryptic-splice-site animation in Section 10.6.2), each variant triggered inclusion of an out-of-frame pseudoexon in mature mRNA. That aberrant inclusion led to premature termination and loss of functional protein confirmed directly by patient RNA-seq. The cohort delivered a vital operational warning for clinical bioinformatics pipelines running SpliceAI. Every single one of the five diagnostic deep-intronic pseudoexon variants produced "inconclusive" SpliceAI delta scores below common high-confidence thresholds—ranging from 0.16 to 0.43 for acceptor gain and 0.19 to 0.55 for donor gain—and would have been missed completely by standard precomputed SpliceAI tables restricted to ±50-bp search windows (Pitsava et al., 2025). Recovering these diagnoses computationally required expanding SpliceAI's search window to at least ±500 bp so the model could detect paired cryptic splice sites separated by an entire pseudoexon length, lowering screening cutoffs when a patient's phenotype strongly matched a candidate disease gene, and validating aberrant splice junctions directly through RNA-seq or minigene assays. Together with AbSplice's finding that adding accessible-tissue RNA-seq multiplies tissue-specific splicing precision fivefold over SpliceAI alone (Wagner et al., 2023), this clinical cohort shows that sequence-to-splicing models achieve their highest diagnostic yield inside an integrated WGS-plus-RNA-seq workflow.
 
 ---
 
-## Summary: Main Points
+## Synthesis of Chapter 10
 
-### Model Architectures
-
-- **CNNs struggle with long-range interactions** due to limited receptive fields, typically <40 kb even in deep networks
-- **Transformers use self-attention** to relate any position to any other position, regardless of distance
-- **Hybrid architectures** (CNN + transformer) combine local pattern recognition with long-range integration
-- **Dilated convolutions** offer an alternative approach to extend receptive fields without full transformer complexity
-
-### Model Applications
-
-- **Enformer** predicts gene expression and chromatin states from ~200 kb sequences, improving over CNN-based Basenji2 especially for distal regulatory effects
-- **Sei** classifies chromatin states from 4 kb sequences, enabling noncoding variant interpretation
-- **SpliceAI** predicts splicing effects with 98% accuracy using dilated convolutions and 10 kb context
-- **Attention weights** provide interpretability, revealing learned regulatory grammar
-
-### Biological Insights
-
-- **Long-range regulation is pervasive**: enhancers regulate genes 50-500 kb away, critical for tissue-specific expression
-- **Splicing depends on distant elements**: regulatory sequences >1 kb from splice sites commonly affect splicing
-- **Models learn regulatory grammar**: contribution and attention patterns can highlight enhancers, CTCF boundaries, and TF motif combinations, but they require biological validation
-
-### Limitations to Remember
-
-- **Computational cost**: transformers require more memory and compute than CNNs
-- **Context limits**: even transformers have maximum sequence lengths (197 kb for Enformer)
-- **Validation essential**: computational predictions must be experimentally validated for clinical use
+- Finite CNN receptive fields (typically ≤32–40 kb even with dilated blocks) miss long-range enhancer–promoter regulation and large-intron splicing signals across human genes (median ~27 kb, mean ~66 kb; *DMD* 2.2 Mb / 79 exons; CRISPRi median enhancer–TSS distance 24.1 kb, 84% within 100 kb).
+- Transformers enable direct all-pairs sequence interaction via scaled dot-product multi-head self-attention, with genomic models such as Enformer using Transformer-XL relative positional encodings constructed from exponential, central-mask, and gamma basis functions.
+- Enformer (196,608 bp, 7 conv blocks with attention pooling, 11 transformer blocks × 8 heads, 896 central 128-bp bins, 5,313 human + 1,643 mouse tracks) improved CAGE expression correlation from 0.81 to 0.85, while successors Borzoi (524 kb, 32-bp RNA-seq, 7,611 human tracks), AlphaGenome (1 Mb, 1-bp resolution, 11 modalities, leading 25/26 variant benchmarks), and AlphaGenome 2 (FiLM single-cell conditioning) unified transcription, splicing, polyadenylation, and 3D contacts.
+- Major empirical limitations persist across reference-trained sequence models: distal enhancer attenuation in Enformer (1-kb promoter = two-thirds of $R^2$, distal two-thirds = ~1%, ~4% predicted versus ~20% CRISPRi), sharp accuracy drop in cell-type-specific accessible peaks (R = 0.76 → 0.10), zero-centered personal-genome cross-individual eQTL correlation (mean r = 0.01 with 33% anti-correlated genes in ROSMAP), and personal fine-tuning failure on unseen genes.
+- Sei (4,096 bp, 21,907 total profiles: 9,471 TF + 10,064 histone + 2,372 accessibility, 40 sequence classes) is a non-transformer dual-path residual dilated CNN + 256 × 16 B-spline model with zero attention layers.
+- SpliceAI-10k is a 32-layer (16-residual-block) dilated CNN (`W = [11×8, 21×4, 41×4]`, `AR = [1×4, 4×4, 10×4, 25×4]`, 3-class acceptor/donor/neither softmax) reaching 0.98 PR-AUC and 95% top-$k$ accuracy on held-out GENCODE transcripts (versus 0.47–0.49 AUPRC on MFASS 27,733 variants), extended by Pangolin, AbSplice, SpliceTransformer, and SpliceAI2.
+- Clinical diagnosis of deep-intronic pseudoexons (e.g., *PEX1*, *ARID1B*, *CRPPA*, *DBT* in Pitsava et al., 2025) requires ≥500-bp SpliceAI search windows, relaxed screening cutoffs for strong gene matches (0.16–0.55 scores), and direct RNA-seq validation.
 
 ---
 
@@ -669,42 +210,68 @@ Variant sequence:
 <summary><strong>📖 Key Terms</strong></summary>
 
 | Term | Definition |
-|------|-----------|
-| **Attention mechanism** | Method for computing relevance of different positions in a sequence to each other, enabling long-range dependency modeling regardless of distance. |
-| **Attention weight** | Numerical score (0 to 1) quantifying how much one position "attends to" another position; high values indicate strong predicted interactions. |
-| **Chromatin loop** | Physical interaction between distant genomic regions mediated by protein complexes; often brings enhancers and promoters into proximity. |
-| **Cryptic splice site** | Sequence resembling a splice site (GT-AG) that is normally not used but can be activated by variants or regulatory changes. |
-| **Dilated convolution** | Convolutional operation with gaps between kernel positions, enabling larger receptive fields without increasing parameters. |
-| **Enformer** | Transformer-based model predicting gene expression and chromatin features from ~200 kb DNA sequences; improves over CNN-based Basenji2 by better using distal regulatory sequence. |
-| **Exonic splicing enhancer (ESE)** | Sequence element in exons that promotes exon inclusion through binding of SR proteins. |
-| **Intronic splicing silencer (ISS)** | Sequence element in introns that suppresses splice site recognition, preventing cryptic splicing. |
-| **Multi-head attention** | Parallel attention mechanisms (heads) that can learn different types of relationships; outputs are combined for final representation. |
-| **Positional encoding** | Mathematical representation of sequence position added to input embeddings, preserving order information in transformers. |
-| **Query-Key-Value (QKV)** | Framework for attention computation where queries search for relevant keys to retrieve corresponding values. |
-| **Receptive field** | Span of input sequence that can influence a single output position; larger receptive fields capture longer-range dependencies. |
-| **Sei** | Sequence-based chromatin profile model that uses deep learning to assign sequence classes and support noncoding variant interpretation. |
-| **Self-attention** | Attention mechanism where a sequence attends to itself, computing relationships between all position pairs within the same sequence. |
-| **SpliceAI** | Deep learning model predicting splicing effects using dilated convolutions; achieves 10 kb receptive field for splice site prediction. |
-| **Transformer** | Neural network architecture based on self-attention mechanisms, originally developed for natural language processing, now applied to genomics. |
+|---|---|
+| AbSplice | Tissue-specific aberrant splicing predictor combining SpliceAI, MMSplice, SpliceMap, and optionally accessible-tissue RNA-seq (lifting GTEx precision at 20% recall from 12% to ~60%). |
+| AlphaGenome / AlphaGenome 2 | Unified 1-Mb U-Net + sequence-parallel Transformer models predicting 11 regulatory modalities at up to 1-bp resolution, extended in AlphaGenome 2 with FiLM single-cell expression conditioning. |
+| Attention weight | Softmax-normalized score (0 to 1) quantifying how strongly a query genomic bin aggregates features from a key bin; hypothesis-generating without establishing physical looping on its own. |
+| Borzoi | 524-kb CNN–Transformer–U-Net model predicting 32-bp RNA-seq coverage and epigenomic tracks (7,611 human tracks), unifying expression, splicing, and polyadenylation. |
+| Cryptic splice site | Latent GT/AG-like sequence normally ignored by the spliceosome that can be activated by variants to induce aberrant splicing or pseudoexon inclusion. |
+| Enformer | Hybrid CNN–Transformer (196,608 bp; 7 conv blocks + 11 × 8-head transformer blocks; 896 central 128-bp bins) predicting 5,313 human and 1,643 mouse CAGE and chromatin tracks. |
+| Exonic splicing enhancer (ESE) / Intronic splicing silencer (ISS) | Cis-acting RNA sequence elements promoting exon inclusion or suppressing cryptic splice sites via RNA-binding proteins. |
+| Multi-head self-attention | Parallel attention projections allowing separate heads to capture distinct long-range sequence interactions simultaneously. |
+| Pangolin | Mammalian 4-tissue dilated CNN predicting both splice-site probability and quantitative splice usage (MFASS AUPRC 0.56 versus SpliceAI 0.47). |
+| Query–Key–Value (QKV) | Learned linear projections computing pairwise compatibility ($QK^T/\sqrt{d_k}$) and weighted feature aggregation in self-attention. |
+| Relative positional encoding | Distance-aware encoding (Transformer-XL exponential, central-mask, and gamma basis functions in Enformer) preserving relative genomic offset independent of absolute coordinate index. |
+| Sei | Non-transformer dual-path residual dilated CNN + 256 × 16 B-spline model predicting 21,907 chromatin profiles (9,471 TF, 10,064 histone, 2,372 accessibility) mapped to 40 sequence classes. |
+| SpliceAI / SpliceAI2 | SpliceAI-10k: 32-layer (16-residual-block) dilated CNN predicting acceptor, donor, or neither over ±5,000 nt; SpliceAI2: 196-kb MetaFormer predicting junction matrices and Viterbi transcripts. |
+| SpliceTransformer (SpTransformer) | CNN + 8-layer Sinkhorn Transformer over 9,000-nt inputs predicting tissue-specific splice class and usage across 15 GTEx tissues. |
 
 </details>
 
 ---
 
-## Test Your Understanding
+## Test your understanding
 
-1. **Receptive field limitations**: Explain why a CNN with 20 convolutional layers (kernel size 3) still cannot effectively model interactions between an enhancer 100 kb upstream and its target promoter. What specifically limits the flow of information?
+1. Explain why a standard CNN stacking 20 width-3 convolutional layers without pooling or dilation cannot connect an enhancer 100 kb upstream to its target promoter, and contrast how dilated convolutions and self-attention address that distance barrier.
 
-2. **Attention vs convolution**: A researcher argues that "attention is just a fancy way of doing convolution across the entire sequence." Explain why this is incorrect and what fundamentally distinguishes the attention mechanism from convolution.
+2. A colleague argues that self-attention is merely a large fixed-weight convolutional kernel spanning the full sequence. Explain what distinguishes query–key content-dependent attention weights from stationary convolutional filters.
 
-3. **Biological relevance of long-range modeling**: The dystrophin gene (*DMD*) spans 2.2 million bases. Would Enformer (197 kb input) be sufficient to analyze all potential regulatory interactions for this gene? Why or why not? What biological features might be missed?
+3. The dystrophin gene (*DMD*) spans 2.2 Mb across 79 exons. Evaluate how Enformer (196,608 bp), Borzoi (524 kb), and AlphaGenome (1 Mb) compare when analyzing long-range regulation across *DMD*, and explain what distal or cross-individual variation even a 1-Mb reference-trained model can still miss.
 
-4. **Attention interpretability**: When Enformer shows high attention between two genomic positions 80 kb apart, what can we confidently conclude, and what remains uncertain? How would you validate that this attention reflects a functional regulatory interaction?
+4. Enformer displays strong cross-gene expression correlation (r = 0.58 in ROSMAP cortex, r = 0.85 on held-out human CAGE genes) yet yields a mean cross-individual correlation of r = 0.01 with 33% anti-correlated genes across 839 individuals. Explain what drives this cross-gene versus cross-individual paradox and why personal-genome fine-tuning solves seen genes without yet solving unseen genes.
 
-5. **Tissue-specific predictions**: SpliceAI achieves 98% accuracy predicting splicing but doesn't explicitly model tissue types. How can it predict splicing so accurately given that splicing is often tissue-specific? What information in the sequence might enable tissue-agnostic prediction?
+5. SpliceAI achieves 0.98 PR-AUC and 95% top-$k$ accuracy on held-out GENCODE transcripts yet drops to 0.47–0.49 AUPRC on the 27,733-variant MFASS benchmark and 12% precision at 20% recall on tissue-specific GTEx aberrant splicing. Explain the biological and statistical reasons for this benchmark gap and how Pangolin, AbSplice, and SpliceTransformer address it.
 
-6. **Dilated convolutions vs transformers**: SpliceAI uses dilated convolutions while Enformer uses transformers, both achieving long-range predictions. Compare these approaches: What are the computational trade-offs? When might you prefer one over the other?
+6. Compare Sei (Chen et al., 2022) and Enformer (Avsec et al., 2021) across architecture, sequence context, output representation, and interpretability. Why would attributing regulatory predictions in Sei to "self-attention weights" be architecturally incorrect?
 
-7. **Variant effect prediction**: A noncoding variant 150 kb upstream of a gene shows a large predicted effect in Enformer but is absent from GWAS studies of any trait. What might explain this discrepancy? What additional evidence would you seek?
+7. In a clinical genome-sequencing study of undiagnosed rare disease, a candidate deep-intronic variant sits 700 bp downstream of an exon and receives a SpliceAI donor-gain score of 0.31 using a ±500-bp search window (and 0.00 under a ±50-bp window). Using evidence from Pitsava et al. (2025), explain why this variant should not be automatically discarded and specify the next diagnostic validation step.
 
-8. **Multi-head attention specialization**: Enformer uses 8 attention heads per layer. What biological advantage might there be to having multiple parallel attention mechanisms rather than a single, larger attention mechanism?
+8. Enformer uses 8 attention heads per transformer block together with Transformer-XL relative positional encodings. Explain the biological advantage of pairing multiple parallel heads with relative distance basis functions compared with a single head using absolute sinusoidal coordinates.
+
+---
+
+## Further reading
+
+- Avsec, Ž., Agarwal, V., Visentin, D., Ledsam, J. R., Grabska-Barwinska, A., Taylor, K. R., Assael, Y., Jumper, J., Kohli, P., & Kelley, D. R. (2021). Effective gene expression prediction from sequence by integrating long-range interactions. *Nature Methods*, 18(10), 1196–1203. https://doi.org/10.1038/s41592-021-01252-x
+- Avsec, Ž., et al. (2026). Advancing regulatory variant effect prediction with AlphaGenome. *Nature*. https://doi.org/10.1038/s41586-025-10014-0
+- Bampi, G. B., Ramalho, A. S., Santos, L. A. S., Wagner, M., & Amaral, M. D. (2020). Splicing mutations in *CFTR*: molecular mechanisms and therapeutic strategies (including c.1584G>A context). *Life*, 10(11), 273.
+- Chen, K. M., Wong, A. K., Troyanskaya, O. G., & Zhou, J. (2022). A sequence-based global map of regulatory activity for deciphering human genetics. *Nature Genetics*, 54(7), 940–949. https://doi.org/10.1038/s41588-022-01102-2
+- Drusinsky, S., Whalen, S., & Pollard, K. S. (2026). Deep learning prediction of gene expression from personal genomes. *Genome Biology*. https://doi.org/10.1186/s13059-025-03926-7
+- Fulco, C. P., Nasser, J., Jones, T. R., Munson, G., Bergman, D. T., Subramanian, V., Grossman, S. R., Anyoha, R., Doughty, B. R., Patwardhan, T. A., Nguyen, T. H., Kane, M., Perez, E. M., Durand, N. C., Lareau, C. A., Stamenova, E. K., Aiden, E. L., Lander, E. S., & Engreitz, J. M. (2019). Activity-by-contact model of enhancer–promoter regulation from thousands of CRISPR perturbations. *Nature Genetics*, 51(12), 1664–1669. https://doi.org/10.1038/s41588-019-0538-0
+- Gasperini, M., Hill, A. J., McFaline-Figueroa, J. L., Martin, B., Kim, S., Zhang, M. D., Jackson, D., Leith, A., Schreiber, J., Noble, W. S., Trapnell, C., Ahituv, N., & Shendure, J. (2019). A genome-wide framework for mapping gene regulation via cellular genetic screens. *Cell*, 176(1–2), 377–390.e19. https://doi.org/10.1016/j.cell.2018.11.029
+- Gayoso, A., et al. (2026). AlphaGenome 2 predicts regulatory activity across single-cell states via expression conditioning. *Preprint*.
+- Huang, C., Shuai, R. W., Baokar, P., Chung, R., Rastogi, R., Kathail, P., & Ioannidis, N. M. (2023). Personal transcriptome variation is poorly explained by current genomic deep learning models. *Nature Genetics*, 55(12), 2056–2059. https://doi.org/10.1038/s41588-023-01574-w
+- Jaganathan, K., Kyriazopoulou Panagiotopoulou, S., McRae, J. F., Darbandi, S. F., Knowles, D., Li, Y. I., Kosmicki, J. A., Arbelaez, J., Cui, W., Schwartz, G. B., Chow, E. D., Kanterakis, E., Gao, H., Kia, A., Batzoglou, S., Sanders, S. J., & Farh, K. K.-H. (2019). Predicting splicing from primary sequence with deep learning. *Cell*, 176(3), 535–548.e24. https://doi.org/10.1016/j.cell.2018.12.015
+- Jaganathan, K., et al. (2026). A unified framework for quantitative RNA splicing and full-transcript prediction (SpliceAI2). *bioRxiv*. https://doi.org/10.64898/2026.10.08.757673
+- Karollus, A., Mauermeier, T., & Gagneur, J. (2023). Current sequence-based models capture gene expression determinants in promoters but mostly ignore distal enhancers. *Genome Biology*, 24(1), 56. https://doi.org/10.1186/s13059-023-02899-9
+- Kathail, P., Shuai, R. W., Chung, R., Ye, C. J., & Ioannidis, N. M. (2024). Current genomic deep learning models display decreased performance in cell type-specific accessible regions. *Genome Biology*, 25(1), 200. https://doi.org/10.1186/s13059-024-03335-2
+- Linder, J., Srivastava, D., Yuan, H., Agarwal, V., & Kelley, D. R. (2025). Predicting RNA-seq coverage from DNA sequence as a unifying model of gene regulation. *Nature Genetics*, 57(4), 949–961. https://doi.org/10.1038/s41588-024-02053-6
+- Pitsava, G., et al. (2025). Genome sequencing reveals the impact of pseudoexons in rare genetic disease. *Genetics in Medicine*. https://doi.org/10.1016/j.gim.2025.101574
+- Rastogi, R., et al. (2026). Fine-tuning sequence-to-expression models on personal genomes improves cross-individual prediction at seen genes. *Genome Biology*. https://doi.org/10.1186/s13059-026-04091-1
+- Sanyal, A., Lajoie, B. R., Jain, G., & Dekker, J. (2012). The long-range interaction landscape of gene promoters. *Nature*, 489(7414), 109–113. https://doi.org/10.1038/nature11279
+- Sasse, A., Ng, B., Spiro, A. E., Tasaki, S., Bennett, D. A., Gaiteri, C., De Jager, P. L., Chikina, M., & Mostafavi, S. (2023). Benchmarking of deep neural networks for predicting personal gene expression from DNA sequence highlights shortcomings. *Nature Genetics*, 55(12), 2060–2064. https://doi.org/10.1038/s41588-023-01524-6
+- Smith, C., & Kitzman, J. O. (2023). Benchmarking splice variant prediction algorithms using massively parallel splicing assays. *Genome Biology*, 24(1), 295. https://doi.org/10.1186/s13059-023-03144-z
+- Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, Ł., & Polosukhin, I. (2017). Attention is all you need. *Advances in Neural Information Processing Systems*, 30.
+- Wagner, N., Çelik, M. H., Hölzlwimmer, F. R., Mertes, C., Prokisch, H., Yépez, V. A., & Gagneur, J. (2023). Aberrant splicing prediction across human tissues. *Nature Genetics*, 55(5), 861–870. https://doi.org/10.1038/s41588-023-01373-3
+- You, N., Liu, C., Gu, Z., Wang, R., Shu, H., Wei, J., & Chen, L. (2024). SpliceTransformer predicts tissue-specific splicing linked to human diseases. *Nature Communications*, 15(1), 9129. https://doi.org/10.1038/s41467-024-53088-6
+- Zeng, T., & Li, Y. I. (2022). Predicting RNA splicing from DNA sequence using Pangolin. *Genome Biology*, 23(1), 103. https://doi.org/10.1186/s13059-022-02664-4

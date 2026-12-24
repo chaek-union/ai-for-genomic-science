@@ -2,299 +2,132 @@
 
 **[Interactive: Chapter 8](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter8.html)**
 
-For decades, computational biologists wrote rules by hand. They cataloged the DNA sequences where transcription factors were known to bind, assembled them into databases like JASPAR, and built scoring algorithms that measured how closely a new sequence matched these curated patterns. If a sequence looked like a known binding site, it probably was one. The approach had a real logic to it, and it worked — for the patterns that were already known.
-
-But the genome kept producing surprises. Enhancers that drove strong tissue-specific expression without matching any motif in any database. Regulatory elements that functioned only at a specific developmental stage, or only in one of two otherwise identical cell types. Noncoding variants that disrupted gene regulation through mechanisms that nobody had articulated, let alone cataloged. The rule-based approach was not wrong so much as incomplete: it could recognize what researchers had already described, but it had no way to discover what they had not yet thought to look for.
-
-Somewhere around 2015, a quiet shift began. A handful of groups — working mostly on chromatin accessibility and transcription factor binding — asked a different question. Instead of telling a computer which patterns to look for, what if you showed it millions of sequences with known regulatory activity and let it find the patterns itself? No curated motif database. No manually encoded rules. Just raw DNA sequence as input, experimental measurements as output, and a deep neural network tasked with finding whatever structure connected the two.
-
-The results were striking. These models learned motifs that matched known transcription factor binding sites — validating that they were capturing real biology — but they also learned patterns that had no name in any database, combinations and spacings and contextual dependencies that rule-based systems had never formalized. The field had a new instrument, and like all new instruments, it was about to reveal things that previous tools simply could not see.
+For decades, computational biologists identified gene regulatory elements by curating transcription factor binding sites into databases such as JASPAR and scanning new DNA sequences with position weight matrices. That catalog-driven method captured well-characterized motifs, yet genomic experiments kept uncovering active enhancers without recognizable database matches. Many regulatory elements operated only in narrow developmental windows or single lineages despite identical DNA across tissues. Noncoding disease variants repeatedly acted through motif spacing or flanking-sequence dependencies that fixed position weight matrices could not express. Around 2015, four neural network models shifted regulatory genomics toward end-to-end learning directly from primary DNA sequence. DeepBind predicted transcription factor and RNA-binding protein specificities from 14–101 nt windows across 927 protein models (Alipanahi et al., 2015). DeepSEA predicted 919 chromatin profiles simultaneously from 1,000-bp windows (Zhou & Troyanskaya, 2015), Basset predicted chromatin accessibility across 164 DNase-seq cell types from 600-bp sequences (Kelley et al., 2016), and DanQ paired convolutional filters with a bidirectional long short-term memory network over the same 919 DeepSEA targets (Quang & Xie, 2016). Trained on public epigenomic maps with raw nucleotide strings as input and measured biochemical signals as output, these networks recovered canonical binding motifs automatically while capturing higher-order combinations, variable motif spacings, and local sequence context. Evaluating how those models work requires examining what epigenomic assays measure, how experimental scaling separates profiling from variant perturbation, and how sequence-to-function models are encoded, trained, scored, and interpreted.
 
 ---
 
-## The Biological Challenge
+## Biological challenge of regulatory mapping
 
-For decades, molecular biologists have known that gene expression is controlled by regulatory elements scattered throughout the genome: enhancers, promoters, silencers, and insulators. These elements don't encode proteins; instead, they are binding platforms for transcription factors that control when, where, and how much a gene is expressed.
-
-Here's the fundamental challenge: **the human genome contains approximately 1 million candidate regulatory regions**, but we have experimental data for perhaps 1-2% of them, and mostly in just a few cell types. Techniques like ChIP-seq (chromatin immunoprecipitation sequencing) can map where specific proteins bind, DNase-seq and ATAC-seq reveal accessible chromatin, and reporter assays measure regulatory activity. But these experiments face severe limitations:
-
-**Cost and Scale:** A single ChIP-seq experiment costs $500-1,000 per sample. To profile just 10 histone modifications across 200 cell types would cost $1-2 million and generate 2,000 datasets to analyze.
-
-**Time:** ChIP-seq experiments take 1-2 weeks from cell culture to sequencing results.
-
-**Biological Material:** Many cell types are difficult or impossible to obtain in sufficient quantities—especially rare cell types, developmental stages, or samples from patients with rare conditions.
-
-**Perturbation Testing:** Testing how individual genetic variants affect regulatory activity requires creating hundreds of cell lines or using reporter assays, each taking weeks to months.
-
-This gap between what we want to know (regulatory activity genome-wide, across all cell types and conditions) and what we can measure creates a clear opening for computational prediction. If we can train models on available experimental data, perhaps they can predict regulatory activity directly from DNA sequence.
+Gene expression in human cells depends on cis-regulatory elements scattered across the noncoding genome, including promoters, enhancers, silencers, and insulators that recruit transcription factors to control when, where, and how strongly a gene is transcribed. Large-scale epigenomic mapping has now cataloged most candidate elements across reference tissues. ENCODE Phase 3 annotated 926,535 human candidate cis-regulatory elements (cCREs), and ENCODE Phase 4 expanded the catalog beyond 2.37 million elements across diverse biosamples. Every cCRE in those catalogs carries biochemical profiling such as chromatin accessibility or histone marks, yet direct functional perturbation or reporter validation has tested only roughly 1–2% of candidate elements across a narrow slice of human cell types. Mapping biochemical marks with chromatin immunoprecipitation sequencing (ChIP-seq) typically costs $500–$1,000 per sample and takes 1–2 weeks from cell preparation through sequencing. Profiling 10 histone modifications across 200 cell types therefore requires 2,000 genome-wide experiments and $1–2 million before downstream analysis. Many disease-relevant biosamples—such as rare neuronal subtypes, transient embryonic stages, or primary tissue biopsies from individuals with rare disorders—remain scarce or unavailable in the cell numbers needed for ChIP-seq. Functional variant testing creates an even steeper bottleneck because introducing reference and alternate alleles into cellular models or reporter libraries demands weeks to months per assay. Bridging the gap between genome-wide biochemical maps and unmeasured cell states or individual patient variants motivates predictive sequence-to-function models trained on existing experimental compendia. Once trained, a sequence model evaluates any locus or candidate variant in milliseconds, prioritizing the small subset of hypotheses that warrant targeted wet-lab validation.
 
 ---
 
-## Learning Objectives
+## Learning objectives
 
 After completing this chapter, you will be able to:
 
-- [ ] Explain the key types of epigenomic data (ChIP-seq, DNase-seq, ATAC-seq) and what they measure
-- [ ] Articulate why experimental approaches are insufficient for genome-wide regulatory prediction
-- [ ] Describe how DNA sequence can be encoded as input for neural networks
-- [ ] Understand the conceptual shift from conservation-based to sequence-based prediction
-- [ ] Identify what makes deep learning particularly suited for genomic sequence analysis
-- [ ] Recognize the basic architecture of sequence-to-function models
-- [ ] Evaluate when sequence-based prediction is appropriate versus when experiments are needed
+- Explain what major epigenomic assays (ChIP-seq, DNase-seq, ATAC-seq, DNA methylation profiling, and lentiMPRA) measure and how they differ in genomic scaling.
+- Distinguish genome-wide epigenomic profiling costs from locus-by-locus functional perturbation and variant-testing bottlenecks.
+- Construct one-hot encodings of DNA sequences, handle ambiguous bases, and explain reverse-complement strand symmetry in neural networks.
+- Contrast conservation-based and ensemble annotation predictors (Chapters 6–7) with raw-sequence deep learning models such as DeepBind, DeepSEA, Basset, and DanQ.
+- Interpret class-imbalanced chromatin benchmarks using AUROC and AUPRC instead of raw classification accuracy.
+- Explain in silico mutagenesis, attribution methods (DeepLIFT/SHAP, TF-MoDISco, fastISM, Tangermeme), and protocol choices that influence variant scores.
+- Evaluate when sequence-only predictions support variant prioritization and when experimental validation remains necessary.
 
 ---
 
-## 8.1 The Epigenomic Landscape
+## 8.1 Epigenomic assays and consortia
 
-To understand why deep learning changed genomics, we first need to understand what epigenomics measures and why it matters.
+### 8.1.1 Scope of epigenomics
 
-### 8.1.1 What is Epigenomics?
+The epigenome includes chemical modifications to DNA and histone proteins together with chromatin accessibility states that regulate transcription without altering the underlying nucleotide sequence. Although virtually every somatic cell in an individual shares the same genome, cell-type-specific epigenomic states enable neurons, hepatocytes, and cardiomyocytes to execute distinct transcriptional programs from identical DNA. Histone modifications such as methylation and acetylation along histone tails mark distinct regulatory classes across chromatin. H3K4me3 marks active promoters, H3K27ac marks both active enhancers and active promoters, H3K4me1 marks primed or active enhancers, H3K27me3 marks Polycomb-repressed regions, and H3K9me3 marks constitutive heterochromatin. Because H3K27ac appears at both active promoters and active enhancers, distinguishing an active enhancer from an active promoter typically requires pairing H3K27ac with a high ratio of H3K4me1 to H3K4me3. Open chromatin regions where nucleosomes are depleted or remodeled expose DNA to regulatory proteins and are mapped genome-wide by DNase-seq (cleavage by DNase I) and ATAC-seq (Tn5 transposase insertion). DNA methylation adds methyl groups primarily to cytosines in CpG dinucleotides and correlates with transcriptional silencing when concentrated across gene promoters. Transcription factor ChIP-seq uses factor-specific antibodies to map direct protein–DNA occupancy across the genome, identifying which regulatory proteins occupy open chromatin in a given biosample. Together, these biochemical readouts define the labeled targets that sequence-to-function neural networks learn to predict directly from DNA.
 
-The term "epigenome" refers to chemical modifications and structural changes to DNA and histones that affect gene expression without changing the DNA sequence itself. While your genome is nearly the same in every cell, your epigenome differs dramatically between cell types—it's why a neuron and a liver cell can have identical DNA but completely different functions.
+### 8.1.2 Epigenomic mechanisms of noncoding variants
 
-Key epigenomic features include:
+As established in Chapters 6 and 7, approximately 98% of the human genome is noncoding, and the majority of genome-wide association study (GWAS) signals for complex traits and common disorders fall outside protein-coding exons. Within regulatory regions, a single-nucleotide substitution can abolish a transcription factor binding motif and reduce enhancer output. Alternatively, a single-base change can create a de novo binding site that recruits an activator or architectural protein ectopically. Variants can also remodel local nucleosome positioning and chromatin accessibility, altering the ability of neighboring regulatory elements to engage transcriptional machinery. Even when core binding motifs remain intact, insertions, deletions, or point variants that shift spacing or orientation between adjacent binding sites can weaken cooperative complex assembly. Connecting a noncoding sequence change to its molecular consequence therefore constitutes a sequence-to-function mapping problem across cell types. Predicting how sequence determines chromatin accessibility, histone marks, and transcription factor binding turns raw genome coordinates into testable mechanistic hypotheses. Without that mapping, noncoding GWAS credible sets often leave dozens of linked variants indistinguishable by linkage disequilibrium alone. Sequence-based models address that bottleneck by estimating allele-specific biochemical shifts directly from reference and alternate sequences.
 
-**Histone Modifications:** Histones are proteins that DNA wraps around. Chemical modifications to these proteins—methylation, acetylation, phosphorylation—mark different types of regulatory regions:
-- **H3K4me3** (histone H3 lysine 4 trimethylation): marks active promoters
-- **H3K27ac** (histone H3 lysine 27 acetylation): marks active enhancers
-- **H3K4me1** (histone H3 lysine 4 monomethylation): marks poised or active enhancers
-- **H3K27me3** (histone H3 lysine 27 trimethylation): marks repressed regions
-- **H3K9me3** (histone H3 lysine 9 trimethylation): marks heterochromatin
+### 8.1.3 The ENCODE Project and epigenomic data
 
-**Chromatin Accessibility:** Open chromatin regions allow transcription factors to bind DNA. Techniques like DNase-seq and ATAC-seq identify these accessible regions by detecting where DNA is not tightly wrapped around histones.
-
-**DNA Methylation:** Addition of methyl groups to cytosine bases, typically associated with gene repression when it occurs at promoters.
-
-**Transcription Factor Binding:** The actual binding sites of specific proteins that regulate transcription, measured by ChIP-seq with antibodies against specific transcription factors.
-
-### 8.1.2 Why Epigenomics Matters for Understanding Variants
-
-Remember from Chapters 6-7 that most genetic variants don't fall in protein-coding regions. Approximately 98% of the human genome is non-coding, but this doesn't mean it's unimportant. Many variants associated with complex traits and common conditions fall in regulatory regions where they alter transcription factor binding, chromatin accessibility, or histone modifications.
-
-For example, a single nucleotide variant might:
-- Disrupt a transcription factor binding site, reducing enhancer activity
-- Create a new binding site, causing inappropriate gene activation
-- Alter chromatin structure, affecting accessibility of nearby regulatory elements
-- Change the spacing between regulatory elements, disrupting their coordinated function
-
-To predict the functional impact of such variants, we need to understand how DNA sequence encodes regulatory information. This is fundamentally a *sequence-to-function* problem.
-
-### 8.1.3 The ENCODE Project and Epigenomic Data
-
-The ENCODE (Encyclopedia of DNA Elements) Project, launched in 2003, aimed to identify all functional elements in the human genome. By 2012, ENCODE had generated thousands of datasets across multiple cell types, including:
-- ChIP-seq for hundreds of transcription factors and histone modifications
-- DNase-seq for chromatin accessibility
-- RNA-seq for gene expression
-- Hi-C for 3D chromatin structure
-
-This massive dataset—publicly available and standardized—became the foundation for training sequence-based deep learning models. For the first time, researchers had enough labeled examples (DNA sequences with known regulatory activity) to train neural networks.
+Launched in 2003, the Encyclopedia of DNA Elements (ENCODE) Consortium set out to catalog biochemical and functional elements systematically across the human genome using standardized assays and uniform processing pipelines. By ENCODE Phase 2 in 2012, the consortium had released thousands of public ChIP-seq, DNase-seq, and RNA-seq datasets across widely studied cell lines. Initial three-dimensional chromatin contact maps in that 2012 release relied primarily on 5C and ChIA-PET. Large-scale Hi-C chromatin conformation profiling expanded substantially during ENCODE Phases 3 and 4 as sequencing costs fell and resolution improved. By ENCODE Phase 3 (2020), the resource had grown beyond 5,900 experiments spanning more than 500 cell and tissue types and 926,535 human cCREs. ENCODE Phase 4 pushed past 10,000 experiments and more than 2.37 million cCREs. Complementary consortia such as the Roadmap Epigenomics Project added primary tissues and developmental lineages that immortalized cell lines lacked. Standardized peak calling, signal normalization, and open access transformed those datasets into millions of labeled DNA windows pairing raw sequence with experimentally measured chromatin activity. Before ENCODE and Roadmap, machine learning methods in regulatory genomics were constrained by small, heterogeneous datasets covering a handful of loci or cell lines, whereas uniform genome-wide compendia provided the training scale needed for deep neural networks.
 
 ---
 
-## 8.2 Limitations of Experimental Approaches
+## 8.2 Experimental scaling limits
 
-Let's quantify exactly why experiments alone can't solve the regulatory code.
+### 8.2.1 Genome-wide profiling versus locus-by-locus perturbation
 
-### 8.2.1 The Combinatorial Problem
+A common point of confusion in regulatory genomics is conflating the scaling of genome-wide epigenomic mapping with the scaling of locus-by-locus functional testing. The human genome spans roughly 3 billion base pairs and harbors on the order of 1–2 million candidate regulatory regions of 200–500 bp each. Regulatory activity across those elements varies sharply across more than 200 human cell types, multiple developmental stages, and diverse environmental stimuli such as hormones, stress, and disease signaling. ChIP-seq, DNase-seq, and ATAC-seq are genome-wide assays: a single ChIP-seq experiment profiles all candidate regulatory loci simultaneously in one cell type. Profiling 10 chromatin marks across 200 cell types therefore requires 2,000 experiments costing $1–2 million because genome-wide sequencing does not pay per locus. The combinatorial explosion arises in locus-by-locus functional perturbations, such as luciferase reporters, allele-specific CRISPR edits, or endogenous enhancer deletions, where each individual sequence, variant, and cell-type pairing requires a separate construct or perturbation. Testing 1 million regulatory regions individually across 200 cell types requires 200 million separate functional measurements. Adding multiple developmental stages or environmental exposures multiplies that number by further orders of magnitude. Epigenomic profiling maps where biochemical marks sit under baseline conditions, whereas functional perturbation tests whether a specific sequence or allele causally changes transcriptional activity. Predictive sequence models are needed both to impute unmeasured cell states and to bridge observational biochemical maps to causal variant effects across millions of untested alleles.
 
-The human genome is approximately 3 billion base pairs. If we consider a typical enhancer as 200-500 base pairs, there are potentially millions of candidate regulatory regions. But the real challenge is combinatorial:
+### 8.2.2 High-throughput reporter assays and synthetic element design
 
-**Cell type specificity:** Regulatory activity varies dramatically across the ~200+ human cell types. An enhancer active in neurons might be silent in liver cells.
-
-**Developmental stages:** Activity changes during development—embryonic, fetal, neonatal, adult, aging.
-
-**Environmental conditions:** Nutrient availability, stress, signaling molecules, and disease states alter regulatory activity.
-
-If we wanted to experimentally measure the activity of 1 million regulatory regions across just 200 cell types, that's 200 million experiments. At $500 per ChIP-seq experiment, the cost would be $100 billion—more than the entire Human Genome Project.
-
-### 8.2.2 Variant Testing is Prohibitively Expensive
-
-The average human genome contains 4-5 million single nucleotide variants compared to the reference genome. To experimentally test each variant's effect on regulatory activity would require:
-
-1. Creating DNA constructs with and without the variant
-2. Introducing them into appropriate cell types
-3. Measuring changes in chromatin state, transcription factor binding, or gene expression
-4. Replicating across multiple conditions
-
-Even with high-throughput approaches like massively parallel reporter assays (MPRAs), which can test thousands of variants simultaneously, we can't test millions of variants across hundreds of cell types. MPRAs cost $10,000-50,000 per experiment.
-
-### 8.2.3 The Need for Prediction
-
-This creates an urgent need for **predictive models** that can:
-- Predict regulatory activity directly from DNA sequence
-- Generalize to unmeasured cell types and conditions
-- Test millions of variants in silico before selecting candidates for experimental validation
-- Provide mechanistic insights into how sequence encodes regulatory information
-
-This is where deep learning enters the picture.
+An average human genome carries 4–5 million single-nucleotide variants relative to the reference assembly, making individual reporter testing of every noncoding allele across hundreds of tissues impossible. Testing a single variant experimentally requires synthesizing constructs carrying reference and alternate alleles, delivering them into the relevant cell type, quantifying transcriptional or chromatin changes, and repeating the measurements across replicates and biological conditions. Episomal massively parallel reporter assays (MPRAs) and self-transcribing active regulatory region sequencing (STARR-seq) test thousands to tens of thousands of candidate sequences in parallel for $10,000–$50,000 per library, yet plasmid-based readouts operate outside native chromosomal chromatin and are limited to transfectable cell lines. Lentiviral MPRA (lentiMPRA) paired with the MPRAflow analysis pipeline overcomes episomal artifacts by integrating 164,000 to 696,000 200-bp candidate regulatory sequences directly into the host genome with at least 50 unique barcodes per element, enabling measurements in hard-to-transfect primary cells and differentiated neurons over an approximately two-month workflow (Gordon et al., 2020). Even among high-throughput reporter assays, experimental design and analysis strongly shape what counts as an active enhancer. A systematic benchmark comparing TilingMPRA, lentiMPRA, ATAC-STARR-seq, and whole-genome WHG-STARR-seq in K562 cells found near-zero raw cross-assay Jaccard overlaps (maximum 0.28) largely driven by analytical pipeline differences (Zhang et al., 2025). That same study showed that WHG-STARR-seq effectively assays only 56.15% of the genome and that divergent transcription measured by GRO-cap raises active enhancer validation rates to 78–87%. Large MPRA compendia have also enabled closed-loop generative design of regulatory DNA: Malinois, a Basset-derived CNN trained on 776,474 MPRA sequences across K562, HepG2, and SK-N-SH cells (held-out Pearson r = 0.88–0.89), drove the CODA design system to create 51,000 synthetic cis-regulatory elements achieving 94.1% cell-type specificity upon prospective MPRA validation (and 92.4% for motif-penalized synthetic designs), compared with 73.6% for Malinois-selected natural elements and 40.6% for natural DNase-hypersensitive elements (Gosai et al., 2024). Synthetic enhancers such as `synN1`—which drove cortical layer-6 specificity in vivo in transgenic mice and zebrafish—achieved specificity by pairing on-target activating motifs with off-target repressor motifs (for example, pairing GATA with MEIS2 in K562 in 89.2% of synthetic designs versus 17.9% of natural elements, and HNF4A with GFI1B in HepG2 in 64.6% versus 18.8%). Deep sequence models now guide both variant interpretation and de novo regulatory engineering, while serving as the primary computational filter for screening millions of untested human variants before wet-lab follow-up.
 
 ---
 
-## 8.3 Sequence-Based Prediction: A New Approach
+![lentiMPRA assay, Malinois CNN, and CODA synthetic cis-regulatory element design](../assets/figures/chapter8_figure2_lentimpra_malinois.png)
 
-### 8.3.1 From Conservation to Sequence
+*Figure 8.1. High-throughput lentiMPRA measurement and CODA synthetic cis-regulatory element design (Gordon et al., 2020; Gosai et al., 2024). (a) Four-step closed loop: lentiviral delivery of `200-bp` candidate elements (`>=50` barcodes per element; `164k–696k` libraries), chromosomal integration and RNA/DNA barcode quantification, training of the Malinois CNN across `776,474` sequences (`r = 0.88–0.89` in K562, HepG2, and SK-N-SH), and CODA optimization proposing `51,000` synthetic CREs for prospective MPRA testing. (b) Top: cell-type specificity climbs from DHS-natural (`40.6%`) and Malinois-selected natural (`73.6%`) elements to motif-penalized synthetic (`92.4%`) and full synthetic CREs (`94.1%`). Bottom: synthetic enhancers achieve specificity by pairing on-target activators with off-target repressors separately in K562 (`GATA + MEIS2`: `89.2%` synthetic vs `17.9%` natural) and HepG2 (`HNF4A + GFI1B`: `64.6%` synthetic vs `18.8%` natural).*
 
-In Chapters 6 and 7, we learned about tools like SIFT, PolyPhen-2, and CADD that predict variant impact using evolutionary conservation and hand-crafted features. These approaches work well for protein-coding variants but struggle with regulatory regions because:
+## 8.3 Sequence-to-function modeling
 
-**Conservation is weak:** Regulatory elements can be conserved in function but not sequence. Different transcription factors with similar DNA-binding preferences can compensate for each other.
+### 8.3.1 Evolutionary conservation and sequence-based models
 
-**Context matters:** The same sequence motif can have opposite effects depending on surrounding sequence context.
+Conservation-based predictors such as SIFT and PolyPhen-2 (Chapter 6) and ensemble annotation tools such as CADD (Chapter 7) perform strongly on protein-coding variants, where purifying selection leaves tight cross-species phylogenetic signals. Regulatory DNA obeys different evolutionary and biochemical rules that reduce the power of cross-species conservation and fixed motif counts. Regulatory elements frequently undergo binding-site turnover, conserving tissue-specific enhancer output across mammals even while individual transcription factor motifs shift position or swap for paralogous factors with similar binding specificities. An identical 8-bp motif can activate transcription inside a GC-rich accessible enhancer yet remain inert or repressive when flanked by repressive motifs or nucleosome-favoring sequence. Transcriptional regulation also relies on combinatorial logic among multiple co-binding factors whose joint effect is non-additive and sensitive to spacing and orientation. Simple motif counters treat binding sites independently and miss these cooperative dependencies. Sequence-based deep learning maps raw nucleotide windows directly to measured epigenomic or reporter outputs. Gradient-based training then discovers individual motifs, flanking sequence preferences, and combinatorial interactions automatically from experimental labels.
 
-**Combinatorial logic:** Multiple transcription factors often work together in complex ways that can't be captured by simple motif counting.
+### 8.3.2 Supervised sequence-to-function framework
 
-Sequence-based deep learning takes a fundamentally different approach: instead of hand-crafting features, **let the neural network learn** which sequence patterns matter for regulatory function.
-
-### 8.3.2 The Core Insight
-
-Here's the key conceptual leap: DNA sequence is fundamentally a discrete string of symbols (A, C, G, T), much like text is a string of characters. If neural networks can learn patterns in text (sentiment analysis, language translation), perhaps they can learn patterns in "genomic language."
-
-The question becomes: can we train a neural network to learn the *regulatory code*—the rules that translate DNA sequence into regulatory activity?
-
-### 8.3.3 The Sequence-to-Function Framework
-
-The basic framework is:
-
-**Input:** DNA sequence (e.g., 1000 base pairs)  
-**Output:** Regulatory activity predictions (e.g., DNase-seq signal, histone marks, transcription factor binding)
-
-This is a **supervised learning** problem:
-1. Collect training data: sequences with known regulatory activity from experiments
-2. Train a neural network to predict activity from sequence
-3. Apply the trained model to new sequences
-
-The advantage is that if the model learns generalizable patterns, it can predict activity for sequences never seen experimentally.
+DNA is a discrete four-letter sequence over the alphabet {A, C, G, T}, enabling neural architectures built for structured signals and language to learn statistical regularities directly from primary sequence. Under the supervised sequence-to-function setup, a model receives a fixed genomic window—such as 600 bp or 1,000 bp in first-generation architectures—and predicts experimental measurements including DNase-seq accessibility, histone modification ChIP-seq, or transcription factor occupancy across many cell types simultaneously. Training pairs genomic windows with experimental labels from training chromosomes, adjusts network weights to minimize prediction error, and evaluates generalization on held-out chromosomes never seen during training. Four landmark 2015–2016 models established this setup and defined its core trade-offs. DeepBind trained 927 convolutional models covering 538 transcription factors and 194 RNA-binding proteins on short 14–101 nt sequences from protein binding microarrays, RNAcompete, ChIP-seq, and HT-SELEX, introducing mutation maps for base-level variant interpretation (Alipanahi et al., 2015). DeepSEA scaled to 1,000-bp genomic windows and multitask prediction of 919 chromatin features across ENCODE and Roadmap cell types so joint training could share motif representations across related assays (Zhou & Troyanskaya, 2015). Basset focused on chromatin accessibility across 164 DNase-seq cell types from 600-bp inputs and showed that first-layer convolutional filters rediscover known motifs while supporting rapid transfer learning to new cell types (Kelley et al., 2016). DanQ combined a convolutional motif-scanning layer with a bidirectional LSTM over DeepSEA's 919 targets to capture longer-range motif dependencies across the 1,000-bp window (Quang & Xie, 2016). Once trained on reference chromosomes, every model in this family scores novel genomic sequences, synthetic constructs, or patient variants without requiring a new wet-lab assay.
 
 ---
 
-## 8.4 Encoding DNA Sequence for Neural Networks
+## 8.4 DNA sequence encoding for neural networks
 
-Before we can train a neural network on DNA sequences, we need to convert them into a numerical format. This process, called **encoding**, is important for model performance.
+### 8.4.1 One-hot encoding
 
-### 8.4.1 One-Hot Encoding
-
-The standard approach for encoding DNA sequences is **one-hot encoding**. Each nucleotide is represented as a vector:
+Neural networks operate on numeric tensors, so DNA strings must first be converted into numerical matrices without introducing artificial ordering among the four nucleotides. The standard representation is one-hot encoding, which assigns each base an orthogonal four-dimensional binary vector: `A = [1, 0, 0, 0]`, `C = [0, 1, 0, 0]`, `G = [0, 0, 1, 0]`, and `T = [0, 0, 0, 1]`. Under this representation, the four-base sequence `ACGT` becomes a 4 × 4 matrix, and a 1,000-bp genomic window becomes a 4 × 1,000 matrix passed directly to the first neural layer. One-hot encoding places every pair of distinct nucleotides at the exact same Euclidean distance ($\sqrt{2}$), giving every base equal geometric footing. Encoding nucleotides as scalar integers (`A = 1, C = 2, G = 3, T = 4`) would inject false ordinal and arithmetic structure, falsely implying that A and C are closer than A and G or that the midpoint of A and T equals C. Matrix multiplication over one-hot columns corresponds directly to summing per-position log-odds weights. A single convolutional filter scanning a one-hot DNA tensor is therefore mathematically equivalent to a position weight matrix scanning the sequence. That algebraic correspondence makes one-hot encoding computationally efficient and directly interpretable in biological terms.
 
 ```
-A = [1, 0, 0, 0]
-C = [0, 1, 0, 0]
-G = [0, 0, 1, 0]
-T = [0, 0, 0, 1]
+A = [1, 0, 0, 0]       ACGT matrix:
+C = [0, 1, 0, 0]          A  C  G  T
+G = [0, 0, 1, 0]       A [1  0  0  0]
+T = [0, 0, 0, 1]       C [0  1  0  0]
+                       G [0  0  1  0]
+                       T [0  0  0  1]
 ```
 
-A DNA sequence like "ACGT" becomes a 4×4 matrix:
+### 8.4.2 Representation of ambiguous bases and strand symmetry
 
-```
-   A  C  G  T
-A [1  0  0  0]
-C [0  1  0  0]
-G [0  0  1  0]
-T [0  0  0  1]
-```
-
-For a sequence of length 1000 bp, this creates a 4×1000 matrix—the input to our neural network.
-
-**Why one-hot encoding?**
-- No implicit ordering (A isn't "less than" C)
-- Treats all nucleotides equally
-- Easy for networks to learn patterns
-- Standard in deep learning for genomics
-
-**Why not just encode A=1, C=2, G=3, T=4?**
-
-A simple numerical encoding would create a false relationship—it would imply A and C are "closer" than A and G, or that the average of A and T equals C. Nucleotides don't have this kind of numeric relationship, and such a scheme would confuse the network.
-
-### 8.4.2 Handling Ambiguous Bases
-
-Real sequencing data sometimes contains ambiguous base calls (N for unknown). Common approaches:
-- Set all four values to 0.25 (equal probability)
-- Set all four values to 0 (no information)
-- Mask these positions during training
-
-### 8.4.3 Reverse Complement Awareness
-
-DNA is double-stranded, and regulatory elements can function on either strand. Many models use **reverse complement augmentation**: during training, each sequence is randomly flipped to its reverse complement. This teaches the model that both strands contain the same information.
+Reference assemblies and sequencing reads occasionally contain unresolved bases denoted `N`, especially near centromeres, telomeres, and assembly gaps. Sequence-to-function pipelines handle `N` positions either by assigning a uniform vector `[0.25, 0.25, 0.25, 0.25]` representing equal base uncertainty or by setting the column to the all-zero vector `[0, 0, 0, 0]` so the position contributes no activation to convolutional filters. Setting `N` to `[0, 0, 0, 0]` is standard in modern architectures such as Enformer and Pangolin. Regions dominated by unmapped `N` stretches are typically masked or excluded during training so the network does not waste capacity fitting assembly gaps. Equally important is DNA double-strandedness: a transcription factor binding motif or enhancer functions identically whether read on the forward strand or as its reverse complement on the opposite strand. Most regulatory models enforce strand symmetry through reverse-complement data augmentation during training, randomly replacing a sequence with its reverse complement while retaining the same target chromatin label (or flipping directional signals such as strand-specific transcription tracks). At inference time, models including DeepSEA, DanQ, Basenji, and Enformer routinely evaluate both the forward sequence and its reverse complement and average the two predictions. Test-time strand averaging reduces variance and eliminates arbitrary strand bias when scoring noncoding variants. More specialized architectures can also encode reverse-complement equivariance directly into tied convolutional weights, guaranteeing identical forward and reverse predictions by construction.
 
 ---
 
-## 8.5 Why Deep Learning for Genomics?
+## 8.5 Suitability of deep learning for genomic sequences
 
-### 8.5.1 The Right Tool for the Right Job
+### 8.5.1 Structural match between regulatory biology and deep architectures
 
-Several properties of genomic sequences make them well suited for deep learning:
+Four biological and data properties make genomic regulation a natural match for deep neural networks. First, public consortia such as ENCODE and Roadmap Epigenomics supply millions of labeled training windows pairing raw sequence with standardized chromatin, accessibility, and binding measurements across hundreds of cell types, overcoming the small-sample limits of earlier bioinformatics models. Second, cis-regulatory organization has a hierarchical structure: single nucleotides assemble into 6–20 bp transcription factor binding motifs, adjacent motifs combine into 50–200 bp regulatory modules, and distal modules coordinate promoter output across kilobases to megabases. Multi-layer neural architectures mirror this biological hierarchy directly, learning local sequence motifs in early layers and higher-order combinations in deeper layers. Third, relative motif spacing, order, and local flanking sequence govern transcription factor recruitment and cooperative assembly. One-dimensional convolutional networks capture these local spatial patterns natively (Chapter 9). Fourth, distal enhancer–promoter communication and splicing control span tens to hundreds of kilobases, motivating dilated convolutions and self-attention architectures capable of integrating information across wide genomic windows (Chapter 10). Together, data scale, hierarchical compositionality, local spatial syntax, and long-range interactions explain why deep learning outpaced hand-engineered rule sets across regulatory genomics.
 
-**1. Large training datasets exist:** ENCODE, Roadmap Epigenomics, and other consortia have generated millions of labeled examples (sequence + activity measurements).
+### 8.5.2 Comparison with conservation and ensemble methods
 
-**2. Patterns are hierarchical:** Regulatory logic has natural hierarchical structure:
-- Base level: individual nucleotides
-- Motif level: transcription factor binding sites (6-20 bp)
-- Module level: combinations of motifs (50-200 bp)
-- Regional level: enhancer-promoter interactions (kilobases)
+Comparing sequence-to-function deep learning against evolutionary conservation tools (Chapter 6) and ensemble annotation methods (Chapter 7) clarifies where each method excels. Three technical properties distinguish sequence-based deep networks from earlier tabular pipelines. Automatic feature learning derives sequence filters directly from experimental labels without manual engineering of GC content, CpG density, or fixed motif counts. Multitask training predicts hundreds to thousands of epigenomic marks simultaneously from a shared trunk, enabling assays with abundant peaks to regularize representations used by sparser transcription factor tracks. Transfer learning allows a model pre-trained across ENCODE and Roadmap compendia to be adapted rapidly to newly profiled primary cell types or species with limited training samples. Evolutionary conservation scores remain strong for coding substitutions under purifying selection, whereas tabular ensembles such as CADD (63 annotations in v1.0, expanded in v1.6–v1.7) integrate heterogeneous pre-computed tracks across coding and noncoding loci. Raw-sequence deep networks add direct sensitivity to allele-specific motif creation and disruption across cell types. Because ENCODE Phase 3 (>5,900 experiments across >500 cell and tissue types) and Phase 4 (>10,000 experiments) continue to expand label diversity, multitask sequence models improve directly as new assays and biosamples enter public repositories.
 
-This hierarchy matches the structure of deep neural networks, where early layers detect simple patterns and deeper layers combine them into complex representations.
-
-**3. Spatial relationships matter:** The relative positioning and spacing of motifs affects function. Convolutional neural networks (CNNs) are explicitly designed to capture spatial patterns.
-
-**4. Long-range dependencies exist:** Regulatory elements can influence genes thousands of base pairs away. Advanced architectures can model these long-range interactions.
-
-### 8.5.2 What Deep Learning Offers vs. Traditional Methods
-
-Compared to the conservation-based approach (Chapter 6) and ensemble ML (Chapter 7), deep learning for genomics provides:
-
-| Approach | Features | Best For | Key Limitation |
-|----------|----------|----------|----------------|
-| Conservation (Ch. 6) | Hand-crafted (PhyloP, SIFT…) | Protein-coding variants | Poor for regulatory regions |
-| Ensemble ML (Ch. 7) | 63 annotations | All variant types | Hand-curated features |
-| Deep Learning (Ch. 8) | Learned from raw sequence | Regulatory variants | Data-hungry; less interpretable |
-
-**Automatic feature learning:** No need to manually define features like "number of CpG islands" or "conservation score." The network learns which sequence patterns matter.
-
-**Multiple outputs:** Can predict multiple epigenomic marks simultaneously, learning shared representations.
-
-**Transfer learning:** Models trained on one organism or cell type can be fine-tuned for others.
-
-### 8.5.3 The Data Advantage
-
-The key enabler was the availability of large-scale, standardized epigenomic datasets. ENCODE alone generated:
-- ~5,000 ChIP-seq experiments
-- ~400 DNase-seq experiments
-- ~300 RNA-seq experiments
-- Across ~100 cell types
-
-This provided millions of training examples: genomic regions with known epigenomic states. Previous machine learning approaches were limited by small datasets; deep learning benefits from this scale.
+| Method | Input features | Primary strength | Key limitation |
+|---|---|---|---|
+| Conservation (Ch. 6) | Hand-crafted evolutionary scores (PhyloP, SIFT, PolyPhen-2) | Protein-coding variants under purifying selection | Weak sensitivity in fast-evolving noncoding enhancers |
+| Ensemble ML (Ch. 7) | Curated genomic annotations (63 in CADD v1.0; expanded in v1.6–v1.7) | Broad coverage across coding and noncoding variants | Relies on pre-computed annotation tables and fixed feature sets |
+| Sequence deep learning (Ch. 8–10) | Raw DNA sequence (one-hot tensors) | Cell-type-specific regulatory, chromatin, and splicing effects | Data-intensive training; sequence-only blindness to trans context |
 
 ---
 
-## 8.6 The Basic Architecture: Sequence to Chromatin State
+## 8.6 Sequence-to-chromatin architecture
 
-Let's walk through the conceptual architecture of an early sequence-to-function model.
+### 8.6.1 Overall network flow and layer functions
 
-### 8.6.1 The Overall Flow
+Early sequence-to-function models follow a clean feed-forward pipeline from raw nucleotides to multi-label chromatin predictions. First, a 1,000-bp DNA window is converted into a 4 × 1,000 one-hot matrix. Convolutional layers then scan that matrix with learnable filters typically 4–20 bp wide, producing high activation scores wherever the underlying DNA matches a filter's preferred sequence pattern. In effect, these early filters rediscover transcription factor binding motifs directly from experimental training data. Pooling layers aggregate activations across local stretches by keeping the maximum or average signal within each window, lowering computational cost and allowing downstream layers to tolerate small positional shifts in motif placement. Fully connected layers combine pooled feature maps across the entire input window, learning how multiple motifs interact to distinguish active enhancers, promoters, insulators, or silent chromatin across cell types. Finally, an output layer applies sigmoid activations for binary peak presence (or softplus and Poisson heads for quantitative read counts) to generate simultaneous predictions across hundreds or thousands of experimental tracks. Repeating this layered composition across depth turns local nucleotide matches into cell-type-specific regulatory predictions.
 
 ```
-Input: DNA sequence (1000 bp)
+Input: DNA sequence (1,000 bp)
          ↓
-    One-hot encoding (4 × 1000 matrix)
+    One-hot encoding (4 × 1,000 matrix)
          ↓
-    Convolutional layers (detect motifs)
+    Convolutional layers (motif detection)
          ↓
-    Pooling layers (summarize patterns)
+    Pooling layers (spatial summarization)
          ↓
-    Fully connected layers (integrate information)
+    Fully connected layers (combinatorial integration)
          ↓
-Output: Chromatin features (e.g., DNase, H3K4me3, H3K27ac)
+Output: Chromatin features (DNase, TF binding, H3K4me3, H3K27ac)
 ```
-
-### 8.6.2 What Each Layer Does
-
-**Convolutional layers** scan the sequence with small "filters" (typically 4-20 bp wide) to detect motifs. Each filter learns to recognize a specific sequence pattern—in effect rediscovering transcription factor binding motifs automatically. Think of each filter as a molecular "antenna" tuned to a specific sequence signal.
-
-**Pooling layers** summarize information, reducing computational cost and helping the network focus on whether a motif is present rather than its exact position.
-
-**Fully connected layers** integrate information across the sequence, learning how combinations of motifs determine regulatory activity.
-
-**Output layer** produces predictions for each epigenomic feature of interest.
-
-The key concept: the network learns a hierarchy of patterns, from simple motifs to complex regulatory logic—the same way a biologist would first identify individual transcription factor binding sites, then understand how they cooperate.
 
 <iframe src="../assets/animations/sequence-to-chromatin.html" title="A DNA sequence becomes a one-hot matrix and passes through network layers to three chromatin predictions" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
 
@@ -302,62 +135,33 @@ The key concept: the network learns a hierarchy of patterns, from simple motifs 
 
 </iframe>
 
-The animation follows one 1000 bp sequence through the model. Each base becomes a column with a single 1, and the full sequence becomes a 4 × 1000 matrix. Filters scan the matrix and leave a signal where the sequence matches their pattern, pooling keeps the strongest signal in each stretch, and fully connected layers combine these signals into predictions for several chromatin features. The sequence and the bar lengths are illustrative.
+The animation follows one 1,000-bp sequence through the model. Each base becomes a column with a single 1, and the full sequence becomes a 4 × 1,000 matrix. Filters scan the matrix and leave a signal where the sequence matches their pattern, pooling keeps the strongest signal in each stretch, and fully connected layers combine these signals into predictions for several chromatin features. The sequence and bar lengths are illustrative.
 
-### 8.6.3 Training the Model
+### 8.6.2 Supervised model training
 
-Training follows the standard supervised learning recipe:
-
-1. **Prepare data:** Extract sequences from the genome (positive examples: active regulatory regions; negative examples: inactive regions)
-2. **Associate labels:** For each sequence, attach experimental measurements (DNase signal, histone marks, etc.)
-3. **Train:** Show the network thousands of examples, adjusting weights to minimize prediction error
-4. **Validate:** Test on held-out sequences never seen during training
-5. **Evaluate:** Measure how well predictions match experimental data
-
-The result is a model that can predict regulatory activity for any DNA sequence you give it—even sequences without experimental data.
+Training a sequence-to-chromatin network follows a strict chromosome-split supervised workflow to prevent sequence-overlap leakage. Genomic windows are extracted from the reference genome and assigned experimental labels—such as peak presence in DNase-seq or ChIP-seq—across every target assay. Entire chromosomes (for instance, chromosomes 8 and 9 in DeepSEA) are held out exclusively for validation and testing so that overlapping windows or local tandem repeats never leak between training and evaluation sets. During training, mini-batches of one-hot sequences pass forward through the network to generate predicted probabilities across all tracks. A loss function measures the discrepancy between predicted probabilities and experimental labels, and backpropagation computes gradients with respect to every filter and dense weight. Stochastic gradient descent updates those weights iteratively to reduce prediction error across the training chromosomes. Regularization techniques—including dropout, L1 and L2 weight decay, max-norm constraints, and reverse-complement augmentation—prevent the network from memorizing training loci. After convergence, performance is evaluated on the held-out chromosomes using class-imbalance-aware ranking metrics before the trained model is applied to variant interpretation.
 
 > **[Optional: The Math]**
 >
-> Sequence-based models frame regulatory prediction as a binary classification problem: for each genomic region, is a chromatin feature present (1) or absent (0)?
+> Binary sequence-to-chromatin models frame each regulatory track as a binary classification task: is a chromatin peak present ($y_i = 1$) or absent ($y_i = 0$) in window $i$?
 >
-> The model is trained by minimizing **binary cross-entropy loss**:
+> Parameters are fitted by minimizing the binary cross-entropy loss across $N$ training examples:
 >
-> L = -(1/N) Σ [yᵢ log(ŷᵢ) + (1-yᵢ) log(1-ŷᵢ)]
+> $$L = -\frac{1}{N} \sum_{i=1}^{N} \left[ y_i \log(\hat{y}_i) + (1 - y_i)\log(1 - \hat{y}_i) \right]$$
 >
-> Where N = number of examples, yᵢ = true label (1 if feature present, 0 if absent), and ŷᵢ = model's predicted probability. When the model correctly predicts high probability for an active region, the loss is small. When it makes a wrong prediction, the loss is large—and the model updates its internal weights to do better next time.
+> Here $y_i \in \{0, 1\}$ is the experimental label and $\hat{y}_i \in (0, 1)$ is the sigmoid probability predicted by the network. Predicting a probability near 1 for an active peak ($y_i = 1$) yields a loss near 0, whereas confident errors incur a steep logarithmic penalty that drives weight updates during backpropagation.
 
 ---
 
-## 8.7 What Can These Models Predict?
+## 8.7 Predictable epigenomic targets and evaluation metrics
 
-Early sequence-based models (2015-2018) demonstrated several impressive capabilities:
+### 8.7.1 Chromatin accessibility, histone marks, and class imbalance
 
-### 8.7.1 Chromatin Accessibility
+First-generation sequence models (2015–2016) demonstrated that DNA sequence alone carries substantial predictive information for chromatin accessibility, transcription factor occupancy, and histone modifications, but evaluating that performance requires metrics that respect extreme genomic class imbalance. Across the human genome, any given DNase-hypersensitive peak or transcription factor binding site occupies only a tiny fraction of bins—roughly 2% positive examples across DeepSEA's 919 tasks and a median 8.2% positive rate across Basset's 164 DNase cell types. Under 2–8% prevalence, a trivial classifier predicting zero everywhere achieves 92–98% plain accuracy while finding zero regulatory elements, making raw accuracy meaningless for chromatin benchmarks. Researchers therefore report both the area under the receiver operating characteristic curve (AUROC, measuring ranking across all thresholds) and the area under the precision–recall curve (AUPRC, which penalizes false positives steeply when positives are rare). On held-out chromosomes 8 and 9, DeepSEA reached median AUROCs of 0.958 for transcription factor binding, 0.923 for DNase hypersensitivity (DHS), and 0.856 for histone modifications, surpassing k-mer support vector machines (gkm-SVM at 0.896) across most targets (Zhou & Troyanskaya, 2015). Basset achieved a mean AUROC of 0.895 across 164 DNase cell types compared with 0.780 for gkm-SVM, while its mean AUPRC of 0.561 (versus 0.322 for gkm-SVM; 20–35% recall at 20% false discovery rate) highlighted the much stricter challenge of calling rare accessible peaks with high precision (Kelley et al., 2016). DanQ improved ROC-AUC on 94.1% and PR-AUC on 97.6% of DeepSEA's 919 targets while warning that the ~2% positive rate inflates ROC-AUC even when most PR-AUCs remain below 0.70 (Quang & Xie, 2016). Relative predictability across histone marks mirrors underlying biology: promoter-associated H3K4me3 carries strong sequence determinants such as CpG islands and core promoter motifs and scores highest, active enhancer/promoter H3K27ac ranks intermediate because distal enhancers rely heavily on cell-state context, and Polycomb-repressed H3K27me3 scores lower from local sequence alone because repression depends on broader developmental lineage and chromatin spreading.
 
-Given a 1000 bp DNA sequence, predict whether it will be accessible (DNase-hypersensitive or ATAC-seq positive) in specific cell types. Accuracy: 80-90% for distinguishing accessible from inaccessible regions.
+### 8.7.2 Variant scoring, attribution methods, and protocol sensitivity
 
-### 8.7.2 Histone Modifications
-
-Predict the presence and intensity of specific histone marks from sequence alone:
-- H3K4me3 (active promoters): highly predictable (~90% accuracy)
-- H3K27ac (active enhancers): moderately predictable (~80% accuracy)
-- H3K27me3 (repressed regions): less predictable (~70% accuracy)
-
-The varying predictability reflects biology: some chromatin states are more sequence-determined, others depend heavily on context and signaling.
-
-### 8.7.3 Transcription Factor Binding
-
-Predict binding sites for hundreds of transcription factors. This is particularly valuable because ChIP-seq for most TFs doesn't exist in most cell types.
-
-### 8.7.4 Variant Effect Prediction
-
-Perhaps most useful for clinical applications: predict how genetic variants alter regulatory activity. The approach:
-
-1. Input the reference sequence → get baseline predictions
-2. Input the variant sequence → get altered predictions
-3. Compare: large changes suggest functional impact
-
-This enables **in silico mutagenesis**: systematically testing every possible single nucleotide change in a regulatory region to identify critical positions.
+Predicting chromatin state across reference windows immediately enables allele-specific variant scoring: the trained model scores the reference sequence centered on a variant, scores the alternate sequence carrying the substitution, and computes the difference across every predicted track. Repeating that single-base substitution for all three alternative nucleotides at every position across a regulatory element constitutes in silico mutagenesis (ISM). DeepBind introduced this mutation-map workflow—pinpointing somatic *TERT* promoter mutations (G228A and G250A) that create de novo GABP-α binding sites and the *MYC* 8q24 risk variant `rs6983267` that weakens TCF7L2 binding (Alipanahi et al., 2015)—and DeepSEA scaled ISM across 919 chromatin tracks (Zhou & Troyanskaya, 2015). Naive ISM requires $3L$ forward passes for a sequence of length $L$, creating a runtime bottleneck on deep networks. fastISM solves that bottleneck by caching unaffected intermediate convolutional activations, achieving 10.1–15.4× speedups on Basset-style scalar CNNs and 1.6–2.1× speedups on dilated profile CNNs while remaining 60–152× faster than per-output gradient attribution on base-resolution profiles (Nair et al., 2022). Beyond perturbation-based ISM, a broader taxonomy of genomic explainable AI (XAI) organizes interpretation into local single-sequence explanations and global motif discovery across model-based, backpropagation-based (DeepLIFT and DeepSHAP), perturbation-based, and prior-guided methods while cautioning that attribution maps can exhibit instability across architectures and still lack universal ground-truth benchmarks (Novakovsky et al., 2022). To synthesize local per-base scores into a global regulatory lexicon, TF-MoDISco collects actual and hypothetical contribution tracks across thousands of regulatory regions, extracts high-importance segments called seqlets, and clusters them via continuous Jaccard similarity and community detection into non-redundant consensus motifs (Shrikumar et al., 2018). Modern workflows integrate these steps in architecture-agnostic toolkits such as Tangermeme, which performs fast one-hot encoding (encoding human hg38 chromosome 1 in 1.61 seconds), DeepLIFT/SHAP with convergence-delta checks, ISM, motif marginalization, and recursive variable-length seqlet calling, revealing that distinct architectures such as BPNet and DeepSEA-Beluga can learn different regulatory logics at loci like *MYC* (Schreiber, 2026). Practitioners interpreting ISM outputs must also account for protocol sensitivity: numerical variant scores shift substantially across four non-standardized choices—input context window length and shift placement, output bin or mask aggregation resolution, baseline chromatin regime, and absolute versus relative scaling—so scores should only be compared across models when evaluation protocols match.
 
 <iframe src="../assets/animations/one-base-change.html" title="Every single-base change along a DNA sequence and its predicted effect on open chromatin" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
 
@@ -369,127 +173,31 @@ The animation shows this comparison one base at a time. The model first scores t
 
 ---
 
-## 8.8 Case Study: Predicting Non-Coding Variant Effects
+![AUROC vs AUPRC class imbalance and sequence attribution to TF-MoDISco CWMs](../assets/figures/chapter8_figure1_imbalance_attribution.png)
 
-### 8.8.1 The Challenge
+*Figure 8.2. Class-imbalance evaluation and sequence-to-motif attribution. (a) Empirical benchmarks showing why AUROC (`0.958` TF binding, `0.923` DNase, `0.856` histone marks in DeepSEA; `0.895` Basset vs `0.780` gkm-SVM) saturates under severe class imbalance, whereas AUPRC (`0.561` Basset vs `0.322` gkm-SVM against an `8.2%` positive-rate baseline) exposes precision differences across candidate regulatory peaks. (b) Interpretability pipeline linking nucleotide-level attribution scores (ISM, DeepLIFT/DeepSHAP, Integrated Gradients) through high-importance seqlet extraction and Jaccard-similarity clustering to consolidated contribution weight matrices (CWMs) via TF-MoDISco.*
 
-A genome-wide association study (GWAS) identifies a variant (rs9939609) associated with obesity and type 2 diabetes. The variant falls in an intron of the *FTO* gene—no protein sequence change. How does it affect biology?
+## 8.8 Case study: noncoding variant effect prediction
 
-### 8.8.2 Traditional Approach
-
-Without computational prediction, researchers would need to:
-1. Hypothesize which regulatory elements might be affected
-2. Test enhancer activity using reporter assays (months of work)
-3. Perform ChIP-seq in relevant cell types (expensive, requires appropriate cells)
-4. Test the variant's effect in cellular models
-
-### 8.8.3 Sequence-Based Prediction Approach
-
-A deep learning model trained on ENCODE data can:
-
-1. **Predict baseline activity:** Input the reference sequence around rs9939609 → predict DNase accessibility and relevant histone marks in adipocytes (fat cells)
-
-2. **Predict variant effect:** Input the variant sequence → predict how chromatin state changes
-
-3. **Identify mechanism:** Examine which predicted TF binding sites are disrupted
-
-4. **Prioritize experiments:** Focus wet-lab validation on the most likely mechanism
-
-In this real case, sequence-based models predicted that rs9939609 disrupts a binding site for the transcription factor CUX1, altering enhancer activity in preadipocytes. This prediction, made computationally in minutes, was later validated experimentally.
-
-### 8.8.4 Impact
-
-This approach transformed variant interpretation:
-- Screen thousands of GWAS variants computationally before experiments
-- Predict cell-type-specific effects without having those cell types
-- Generate mechanistic hypotheses about regulatory disruption
-- Prioritize variants for functional validation
+A landmark early demonstration of sequence-based variant interpretation comes from Basset's analysis of `rs4409785` (T>C), a noncoding SNP sitting in a gene desert associated by GWAS with vitiligo and rheumatoid arthritis and assigned an 85.3% posterior causal probability for vitiligo by statistical fine-mapping (Kelley et al., 2016). Without computational prioritization, dissecting a gene-desert GWAS hit requires guessing which cell types and transcription factors operate at the locus, cloning reference and alternate alleles into reporter assays, and running targeted ChIP-seq experiments over months of bench work. Scoring the reference and alternate 600-bp sequences through Basset took fractions of a second and produced a sharp gain-of-function prediction: the common T allele was nearly dormant in H1 human embryonic stem cells at 0.8% predicted chromatin accessibility, whereas the C allele raised predicted accessibility to 73.24%. In silico mutagenesis across the flanking bases pinpointed the mechanism directly—the T-to-C change completed a high-affinity CTCF recognition motif. Inspection of experimental ENCODE CTCF ChIP-seq libraries across cell lines heterozygous for `rs4409785` confirmed allele-specific CTCF binding at the C allele in 11 of 11 datasets, validating the model's de novo mechanistic hypothesis (Kelley et al., 2016). A parallel early validation appeared in DeepBind's mutation maps of somatic *TERT* promoter mutations (G228A and G250A), which correctly highlighted de novo creation of a GABP-α ETS motif driving telomerase reactivation in cancer (Alipanahi et al., 2015). Contrasting those computational discoveries with classical experimental fine-mapping at the *FTO* obesity GWAS locus illustrates why precise variant-to-factor-to-cell-type attribution matters. Although `rs9939609` in intron 1 of *FTO* became the best-known obesity GWAS tag SNP, experimental fine-mapping uncovered two separate regulatory mechanisms operating through different linked SNPs in different tissues—neither originally discovered by deep sequence models. In human preadipocytes, the causal variant `rs1421085` (T>C) disrupts a conserved ARID5B repressor binding motif, derepressing an enhancer that activates the distant homeobox genes *IRX3* and *IRX5* during early adipocyte differentiation and shifts cells from energy-burning beige adipocytes toward energy-storing white adipocytes (Claussnitzer et al., 2015). Separately, in hypothalamic neurons, the linked SNP `rs8050136` modulates binding of the transcription factor CUX1 to regulate expression of *FTO* and the adjacent ciliary gene *RPGRIP1L* (Stratigopoulos et al., 2008, 2011). Conflating `rs9939609`, `rs1421085`, and `rs8050136` assigns the wrong causal allele, the wrong transcription factor, and the wrong target gene to the wrong tissue. Sequence-based deep learning helps prevent such errors by scoring every linked variant in a credible set individually across hundreds of cell-type-specific tracks, narrowing dozens of correlated GWAS candidates to concrete, falsifiable transcription factor hypotheses before wet-lab testing begins.
 
 ---
 
-## 8.9 Advantages and Limitations
+## 8.9 Practical scope and limitations of sequence-only models
 
-### 8.9.1 Key Advantages
-
-**Speed:** Predictions are nearly instantaneous (milliseconds per sequence) once the model is trained. Testing millions of variants is feasible.
-
-**Scale:** Can predict for any genomic region, not just those with experimental data.
-
-**Cost-effective:** Training requires computational resources but no wet-lab experiments. Predictions are nearly free.
-
-**Hypothesis generation:** Identifies which sequence features matter, guiding mechanistic studies.
-
-### 8.9.2 Important Limitations
-
-**Sequence-only:** These models only see DNA sequence. They miss:
-- 3D chromatin structure (enhancer-promoter loops)
-- Pioneer factor binding that remodels closed chromatin
-- Signaling-dependent activation
-- Cell state and developmental history
-
-**Training data bias:** Models learn patterns present in training data (mostly common cell lines). Predictions for rare cell types or disease states may be less reliable.
-
-**Correlation vs. causation:** A model might predict that a sequence is an enhancer without understanding the mechanistic steps.
-
-**Validation still needed:** Computational predictions generate hypotheses but don't replace experimental validation, especially for clinical applications.
-
-### 8.9.3 When to Use Sequence-Based Prediction
-
-**Good use cases:**
-- Screening thousands of variants to prioritize for experiments
-- Predicting effects in cell types where experiments are infeasible
-- Exploring regulatory syntax through in silico mutagenesis
-- Identifying likely transcription factor binding sites
-- Generating mechanistic hypotheses
-
-**When experiments are still necessary:**
-- Final validation for clinical variant interpretation
-- Testing context-dependent effects (signaling, cell state)
-- Measuring quantitative effects (fold-change in expression)
-- Confirming long-range interactions
-- Studying dynamic processes (development, differentiation)
-
-The best research combines both: computational predictions guide efficient experimental design, and experimental results validate and refine models.
+Sequence-to-function neural networks provide four clear operational strengths: millisecond inference per locus once trained, genome-wide coverage across unassayed sequences and synthetic constructs, minimal marginal cost when screening millions of candidate variants, and base-level attribution maps that nominate specific transcription factor motifs for testing. Those strengths coexist with equally concrete biological and statistical limits that define where experiments remain essential. Because a sequence-only model observes local DNA alone, it cannot directly detect external signaling cascades, post-translational modifications of transcription factors, pioneer-factor remodeling history, or three-dimensional chromatin loops extending past its input window. Training compendia derived heavily from immortalized ENCODE cell lines (such as K562, HepG2, and GM12878) also introduce biosample bias, degrading reliability in rare primary cell states, transient developmental transitions, or disease-perturbed tissues absent from training data. High predictive correlation between a motif and an epigenomic peak does not establish causal gene regulation, nor does a binary chromatin shift quantify the exact fold change in mRNA abundance required for clinical pathogenicity interpretation. In research and clinical pipelines, sequence models are most effective for triaging large GWAS credible sets, probing motif syntax via in silico mutagenesis, and generating predictions in biosamples difficult to assay directly. Targeted wet-lab validation—via lentiMPRA, CRISPR interference, allele-specific ChIP-seq, or patient RNA-seq—remains indispensable for confirming clinical variant impact, quantifying expression fold changes, and dissecting developmental or stimulus-responsive regulation. Building on these foundations, Chapter 9 examines how convolutional architectures progressed from DeepSEA and Basset to quantitative track predictors (Basenji and Basenji2), base-resolution syntax models (BPNet and ChromBPNet), and three-dimensional genome folding networks (Akita and Orca). Chapter 10 then turns to long-range attention architectures from Enformer (196,608 bp, ~197 kb) through Borzoi (524 kb) to megabase-scale multimodal modeling in AlphaGenome (1 Mb).
 
 ---
 
-## 8.10 The Road Ahead
+## Synthesis of Chapter 8
 
-This chapter introduced the conceptual foundation of sequence-based deep learning for regulatory genomics. We've seen why this approach emerged (experimental limitations), what it predicts (chromatin states from sequence), and how it helps (variant interpretation, hypothesis generation).
-
-In the next chapters, we'll go into more detail:
-
-**Chapter 9** will explore the architecture that made this possible: convolutional neural networks. You'll learn exactly how filters learn motifs, how pooling summarizes information, and how models like DeepSEA and Basenji work in detail.
-
-**Chapter 10** will introduce transformers, a newer architecture that can capture much longer-range interactions and has led to models like Enformer that predict gene expression from megabase-scale sequences.
-
-The journey from sequence to function is just beginning.
-
----
-
-## Summary
-
-**Main Points:**
-
-- The human genome contains ~1 million candidate regulatory regions, but experimental characterization is limited by cost ($500-1000 per experiment), time (weeks per experiment), and availability of biological material
-
-- Experimental testing of variant effects is prohibitively expensive: testing 4-5 million variants per genome across 200+ cell types would require billions of experiments
-
-- Sequence-based deep learning is a major shift: instead of hand-crafting features based on conservation or motifs (as in Chapters 6-7), neural networks learn regulatory patterns directly from DNA sequence
-
-- DNA sequences are encoded as one-hot matrices (4 rows for A/C/G/T, sequence length columns) for input to neural networks — this avoids false numerical relationships between nucleotides
-
-- The ENCODE Project generated millions of labeled training examples (sequences with measured chromatin states), enabling supervised learning at scale
-
-- Deep learning architectures use hierarchical pattern detection: early layers learn simple motifs (6-20 bp), deeper layers learn complex regulatory logic
-
-- Models can predict chromatin accessibility (80-90% accuracy), histone modifications (70-90% depending on mark), transcription factor binding, and variant effects on regulatory activity
-
-- Sequence-based predictions enable in silico mutagenesis: testing millions of variants computationally before selecting candidates for experimental validation
-
-- Key advantages include speed (milliseconds per prediction), scale (genome-wide), and hypothesis generation; key limitations include inability to capture 3D structure, signaling context, and cell state
-
-- Good practice combines computational prediction (screening and hypothesis generation) with experimental validation (confirming mechanisms and clinical significance)
+- ENCODE Phases 3 and 4 cataloged >926,000 and >2.37 million human cCREs via genome-wide epigenomic profiling (ChIP-seq, DNase-seq, ATAC-seq), whereas direct functional perturbation or reporter validation still covers roughly 1–2% of elements across cell types.
+- Genome-wide assays such as ChIP-seq profile all candidate loci simultaneously in one cell type (10 marks × 200 cell types = 2,000 experiments, ~$1–2 million); the combinatorial scaling bottleneck belongs to locus-by-locus functional perturbations and variant assays across 4–5 million SNVs per human genome.
+- High-throughput lentiviral reporter assays (lentiMPRA) and closed-loop neural design (Malinois/CODA, 94.1% vs 40.6% specificity) expand functional testing while revealing sensitivity to experimental protocols and analysis pipelines.
+- Foundational 2015–2016 sequence-to-function models—DeepBind, DeepSEA, Basset, and DanQ—encoded DNA as 4 × L one-hot tensors with reverse-complement symmetry to learn hierarchical regulatory patterns directly from raw sequence.
+- Because chromatin peaks occupy only 2–8% of genomic bins, plain classification accuracy is misleading; models are evaluated by AUROC and AUPRC (DeepSEA median AUROCs: 0.958 TF, 0.923 DHS, 0.856 histone; Basset mean AUROC 0.895 vs AUPRC 0.561; DanQ PR-AUCs mostly <0.70 despite high ROC-AUC).
+- Variant interpretation pairs in silico mutagenesis and accelerated/backpropagation attribution tools (fastISM, DeepLIFT/SHAP, TF-MoDISco, Tangermeme) with careful protocol matching, illustrated by Basset's validated `rs4409785` CTCF gain prediction.
+- Sequence-only models accelerate hypothesis generation and variant triage, while experimental assays remain mandatory for confirming quantitative expression effects, stimulus-dependent activity, and clinical pathogenicity.
 
 ---
 
@@ -497,39 +205,58 @@ The journey from sequence to function is just beginning.
 <summary><strong>📖 Key Terms</strong></summary>
 
 | Term | Definition |
-|------|-----------|
-| **ATAC-seq (Assay for Transposase-Accessible Chromatin using sequencing)** | A technique that maps open chromatin regions genome-wide by using a transposase enzyme that preferentially inserts into accessible DNA. |
-| **ChIP-seq (Chromatin Immunoprecipitation Sequencing)** | A technique that identifies where proteins (like transcription factors or modified histones) bind to DNA genome-wide. |
-| **Chromatin accessibility** | The degree to which DNA is physically accessible to transcription factors and other regulatory proteins. |
-| **DNase-seq (DNase I hypersensitive sites sequencing)** | A technique that maps open chromatin regions by identifying where the DNase I enzyme can cut DNA. |
-| **ENCODE (Encyclopedia of DNA Elements)** | A large-scale research consortium that aims to identify all functional elements in the human genome through broad experimental characterization. |
-| **Enhancer** | A regulatory DNA sequence that increases transcription of genes, often from a distance, by providing a binding platform for transcription factors. |
-| **Epigenome** | The complete set of chemical modifications to DNA and histones in a cell that affect gene expression without changing the DNA sequence itself. |
-| **In silico mutagenesis** | Computational testing of how sequence changes affect predictions, allowing systematic exploration of variant effects without experiments. |
-| **One-hot encoding** | A method of representing DNA sequences as binary matrices where each nucleotide is encoded as a vector with a single 1 and three 0s (A=[1,0,0,0], C=[0,1,0,0], G=[0,0,1,0], T=[0,0,0,1]). |
-| **Regulatory elements** | DNA sequences that control when, where, and how much genes are expressed, including enhancers, promoters, silencers, and insulators. |
-| **Reverse complement** | The complementary DNA sequence read in reverse direction; important because DNA is double-stranded and regulatory elements can function on either strand. |
-| **Sequence-to-function models** | Neural networks that predict regulatory activity and chromatin states directly from DNA sequence. |
-| **Supervised learning** | A machine learning approach where models are trained on labeled examples (input-output pairs), learning to predict outputs for new inputs. |
+|---|---|
+| ATAC-seq (Assay for Transposase-Accessible Chromatin using sequencing) | Genome-wide assay mapping open chromatin via Tn5 transposase insertion into accessible DNA. |
+| AUROC / AUPRC | Area under the receiver operating characteristic curve and area under the precision–recall curve; AUPRC is critical under the 2–8% positive-class imbalance of genomic chromatin benchmarks. |
+| ChIP-seq (Chromatin Immunoprecipitation Sequencing) | Genome-wide assay mapping where transcription factors or modified histones bind DNA in one biosample per experiment. |
+| Chromatin accessibility | Physical openness of DNA to transcription factors and nucleases, measured genome-wide by DNase-seq or ATAC-seq. |
+| DNase-seq (DNase I hypersensitive sites sequencing) | Genome-wide assay identifying accessible chromatin via enzymatic DNase I cleavage. |
+| ENCODE (Encyclopedia of DNA Elements) | Consortium cataloging human regulatory elements (>926,000 cCREs in Phase 3; >2.37 million in Phase 4) via standardized epigenomic and transcriptomic assays. |
+| Enhancer | Cis-regulatory DNA element that increases target-gene transcription, often across kilobases, via transcription factor recruitment (marked by H3K4me1 and H3K27ac when active). |
+| Epigenome | Chemical modifications to DNA and histones plus chromatin accessibility states that regulate gene expression without altering DNA sequence. |
+| In silico mutagenesis (ISM) | Systematic computational substitution of every nucleotide in a sequence window to quantify each base's contribution to predicted regulatory activity. |
+| lentiMPRA | Lentiviral massively parallel reporter assay integrating hundreds of thousands of barcoded candidate regulatory elements into chromosomal DNA. |
+| One-hot encoding | Representation of DNA as a 4 × L binary matrix (A = [1,0,0,0], C = [0,1,0,0], G = [0,0,1,0], T = [0,0,0,1]) with equal geometric distance between all bases. |
+| Reverse complement | Complementary DNA strand read in the 5′-to-3′ direction, used for training augmentation and strand-averaged test prediction. |
+| Sequence-to-function model | Neural network predicting biochemical chromatin states, transcription factor binding, or reporter activity directly from raw DNA sequence. |
+| TF-MoDISco | Global attribution clustering algorithm that aggregates per-base importance seqlets into non-redundant consensus motifs. |
 
 </details>
 
 ---
 
-## Test Your Understanding
+## Test your understanding
 
-1. A researcher has identified 500 genetic variants associated with type 2 diabetes through GWAS. Of these, 450 fall in non-coding regions. Explain why experimental testing of all variants across relevant cell types (pancreatic beta cells, liver, muscle, adipose) is impractical, and describe how sequence-based deep learning could help prioritize variants for functional validation.
+1. A researcher identifies 500 genetic variants associated with type 2 diabetes through GWAS, of which 450 fall in noncoding regions. Explain why testing all 450 variants functionally across pancreatic islets, liver, skeletal muscle, and adipose tissue scales differently from running ChIP-seq in those four tissues, and describe how sequence-based deep learning prioritizes candidates for wet-lab validation.
 
-2. Consider two histone modifications: H3K4me3 (marks active promoters) and H3K27me3 (marks repressed regions). Which do you think would be more predictable from DNA sequence alone, and why? What other information might be needed to accurately predict repressed regions?
+2. Compare the predictability of H3K4me3 (active promoters), H3K27ac (active enhancers and promoters), and H3K27me3 (Polycomb-repressed chromatin) from local 1-kb DNA sequence alone. Why does H3K27me3 show lower sequence predictability, and what additional biological signals influence Polycomb repression?
 
-3. A sequence-based model predicts that a variant disrupts an enhancer in cardiac muscle cells. However, when tested experimentally using a reporter assay in cultured cardiomyocytes, no effect is observed. List at least three biological reasons why the experiment might not have detected an effect that truly exists in vivo.
+3. A sequence-based model predicts that a variant disrupts an enhancer in cardiac muscle cells, yet an episomal reporter assay in cultured cardiomyocytes detects no allelic difference. Give three biological or technical reasons (including chromosomal chromatin context, assay design, or cell state) why the reporter experiment might miss an authentic in vivo effect.
 
-4. Explain why one-hot encoding is used for DNA sequences rather than simpler encodings like A=1, C=2, G=3, T=4. What problems would a numerical encoding create for learning regulatory patterns?
+4. Explain why one-hot encoding is used for DNA sequences in place of scalar integer codes (`A = 1, C = 2, G = 3, T = 4`), and explain how ambiguous `N` bases and reverse-complement strands are handled during training and inference.
 
-5. A model trained on ENCODE data (mostly from immortalized cell lines) is used to predict regulatory activity in early embryonic cells. What concerns might you have about the predictions' reliability? What could be done to improve them?
+5. A sequence model trained primarily on ENCODE immortalized cell lines is applied to predict regulatory activity in early embryonic neural progenitors. What sources of generalization error could degrade performance, and how could transfer learning or lentiMPRA data improve accuracy?
 
-6. Compare and contrast the variant effect prediction approaches of CADD (Chapter 7) and sequence-based deep learning. What are the strengths and weaknesses of each? When would you use one versus the other?
+6. Compare CADD (Chapter 7) and raw-sequence deep learning models (such as DeepSEA and Basset) across input features, interpretability, and cell-type specificity. When would you choose one method over the other, or combine both?
 
-7. A variant falls in a predicted enhancer for a gene 500 kb away. The sequence-based model predicts the variant disrupts enhancer activity, but the gene's expression is unchanged in patients carrying the variant. Propose biological explanations for this discrepancy involving 3D chromatin structure.
+7. Explain why reporting "95% accuracy" on a chromatin accessibility dataset with a 5% positive peak rate is misleading, and contrast what AUROC and AUPRC reveal about DeepSEA, Basset, and DanQ predictions.
 
-8. The text mentions that sequence-based models can achieve 80-90% accuracy for chromatin accessibility prediction. What does the remaining 10-20% error represent biologically? What factors beyond DNA sequence determine whether a region is accessible?
+8. Suppose two research groups run in silico mutagenesis with the same trained CNN on the same GWAS variant but report different variant impact scores. Using the four ISM protocol axes discussed in Section 8.7.2, explain how differences in evaluation setup can produce divergent scores even from an identical model.
+
+---
+
+## Further reading
+
+- Alipanahi, B., Delong, A., Weirauch, M. T., & Frey, B. J. (2015). Predicting the sequence specificities of DNA- and RNA-binding proteins by deep learning. *Nature Biotechnology*, 33(8), 831–838. https://doi.org/10.1038/nbt.3300
+- Claussnitzer, M., Dankel, S. N., Kim, K.-H., Quon, G., Meuleman, W., Haugen, C., Glunk, V., Sousa, I. S., Beaudry, J. L., Puviindran, V., Abdennur, N. A., Liu, J., Svensson, P.-A., Hsu, Y.-H., Drucker, D. J., Mellgren, G., Hui, C.-C., Hauner, H., & Kellis, M. (2015). FTO obesity variant circuitry and adipocyte browning in humans. *New England Journal of Medicine*, 373(10), 895–907. https://doi.org/10.1056/NEJMoa1502214
+- Gordon, M. G., Inoue, F., Martin, B., Schubach, M., Agarwal, V., Whalen, S., Feng, S., Zhao, J., Ashuach, T., Ziffra, R., Kreimer, A., Georgakopoulos-Soares, I., Yosef, N., Ye, C. J., Pollard, K. S., Shendure, J., Kircher, M., & Ahituv, N. (2020). lentiMPRA and MPRAflow for high-throughput functional characterization of gene regulatory elements. *Nature Protocols*, 15(8), 2387–2412. https://doi.org/10.1038/s41596-020-0333-5
+- Gosai, S. J., Castro, R. I., Fuentes, N., Butts, J. C., Mouri, K., Alasoadura, M., Kales, S., Nguyen, T. T. L., Noche, R. R., Rao, A. S., Joy, M., Aguilar-Fernandez, S., Tewhey, R., & Sabeti, P. C. (2024). Machine-guided design of cell-type-targeting cis-regulatory elements. *Nature*, 634(8036), 1211–1220. https://doi.org/10.1038/s41586-024-08070-z
+- Kelley, D. R., Snoek, J., & Rinn, J. L. (2016). Basset: learning the regulatory code of the accessible genome with deep convolutional neural networks. *Genome Research*, 26(7), 990–999. https://doi.org/10.1101/gr.200535.115
+- Nair, S., Shrikumar, A., Schreiber, J., & Kundaje, A. (2022). fastISM: performant in silico saturation mutagenesis for convolutional neural networks. *Bioinformatics*, 38(9), 2397–2403. https://doi.org/10.1093/bioinformatics/btac135
+- Novakovsky, G., Dexter, N., Libbrecht, M. W., Wasserman, W. W., & Mostafavi, S. (2022). Obtaining genetics insights from deep learning via explainable artificial intelligence. *Nature Reviews Genetics*, 24(2), 125–137. https://doi.org/10.1038/s41576-022-00532-2
+- Quang, D., & Xie, X. (2016). DanQ: a hybrid convolutional and recurrent deep neural network for quantifying the function of DNA sequences. *Nucleic Acids Research*, 44(11), e107. https://doi.org/10.1093/nar/gkw226
+- Schreiber, J. (2026). Tangermeme: a toolkit for applying deep learning models to genomics. *Nature Methods*. https://doi.org/10.1038/s41592-026-03254-z
+- Shrikumar, A., Tian, K., Avsec, Ž., Shcherbina, A., Banerjee, A., Sharmin, M., Nair, S., & Kundaje, A. (2018). Technical note on transcription factor motif discovery from importance scores (TF-MoDISco) version 0.5.6.5. *arXiv*. https://doi.org/10.48550/arxiv.1811.00416
+- Stratigopoulos, G., LeDuc, C. A., Cremona, M. L., Chung, W. K., & Leibel, R. L. (2011). Cut-like homeobox 1 (CUX1) regulates expression of the fat mass and obesity-associated and retinitis pigmentosa GTPase regulator-interacting protein-1-like (RPGRIP1L) genes and coordinates leptin receptor signaling. *Journal of Biological Chemistry*, 286(3), 2155–2170. https://doi.org/10.1074/jbc.M110.188482
+- Zhang, Z., et al. (2025). Comprehensive evaluation of diverse massively parallel reporter assays in K562 cells. *Genome Biology*. https://doi.org/10.1186/s13059-025-03828-8
+- Zhou, J., & Troyanskaya, O. G. (2015). Predicting effects of noncoding variants with deep learning–based sequence model. *Nature Methods*, 12(10), 931–934. https://doi.org/10.1038/nmeth.3547

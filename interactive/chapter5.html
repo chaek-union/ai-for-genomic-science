@@ -52,7 +52,7 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 2rem}
 <section class="section">
   <div class="section-label" data-ko="인간 변이 지형" data-en="Human Variant Landscape"></div>
   <h2 class="section-title" data-ko="내 게놈 속 변이는 어디에 있나?" data-en="Where Are the Variants in My Genome?"></h2>
-  <p class="section-body" data-ko="전형적인 인간 게놈에는 수백만 개의 변이가 있습니다. SNV가 가장 많지만, CNV와 SV도 표현형에 큰 영향을 줄 수 있습니다. 각 조각을 클릭해 세부 정보를 확인하세요." data-en="A typical human genome contains millions of variants. SNVs are most abundant, but CNVs and SVs can have outsized phenotypic impact. Click each segment to expand details."></p>
+  <p class="section-body" data-ko="전형적인 인간 게놈에는 약 450만~500만 개의 변이가 있습니다. SNV와 Indel이 수적으로는 대부분을 차지하지만, 50 bp 이상의 구조 변이(SV)는 복제수 변이(CNV: 결실·중복)와 삽입·균형 재배열을 포함하며 게놈당 약 18~20 Mb에 영향을 줍니다. 각 조각을 클릭해 세부 정보를 확인하세요." data-en="A typical human genome contains ~4.5–5.0 million variants. SNVs and indels dominate by count, while structural variants (SVs, >50 bp)—comprising copy number variants (CNVs: deletions and duplications) plus insertions and balanced rearrangements—affect ~18–20 Mb per genome. Click each segment to expand details."></p>
   <div class="plot-box">
     <div id="donut-plot" style="height:420px"></div>
     <p class="plot-caption" data-ko="각 섹터를 클릭하면 아래에 해당 변이 유형의 세부 설명이 나타납니다." data-en="Click a sector to show a detailed description of that variant type below."></p>
@@ -155,26 +155,26 @@ const cfg = { responsive: true, displayModeBar: false };
 // ── Donut chart ───────────────────────────────────────────────────────────────
 const variantDetails = {
   ko: {
-    0: { title: 'SNV (단일 염기 변이)', body: '약 400만 개. 단일 염기가 다른 염기로 치환된 변이입니다. GWAS 연구의 주요 대상이며, 대부분은 무해하지만 소수는 질병 위험을 높입니다.' },
-    1: { title: 'Indel (삽입/결실)', body: '약 50만 개. 짧은 서열의 삽입 또는 결실입니다. 코딩 영역에서 발생하면 프레임시프트 돌연변이를 일으킬 수 있습니다.' },
-    2: { title: 'CNV (복제수 변이)', body: '약 1,000개. 큰 DNA 절편(보통 1 kb 이상)의 복제수 변화입니다. 자폐증, 조현병 등 신경발달 장애와 관련이 깊습니다.' },
-    3: { title: 'SV (구조 변이)', body: '약 5,000개. 전좌, 역위, 중복 등 50 bp 이상의 대규모 게놈 재배열입니다. 긴 읽기 시퀀싱으로만 완전히 탐지할 수 있습니다.' }
+    0: { title: 'SNV (단일 염기 변이)', body: '약 420만 개(30× WGS 기준 약 350만~430만 개). 단일 염기가 치환된 변이로 전체 변이 수의 ~85%를 차지합니다. 이 중 단백질 코딩 엑손에는 약 22,700~25,000개가 위치하며 대부분은 비코딩 영역에 존재합니다.' },
+    1: { title: 'Indel (소규모 삽입/결실, 1–50 bp)', body: '약 60만 개(전체 변이 수의 ~12~15%). 코딩 영역에서 3의 배수가 아닌 길이는 프레임시프트 돌연변이를 일으켜 단백질 기능을 크게 손상시킬 수 있습니다.' },
+    2: { title: 'SV 하위 유형: CNV (결실·중복, >50 bp)', body: 'CNV는 독립된 별도 범주가 아니라 구조 변이(SV)의 불균형 하위 집합입니다. 장문 리드 WGS 기준 게놈당 전체 ~24,500개 SV 가운데 약 절반(~12,000개)이 결실·중복에 해당하며(단문 리드 30× WGS에서는 전체 SV ~9,700~13,100개), 유전자 투여량(dosage) 변화를 유발합니다.' },
+    3: { title: 'SV 하위 유형: 삽입 및 균형 재배열 (>50 bp)', body: '모바일 요소 삽입, 신규 서열 삽입, 직렬 반복 확장, 역위, 전좌 등을 포함합니다(장문 리드 WGS 기준 약 12,500개). SV 전체는 개수로는 1% 미만이지만 게놈당 ~18~20 Mb의 염기에 영향을 미쳐 모든 SNV를 합친 것보다 훨씬 넓은 서열을 바꿉니다.' }
   },
   en: {
-    0: { title: 'SNV (Single Nucleotide Variant)', body: '~4 million. A single base substitution. The primary target of GWAS studies; most are benign but a small fraction elevate disease risk.' },
-    1: { title: 'Indel (Insertion/Deletion)', body: '~500 thousand. Short insertions or deletions. In coding regions they can cause frameshift mutations with severe consequences.' },
-    2: { title: 'CNV (Copy Number Variant)', body: '~1,000. Changes in the copy number of large DNA segments (typically >1 kb). Strongly associated with neurodevelopmental disorders.' },
-    3: { title: 'SV (Structural Variant)', body: '~5,000. Large-scale genomic rearrangements >50 bp including translocations, inversions, and duplications. Only fully detected by long-read sequencing.' }
+    0: { title: 'SNV (Single Nucleotide Variant)', body: '~4.2 million (~3.5–4.3M in 30× WGS), accounting for ~85% of variant calls. Roughly 22,700–25,000 fall in protein-coding exons, while the vast majority lie in noncoding DNA.' },
+    1: { title: 'Indel (Small Insertion/Deletion, 1–50 bp)', body: '~600 thousand (~12–15% of variants). Non-multiples of 3 bp in coding exons shift the reading frame and typically disrupt protein function.' },
+    2: { title: 'SV Subset: CNVs (Deletions & Duplications, >50 bp)', body: 'CNVs are a subset of structural variants (unbalanced dosage changes), not a disjoint class. Long-read WGS resolves ~24,500 SVs per genome (~12,000 deletions/duplications; short-read 30× WGS captures ~9,700–13,100 total SVs).' },
+    3: { title: 'SV Subset: Insertions & Balanced SVs (>50 bp)', body: 'Includes mobile-element and novel insertions, tandem repeat expansions, inversions, and translocations (~12,500 in long-read WGS). Although all SVs represent <1% of variants by count, they alter ~18–20 Mb per genome—far more bases than all SNVs combined.' }
   }
 };
 
 Plotly.newPlot('donut-plot', [{
   type: 'pie', hole: 0.52,
-  labels: ['SNV ~4M', 'Indel ~500K', 'CNV ~1K', 'SV ~5K'],
-  values: [4000000, 500000, 1000, 5000],
+  labels: ['SNV (~4.2M)', 'Indel 1–50 bp (~600K)', 'SV: CNVs [Del/Dup] (~12K LR)', 'SV: Insertions & Balanced (~12.5K LR)'],
+  values: [4200000, 600000, 12000, 12500],
   marker: { colors: ['#38bdf8','#4ade80','#a78bfa','#f87171'], line: { color: '#0b0b11', width: 2 } },
   textinfo: 'label+percent',
-  textfont: { size: 13 },
+  textfont: { size: 12 },
   hovertemplate: '<b>%{label}</b><br>Count: %{value:,}<extra></extra>'
 }], {
   ...darkLayout,
@@ -251,21 +251,22 @@ function switchPop(btn) {
 // ── Sequencing scatter ────────────────────────────────────────────────────────
 (function buildSeqPlot() {
   const platforms = [
-    { name:'Illumina NovaSeq 6000', readLen:150, accuracy:99.9, throughput:6000, costPerGenome:600 },
-    { name:'PacBio HiFi (Revio)', readLen:20000, accuracy:99.8, throughput:1300, costPerGenome:900 },
-    { name:'Oxford Nanopore (PromethION)', readLen:100000, accuracy:97.5, throughput:12000, costPerGenome:500 },
-    { name:'Element Biosciences (AVITI)', readLen:150, accuracy:99.95, throughput:800, costPerGenome:400 }
+    { name:'Illumina NovaSeq X', label:'Illumina', readLen:150, accuracy:99.9, throughput:16000, costPerGenome:250, pos:'bottom center' },
+    { name:'Element Biosciences (AVITI)', label:'Element', readLen:300, accuracy:99.95, throughput:800, costPerGenome:400, pos:'top center' },
+    { name:'PacBio HiFi (Revio, native 5mC)', label:'PacBio HiFi', readLen:18000, accuracy:99.9, throughput:1300, costPerGenome:800, pos:'bottom center' },
+    { name:'Oxford Nanopore (R10.4.1 Duplex, Q30)', label:'ONT Duplex', readLen:25000, accuracy:99.9, throughput:4000, costPerGenome:600, pos:'top center' },
+    { name:'Oxford Nanopore (R10.4.1 Simplex, UL)', label:'ONT Simplex', readLen:60000, accuracy:99.2, throughput:12000, costPerGenome:500, pos:'bottom center' }
   ];
   const maxTp = Math.max(...platforms.map(p => p.throughput));
   Plotly.newPlot('seq-plot', [{
     type: 'scatter', mode: 'markers+text',
     x: platforms.map(p => p.readLen),
     y: platforms.map(p => p.accuracy),
-    text: platforms.map(p => p.name.split(' ')[0]),
-    textposition: 'top center',
+    text: platforms.map(p => p.label),
+    textposition: platforms.map(p => p.pos),
     textfont: { size: 12 },
     marker: {
-      size: platforms.map(p => 20 + (p.throughput / maxTp) * 36),
+      size: platforms.map(p => 20 + (p.throughput / maxTp) * 34),
       color: platforms.map(p => p.costPerGenome),
       colorscale: [[0,'#4ade80'],[0.5,'#c4a35a'],[1,'#f87171']],
       showscale: true,
@@ -277,7 +278,7 @@ function switchPop(btn) {
   }], {
     ...darkLayout,
     xaxis: { gridcolor:'#22222e', title: plotLabels.seqPlot.xaxis[currentLang], type:'log', titlefont:{size:12} },
-    yaxis: { gridcolor:'#22222e', title: plotLabels.seqPlot.yaxis[currentLang], range:[96.8, 100.2], titlefont:{size:12} },
+    yaxis: { gridcolor:'#22222e', title: plotLabels.seqPlot.yaxis[currentLang], range:[98.8, 100.15], titlefont:{size:12} },
     margin: { t:30, r:100, b:70, l:70 }
   }, cfg);
 })();

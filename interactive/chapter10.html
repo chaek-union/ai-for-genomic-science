@@ -106,8 +106,8 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 auto;max-width:
   <div class="section-label t" data-ko="유전자 발현 예측" data-en="Gene Expression Prediction">Gene Expression Prediction</div>
   <h2 class="section-title t" data-ko="Enformer 예측 vs 실험 데이터 (CAGE-seq)" data-en="Enformer Prediction vs Experimental Data (CAGE-seq)"></h2>
   <p class="section-body t"
-     data-ko="Enformer는 196kb DNA 서열에서 5kb 빈 단위로 CAGE-seq(활성 전사 시작점 신호)를 예측합니다. 아래에서 세 가지 유전자 좌위를 비교해보세요."
-     data-en="Enformer predicts CAGE-seq signal (active transcription start sites) at 5kb bins from a 196kb DNA sequence. Compare predictions versus experimental measurements at three gene loci."></p>
+     data-ko="Enformer는 196,608bp DNA 서열에서 중앙 114,688bp(896개 128bp 빈)의 CAGE-seq(활성 전사 시작점 신호)를 예측합니다(아래 그래프는 시각화 편의를 위해 5kb 간격으로 요약 표시). 세 가지 유전자 좌위를 비교해보세요."
+     data-en="Enformer predicts CAGE-seq signal (active transcription start sites) at 128-bp bins across the central 114,688 bp (896 bins) of a 196,608-bp DNA sequence (summarized at 5-kb spacing below for visual clarity). Compare illustrative predictions versus experimental profiles at three gene loci."></p>
   <div class="plot-card">
     <div class="plot-card-title t" data-ko="Enformer 예측 vs CAGE-seq 실험값" data-en="Enformer Prediction vs CAGE-seq Experiment">Enformer vs CAGE-seq</div>
     <div class="ctrl-row">

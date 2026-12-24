@@ -75,10 +75,10 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 2rem}
 <section class="section">
   <div class="section-label" data-ko="유전자 제약 점수 (pLI / LOEUF)" data-en="Gene Constraint (pLI and LOEUF)"></div>
   <h2 class="section-title" data-ko="어떤 유전자가 변이를 허용하지 않는가?" data-en="Which Genes Tolerate Almost No Loss-of-Function?"></h2>
-  <p class="section-body" data-ko="높은 pLI 점수는 해당 유전자가 기능 상실 변이를 거의 허용하지 않음을 의미합니다. MECP2, SCN1A, BRCA1은 매우 제약된 유전자이며, 후각 수용체 유전자나 일부 면역 유전자는 변이에 내성이 있습니다." data-en="High pLI indicates a gene tolerates almost no loss-of-function variants. MECP2, SCN1A, and BRCA1 are highly constrained, while olfactory receptors and some immune genes are tolerant."></p>
+  <p class="section-body" data-ko="높은 pLI 점수는 해당 유전자가 이형접합 기능 상실(LoF) 변이를 거의 허용하지 않음(단배체 불충분성)을 의미합니다. SCN1A·SCN2A·KCNQ2·APC·MECP2는 강한 제약을 보입니다. 반면 성인기 발병 암 유전자인 BRCA1(v2.1.1/v4 pLI ≈ 0.00, LOEUF 0.915/0.928)과 상염색체 열성 유전자인 CFTR(pLI ≈ 0.00, LOEUF 1.307/1.193)은 이형접합 보인자의 생식 적합도 감소가 약하거나 없어 낮은 pLI를 보입니다." data-en="High pLI indicates a gene tolerates almost no heterozygous loss-of-function (LoF) variants (haploinsufficiency), as in SCN1A, SCN2A, KCNQ2, APC, and MECP2. By contrast, BRCA1 (adult-onset hereditary cancer; pLI ≈ 0.00, LOEUF 0.915/0.928) and CFTR (autosomal recessive; pLI ≈ 0.00, LOEUF 1.307/1.193) show low pLI because heterozygous carriers experience weak or absent reproductive selection."></p>
   <div class="plot-box">
-    <div id="constraint-bar" style="height:420px"></div>
-    <p class="plot-caption" data-ko="색상 그라디언트: 빨강(높은 제약) → 초록(낮은 제약). pLI > 0.9는 기능 상실에 불내성으로 간주됩니다." data-en="Color gradient: red (highly constrained) to green (tolerant). pLI > 0.9 is considered intolerant to loss-of-function."></p>
+    <div id="constraint-bar" style="height:440px"></div>
+    <p class="plot-caption" data-ko="gnomAD v2.1.1 pLI 기준(막대)과 gnomAD v4 pLI·LOEUF 비교(호버 표시). TP53(v2 0.53 → v4 1.00)과 MECP2(v2 0.89 → v4 1.00)는 표본 확대에 따른 변화를 보여줍니다." data-en="Bars show gnomAD v2.1.1 pLI; hover for gnomAD v4 pLI, LOEUF, and inheritance notes. TP53 (v2 0.53 → v4 1.00) and MECP2 (v2 0.89 → v4 1.00) illustrate sample-size shifts across releases."></p>
   </div>
 </section>
 
@@ -299,17 +299,18 @@ const cfg = { responsive: true, displayModeBar: false };
 
 // ── Gene Constraint Bar ────────────────────────────────────────────────────────
 (function buildConstraint() {
+  // Live-verified gnomAD v2.1.1 (GRCh37) and v4 (GRCh38) constraint values
   const genes = [
-    { name:'MECP2', pli:0.99 },
-    { name:'SCN1A', pli:0.97 },
-    { name:'BRCA1', pli:0.95 },
-    { name:'TP53',  pli:0.88 },
-    { name:'CFTR',  pli:0.74 },
-    { name:'APC',   pli:0.61 },
-    { name:'APOE',  pli:0.35 },
-    { name:'HLA-A', pli:0.18 },
-    { name:'OR2T3', pli:0.06 },
-    { name:'OR4A5', pli:0.02 }
+    { name:'SCN1A', pli:1.00, pli4:1.00, loeuf2:0.071, loeuf4:0.107, note:'Haploinsufficient epilepsy (AD)' },
+    { name:'SCN2A', pli:1.00, pli4:1.00, loeuf2:0.127, loeuf4:0.154, note:'Haploinsufficient NDD/epilepsy (AD)' },
+    { name:'KCNQ2', pli:1.00, pli4:1.00, loeuf2:0.158, loeuf4:0.258, note:'Epileptic encephalopathy (AD)' },
+    { name:'APC',   pli:1.00, pli4:1.00, loeuf2:0.161, loeuf4:0.355, note:'Familial adenomatous polyposis (AD)' },
+    { name:'MECP2', pli:0.89, pli4:1.00, loeuf2:0.407, loeuf4:0.284, note:'Rett syndrome (X-linked; v2 exp 11.7/obs 1)' },
+    { name:'TP53',  pli:0.53, pli4:1.00, loeuf2:0.469, loeuf4:0.418, note:'Li-Fraumeni tumor suppressor (v2 0.53 / v4 1.00)' },
+    { name:'OR4F5', pli:0.03, pli4:0.72, loeuf2:1.840, loeuf4:0.820, note:'Short olfactory receptor (v2 exp 2.3/obs 2)' },
+    { name:'APOE',  pli:0.00, pli4:0.00, loeuf2:1.034, loeuf4:1.295, note:'Late-onset Alzheimer risk modifier' },
+    { name:'BRCA1', pli:0.00, pli4:0.00, loeuf2:0.915, loeuf4:0.928, note:'Adult-onset hereditary cancer (weak het selection)' },
+    { name:'CFTR',  pli:0.00, pli4:0.00, loeuf2:1.307, loeuf4:1.193, note:'Autosomal recessive cystic fibrosis (healthy carriers)' }
   ];
   // Color: red (high pLI) to green (low pLI)
   function pliColor(v) {
@@ -323,15 +324,16 @@ const cfg = { responsive: true, displayModeBar: false };
     orientation: 'h',
     x: genes.map(g => g.pli),
     y: genes.map(g => g.name),
+    customdata: genes.map(g => [g.pli4.toFixed(2), g.loeuf2.toFixed(3), g.loeuf4.toFixed(3), g.note]),
     marker: { color: genes.map(g => pliColor(1 - g.pli)), opacity: 0.9 },
-    hovertemplate: '<b>%{y}</b><br>pLI: %{x:.2f}<extra></extra>'
+    hovertemplate: '<b>%{y}</b><br>gnomAD v2.1.1 pLI: %{x:.2f} (LOEUF %{customdata[1]})<br>gnomAD v4 pLI: %{customdata[0]} (LOEUF %{customdata[2]})<br>%{customdata[3]}<extra></extra>'
   }], {
     ...darkLayout,
     shapes: [{ type:'line', x0:0.9, x1:0.9, y0:-0.5, y1:9.5,
       line:{color:'#f87171',width:1.5,dash:'dot'} }],
     annotations: [{ x:0.91, y:5, text: plotLabels.constraintBar.annotation[currentLang].replace('\n','<br>'),
       showarrow:false, font:{size:10,color:'#f87171'}, xanchor:'left' }],
-    xaxis: { gridcolor:'#22222e', title: plotLabels.constraintBar.xaxis[currentLang], range:[0,1.05], titlefont:{size:12} },
+    xaxis: { gridcolor:'#22222e', title: plotLabels.constraintBar.xaxis[currentLang], range:[0,1.08], titlefont:{size:12} },
     yaxis: { gridcolor:'#22222e', tickfont:{size:13}, autorange:'reversed' },
     margin: { t:30, r:50, b:60, l:90 }
   }, cfg);
