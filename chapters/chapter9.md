@@ -56,7 +56,7 @@ Output Layer: 919 units → Sigmoid activation (multi-label probabilities)
 
 ### 9.2.2 DeepSEA variant effect scoring
 
-DeepSEA scores noncoding single-nucleotide variants via in silico mutagenesis by passing both the reference 1,000-bp sequence and the alternate-allele sequence centered on the variant through the trained network and comparing the resulting 919 predicted probabilities. Because raw probability differences depend strongly on baseline peak probability, DeepSEA evaluates two complementary quantities for every feature: the absolute probability difference $|P_{\text{alt}} - P_{\text{ref}}|$ and the relative $\log_2$ fold change of odds, $\log_2\!\left[\frac{P_{\text{alt}}/(1-P_{\text{alt}})}{P_{\text{ref}}/(1-P_{\text{ref}})}\right]$. For instance, a hepatocyte enhancer substitution dropping predicted H3K27ac probability from 0.85 to 0.12 produces a large raw shift ($\Delta = -0.73$) and a steep drop in odds. By contrast, a rare transcription factor track moving from 0.01 to 0.12 yields a modest absolute change ($+0.11$) that is a more than thirteenfold increase in predicted odds. Combining chromatin shift features with four evolutionary conservation scores, DeepSEA computes empirical functional significance E-values calibrated against 1,000 Genomes background variants (Zhou & Troyanskaya, 2015). Dismissing variants below a rigid raw cutoff such as $|\Delta P| < 0.2$ discards true regulatory alleles on low-baseline tracks. On 6,726 allelically imbalanced DNase-hypersensitive SNPs, variants with $|\Delta P| > 0.1$ already achieved over 95% directional accuracy (Zhou & Troyanskaya, 2015). Examining which cell types and transcription factors exhibit the largest relative and absolute shifts turns a raw genomic coordinate into a cell-type-specific mechanistic hypothesis.
+DeepSEA scores noncoding single-nucleotide variants via in silico mutagenesis by passing both the reference 1,000-bp sequence and the alternate-allele sequence centered on the variant through the trained network and comparing the resulting 919 predicted probabilities. Because raw probability differences depend strongly on baseline peak probability, DeepSEA evaluates two complementary quantities for every feature: the absolute probability difference `|P_alt − P_ref|` and the relative log₂ fold change of odds, `log₂[(P_alt / (1 − P_alt)) / (P_ref / (1 − P_ref))]`. For instance, a hepatocyte enhancer substitution dropping predicted H3K27ac probability from 0.85 to 0.12 produces a large raw shift (Δ = −0.73) and a steep drop in odds. By contrast, a rare transcription factor track moving from 0.01 to 0.12 yields a modest absolute change (+0.11) that is a more than thirteenfold increase in predicted odds. Combining chromatin shift features with four evolutionary conservation scores, DeepSEA computes empirical functional significance E-values calibrated against 1,000 Genomes background variants (Zhou & Troyanskaya, 2015). Dismissing variants below a rigid raw cutoff such as |ΔP| < 0.2 discards true regulatory alleles on low-baseline tracks. On 6,726 allelically imbalanced DNase-hypersensitive SNPs, variants with |ΔP| > 0.1 already achieved over 95% directional accuracy (Zhou & Troyanskaya, 2015). Examining which cell types and transcription factors exhibit the largest relative and absolute shifts turns a raw genomic coordinate into a cell-type-specific mechanistic hypothesis.
 
 ### 9.2.3 Basset and transfer learning across accessible chromatin
 
@@ -121,26 +121,26 @@ Selecting among early regulatory CNNs depends on whether a study requires fast l
 >
 > *Variant effect score*
 >
-> For a binary chromatin feature $f$, the raw probability shift between the alternate and reference alleles is:
+> For a binary chromatin feature *f*, the raw probability shift between the alternate and reference alleles is:
 >
-> $$\Delta S_f = S_f(\text{alt}) - S_f(\text{ref})$$
+> `ΔS_f = S_f(alt) − S_f(ref)`
 >
-> Because small absolute changes can correspond to large fold shifts when baseline probabilities are near 0 or 1, DeepSEA pairs $\Delta S_f$ with the relative $\log_2$ fold change of odds:
+> Because small absolute changes can correspond to large fold shifts when baseline probabilities are near 0 or 1, DeepSEA pairs `ΔS_f` with the relative log₂ fold change of odds:
 >
-> $$\Delta \text{log-odds}_f = \log_2\!\left(\frac{S_f(\text{alt})}{1 - S_f(\text{alt})}\right) - \log_2\!\left(\frac{S_f(\text{ref})}{1 - S_f(\text{ref})}\right)$$
+> `Δlog-odds_f = log₂[S_f(alt) / (1 − S_f(alt))] − log₂[S_f(ref) / (1 − S_f(ref))]`
 >
 > Consider an illustrative liver enhancer variant with reference allele G and alternate allele A:
-> - H3K27ac in hepatocytes: $0.82 \to 0.23$ ($\Delta S = -0.59$, $\Delta\text{log-odds} = -3.93$)
-> - H3K4me1 in hepatocytes: $0.91 \to 0.85$ ($\Delta S = -0.06$, $\Delta\text{log-odds} = -0.84$)
-> - DNase in hepatocytes: $0.88 \to 0.31$ ($\Delta S = -0.57$, $\Delta\text{log-odds} = -4.03$)
+> - H3K27ac in hepatocytes: 0.82 → 0.23 (ΔS = −0.59, Δlog-odds = −3.93)
+> - H3K4me1 in hepatocytes: 0.91 → 0.85 (ΔS = −0.06, Δlog-odds = −0.84)
+> - DNase in hepatocytes: 0.88 → 0.31 (ΔS = −0.57, Δlog-odds = −4.03)
 >
-> Here H3K27ac and DNase drop steeply while H3K4me1 changes little. That pattern points to loss of active enhancer output while primed enhancer identity remains partially intact. For summary ranking across relevant tracks, weighted aggregations such as $\sum_{f} |\Delta S_f| \cdot w_f$ or empirical E-values calibrated against background polymorphisms combine signals across assays.
+> Here H3K27ac and DNase drop steeply while H3K4me1 changes little. That pattern points to loss of active enhancer output while primed enhancer identity remains partially intact. For summary ranking across relevant tracks, weighted aggregations such as `∑ |ΔS_f| × w_f` or empirical E-values calibrated against background polymorphisms combine signals across assays.
 
 ## 9.5 Architectural advances: dilated, base-resolution, and 3D folding CNNs
 
 ### 9.5.1 Dilated convolutions, residual blocks, and multi-scale design
 
-Scaling convolutional architectures to longer contexts and finer nucleotide precision relied on three core architectural mechanisms. Standard convolutions expand their receptive field only linearly with depth, so stacking width-3 kernels grows from 3 bp to 5 bp to 7 bp and requires tens of thousands of layers to bridge enhancers and promoters. Dilated (atrous) convolutions insert uniform gaps between filter taps—sampling positions $[i, i+1, i+2]$ at dilation 1, $[i, i+2, i+4]$ at dilation 2, and $[i, i+4, i+8]$ at dilation 4. That spacing expands the receptive field exponentially with depth without increasing parameter counts or discarding base-level resolution through aggressive pooling. Residual skip connections add a layer's input directly to its transformed output ($y = F(x) + x$). Direct skip pathways preserve gradient flow across dozens of layers so deeper networks learn progressive refinements cleanly during training. Multi-scale parallel branches apply narrow (4–8 bp) and wide (16–20 bp) filters simultaneously to capture both short core motifs and extended composite binding sites within the same stage. Pairing these building blocks enabled CNNs to move simultaneously in two opposite directions: zooming inward to exact 1-bp resolution and zooming outward to megabase-scale three-dimensional chromatin structure.
+Scaling convolutional architectures to longer contexts and finer nucleotide precision relied on three core architectural mechanisms. Standard convolutions expand their receptive field only linearly with depth, so stacking width-3 kernels grows from 3 bp to 5 bp to 7 bp and requires tens of thousands of layers to bridge enhancers and promoters. Dilated (atrous) convolutions insert uniform gaps between filter taps—sampling positions `[i, i+1, i+2]` at dilation 1, `[i, i+2, i+4]` at dilation 2, and `[i, i+4, i+8]` at dilation 4. That spacing expands the receptive field exponentially with depth without increasing parameter counts or discarding base-level resolution through aggressive pooling. Residual skip connections add a layer's input directly to its transformed output (`y = F(x) + x`). Direct skip pathways preserve gradient flow across dozens of layers so deeper networks learn progressive refinements cleanly during training. Multi-scale parallel branches apply narrow (4–8 bp) and wide (16–20 bp) filters simultaneously to capture both short core motifs and extended composite binding sites within the same stage. Pairing these building blocks enabled CNNs to move simultaneously in two opposite directions: zooming inward to exact 1-bp resolution and zooming outward to megabase-scale three-dimensional chromatin structure.
 
 <iframe src="../assets/animations/dilated-convolution.html" title="Animation of dilated convolutions widening the receptive field" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
 
@@ -200,7 +200,7 @@ Even after extending CNNs to 131-kb quantitative tracks (Basenji2), 1-bp enzyme-
 | Dilated convolution | Convolutional layer inserting regular gaps between filter taps so the receptive field expands exponentially with depth without extra parameters. |
 | Multi-task learning | Training a shared neural trunk to predict hundreds or thousands of related chromatin and expression assays simultaneously. |
 | Receptive field | Span of input nucleotides capable of influencing a single output prediction or spatial bin. |
-| Residual connection | Skip connection adding a block's input directly to its output ($y = F(x) + x$) to preserve gradient flow in deep networks. |
+| Residual connection | Skip connection adding a block's input directly to its output (`y = F(x) + x`) to preserve gradient flow in deep networks. |
 | Tn5 / DNase-I bias factorization | Explicit modeling and subtraction of intrinsic enzymatic sequence cleavage bias in ChromBPNet to isolate true transcription factor footprints. |
 
 </details>
@@ -211,13 +211,13 @@ Even after extending CNNs to 131-kb quantitative tracks (Basenji2), 1-bp enzyme-
 
 2. DeepSEA jointly trains on 919 chromatin features (690 TF profiles across 160 TFs, 125 DHS profiles, and 104 histone profiles). Explain why multitask learning improves predictions on rarer transcription factors and why DeepSEA's median AUROC is higher for TF binding (0.958) than for histone marks (0.856).
 
-3. A noncoding variant produces a raw DeepSEA probability shift of $\Delta P = +0.11$ (from 0.01 to 0.12) for a transcription factor track in a target tissue. Explain why rejecting this variant using a blanket $|\Delta P| < 0.2$ rule can be misleading, and calculate the corresponding $\log_2$ fold change in odds.
+3. A noncoding variant produces a raw DeepSEA probability shift of ΔP = +0.11 (from 0.01 to 0.12) for a transcription factor track in a target tissue. Explain why rejecting this variant using a blanket |ΔP| < 0.2 rule can be misleading, and calculate the corresponding log₂ fold change in odds.
 
 4. Compare the architectural and training differences between Basset (2016), Basenji (2018), and Basenji2 (2020) across input window size, pooling/dilation design, predicted assays, and cross-species training data. Why does a 131-kb window contain roughly one protein-coding gene on average?
 
 5. Explain how BPNet and ChromBPNet achieve 1-bp resolution without pooling, why factoring out Tn5/DNase-I cleavage bias reduces ATAC-versus-DNase Jensen–Shannon distance from 0.58 to 0.26, and what structural feature of B-DNA explains Nanog's ~10.5-bp motif periodicity.
 
-6. A GWAS variant produces a strong local ChromBPNet/DeepSEA chromatin shift ($\Delta = -0.65$) in hepatocytes, yet Basenji2 predicts almost no change in nearby CAGE promoter output. Propose three biological or architectural explanations for this discrepancy.
+6. A GWAS variant produces a strong local ChromBPNet/DeepSEA chromatin shift (Δ = −0.65) in hepatocytes, yet Basenji2 predicts almost no change in nearby CAGE promoter output. Propose three biological or architectural explanations for this discrepancy.
 
 7. How do sequence-to-3D architectures such as Akita, Orca, and C.Origami resolve the 3D genome folding limitation of earlier 1D CNNs, and why does C.Origami incorporate CTCF ChIP-seq and ATAC-seq alongside DNA sequence when predicting cell-type-specific loops?
 

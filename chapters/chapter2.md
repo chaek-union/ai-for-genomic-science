@@ -101,7 +101,7 @@ In solution, a protein samples a thermodynamic ensemble of conformations governe
 
 *Figure 2.3. Illustrative conformational occupancy of a folded protein: 75% in the lowest-energy native state, 20% across alternative conformations, 4% partially unfolded, and 1% unfolded.*
 
-AlphaFold 2 outputs a single high-probability static structure—analogous pedagogically to a MAP point estimate—paired with a per-residue confidence score (pLDDT), without returning a full conformational posterior. Quantitatively, pLDDT correlates closely with experimental local accuracy ($\text{lDDT-C}\alpha$, $r = 0.76$ across 10,795 protein chains; [Jumper et al., 2021, Nature](https://doi.org/10.1038/s41586-021-03819-2)), corresponding to median $\text{C}\alpha$ coordinate errors of 0.6 Å for pLDDT > 90, 1.1 Å for 80–90, 1.5 Å for 70–80, and 3.5 Å below 70 ([Terwilliger et al., 2023, Nature Methods](https://doi.org/10.1038/s41592-023-02087-4)). Low pLDDT (<50) often marks intrinsically disordered or flexible segments, yet static confidence scores carry clear limits: mutation-induced shifts in pLDDT ($\Delta\text{pLDDT}$) do not predict thermodynamic stability changes $\Delta\Delta G$ ($r = -0.17$; [Pak et al., 2023, PLoS ONE](https://doi.org/10.1371/journal.pone.0282689)), and static single-structure predictions can miss alternative fold-switching states.
+AlphaFold 2 outputs a single high-probability static structure—analogous pedagogically to a MAP point estimate—paired with a per-residue confidence score (pLDDT), without returning a full conformational posterior. Quantitatively, pLDDT correlates closely with experimental local accuracy (lDDT-Cα, *r* = 0.76 across 10,795 protein chains; [Jumper et al., 2021, Nature](https://doi.org/10.1038/s41586-021-03819-2)), corresponding to median Cα coordinate errors of 0.6 Å for pLDDT > 90, 1.1 Å for 80–90, 1.5 Å for 70–80, and 3.5 Å below 70 ([Terwilliger et al., 2023, Nature Methods](https://doi.org/10.1038/s41592-023-02087-4)). Low pLDDT (<50) often marks intrinsically disordered or flexible segments, yet static confidence scores carry clear limits: mutation-induced shifts in pLDDT (ΔpLDDT) do not predict thermodynamic stability changes ΔΔG (*r* = −0.17; [Pak et al., 2023, PLoS ONE](https://doi.org/10.1371/journal.pone.0282689)), and static single-structure predictions can miss alternative fold-switching states.
 
 ### Example 3: Evolutionary selection as distribution updating
 
@@ -153,15 +153,15 @@ Begin with five discrete candidate proportions: `p = 0.00` (all land), `0.25`, `
 
 ### Likelihood through the garden of forking paths
 
-Represent every hypothesis as a bag containing exactly *four marbles* (blue = water, white = land) so that every bag spans the identical sample space of $4^9 = 262{,}144$ possible nine-draw sequences with replacement:
+Represent every hypothesis as a bag containing exactly *four marbles* (blue = water, white = land) so that every bag spans the identical sample space of 4⁹ = 262,144 possible nine-draw sequences with replacement:
 
-- `p = 0.00` (0 blue, 4 white): cannot produce water, so $0^6 \times 4^3 = 0$ matching paths.
-- `p = 0.25` (1 blue, 3 white): 1 choice per `W` and 3 choices per `L`, yielding $1^6 \times 3^3 = 27$ matching paths.
-- `p = 0.50` (2 blue, 2 white): 2 choices per `W` and 2 choices per `L`, yielding $2^6 \times 2^3 = 64 \times 8 = 512$ matching paths.
-- `p = 0.75` (3 blue, 1 white): 3 choices per `W` and 1 choice per `L`, yielding $3^6 \times 1^3 = 729$ matching paths.
-- `p = 1.00` (4 blue, 0 white): cannot produce land, so $4^6 \times 0^3 = 0$ matching paths.
+- `p = 0.00` (0 blue, 4 white): cannot produce water, so 0⁶ × 4³ = 0 matching paths.
+- `p = 0.25` (1 blue, 3 white): 1 choice per `W` and 3 choices per `L`, yielding 1⁶ × 3³ = 27 matching paths.
+- `p = 0.50` (2 blue, 2 white): 2 choices per `W` and 2 choices per `L`, yielding 2⁶ × 2³ = 64 × 8 = 512 matching paths.
+- `p = 0.75` (3 blue, 1 white): 3 choices per `W` and 1 choice per `L`, yielding 3⁶ × 1³ = 729 matching paths.
+- `p = 1.00` (4 blue, 0 white): cannot produce land, so 4⁶ × 0³ = 0 matching paths.
 
-Keeping bag size fixed at four marbles across every hypothesis is essential; shrinking the `p = 0.50` bag to two marbles would compare $2^9 = 512$ sequences against $4^9 = 262{,}144$ sequences and falsely collapse `p = 0.50` to a single path. Across all five four-marble bags, `0 + 27 + 512 + 729 + 0 = 1,268` paths match the observed sequence `W L W W W L W L W`.
+Keeping bag size fixed at four marbles across every hypothesis is essential; shrinking the `p = 0.50` bag to two marbles would compare 2⁹ = 512 sequences against 4⁹ = 262,144 sequences and falsely collapse `p = 0.50` to a single path. Across all five four-marble bags, `0 + 27 + 512 + 729 + 0 = 1,268` paths match the observed sequence `W L W W W L W L W`.
 
 <iframe src="../assets/animations/counting-paths.html" title="Animation: nine globe tosses and the matching paths through three bags of marbles" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
 
@@ -203,7 +203,7 @@ Continuing to 100 tosses (71 water, 29 land) produces the much sharper `Beta(72,
 
 ### Binomial likelihood formulation
 
-The exact path ratios from the four-marble bags match the binomial probability mass function identically, because dividing each path count by $4^9$ recovers $p^6(1-p)^3$.
+The exact path ratios from the four-marble bags match the binomial probability mass function identically, because dividing each path count by 4⁹ recovers p⁶(1 − p)³.
 
 > *Optional: The Math*
 >
@@ -316,7 +316,7 @@ Because MAP training discards the width of the posterior, modern genomic machine
 
 ### Confidence calibration and clinical likelihood ratios
 
-A model output such as "94% pathogenic" is a posterior probability conditioned on the training dataset's label distribution and feature coverage, not an absolute guarantee. Clinical genetics formalizes how computational scores enter Bayesian variant classification: the ClinGen Sequence Variant Interpretation working group calibrated 13 missense variant predictors into ACMG/AMP PP3 (pathogenic) and BP4 (benign) evidence tiers using a 4.41% gnomAD prior probability of pathogenicity and local positive likelihood ratios ($\text{LR}^+ = 2.41$ for supporting, `5.79` for moderate, `33.53` for strong, and `1,124` for very strong evidence; [Pejaver et al., 2022, AJHG](https://doi.org/10.1016/j.ajhg.2022.10.013)). Treating model outputs as calibrated likelihood ratios that combine with clinical phenotype, segregation, and functional assays prevents over-interpreting raw softmax probabilities.
+A model output such as "94% pathogenic" is a posterior probability conditioned on the training dataset's label distribution and feature coverage, not an absolute guarantee. Clinical genetics formalizes how computational scores enter Bayesian variant classification: the ClinGen Sequence Variant Interpretation working group calibrated 13 missense variant predictors into ACMG/AMP PP3 (pathogenic) and BP4 (benign) evidence tiers using a 4.41% gnomAD prior probability of pathogenicity and local positive likelihood ratios (LR+ = 2.41 for supporting, `5.79` for moderate, `33.53` for strong, and `1,124` for very strong evidence; [Pejaver et al., 2022, AJHG](https://doi.org/10.1016/j.ajhg.2022.10.013)). Treating model outputs as calibrated likelihood ratios that combine with clinical phenotype, segregation, and functional assays prevents over-interpreting raw softmax probabilities.
 
 ### Data scaling and posterior uncertainty
 
@@ -408,14 +408,14 @@ Modern variant callers such as DeepVariant ([Poplin et al., 2018](https://doi.or
 <details>
 <summary>2. Interpreting a borderline RNA-seq p-value (`50 ± 5` vs. `55 ± 8` TPM, `n = 3`, `p = 0.04`)</summary>
 
-A p-value is the tail probability of observing data at least as extreme as the sample assuming the null hypothesis of zero difference holds—$P(\text{data as extreme or more extreme} \mid H_0)$—not the point likelihood and not the posterior probability that the gene is truly differentially expressed. With `n = 3` replicates per group, a 1.1-fold mean shift (`55 / 50`), and wide standard deviations (`±5` and `±8` TPM), the control and cancer expression distributions overlap heavily. A Bayesian assessment combines the noisy observed difference with prior pathway plausibility and asks for the posterior probability that the true fold-change exceeds a biologically meaningful threshold (such as 1.5-fold), then updates that belief with external validation such as qRT-PCR or an independent cohort like TCGA.
+A p-value is the tail probability of observing data at least as extreme as the sample assuming the null hypothesis of zero difference holds—P(data as extreme or more extreme | H₀)—not the point likelihood and not the posterior probability that the gene is truly differentially expressed. With `n = 3` replicates per group, a 1.1-fold mean shift (`55 / 50`), and wide standard deviations (`±5` and `±8` TPM), the control and cancer expression distributions overlap heavily. A Bayesian assessment combines the noisy observed difference with prior pathway plausibility and asks for the posterior probability that the true fold-change exceeds a biologically meaningful threshold (such as 1.5-fold), then updates that belief with external validation such as qRT-PCR or an independent cohort like TCGA.
 
 </details>
 
 <details>
 <summary>3. High AlphaFold confidence (`pLDDT > 90`) disagreeing with a crystal structure</summary>
 
-AlphaFold outputs a single static MAP-like structure conditioned on structural priors learned from the Protein Data Bank—roughly 140,000 experimental structures available at AlphaFold 2's April 2018 training cutoff (and more than 200,000 entries today), heavily enriched for stable, crystallizable domains from well-studied organisms. Although pLDDT correlates closely with experimental accuracy in distribution ($r = 0.76$, median $\text{C}\alpha$ error 0.6 Å above 90; [Jumper et al., 2021](https://doi.org/10.1038/s41586-021-03819-2); [Terwilliger et al., 2023](https://doi.org/10.1038/s41592-023-02087-4)), high confidence remains conditional on the target resembling training folds and does not capture out-of-distribution contexts such as missing ligands or binding partners, post-translational modifications, fold-switching alternative conformations, crystal-packing shifts, or mutational destabilization ($\Delta\text{pLDDT}$ correlates poorly with $\Delta\Delta G$, $r = -0.17$; [Pak et al., 2023](https://doi.org/10.1371/journal.pone.0282689)). Whenever a biological target lies outside the training distribution or depends on cellular context, experimental verification remains essential.
+AlphaFold outputs a single static MAP-like structure conditioned on structural priors learned from the Protein Data Bank—roughly 140,000 experimental structures available at AlphaFold 2's April 2018 training cutoff (and more than 200,000 entries today), heavily enriched for stable, crystallizable domains from well-studied organisms. Although pLDDT correlates closely with experimental accuracy in distribution (*r* = 0.76, median Cα error 0.6 Å above 90; [Jumper et al., 2021](https://doi.org/10.1038/s41586-021-03819-2); [Terwilliger et al., 2023](https://doi.org/10.1038/s41592-023-02087-4)), high confidence remains conditional on the target resembling training folds and does not capture out-of-distribution contexts such as missing ligands or binding partners, post-translational modifications, fold-switching alternative conformations, crystal-packing shifts, or mutational destabilization (ΔpLDDT correlates poorly with ΔΔG, *r* = −0.17; [Pak et al., 2023](https://doi.org/10.1371/journal.pone.0282689)). Whenever a biological target lies outside the training distribution or depends on cellular context, experimental verification remains essential.
 
 </details>
 
