@@ -85,17 +85,16 @@ See how AI resolves cellular heterogeneity at single-cell resolution, powers sin
 
 ### For Self-Study
 
-1. Read each chapter sequentially—concepts build across parts
-2. Manipulate the **inline interactive widgets** and **concept animations** embedded in each section to build quantitative intuition
-3. Review the **Key Takeaways** and **Key Terms** at the end of every chapter
-4. Work through the **Discussion Questions** to test conceptual mastery
-5. Explore the **Further Reading** list for primary literature on topics that interest you
+- Read each chapter sequentially—concepts build across parts
+- Manipulate the **inline interactive widgets** and **concept animations** embedded in each section to build quantitative intuition
+- Use bold inline definitions on first appearance and consult the consolidated end-of-book [Glossary](glossary.md) for cross-chapter term lookup
+- Follow inline links to primary research articles and benchmarks embedded directly alongside the relevant concepts and case studies
 
 ### For Classroom Use
 
 - Each chapter is designed for 1–2 weeks of instruction
 - Inline interactive widgets work directly in live lectures or self-paced lab demonstrations
-- Discussion questions support seminar discussion and group problem-solving
+- Open scientific questions and methodological trade-offs woven into each chapter support seminar discussion and group problem-solving
 - Case studies provide ready-made topics for journal-club presentations
 
 ### Prerequisites
@@ -139,6 +138,10 @@ See how AI resolves cellular heterogeneity at single-cell resolution, powers sin
 * [Chapter 15: Introduction to Single-Cell Omics](chapters/chapter15.md)
 * [Chapter 16: Single-Cell Foundation Models](chapters/chapter16.md)
 * [Chapter 17: Toward Whole-Cell Modeling](chapters/chapter17.md)
+
+**Back Matter**
+
+* [Glossary](glossary.md)
 
 ---
 

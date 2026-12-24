@@ -28,3 +28,6 @@
 * [Chapter 15: Introduction to Single-Cell Omics](chapters/chapter15.md)
 * [Chapter 16: Single-Cell Foundation Models](chapters/chapter16.md)
 * [Chapter 17: Toward Whole-Cell Modeling](chapters/chapter17.md)
+
+## Back Matter
+* [Glossary](glossary.md)

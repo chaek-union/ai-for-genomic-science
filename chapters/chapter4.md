@@ -4,21 +4,9 @@ Three photographers stand before the same mountain valley at golden hour. The fi
 
 ---
 
-## Learning Objectives
-
-By the end of this chapter, you will be able to:
-
-- Explain why spatial motifs, time-series trajectories, and megabase-scale regulatory interactions demand specialized neural architectures.
-- Trace how convolutional filters, weight sharing, and max pooling detect position-independent motifs in DNA sequences.
-- Describe how recurrent hidden states process sequential trajectories and how LSTM gates prevent vanishing gradients across hundreds of bases.
-- Explain query-key-value self-attention and how Transformers integrate long-range enhancer-promoter dependencies.
-- Compare modern 2023–2026 U-Net hybrids (Borzoi, AlphaGenome), linear-time state-space and long-convolution models (Mamba, HyenaDNA, Caduceus, Evo 2), and multimodal genomic transformers to select an appropriate architecture for a biological problem.
-
----
-
 ## The Biological Challenge
 
-Biological measurements exhibit three structural regimes that break naive fully-connected layers. First, regulatory DNA, RNA, and proteins contain local spatial patterns—transcription factor binding sites, splice motifs, and structural domains—whose biological meaning stays invariant when shifted along a sequence, whereas a fully-connected layer assigns separate weights to every coordinate and loses spatial locality. Second, longitudinal gene expression, intracellular signaling pathways, and differentiation trajectories depend on temporal ordering, where expression at time `t` depends on events at `t − 1`, `t − 2`, and earlier. Third, gene regulation operates over long genomic distances: distal enhancers activate promoters tens to hundreds of kilobases away, alternative splicing integrates *cis*-elements separated by long introns, and 3D chromatin loops bring distant loci into physical proximity. Feeding a one-hot encoded 1,000-bp DNA window (`4,000` values) directly into a dense hidden layer explodes parameter counts into the millions, ignores positional adjacency and sequence order, and encourages memorizing fixed training coordinates while failing to learn reusable biological features. Specialized architectures bake sequence geometry directly into the model.
+Biological measurements exhibit three structural regimes that break naive fully-connected layers. First, regulatory DNA, RNA, and proteins contain local spatial patterns—transcription factor binding sites, splice motifs, and structural domains—whose biological meaning stays invariant when shifted along a sequence, whereas a fully-connected layer assigns separate weights to every coordinate and loses spatial locality. Second, longitudinal gene expression, intracellular signaling pathways, and differentiation trajectories depend on temporal ordering, where expression at time `t` depends on events at `t − 1`, `t − 2`, and earlier. Third, gene regulation operates over long genomic distances: distal enhancers activate promoters tens to hundreds of kilobases away, alternative splicing integrates *cis*-elements separated by long introns, and 3D chromatin loops bring distant loci into physical proximity. Feeding a one-hot encoded 1,000-bp DNA window (`4,000` values) directly into a dense hidden layer explodes parameter counts into the millions, ignores positional adjacency and sequence order, and encourages memorizing fixed training coordinates while failing to learn reusable biological features. Specialized architectures bake sequence geometry directly into the model ([Eraslan et al. 2019, Nature Reviews Genetics](https://doi.org/10.1038/s41576-019-0122-6); [Zou et al. 2019, Nature Genetics](https://doi.org/10.1038/s41588-018-0295-5)).
 
 ---
 
@@ -28,11 +16,13 @@ Biological measurements exhibit three structural regimes that break naive fully-
 
 ### Weight Sharing and Reusable Motif Detectors
 
-A binding motif such as `GATAAG` can function whether it occurs at position 10, position 150, or position 800 of a regulatory element. A convolutional neural network (CNN) learns a compact matrix of weights—a *filter* or *kernel*—and slides that identical filter across every position in the sequence (Figure 4-1(a)). This *weight sharing* cuts parameter count by orders of magnitude while letting a motif learned at one locus be recognized anywhere else in the genome.
+A binding motif such as `GATAAG` can function whether it occurs at position 10, position 150, or position 800 of a regulatory element. A **convolutional neural network (CNN)** learns a compact matrix of learnable weights—a **filter** or **kernel**—and slides that identical detector across every coordinate in the sequence (Figure 4-1(a)). This **weight sharing** preserves translation invariance and cuts parameter count by orders of magnitude: without it, a 1,000-bp window would require 1,000× as many position-specific filters, rapidly overfitting training coordinates and failing to recognize a motif at an unseen position.
 
 ### Convolution Mechanics
 
-For one-hot encoded DNA, an 8-bp convolutional filter holds an `8 × 4` table of learnable weights (one weight for each base `A`, `C`, `G`, `T` at each of the eight columns) plus a scalar bias `b`. At position 1 of the sequence `ATCGATAAGCCGTAGATAAGTCAC`, the filter sits over `ATCGATAA`, sums the eight weights picked by those bases, adds the bias (`−2.0`), and passes the result through ReLU (`max(0, score)`). Sliding one base at a time to position 2 (`TCGATAAG`), position 3 (`CGATAAGC`), position 4 (`GATAAGCC`), position 5 (`ATAAGCCG`), and onward produces a 1D *feature map* recording one activation score per starting coordinate:
+For one-hot encoded DNA, an 8-bp convolutional filter holds an `8 × 4` table of learnable weights (one weight for each base `A`, `C`, `G`, `T` at each of the eight columns) plus a scalar bias `b`. At position 1 of the sequence `ATCGATAAGCCGTAGATAAGTCAC`, the filter sits over `ATCGATAA`, sums the eight weights picked by those bases, adds the bias (`−2.0`), and passes the result through ReLU (`max(0, score)`). Sliding one base at a time to position 2 (`TCGATAAG`), position 3 (`CGATAAGC`), position 4 (`GATAAGCC`), position 5 (`ATAAGCCG`), and onward produces a 1D **feature map** recording one activation score per starting coordinate (Table 4-1).
+
+**Table 4-1. One-dimensional feature-map activations produced by sliding an 8-bp GATA filter along a DNA sequence.**
 
 | Filter start position | 8-bp DNA window | Activated feature-map score |
 |-----------------------|-----------------|-----------------------------|
@@ -55,7 +45,9 @@ One filter with 8 columns moves along 24 bases, and the first 14 are the sequenc
 
 ### GATA Motif Detection Example
 
-Indexing the first 12 bases explicitly shows the exact coordinates of the 6-nucleotide motif (`GATAAG` spans positions 4–9):
+Indexing the first 12 bases explicitly shows the exact coordinates of the 6-nucleotide motif (`GATAAG` spans positions 4–9; Table 4-2).
+
+**Table 4-2. Nucleotide coordinates of the 6-bp GATAAG motif within the 12-bp example sequence.**
 
 | Position | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
 |----------|---|---|---|---|---|---|---|---|---|----|----|----|
@@ -66,11 +58,11 @@ When the 8-bp filter begins at position 4 (covering `GATAAGCC`), its six motif c
 
 ### Multiple Filters, Max Pooling, and Hierarchical Layers
 
-Practical genomic CNNs run dozens or hundreds of filters in parallel within a single convolutional layer—allowing separate filters to specialize in `GATA`, `TATA`, `CCAAT`, `CTCF`, or CpG-rich patterns and generating one feature map per filter. Immediately after convolution and ReLU, *max pooling* summarizes local windows by retaining only the maximum activation within each bin, shortening the sequence representation and adding tolerance to small positional shifts: pooling `[0.0, 0.0, 0.0, 8.5, 0.0, 0.0]` with window size `2` yields `[0.0, 8.5, 0.0]`. Stacking multiple convolutional and pooling layers composes local motifs into higher-order syntax: Layer 1 filters match individual motifs, Layer 2 filters combine nearby motifs and spacing constraints (such as `GATA` paired with `CCAAT`), and deeper layers summarize full *cis*-regulatory modules while widening the effective sequence window seen by each neuron.
+Practical genomic CNNs run dozens or hundreds of filters in parallel within a single convolutional layer—allowing separate filters to specialize in `GATA`, `TATA`, `CCAAT`, `CTCF`, or CpG-rich patterns and generating one feature map per filter. Immediately after convolution and ReLU, **max pooling** summarizes local windows by retaining only the maximum activation within each bin, shortening the sequence representation and adding tolerance to small positional shifts: pooling `[0.0, 0.0, 0.0, 8.5, 0.0, 0.0]` with window size `2` yields `[0.0, 8.5, 0.0]`. Stacking multiple convolutional and pooling layers composes local motifs into higher-order syntax: Layer 1 filters match individual motifs, Layer 2 filters combine nearby motifs and spacing constraints (such as `GATA` paired with `CCAAT`), and deeper layers summarize full *cis*-regulatory modules while widening the effective sequence window seen by each neuron.
 
 ### Standard Genomic CNN Blueprint
 
-A typical two-layer 1D genomic CNN transforms a `1,000 × 4` one-hot DNA window through two convolution-plus-pooling blocks into a flattened feature vector feeding a dense prediction head. In Layer 1 with 128 filters of kernel width `8`, each filter uses `8 × 4 = 32` weights plus 1 bias, totaling `8 × 4 × 128 = 4,096` weights and 128 biases (`4,224` parameters) reused across all 1,000 positions—a tiny fraction of the `512,128` parameters a naive dense layer of 128 units over 4,000 inputs would demand. Inspect how changing filter count, kernel width, and pooling window reshapes every tensor and receptive field in the interactive architecture explorer below.
+A typical two-layer 1D genomic CNN transforms a `1,000 × 4` one-hot DNA window through two convolution-plus-pooling blocks into a flattened feature vector feeding a dense prediction head. In Layer 1 with 128 filters of kernel width `8`, each filter uses `8 × 4 = 32` weights plus 1 bias, totaling `8 × 4 × 128 = 4,096` weights and 128 biases (`4,224` parameters) reused across all 1,000 positions—a tiny fraction of the `512,128` parameters a naive dense layer of 128 units over 4,000 inputs would demand. Together, filter count, kernel width, and pooling window govern intermediate tensor dimensions, shared parameter counts, and the **receptive field**—the span of input sequence coordinates influencing a neuron's prediction.
 
 <iframe src="../assets/interactive/ch04-cnn-pipeline.html" title="Interactive 1,000-bp genomic 1D CNN architecture explorer" loading="lazy" style="display:block;width:100%;height:501px;margin:1.5em 0 1em;border:0">
 
@@ -78,7 +70,7 @@ A typical two-layer 1D genomic CNN transforms a `1,000 × 4` one-hot DNA window 
 
 </iframe>
 
-Click any block from `One-Hot DNA` to `Pool(2) → FC` and adjust filters, kernel width, or pooling window to see how weight sharing cuts Layer 1 parameters by more than 100-fold while progressively widening the receptive field.
+Tracing tensor shapes from `One-Hot DNA` through successive convolution and pooling stages (`Pool(2) → FC`) illustrates how weight sharing reduces Layer 1 parameter count by more than 100-fold relative to a dense layer while progressively widening the receptive field.
 
 > *Optional: The Math*
 >
@@ -108,11 +100,11 @@ CNNs excel on DNA, RNA, and protein motif detection, ChIP-seq peak prediction, s
 
 ### Temporal Dependencies in Sequential Data
 
-Suppose you want to predict a gene's expression at hour 24 from measurements collected at hours 0, 6, 12, and 18 (`[2.3, 4.1, 7.8, 6.2]`, true target `5.5`). Hour 24 depends on the full trajectory—whether expression climbed steadily and then peaked and declined—not solely on hour 18. Standard fixed-window CNNs inspect static slices without maintaining an evolving state across arbitrary horizons.
+Suppose you want to predict a gene's expression at hour 24 from measurements collected at hours 0, 6, 12, and 18 (`[2.3, 4.1, 7.8, 6.2]`, true target `5.5`). Hour 24 depends on the full trajectory—whether expression climbed steadily and then peaked and declined—not solely on hour 18. Standard fixed-window CNNs inspect static slices without maintaining an evolving state across arbitrary horizons, though on very short four-point trajectories a compact recurrent layer or classical regression model is still necessary to prevent overfitting.
 
 ### Hidden State and Recurrent State Updates
 
-A recurrent neural network (RNN) carries an internal *hidden state* vector `h(t)` forward across time steps, combining the current input `x(t)` with the previous state `h(t − 1)` using the same shared weight matrices at every step. Walking through `[2.3, 4.1, 7.8, 6.2]`, the hidden state absorbs `2.3` at hour 0, records an upward trend at hour 6 (`2.3 → 4.1`), registers continued ascent at hour 12 (`2.3 → 4.1 → 7.8`), and notes the peak-and-decline turn at hour 18 (`7.8 → 6.2`), producing a forecast near `5.5` for hour 24. Conceptually, updating `h(t)` with each incoming measurement mirrors sequential Bayesian updating from Chapter 2. Step through this unrolled four-point trajectory below and compare memory retention in a vanilla RNN versus an LSTM cell.
+A **recurrent neural network (RNN)** carries an evolving internal *hidden state* vector `h(t)` forward across ordered time steps, combining the current input `x(t)` with the previous state `h(t − 1)` using the same shared weight matrices at every step. Walking through `[2.3, 4.1, 7.8, 6.2]`, the hidden state absorbs `2.3` at hour 0, records an upward trend at hour 6 (`2.3 → 4.1`), registers continued ascent at hour 12 (`2.3 → 4.1 → 7.8`), and notes the peak-and-decline turn at hour 18 (`7.8 → 6.2`), producing a forecast near `5.5` for hour 24. Conceptually, updating `h(t)` with each incoming measurement mirrors sequential Bayesian updating from Chapter 2. Unrolling this four-point trajectory across time highlights how shared weights accumulate sequential context and where memory begins to decay in a vanilla RNN compared with an LSTM cell.
 
 <iframe src="../assets/interactive/ch04-rnn-unrolling.html" title="Interactive RNN hidden-state unrolling and long-range memory decay explorer" loading="lazy" style="display:block;width:100%;height:565px;margin:1.5em 0 1em;border:0">
 
@@ -120,7 +112,7 @@ A recurrent neural network (RNN) carries an internal *hidden state* vector `h(t)
 
 </iframe>
 
-Move the time-step slider from `t = 1` through `t = 4` to watch shared weights update `h(t)` across the rise-peak-decline curve, then toggle between `Vanilla RNN` and `LSTM Cell` to see why per-step decay (`0.8²⁰ = 1.2%`) erases long-range sequence memory unless gated.
+Across steps `t = 1` through `t = 4`, shared weights update `h(t)` along the rise-peak-decline trajectory; over longer sequences, however, repeated multiplicative per-step decay (`0.8²⁰ = 1.2%`) rapidly erases early signal in a vanilla RNN unless protected by gated memory in an LSTM cell.
 
 > *Optional: The Math*
 >
@@ -143,7 +135,7 @@ Repeated multiplication by the same recurrent weight matrix and `tanh` derivativ
 
 ### Gated Memory Control in LSTMs
 
-Long short-term memory (LSTM) networks resolve short-range forgetting by separating fast-changing active output (*hidden state* `h`) from a protected long-term memory track (*cell state* `C`) regulated by three learned sigmoid gates between `0` and `1` (Figure 4-1(b)):
+**Long short-term memory (LSTM)** networks resolve short-range forgetting by separating fast-changing active output (*hidden state* `h`) from a protected long-term memory track (*cell state* `C`) regulated by three learned sigmoid gates between `0` and `1` (Figure 4-1(b)):
 
 - The *forget gate* `f(t)` decides how much of the existing cell state to retain (`1` keeps memory intact; `0` erases it).
 - The *input gate* `i(t)` controls whether the current base or time point writes new information into the cell state (`0` blocks irrelevant inputs; `1` stores important events).
@@ -171,6 +163,8 @@ Consider scanning a pre-mRNA transcript to pair a 5′ splice donor (`GT`) at po
 - Positions 101–529 (intron): input gate closes (`input ≈ 0`) so uninformative intronic nucleotides do not overwrite memory, while the forget gate stays near 1 (`forget ≈ 0.999`). Across 430 bases, retaining `0.999` per step preserves `0.999⁴³⁰ ≈ 65%` of the stored `GT` signal (by contrast, a vanilla RNN decaying by `0.8` per base retains `0.8²⁰ ≈ 1.2%` after just 20 bases and effectively zero across 430 bases).
 - Position 530 (`AG` acceptor): cell state still holds ~65% of the `GT` donor cue from 430 nucleotides upstream; opening the input and output gates pairs `AG` with the remembered `GT` to call a functional splice acceptor.
 
+Analogous gated retention applies to longitudinal differentiation and immune-activation time courses, where an early cytokine pulse or transcription factor induction shapes downstream gene expression hours or days later across many intermediate time points.
+
 ### Gradient Flow Through the Cell State
 
 Because the cell state updates additively (`f(t) ⊙ C(t − 1) + ...`), when `f(t)` stays close to 1, backpropagated error signals travel backward from position 530 to position 100 along a nearly unimpeded path without shrinking to zero.
@@ -185,11 +179,11 @@ Both networks read the same gene, from the GT donor at position 100 to the AG ac
 
 ### Dilated Convolutional Alternative: SpliceAI
 
-Long-range splicing prediction does not require recurrence alone. SpliceAI ([Jaganathan et al. 2019, Cell](https://doi.org/10.1016/j.cell.2018.12.015)) predicts single-nucleotide (1 bp) splice donor and acceptor probabilities using 32 deep residual convolutional layers with progressively dilated kernels that expand its receptive field to 10,000 nucleotides (10 kb) of flanking sequence. By capturing distant exonic and intronic splicing enhancers in parallel across 10 kb, SpliceAI identifies cryptic splicing mutations lying far outside the canonical `GT–AG` dinucleotides.
+Long-range splicing prediction does not require recurrence alone. SpliceAI ([Jaganathan et al. 2019, Cell](https://doi.org/10.1016/j.cell.2018.12.015)) predicts single-nucleotide (1 bp) splice donor and acceptor probabilities using 32 deep residual layers built with progressively **dilated convolutions**—spacing filter weights across fixed gaps to expand the receptive field without increasing parameter count—across 10,000 nucleotides (10 kb) of flanking sequence. By capturing distant exonic and intronic splicing enhancers in parallel across 10 kb, SpliceAI identifies cryptic splicing mutations lying far outside the canonical `GT–AG` dinucleotides.
 
 ### Bidirectional LSTMs and Architectural Trade-Offs
 
-Many molecular sequences depend on both upstream and downstream context—for instance, predicting an amino acid's secondary structure depends on residues on both sides. A bidirectional LSTM runs one recurrent pass left-to-right and a second pass right-to-left, concatenating both hidden states at every position. RNNs and LSTMs fit sequential time series, variable-length trajectories, and medium-range sequences up to several hundred steps, yet their strictly serial step-by-step computation limits GPU parallelization and still degrades over multi-kilobase spans.
+Many molecular sequences depend on both upstream and downstream context: predicting an amino acid's alpha-helix or beta-sheet propensity depends on both N-terminal and C-terminal neighbors, and splice-site or polyadenylation recognition integrates upstream exonic signals with downstream intronic elements. A **bidirectional LSTM** runs one recurrent pass left-to-right and a second pass right-to-left, concatenating both hidden states at every position to combine upstream and downstream sequence context. RNNs and LSTMs fit sequential time series, variable-length trajectories, and medium-range sequences up to several hundred steps, yet their strictly serial step-by-step computation limits GPU parallelization and still degrades over multi-kilobase spans.
 
 ---
 
@@ -199,7 +193,7 @@ Many molecular sequences depend on both upstream and downstream context—for in
 
 ### Limitations of Serial Recurrence
 
-Even gated LSTMs encounter three structural constraints on genome-scale inputs: processing 1,000 positions demands 1,000 serial steps that leave parallel GPU hardware under-used; memory still dilutes across thousands of nucleotides; and recurrent hidden states mix past signals into a single vector without explicit pairwise relevance weights between distant loci. Transformers remove recurrence altogether through *self-attention* (Figure 4-1(c)).
+Even gated LSTMs encounter three structural constraints on genome-scale inputs: processing 1,000 positions demands 1,000 serial steps that leave parallel GPU hardware under-used; memory still dilutes across thousands of nucleotides; and recurrent hidden states mix past signals into a single vector without explicit pairwise relevance weights between distant loci. Transformers ([Vaswani et al. 2017, NeurIPS](https://arxiv.org/abs/1706.03762)) remove recurrence altogether through **self-attention**—a mechanism computing normalized pairwise relevance weights (`softmax(QKᵀ / √d)`) across all sequence positions simultaneously (Figure 4-1(c)).
 
 ### Query-Key-Value Attention Computation
 
@@ -217,7 +211,7 @@ Self-attention lets every position attend to all other positions simultaneously 
 >
 > Dividing by `√d` keeps dot products well scaled so `softmax` gradients do not saturate.
 
-Compare how a 1D CNN, a dilated CNN, an RNN, an LSTM, a Transformer, and a selective state-space model each attend across this exact 1,000-bp locus in the interactive receptive-field explorer below.
+Across this 1,000-bp locus, six major architecture families—1D CNN, dilated CNN, vanilla RNN, LSTM, Transformer, and selective state-space model—exhibit distinct receptive fields and information-routing patterns.
 
 <iframe src="../assets/interactive/ch04-receptive-field.html" title="Interactive receptive field and self-attention span explorer across genomic architectures" loading="lazy" style="display:block;width:100%;height:592px;margin:1.5em 0 1em;border:0">
 
@@ -225,15 +219,15 @@ Compare how a 1D CNN, a dilated CNN, an RNN, an LSTM, a Transformer, and a selec
 
 </iframe>
 
-With the query parked at the 800-bp promoter, switch across all six architecture families to contrast local CNN windows, sparse dilated spans, decaying serial recurrence, normalized `0.70 / 0.05 / 0.25` Transformer self-attention, and linear-time selective state-space retention.
+Anchored at the 800-bp promoter query, these six architecture families contrast local CNN windows, sparse dilated spans, decaying serial recurrence, normalized `0.70 / 0.05 / 0.25` Transformer self-attention, and linear-time selective state-space retention across the identical sequence.
 
 ### Attention Visualization and Multi-Head Attention
 
-Inspecting learned attention weights reveals which distal coordinates contribute most strongly to a locus—such as observing a `0.70` weight from the promoter at position 800 onto the enhancer at position 500 (with all weights across the window summing to `1.0`). Because regulatory DNA encodes multiple simultaneous relationships—enhancer-promoter pairing, transcription factor co-binding, splice-site pairing, and chromatin loop anchors—Transformers deploy *multi-head attention*, running several independent query-key-value heads in parallel so each head can specialize in a distinct genomic dependency while training fully in parallel on GPUs.
+Inspecting learned attention weights reveals which distal coordinates contribute most strongly to a locus—such as observing a `0.70` weight from the promoter at position 800 onto the enhancer at position 500 (with all weights across the window summing to `1.0`). Because regulatory DNA encodes multiple simultaneous relationships—enhancer-promoter pairing, transcription factor co-binding, splice-site pairing, and chromatin loop anchors—Transformers deploy **multi-head attention**, running parallel attention heads so each head can specialize in a distinct biological dependency while training fully in parallel on GPUs.
 
 ### Enformer as a Genomic Transformer
 
-Enformer paired convolutional downsampling with Transformer self-attention to predict regulatory activity across long genomic spans ([Avsec et al. 2021, Nature Methods](https://doi.org/10.1038/s41592-021-01252-x)). Taking 196,608 bp (~197 kb) of DNA sequence, Enformer compresses the sequence via convolutional blocks, propagates long-range interactions through Transformer layers (achieving a receptive field up to roughly 100 kb from a transcription start site), and predicts 896 bins at 128-bp resolution spanning the central 114,688 bp across 5,313 human and 1,643 mouse functional genomic tracks—covering CAGE gene expression, DNase/ATAC chromatin accessibility, transcription factor binding, and histone modifications. By attending to distal enhancers tens of kilobases away, Enformer improved enhancer-gene prioritization in agreement with CRISPRi and chromatin contact benchmarks, though attention weights remain computational hypotheses that still require direct physical 3D contact validation.
+Enformer paired convolutional downsampling with Transformer self-attention to predict regulatory activity across long genomic spans ([Avsec et al. 2021, Nature Methods](https://doi.org/10.1038/s41592-021-01252-x)). Taking 196,608 bp (~197 kb) of DNA sequence, pure nucleotide-level self-attention would build an `L × L` matrix of nearly 40 billion entries per head, exceeding practical GPU memory. Enformer's convolutional encoder stem first extracts local motif features and downsamples sequence length 128-fold into ~1,536 bins of 128 bp—cutting attention cost by more than 16,000×—before propagating long-range interactions through Transformer layers (achieving a receptive field up to roughly 100 kb from a transcription start site) and predicting 896 bins at 128-bp resolution spanning the central 114,688 bp across 5,313 human and 1,643 mouse functional genomic tracks covering CAGE gene expression, DNase/ATAC chromatin accessibility, transcription factor binding, and histone modifications. By attending to distal enhancers tens of kilobases away, Enformer improved enhancer-gene prioritization in agreement with CRISPRi and chromatin contact benchmarks. Even so, strong attention linking a promoter to a distal locus (such as a candidate enhancer 49 kb away) remains a computational hypothesis requiring direct experimental validation through CRISPRi silencing or CRISPR deletion followed by RNA-seq or qRT-PCR, paired with Hi-C, Micro-C, or Capture-C to test physical 3D chromatin proximity.
 
 Subsequent evaluations exposed an important boundary for sequence-to-expression Transformers. Although Enformer accurately ranks expression differences across distinct genes (Spearman `0.57` on reference sequences and `0.55` on personalized genomes), its correlation across different human individuals for the same gene centers near zero and frequently predicts the wrong direction of effect ([Huang et al. 2023, Nature Genetics](https://doi.org/10.1038/s41588-023-01574-w)). Training primarily on single reference genomes with limited variation per locus leaves models strong at cross-gene regulatory grammar yet weak on subtle personal-genome expression quantitative trait locus (eQTL) effects.
 
@@ -249,17 +243,17 @@ Since 2021, genomic deep learning has moved beyond Enformer along three compleme
 
 ### U-Net and Transformer Multi-Resolution Hybrids
 
-Enformer's 128-bp output bins blur base-resolution events such as splice junctions and narrow transcription factor footprints. Borzoi addressed this limit by combining Enformer-style convolutional downsampling and 8 Transformer attention blocks with a U-Net upsampling decoder and skip connections, expanding input context to 524 kb at 32-bp resolution to predict cell-type-specific RNA-seq coverage directly from DNA (held-out gene-level Pearson `R = 0.87`; [Linder et al. 2025, Nature Genetics](https://doi.org/10.1038/s41588-024-02053-6)). AlphaGenome pushed this U-Net-plus-Transformer design to single-base resolution across 1 Mb (capturing 99%, or 465 of 471, validated enhancer-gene pairs): a convolutional U-Net encoder feeds a 128-bp Transformer tower paired with 2D chromatin-contact representations, and a U-Net decoder restores 1-bp predictions across 5,930 human and 1,128 mouse tracks spanning 11 functional modalities, achieving top accuracy on 22 of 24 track tasks and 25 of 26 variant-effect benchmarks (+14.7% over Borzoi on cell-type-specific expression log fold-change and +25.5% on eQTL sign accuracy; [Avsec et al. 2026, Nature](https://doi.org/10.1038/s41586-025-10014-0)).
+Enformer's 128-bp output bins blur base-resolution events such as splice junctions and narrow transcription factor footprints. Borzoi addressed this limit with a **U-Net hybrid**—an encoder-decoder architecture using skip connections to combine wide global context with fine spatial resolution—pairing Enformer-style convolutional downsampling and 8 Transformer attention blocks with a U-Net upsampling decoder, expanding input context to 524 kb at 32-bp resolution to predict cell-type-specific RNA-seq coverage directly from DNA (held-out gene-level Pearson `R = 0.87`; [Linder et al. 2025, Nature Genetics](https://doi.org/10.1038/s41588-024-02053-6)). AlphaGenome pushed this U-Net-plus-Transformer design to single-base resolution across 1 Mb (capturing 99%, or 465 of 471, validated enhancer-gene pairs): a convolutional U-Net encoder feeds a 128-bp Transformer tower paired with 2D chromatin-contact representations, and a U-Net decoder restores 1-bp predictions across 5,930 human and 1,128 mouse tracks spanning 11 functional modalities, achieving top accuracy on 22 of 24 track tasks and 25 of 26 variant-effect benchmarks (+14.7% over Borzoi on cell-type-specific expression log fold-change and +25.5% on eQTL sign accuracy; [Avsec et al. 2026, Nature](https://doi.org/10.1038/s41586-025-10014-0)).
 
 ### Sub-Quadratic Long-Context Models: State Spaces and Long Convolutions
 
-To read 1 million single-nucleotide tokens directly without the quadratic `O(L²)` cost of dense self-attention, newer sequence backbones replace or interleave attention with linear-time or sub-quadratic operators. Mamba introduced selective state-space models (SSMs) whose input-dependent parameters (`Δ, B, C`) generalize recurrent gating while scaling linearly (`O(L)`) to 1-million-token DNA contexts ([Gu & Dao 2023, arXiv](https://doi.org/10.48550/arxiv.2312.00752)). HyenaDNA used implicit long convolutions to reach 1 million single-nucleotide tokens, running 160× faster than a Transformer at that context length ([Nguyen et al. 2023, NeurIPS](https://doi.org/10.52202/075280-1872)). Caduceus extended Mamba into bidirectional selective state-space layers (BiMamba / MambaDNA, scaling up to 131 kb single-nucleotide context) built with explicit reverse-complement equivariance so double-stranded DNA symmetry is guaranteed by the architecture itself ([Schiff et al. 2024, ICML](https://arxiv.org/abs/2403.03234)). Combining local convolutional hybrids with sparse attention at genome scale, Evo (7B StripedHyena, 131 kb single-nucleotide context; [Nguyen et al. 2024, Science](https://doi.org/10.1126/science.ado9336)) and Evo 2 (7B and 40B StripedHyena 2 models pretrained on 9 trillion base pairs across all domains of life with 1-million-token context, running up to 3× faster than optimized Transformers at 40B/1M scale; [Brixi et al. 2026, Nature](https://doi.org/10.1038/s41586-026-10176-5)) demonstrated whole-genome sequence modeling and generative design.
+To read 1 million single-nucleotide tokens directly without the quadratic `O(L²)` cost of dense self-attention, newer sequence backbones replace or interleave attention with linear-time or sub-quadratic operators. Mamba introduced **selective state-space models (SSMs)**—input-gated linear-time sequence architectures whose input-dependent parameters (`Δ, B, C`) generalize recurrent gating while scaling linearly (`O(L)`) to 1-million-token DNA contexts ([Gu & Dao 2023, arXiv](https://doi.org/10.48550/arxiv.2312.00752)). HyenaDNA used implicit long convolutions to reach 1 million single-nucleotide tokens, running 160× faster than a Transformer at that context length ([Nguyen et al. 2023, NeurIPS](https://doi.org/10.52202/075280-1872)). Caduceus extended Mamba into bidirectional selective state-space layers (BiMamba / MambaDNA, scaling up to 131 kb single-nucleotide context) built with explicit reverse-complement equivariance so double-stranded DNA symmetry is guaranteed by the architecture itself ([Schiff et al. 2024, ICML](https://arxiv.org/abs/2403.03234)). Combining local convolutional hybrids with sparse attention at genome scale, Evo (7B StripedHyena, 131 kb single-nucleotide context; [Nguyen et al. 2024, Science](https://doi.org/10.1126/science.ado9336)) and Evo 2 (7B and 40B StripedHyena 2 models pretrained on 9 trillion base pairs across all domains of life with 1-million-token context, running up to 3× faster than optimized Transformers at 40B/1M scale; [Brixi et al. 2026, Nature](https://doi.org/10.1038/s41586-026-10176-5)) demonstrated whole-genome sequence modeling and generative design.
 
 ### Multimodal Genomic Foundation Models
 
-A third wave fuses DNA sequence with transcriptomics, epigenomics, histology imaging, and biomedical text. A recent survey cataloged 91 genomic transformers—41 unimodal and 50 multimodal spanning extended-unimodal, joint multi-omics, and omics-plus-imaging or text tiers ([Khan et al. 2025, Nature Methods](https://doi.org/10.1038/s41592-025-02918-6))—while community frameworks position multimodal foundation models inside iterative lab-in-the-loop discovery cycles connecting sequence, cellular state, and perturbation outcomes ([Cui et al. 2025, Nature](https://doi.org/10.1038/s41586-025-08710-y)).
+A third wave fuses DNA sequence with transcriptomics, epigenomics, histology imaging, and biomedical text. A recent survey cataloged 91 genomic transformers—41 unimodal and 50 multimodal spanning extended-unimodal, joint multi-omics, and omics-plus-imaging or text tiers ([Khan et al. 2025, Nature Methods](https://doi.org/10.1038/s41592-025-02918-6))—while community roadmaps position multimodal foundation models inside iterative lab-in-the-loop discovery cycles connecting sequence, cellular state, and perturbation outcomes ([Cui et al. 2025, Nature](https://doi.org/10.1038/s41586-025-08710-y)).
 
-![Structural blueprints comparing CNN, bidirectional LSTM, Transformer, and multi-resolution hybrid genomic architectures](../assets/figures/chapter4_figure1_architecture_blueprints.png)
+![Structural blueprints comparing CNN, bidirectional LSTM, Transformer, and multi-resolution hybrid genomic architectures](../assets/figures/ch04_fig01_architecture_blueprints.png)
 
 **Figure 4-1. Structural comparison of four genomic deep-learning architectures.** (a) 1D convolutional neural network scanning an 8-bp shared kernel (`GATAAGCC`) across DNA (`ATCGATAAGCCG`) followed by max pooling to produce local motif feature maps (`O(L·k)`). (b) Bidirectional LSTM linking 5′ donor and 3′ acceptor signals across an intron through forward/reverse hidden states and a gated cell-state highway (`O(L)` serial). (c) Transformer self-attention computing normalized pairwise weights (`0.70` enhancer–promoter, `0.05` coding–promoter, `0.25` background; exact sum `1.00`) across distal regulatory elements (`O(L²)`). (d) Modern 131 kb–1 Mb multi-resolution U-Net + Transformer hybrids (Borzoi, AlphaGenome) and sub-quadratic Selective SSM (Mamba, Caduceus) and long-convolution Hyena (HyenaDNA, Evo, Evo 2) backbones.
 
@@ -269,7 +263,9 @@ A third wave fuses DNA sequence with transcriptomics, epigenomics, histology ima
 
 ### Decision Criteria
 
-Matching an architecture to a biological problem depends on four properties: data geometry (local sequence motifs favor CNNs, temporal ordering favors RNNs/LSTMs, distal pairwise dependencies favor Transformers, megabase single-base context favors U-Net hybrids or SSM/long-convolution models, and unstructured tabular features favor fully-connected layers or tree ensembles), interaction range (<50 bp vs 50–500 steps vs 10 kb–1 Mb; Figure 4-2), training sample size (compact CNNs or LSTMs generalize better below ~10,000 examples, whereas Transformers demand large corpora), and interpretability needs (motif filters and simplex-corrected saliency for CNNs; attention maps and perturbation probes for Transformers).
+Matching an architecture to a biological problem depends on four properties: data geometry (local sequence motifs favor CNNs, temporal ordering favors RNNs/LSTMs, distal pairwise dependencies favor Transformers, megabase single-base context favors U-Net hybrids or SSM/long-convolution models, and unstructured tabular features favor fully-connected layers or tree ensembles), interaction range (<50 bp vs 50–500 steps vs 10 kb–1 Mb; Figure 4-2), training sample size (compact CNNs or LSTMs generalize better below ~10,000 examples, whereas Transformers demand large corpora), and interpretability needs (motif filters and simplex-corrected saliency for CNNs; attention maps and perturbation probes for Transformers), mapping common genomic problems to well-matched architectural families (Table 4-3).
+
+**Table 4-3. Recommended neural network architectures matched to representative genomic tasks.**
 
 | Genomic task | Recommended architecture | Primary rationale |
 |--------------|--------------------------|-------------------|
@@ -282,107 +278,10 @@ Matching an architecture to a biological problem depends on four properties: dat
 | Cellular microscopy segmentation | 2D CNN (U-Net) | Multi-scale spatial image hierarchies |
 | Protein residue contact and macromolecular modeling | Attention / Pairformer + Diffusion (AlphaFold 2/3) | All-pairs long-range 3D geometric interactions |
 
-![Input context length versus output resolution across ten genomic sequence models from 2015 to 2026](../assets/figures/chapter4_figure2_context_resolution.png)
+![Input context length versus output resolution across ten genomic sequence models from 2015 to 2026](../assets/figures/ch04_fig02_context_resolution.png)
 
 **Figure 4-2. Quantitative landscape of input context length versus output resolution across ten genomic sequence models (2015–2026).** Models are plotted at exact log-scale coordinates without jitter (co-located models at `131 kb, 1 bp` and `1 Mb, 1 bp` are distinguished by concentric architecture-family markers and direct leader lines) against regulatory regimes spanning `<1 kb` local motifs, `10 kb` intronic splice flanks, and `100 kb–1 Mb` enhancer–promoter spans (where 99%, or 465/471, of experimentally validated enhancer–promoter pairs reside).
 
 ### Hybrid Architectures and Parsimony
 
-Hybrid designs dominate modern genomics because each module solves a distinct scale bottleneck: convolutional stems extract local motifs and downsample sequence length so quadratic attention becomes tractable across 197 kb to 1 Mb, while U-Net skip connections or selective state-space layers recover single-nucleotide precision (Figure 4-2). In practice, starting with a compact baseline CNN or LSTM before scaling to a Transformer or hybrid model avoids overfitting and unnecessary compute cost whenever local context suffices.
-
----
-
-## Key Takeaways
-
-- Architectural choice encodes inductive bias about biological structure, matching model receptive fields to local motifs, sequential trajectories, or megabase regulatory spans (Figure 4-1).
-- Convolutional layers share compact filter weights across coordinates to detect motifs efficiently (DeepSEA: 919 chromatin profiles across 690 TF, 125 DHS, and 104 histone tracks), while dilated residual CNNs (SpliceAI: 32 layers across 10 kb) and gated LSTMs (`forget ≈ 0.999` across a 430-nt intron) bridge medium-range spans where vanilla RNNs suffer vanishing gradients.
-- Transformers replace serial processing with parallel query-key-value self-attention summing to `1.0`, enabling Enformer (196,608 bp, 5,313 human and 1,643 mouse tracks) to link distal enhancers across ~100 kb—though cross-individual personal-genome variation remains challenging.
-- Modern 2023–2026 designs combine convolutional encoders, attention, and skip connections (Borzoi at 524 kb / 32 bp; AlphaGenome at 1 Mb / 1 bp) or deploy linear-time selective state-space and long-convolution operators (Mamba, HyenaDNA, Caduceus, Evo, Evo 2) to scale to 1 Mb at single-nucleotide resolution (Figure 4-2).
-
----
-
-## Key Terms
-
-| Term | Definition |
-|------|------------|
-| Convolutional neural network (CNN) | Architecture sliding shared local weight filters across sequences or images to detect position-independent patterns |
-| Filter / Kernel | Small matrix of learnable weights scanned across an input sequence |
-| Weight Sharing | Reusing identical filter parameters at every coordinate to preserve translation invariance and cut parameter count |
-| Feature Map | Output vector recording filter activation scores across sequence positions |
-| Max Pooling | Local downsampling retaining the strongest activation within each window |
-| Dilated Convolution | Convolution spacing filter weights across gaps to expand receptive field without increasing parameters |
-| Recurrent Neural Network (RNN) | Sequential network carrying an evolving hidden state across ordered steps |
-| Long Short-Term Memory (LSTM) | Gated recurrent architecture using forget, input, and output gates to preserve long-range cell-state memory |
-| Bidirectional LSTM | Paired forward and backward recurrent layers combining upstream and downstream sequence context |
-| Self-Attention | Mechanism computing normalized pairwise relevance weights (`softmax(QKᵀ / √d)`) across all sequence positions simultaneously |
-| Multi-Head Attention | Parallel attention heads learning distinct biological relationships simultaneously |
-| U-Net Hybrid | Encoder-decoder architecture with skip connections combining wide global context with fine spatial resolution |
-| Selective State-Space Model (SSM) | Input-gated linear-time sequence architecture (such as Mamba and Caduceus) avoiding quadratic attention cost |
-| Receptive Field | Span of input sequence coordinates influencing a model's prediction at a target position |
-
----
-
-## Discussion Questions
-
-1. Which neural architecture best fits 500-bp enhancer classification driven by 8–15 bp motifs within 100-bp windows?
-
-**Answer**: A 1D CNN is the best primary choice. The discriminative signals are short local motifs (8–15 bp) combined within 100-bp modules, which match the inductive bias of stacked convolutional layers and pooling directly. Weight sharing lets the CNN learn reusable motif filters with far fewer parameters and less training data than a Transformer while avoiding the serial training overhead of an LSTM.
-
-2. Why is weight sharing essential for motif detection compared with learning separate position-specific filters?
-
-**Answer**: Weight sharing applies the exact same motif filter at every sequence coordinate, guaranteeing translation invariance (a `GATAAG` site at position 4 or position 15 triggers the same detector) and slashing parameter count. If every coordinate learned its own independent filter, a 1,000-bp window would require 1,000× as many filter parameters, could not recognize a motif at a coordinate unseen during training, and would overfit training positions rapidly.
-
-3. Give two biological examples that require long-term gated sequence memory.
-
-**Answer**: Two concrete examples are pre-mRNA splicing—where pairing a 5′ donor (`GT`) with a 3′ acceptor (`AG`) requires retaining donor identity across introns hundreds of nucleotides long—and longitudinal cellular differentiation or immune activation time courses, where an early cytokine pulse or transcription factor induction shapes downstream gene expression hours or days later across many intermediate time points.
-
-4. A genomic Transformer assigns strong attention between a promoter at position 1,000 and a locus at position 50,000. How should you interpret and validate that signal biologically?
-
-**Answer**: Strong attention linking a promoter at position 1,000 to a locus 49 kb away suggests a candidate distal enhancer-promoter regulatory relationship (or a chromatin loop anchor mediating regulatory contact). Because attention weights are computational hypotheses that cannot by themselves prove physical contact or causation, validating the link requires perturbation and physical-contact assays—such as CRISPRi silencing or CRISPR deletion of the candidate enhancer at position 50,000 followed by RNA-seq or qRT-PCR of the target gene, alongside Hi-C, Micro-C, or Capture-C to test physical proximity.
-
-5. Compare three candidate models—Model A (CNN: 95%, 2 hr), Model B (LSTM: 96%, 12 hr), and Model C (Transformer: 97%, 5 hr, 10× training data)—under limited data, limited compute, or peak-accuracy constraints.
-
-**Answer**: (a) With limited training data, select Model A (CNN) or Model B (LSTM), because the Transformer requires 10× more data and would overfit severely; CNN is safest if samples are very scarce. (b) With limited compute time, select Model A (CNN, 2 hours, fastest turnaround and only 1–2 percentage points behind). (c) When abundant data and compute are available and peak accuracy is the top priority, select Model C (Transformer, 97% accuracy in 5 hours).
-
-6. Why does Enformer place a convolutional encoder stem before its Transformer layers?
-
-**Answer**: Pure nucleotide-level self-attention over 196,608 bp would construct an `L × L` attention matrix with nearly 40 billion entries per head, exceeding practical GPU memory. Enformer's convolutional encoder first extracts local motif features and downsamples sequence length 128-fold into ~1,536 bins of 128 bp, reducing attention cost by more than 16,000× while preserving rich local sequence representations for global Transformer integration.
-
-7. In what biological situations is bidirectional sequence context required?
-
-**Answer**: Bidirectional context is needed whenever functional elements depend on sequence on both sides of a coordinate instead of strictly past history. Examples include protein secondary-structure prediction (where alpha-helix or beta-sheet propensity at residue `i` depends on both N-terminal and C-terminal neighbors) and splice-site or polyadenylation recognition (which integrates both upstream exonic enhancers and downstream intronic elements).
-
-8. Compare CNN versus LSTM for 24-hour gene expression forecasting from four time points (0, 6, 12, and 18 hours).
-
-**Answer**: A CNN over just four irregularly or coarsely spaced time points treats local pairs with rigid translation-invariant kernels and cannot easily generalize across variable-length time series or track cumulative state trajectories from hour 0 through hour 18. An LSTM naturally processes ordered sequential measurements one step at a time while accumulating trajectory direction (rise, peak, decline) in its state, though with only four time points a very compact recurrent layer—or even a simple classical regression model—is needed to avoid overfitting.
-
----
-
-## Further Reading
-
-### Foundational and Modern Papers
-
-- Zhou, J. & Troyanskaya, O. G. (2015). Predicting effects of noncoding variants with deep learning-based sequence model. *Nature Methods* 12, 931–934. [DOI: 10.1038/nmeth.3547](https://doi.org/10.1038/nmeth.3547)
-- Vaswani et al. (2017). Attention is all you need. *NeurIPS 2017*. [arXiv:1706.03762](https://arxiv.org/abs/1706.03762)
-- Jaganathan et al. (2019). Predicting splicing from primary sequence with deep learning. *Cell* 176, 535–548. [DOI: 10.1016/j.cell.2018.12.015](https://doi.org/10.1016/j.cell.2018.12.015)
-- Avsec et al. (2021). Effective gene expression prediction from sequence by integrating long-range interactions. *Nature Methods* 18, 1196–1203. [DOI: 10.1038/s41592-021-01252-x](https://doi.org/10.1038/s41592-021-01252-x)
-- Gu, A. & Dao, T. (2023). Mamba: Linear-time sequence modeling with selective state spaces. *arXiv* (preprint). [DOI: 10.48550/arxiv.2312.00752](https://doi.org/10.48550/arxiv.2312.00752)
-- Huang et al. (2023). Personal transcriptome variation is poorly explained by current genomic deep learning models. *Nature Genetics* 55, 2056–2059. [DOI: 10.1038/s41588-023-01574-w](https://doi.org/10.1038/s41588-023-01574-w)
-- Nguyen et al. (2023). HyenaDNA: Long-range genomic sequence modeling at single nucleotide resolution. *NeurIPS 2023*. [DOI: 10.52202/075280-1872](https://doi.org/10.52202/075280-1872)
-- Nguyen et al. (2024). Sequence modeling and design from molecular to genome scale with Evo. *Science* 386, eado9336. [DOI: 10.1126/science.ado9336](https://doi.org/10.1126/science.ado9336)
-- Schiff et al. (2024). Caduceus: Bi-directional equivariant long-range DNA sequence modeling. *ICML 2024*. [arXiv:2403.03234](https://arxiv.org/abs/2403.03234)
-- Linder, J., Srivastava, D., Yuan, H., Agarwal, V. & Kelley, D. R. (2025). Predicting RNA-seq coverage from DNA sequence as a unifying model of gene regulation. *Nature Genetics* 57, 949–961. [DOI: 10.1038/s41588-024-02053-6](https://doi.org/10.1038/s41588-024-02053-6)
-- Avsec et al. (2026). Advancing regulatory variant effect prediction with AlphaGenome. *Nature*. [DOI: 10.1038/s41586-025-10014-0](https://doi.org/10.1038/s41586-025-10014-0)
-- Brixi et al. (2026). Genome modeling and design across all domains of life with Evo 2. *Nature*. [DOI: 10.1038/s41586-026-10176-5](https://doi.org/10.1038/s41586-026-10176-5)
-
-### Reviews and Surveys
-
-- Eraslan et al. (2019). Deep learning: new computational modeling techniques for genomics. *Nature Reviews Genetics* 20, 389–403. [DOI: 10.1038/s41576-019-0122-6](https://doi.org/10.1038/s41576-019-0122-6)
-- Zou et al. (2019). A primer on deep learning in genomics. *Nature Genetics* 51, 12–18. [DOI: 10.1038/s41588-018-0295-5](https://doi.org/10.1038/s41588-018-0295-5)
-- Cui et al. (2025). Multimodal foundation models for molecular and cellular biology. *Nature*. [DOI: 10.1038/s41586-025-08710-y](https://doi.org/10.1038/s41586-025-08710-y)
-- Khan et al. (2025). Multimodal foundation transformer models for genomics. *Nature Methods*. [DOI: 10.1038/s41592-025-02918-6](https://doi.org/10.1038/s41592-025-02918-6)
-
-### Online Tutorials
-
-- The Illustrated Transformer by Jay Alammar: [http://jalammar.github.io/illustrated-transformer/](http://jalammar.github.io/illustrated-transformer/)
-- Distill.pub: Attention and Augmented RNNs: [https://distill.pub/2016/augmented-rnns/](https://distill.pub/2016/augmented-rnns/)
+Hybrid designs dominate modern genomics because each module solves a distinct scale bottleneck: convolutional stems extract local motifs with shared weights (as in DeepSEA across 919 chromatin profiles) and downsample sequence length so quadratic self-attention becomes tractable across 197 kb to 1 Mb, dilated residual blocks (SpliceAI across 10 kb) and gated LSTMs bridge medium-range intronic and temporal spans where vanilla RNNs lose gradient signal, and U-Net skip connections (Borzoi at 524 kb / 32 bp; AlphaGenome at 1 Mb / 1 bp) or linear-time selective state-space and long-convolution operators (Mamba, HyenaDNA, Caduceus, Evo, Evo 2) restore single-nucleotide precision across megabase contexts (Figures 4-1 and 4-2). Because every architecture encodes a specific inductive bias about biological structure—and because larger models remain vulnerable to overfitting on scarce datasets and to personal-genome eQTL limits—starting with a compact baseline CNN or LSTM before scaling to a Transformer or hybrid model balances accuracy, compute budget, and biological interpretability (Table 4-3).
