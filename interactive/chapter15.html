@@ -70,8 +70,8 @@ select.gene-select:focus{border-color:var(--gold)}
   <div class="section-label t" data-ko="Bulk vs 단일세포 해상도" data-en="Bulk vs Single-Cell Resolution"></div>
   <h2 class="section-title t" data-ko="평균이 숨기는 세포 이질성" data-en="Cellular Heterogeneity Hidden by Averaging"></h2>
   <p class="section-body t"
-     data-ko="Bulk RNA-seq은 수백만 세포를 하나의 평균값으로 요약합니다. Gene X의 평균이 50 TPM처럼 보여도 실제로는 전혀 다른 세포 집단들이 섞여 있습니다. 세포 유형 수 슬라이더를 조절해 평균이 얼마나 많은 정보를 숨기는지 확인하세요."
-     data-en="Bulk RNA-seq collapses millions of cells into a single average. Gene X reads ~50 TPM on average — but multiple distinct cell populations are hidden. Adjust the cell type slider to see how averaging obscures more and more biological reality.">
+     data-ko="Bulk RNA-seq은 수백만 세포를 하나의 평균값으로 요약합니다. Gene X의 평균이 50 CP10k(10,000 UMI당 카운트)처럼 보여도 실제로는 전혀 다른 세포 집단들이 섞여 있습니다. 세포 유형 수 슬라이더를 조절해 평균이 얼마나 많은 정보를 숨기는지 확인하세요."
+     data-en="Bulk RNA-seq collapses millions of cells into a single average. Gene X reads ~50 CP10k (counts per 10,000 UMIs) on average — yet multiple distinct cell populations are hidden underneath. Adjust the cell type slider to see how averaging obscures biological reality.">
   </p>
   <div class="view-toggle">
     <button class="view-btn active" id="btn-bulk" onclick="setScMode('bulk')">
@@ -82,8 +82,7 @@ select.gene-select:focus{border-color:var(--gold)}
     </button>
   </div>
   <div class="slider-wrap">
-    <label class="t" data-ko="세포 유형 수: <span id='ntype-val'>2</span>가지" data-en="Number of cell types: <span id='ntype-val'>2</span>">
-      <span class="t" data-ko="세포 유형 수:" data-en="Number of cell types:"></span>
+    <label><span class="t" data-ko="세포 유형 수:" data-en="Number of cell types:"></span>
       <span id="ntype-val" style="color:var(--gold);margin-left:.4rem">2</span>
     </label>
     <input type="range" id="ntype-slider" min="1" max="3" step="1" value="2" oninput="onNTypeChange(this.value)">
@@ -92,10 +91,7 @@ select.gene-select:focus{border-color:var(--gold)}
   <div class="chart-wrap">
     <div id="plot-bulk-sc" class="plot-container" style="min-height:380px"></div>
   </div>
-  <div class="annotation-box t" id="bulk-sc-annotation"
-       data-ko="세포 유형이 많을수록 평균은 더 큰 거짓말을 합니다."
-       data-en="The more cell types, the bigger the lie the average tells.">
-  </div>
+  <div class="annotation-box" id="bulk-sc-annotation"></div>
 </div>
 
 <hr class="divider">
@@ -105,8 +101,8 @@ select.gene-select:focus{border-color:var(--gold)}
   <div class="section-label t" data-ko="시퀀싱 깊이와 희소성" data-en="Sequencing Depth and Sparsity"></div>
   <h2 class="section-title t" data-ko="왜 단일세포 데이터는 대부분 0인가" data-en="Why Is Most Single-Cell Data Zero?"></h2>
   <p class="section-body t"
-     data-ko="단일세포 RNA-seq 데이터 행렬은 대부분 0으로 가득 합니다. 이는 '드롭아웃'이라 부르는 현상 때문입니다 — 실제로 발현되고 있어도 읽히지 않을 수 있습니다. 시퀀싱 깊이(세포당 읽기 수) 슬라이더를 조절하면서 깊이가 어떻게 희소성을 바꾸는지 관찰하세요."
-     data-en="The single-cell RNA-seq data matrix is mostly zeros. This is the 'dropout' effect — even truly expressed genes can be missed if sequencing is too shallow. Adjust the sequencing depth slider to see how depth changes what you can detect.">
+     data-ko="단일세포 UMI 카운트 행렬의 0은 두 가지 원인에서 나옵니다. 해당 세포 유형에서 원래 발현되지 않는 '생물학적 0'과, 발현되고 있지만 유한한 포아송/음이항 샘플링 깊이에서 포착되지 못한 '기술적 미검출(샘플링 0)'입니다. 세포당 시퀀싱 깊이 슬라이더를 조절해 기술적 0이 어떻게 줄어드는지 확인하세요."
+     data-en="Zeros in a single-cell UMI count matrix arise from two distinct sources: biological zeros (genes genuinely unexpressed in that lineage) and technical sampling zeros (expressed transcripts missed under finite Poisson/negative binomial capture). Adjust sequencing depth per cell to see how sampling zeros decline while biological zeros remain zero.">
   </p>
   <div class="slider-wrap">
     <label><span class="t" data-ko="세포당 읽기 수:" data-en="Reads per cell:"></span>
@@ -116,12 +112,9 @@ select.gene-select:focus{border-color:var(--gold)}
     <div class="readout" id="depth-readout"></div>
   </div>
   <div class="chart-wrap">
-    <div id="plot-heatmap" class="plot-container" style="min-height:460px"></div>
+    <div id="plot-heatmap" class="plot-container" style="min-height:480px"></div>
   </div>
-  <div class="annotation-box t" id="depth-annotation"
-       data-ko="1K 읽기: 거의 모든 값이 0 (검은색). 50K 읽기: 행렬이 밝아집니다 — 더 많은 유전자가 신뢰있게 검출됩니다."
-       data-en="At 1K reads: nearly everything is zero (dark). At 50K reads: the matrix lights up — more genes reliably detected.">
-  </div>
+  <div class="annotation-box" id="depth-annotation"></div>
 </div>
 
 <hr class="divider">
@@ -169,17 +162,14 @@ select.gene-select:focus{border-color:var(--gold)}
   <div class="chart-wrap">
     <div id="plot-umap" class="plot-container" style="min-height:500px"></div>
   </div>
-  <div class="annotation-box t" id="umap-annotation"
-       data-ko="낮은 n_neighbors: 매우 타이트한 클러스터 — 하나의 세포 유형이 여러 조각으로 쪼개질 수 있습니다. 높은 n_neighbors: 느슨한 클러스터 — 일부 중첩이 생깁니다. UMAP은 시각화 도구이지 절대적 구조가 아닙니다."
-       data-en="Low n_neighbors: very tight clusters — one cell type may fragment into pieces. High n_neighbors: looser clusters — some overlap appears. UMAP is a visualization tool, not an absolute structure.">
-  </div>
+  <div class="annotation-box" id="umap-annotation"></div>
 </div>
 
 <footer class="page-footer">
   <p class="t" data-ko="AI for Genomic Science — 챕터 15 인터랙티브" data-en="AI for Genomic Science — Chapter 15 Interactive"></p>
   <p style="margin-top:.5rem"><a href="../chapters/chapter15.md" class="t" data-ko="← 챕터 15 본문으로" data-en="← Back to Chapter 15">← 챕터 15 본문으로</a></p>
   <p class="source-note" style="font-size:.75rem;color:var(--muted);margin-top:1rem">
-    Based on: Macosko et al. (2015) Cell; Stuart &amp; Satija (2019) Nature Reviews Genetics; McInnes et al. (2018) UMAP: Uniform Manifold Approximation and Projection
+    Based on: Zheng et al. (2017) Nature Communications; Hafemeister &amp; Satija (2019) Genome Biology; Heumos et al. (2023) Nature Reviews Genetics; Xia et al. (2024) Nature Communications (scDEED)
   </p>
 </footer>
 
@@ -195,9 +185,23 @@ function setLang(l) {
   updatePlotLanguage(l);
 }
 function updatePlotLanguage(l) {
+  updateBulkAnnotation();
+  updateDepthAnnotation();
+  updateUmapAnnotation();
   drawBulkSC();
   buildHeatmap();
   updateUMAP();
+}
+
+// Deterministic PRNG for stable cross-language plot rendering
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return function() {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 // ─── HERO PARTICLES ──────────────────────────────────────────────────────────
@@ -252,9 +256,9 @@ const cellTypeData = {
   ]
 };
 
-function gaussRnd(mean, std) {
+function gaussRnd(mean, std, rngFn = Math.random) {
   let u=0,v=0;
-  while(u===0)u=Math.random(); while(v===0)v=Math.random();
+  while(u===0)u=rngFn(); while(v===0)v=rngFn();
   return mean + std*Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
 }
 
@@ -265,66 +269,75 @@ function setScMode(m) {
   drawBulkSC();
 }
 
-function onNTypeChange(v) {
-  nTypes = parseInt(v);
-  document.getElementById('ntype-val').textContent = nTypes;
+function updateBulkAnnotation() {
   const msgs = {
-    ko: { 1:'1가지 세포 유형: 평균이 실제를 잘 반영합니다.', 2:'2가지 세포 유형: 평균 ~50 TPM이지만 실제는 85와 12 — 완전히 다른 두 집단입니다.', 3:'3가지 세포 유형: 평균 ~50 TPM이지만 실제로는 T 세포(90), 단핵구(48), B 세포(10) — 평균은 어떤 집단도 대표하지 못합니다.' },
-    en: { 1:'1 cell type: the average represents reality well.', 2:'2 cell types: average ~50 TPM, but reality is 85 and 12 — two completely distinct populations.', 3:'3 cell types: average ~50 TPM, but T cells (90), Monocytes (48), B cells (10) — the average represents none of them.' }
+    ko: {
+      1:'1가지 세포 유형: 평균(~50 CP10k)이 단일 집단의 분포를 잘 반영합니다.',
+      2:'2가지 세포 유형: 평균은 약 48.5 CP10k이지만 실제는 T 세포(85)와 B 세포(12) — 완전히 다른 두 집단이 숨겨집니다.',
+      3:'3가지 세포 유형: 평균은 약 53.4 CP10k이지만 실제로는 T 세포(90), 단핵구(48), B 세포(10) — 평균값은 어떤 집단도 대표하지 못합니다.'
+    },
+    en: {
+      1:'1 cell type: the average (~50 CP10k) reflects the single underlying population well.',
+      2:'2 cell types: bulk average reads ~48.5 CP10k, while reality is T cells (85) and B cells (12) — two distinct populations masked by averaging.',
+      3:'3 cell types: bulk average reads ~53.4 CP10k, while reality is T cells (90), Monocytes (48), and B cells (10) — the average represents none of them.'
+    }
   };
   document.getElementById('bulk-sc-annotation').textContent = msgs[lang][nTypes];
+}
+
+function onNTypeChange(v) {
+  nTypes = parseInt(v, 10);
+  document.getElementById('ntype-val').textContent = nTypes;
+  updateBulkAnnotation();
   drawBulkSC();
 }
 
 function drawBulkSC() {
   const types = cellTypeData[nTypes];
   if (scMode === 'bulk') {
-    // Compute weighted average
     let totalN = types.reduce((s,t)=>s+t.n,0);
     let weightedMean = types.reduce((s,t)=>s+t.mean*t.n,0)/totalN;
-    // Show a vertical bar representing bulk average
     const traces = [{
       x:[lang==='ko'?'Gene X (Bulk 평균)':'Gene X (Bulk Average)'],
       y:[weightedMean],
       type:'bar',
       marker:{color:'#7a756d',width:0.3},
       error_y:{type:'constant',value:3,color:'rgba(255,255,255,0.3)',thickness:2,width:8},
-      hovertemplate:`<b>${lang==='ko'?'Bulk 평균':'Bulk Average'}</b><br>${weightedMean.toFixed(1)} TPM<extra></extra>`
+      hovertemplate:`<b>${lang==='ko'?'Bulk 평균':'Bulk Average'}</b><br>${weightedMean.toFixed(1)} CP10k<extra></extra>`
     }];
     const layout={
       ...darkBase,
-      title:{text:lang==='ko'?`Bulk RNA-seq: 평균 ${weightedMean.toFixed(1)} TPM (세포 ${totalN}개 평균)`:`Bulk RNA-seq: Average ${weightedMean.toFixed(1)} TPM (collapsed from ${totalN} cells)`,font:{size:13,color:'#e4e0d8'}},
+      title:{text:lang==='ko'?`Bulk RNA-seq: 평균 ${weightedMean.toFixed(1)} CP10k (세포 ${totalN}개 평균)`:`Bulk RNA-seq: Average ${weightedMean.toFixed(1)} CP10k (collapsed from ${totalN} cells)`,font:{size:13,color:'#e4e0d8'}},
       xaxis:{...darkBase.xaxis,tickfont:{size:13}},
-      yaxis:{...darkBase.yaxis,title:'TPM',range:[0,120]},
+      yaxis:{...darkBase.yaxis,title:'Normalized UMI (CP10k)',range:[0,120]},
       annotations:[{x:0,y:weightedMean+8,text:lang==='ko'?`하나의 숫자가 ${nTypes}가지 집단을 가립니다`:`One number masks ${nTypes} population${nTypes>1?'s':''}`,showarrow:false,font:{color:'#f87171',size:12}}],
       margin:{t:60,r:20,b:60,l:70}
     };
     Plotly.react('plot-bulk-sc',traces,layout,{responsive:true,displayModeBar:false});
   } else {
-    // Single-cell histogram per type
+    const rng = makeRng(1500 + nTypes * 97);
     const traces = types.map(t => {
-      const samples = Array.from({length:t.n},()=>Math.max(0,gaussRnd(t.mean,t.std)));
+      const samples = Array.from({length:t.n},()=>Math.max(0,gaussRnd(t.mean,t.std,rng)));
       return {
         x:samples, type:'histogram', nbinsx:30, opacity:0.72,
         name:lang==='ko'?t.name_ko:t.name_en,
         marker:{color:t.color,line:{color:t.color,width:0.5}},
-        hovertemplate:`<b>${lang==='ko'?t.name_ko:t.name_en}</b><br>%{x:.0f} TPM<extra></extra>`
+        hovertemplate:`<b>${lang==='ko'?t.name_ko:t.name_en}</b><br>%{x:.0f} CP10k<extra></extra>`
       };
     });
-    // Bulk mean line
     let totalN = types.reduce((s,t)=>s+t.n,0);
     let weightedMean = types.reduce((s,t)=>s+t.mean*t.n,0)/totalN;
     traces.push({
       x:[weightedMean,weightedMean], y:[0,80], mode:'lines', type:'scatter',
       name:lang==='ko'?'Bulk 평균':'Bulk Average',
       line:{color:'#f87171',width:2.5,dash:'dash'},
-      hovertemplate:`<b>${lang==='ko'?'Bulk 평균':'Bulk Average'}</b><br>${weightedMean.toFixed(1)} TPM<extra></extra>`
+      hovertemplate:`<b>${lang==='ko'?'Bulk 평균':'Bulk Average'}</b><br>${weightedMean.toFixed(1)} CP10k<extra></extra>`
     });
     const layout={
       ...darkBase,
       title:{text:lang==='ko'?`단일세포 뷰: ${nTypes}가지 세포 유형이 보입니다 (Bulk 평균 = 빨간 점선)`:`Single-Cell View: ${nTypes} distinct population${nTypes>1?'s':''} revealed (Bulk avg = red dashed)`,font:{size:13,color:'#e4e0d8'}},
       barmode:'overlay',
-      xaxis:{...darkBase.xaxis,title:'Gene X Expression (TPM)',range:[-5,120]},
+      xaxis:{...darkBase.xaxis,title:'Gene X Expression (CP10k)',range:[-5,120]},
       yaxis:{...darkBase.yaxis,title:lang==='ko'?'세포 수':'Cell Count'},
       margin:{t:60,r:20,b:70,l:70}
     };
@@ -338,61 +351,90 @@ const DEPTH_LABELS = ['1K','5K','10K','50K'];
 let currentDepth = 1;
 
 const N_CELLS = 40, N_GENES = 25;
-const geneNames = ['CD3E','CD4','CD8A','MS4A1','CD14','NKG7','FOXP3','GZMB','IL7R','CCR7',
-  'S100A4','GNLY','LYZ','FCER1A','CST3','PPBP','PF4','GNG11','HLA-DRA','CD79A',
-  'IGHM','IL32','TYROBP','FCGR3A','PSAP'];
+const geneNames = [
+  'CD3E','CD3D','CD4','CD8A','IL7R','CCR7',
+  'MS4A1','CD79A','CD19','IGHM','HLA-DRA',
+  'CD14','LYZ','S100A8','S100A9','CST3','FCN1',
+  'NKG7','GNLY','GZMB','KLRD1','FCGR3A',
+  'ACTB','GAPDH','RPLP0'
+];
 
 // Cell type assignments (0=T,1=B,2=Mono,3=NK)
 const cellTypes = Array.from({length:N_CELLS},(_,i)=>i<12?0:i<22?1:i<32?2:3);
 const cellColors = ['#38bdf8','#4ade80','#c4a35a','#a78bfa'];
 const cellTypeNames = {ko:['T 세포','B 세포','단핵구','NK 세포'],en:['T cell','B cell','Monocyte','NK cell']};
 
-// True expression matrix (if sequencing were infinite)
+// True underlying expression matrix (biological zeros = 0; expressed markers/housekeeping > 0)
 const trueExpr = [];
+const exprRng = makeRng(202615);
 for(let c=0;c<N_CELLS;c++){
   const row=[];
   for(let g=0;g<N_GENES;g++){
     const ct=cellTypes[c];
-    let base=0.5;
-    // Marker genes
-    if(ct===0&&(g===0||g===1||g===2||g===9||g===11))base=8;
-    if(ct===1&&(g===3||g===18||g===19||g===20))base=8;
-    if(ct===2&&(g===4||g===12||g===16||g===17||g===18))base=7;
-    if(ct===3&&(g===5||g===7||g===10||g===22))base=8;
-    // Housekeeping
-    if(g===23||g===24)base=3;
-    row.push(base*(0.6+Math.random()*0.8));
+    let base=0; // True biological zero when gene is unexpressed in this lineage
+    // T cell markers: CD3E, CD3D, CD4/CD8A, IL7R, CCR7
+    if(ct===0&&(g===0||g===1||g===4||g===5)) base=7.5;
+    if(ct===0&&(g===2&&c<7)) base=6.5;
+    if(ct===0&&(g===3&&c>=7)) base=7.0;
+    // B cell markers: MS4A1, CD79A, CD19, IGHM, HLA-DRA
+    if(ct===1&&(g===6||g===7||g===8||g===9||g===10)) base=7.5;
+    // Monocyte markers: CD14, LYZ, S100A8, S100A9, CST3, FCN1, HLA-DRA, plus low FCGR3A in subset
+    if(ct===2&&(g===11||g===12||g===13||g===14||g===15||g===16||g===10)) base=7.0;
+    if(ct===2&&g===21&&c>=29) base=4.5;
+    // NK cell markers: NKG7, GNLY, GZMB, KLRD1, FCGR3A
+    if(ct===3&&(g===17||g===18||g===19||g===20||g===21)) base=7.5;
+    // Housekeeping genes expressed across all lineages: ACTB, GAPDH, RPLP0
+    if(g===22||g===23||g===24) base=3.2;
+    row.push(base>0 ? base*(0.65+exprRng()*0.7) : 0);
   }
   trueExpr.push(row);
 }
 
 function simulateDropout(depth) {
-  // Dropout probability decreases with depth and expression level
+  // Poisson/NB sampling: biological zeros stay 0; expressed genes detected with P = 1 - exp(-lambda)
   const depthScale = depth/10000;
+  const rng = makeRng(9000 + depth);
   const mat=[];
   for(let c=0;c<N_CELLS;c++){
     const row=[];
     for(let g=0;g<N_GENES;g++){
       const expr=trueExpr[c][g];
-      // Dropout: P(detected) = 1 - exp(-lambda * expr * depthScale)
-      const pDetect = 1 - Math.exp(-1.2*expr*depthScale);
-      const detected = Math.random()<pDetect;
-      row.push(detected ? expr*(0.7+Math.random()*0.6) : 0);
+      if(expr===0){
+        row.push(0);
+      } else {
+        const pDetect = 1 - Math.exp(-0.9*expr*depthScale);
+        const detected = rng()<pDetect;
+        row.push(detected ? expr*(0.75+rng()*0.5) : 0);
+      }
     }
     mat.push(row);
   }
   return mat;
 }
 
-function onDepthChange(v) {
-  currentDepth = parseInt(v);
-  const d = DEPTHS[currentDepth];
-  document.getElementById('depth-val').textContent = d.toLocaleString();
+function updateDepthAnnotation() {
   const annMsgs = {
-    ko:{0:'1K 읽기: 극도로 희소합니다 — 마커 유전자조차 대부분 드롭아웃됩니다.',1:'5K 읽기: 강한 마커 유전자들이 보이기 시작합니다. 대부분 여전히 0입니다.',2:'10K 읽기: 세포 유형 패턴이 더 명확해집니다. 여전히 상당한 드롭아웃이 있습니다.',3:'50K 읽기: 더 밀도 있는 행렬. 낮은 발현 유전자들도 검출됩니다. 하지만 여전히 완벽하지 않습니다.'},
-    en:{0:'1K reads: extremely sparse — even marker genes mostly drop out.',1:'5K reads: strong marker genes start to emerge. Most values still zero.',2:'10K reads: cell type patterns become clearer. Still substantial dropout.',3:'50K reads: much denser matrix. Low-expression genes now detectable. Still not perfect.'}
+    ko:{
+      0:'1K 읽기: 강한 마커 유전자와 하우스키핑 유전자(ACTB, GAPDH, RPLP0)조차 포아송 샘플링 0으로 대부분 누락됩니다.',
+      1:'5K 읽기: 주요 계통 마커가 드러나기 시작하지만 발현 중인 유전자에서도 기술적 샘플링 0이 여전히 많습니다.',
+      2:'10K 읽기: T·B·단핵구·NK 세포 블록과 하우스키핑 밴드가 선명해지며, 비발현 계통의 생물학적 0과 구분됩니다.',
+      3:'50K 읽기: 발현 중인 유전자의 기술적 미검출은 거의 사라지지만, 해당 계통에서 꺼져 있는 생물학적 0은 깊이를 올려도 0으로 유지됩니다.'
+    },
+    en:{
+      0:'1K reads: even strong lineage markers and housekeeping genes (ACTB, GAPDH, RPLP0) are mostly missed as Poisson sampling zeros.',
+      1:'5K reads: strong lineage markers begin to emerge, while substantial technical sampling zeros persist among expressed genes.',
+      2:'10K reads: T, B, Monocyte, and NK blocks plus housekeeping bands become clear, separating expressed markers from biological zeros.',
+      3:'50K reads: technical sampling zeros among expressed genes drop sharply, while true biological zeros remain zero regardless of depth.'
+    }
   };
   document.getElementById('depth-annotation').textContent = annMsgs[lang][currentDepth];
+}
+
+function onDepthChange(v) {
+  currentDepth = parseInt(v, 10);
+  const d = DEPTHS[currentDepth];
+  document.getElementById('depth-val').textContent = d.toLocaleString();
+  updateDepthAnnotation();
   buildHeatmap();
 }
 
@@ -401,26 +443,36 @@ function buildHeatmap() {
   const mat = simulateDropout(d);
   // Transpose: rows=genes, cols=cells
   const z = geneNames.map((_,g)=>cellTypes.map((_,c)=>mat[c][g]));
-  const sparsity = z.flat().filter(v=>v===0).length/(N_CELLS*N_GENES)*100;
+  const totalEntries = N_CELLS * N_GENES;
+  let totalZeros = 0, expressedTotal = 0, samplingZeros = 0;
+  for(let c=0;c<N_CELLS;c++){
+    for(let g=0;g<N_GENES;g++){
+      if(mat[c][g]===0) totalZeros++;
+      if(trueExpr[c][g]>0){
+        expressedTotal++;
+        if(mat[c][g]===0) samplingZeros++;
+      }
+    }
+  }
+  const totalSparsity = (totalZeros / totalEntries) * 100;
+  const techZeroRate = (samplingZeros / expressedTotal) * 100;
+  const bioZeroRate = ((totalEntries - expressedTotal) / totalEntries) * 100;
 
-  // Cell label colors
   const cellLabels = Array.from({length:N_CELLS},(_,i)=>`Cell${i+1}`);
   const trace = {
     z, type:'heatmap',
     x:cellLabels, y:geneNames,
     colorscale:[[0,'#0b0b11'],[0.15,'#1a2535'],[0.4,'#1e4d7a'],[0.7,'#2980b9'],[1,'#38bdf8']],
     zmin:0, zmax:8,
-    hovertemplate:'<b>%{y}</b> in %{x}<br>Expression: %{z:.2f}<extra></extra>',
-    colorbar:{title:lang==='ko'?'발현량':'Expression',titlefont:{color:'#e4e0d8',size:11},tickfont:{color:'#7a756d',size:9},len:0.7}
+    hovertemplate:'<b>%{y}</b> in %{x}<br>log1p(CP10k): %{z:.2f}<extra></extra>',
+    colorbar:{title:lang==='ko'?'정규화 발현량':'Norm. expr.',titlefont:{color:'#e4e0d8',size:11},tickfont:{color:'#7a756d',size:9},len:0.7}
   };
 
-  // Cell type boundary lines via shapes
   const shapes=[];
   [12,22,32].forEach(pos=>{
     shapes.push({type:'line',x0:pos-0.5,x1:pos-0.5,y0:-0.5,y1:N_GENES-0.5,xref:'x',yref:'y',line:{color:'#c4a35a',width:1.5,dash:'dot'}});
   });
 
-  // Cell type annotations
   const typeAnns=[
     {pos:5.5,lbl:lang==='ko'?'T 세포':'T cells'},
     {pos:16.5,lbl:lang==='ko'?'B 세포':'B cells'},
@@ -434,9 +486,11 @@ function buildHeatmap() {
     yanchor:'bottom'
   }));
   annotations.push({
-    x:0.5,y:1.02,xref:'paper',yref:'paper',
-    text:`${lang==='ko'?'희소성':'Sparsity'}: ${sparsity.toFixed(0)}% ${lang==='ko'?'드롭아웃':'dropout'} | ${lang==='ko'?'깊이':'Depth'}: ${d.toLocaleString()} reads`,
-    showarrow:false,font:{color:sparsity>70?'#f87171':'#4ade80',size:12},xanchor:'left'
+    x:0.0,y:1.05,xref:'paper',yref:'paper',
+    text:lang==='ko'
+      ? `총 0 비율: ${totalSparsity.toFixed(0)}% (생물학적 0: ${bioZeroRate.toFixed(0)}% | 발현 유전자 샘플링 0: ${techZeroRate.toFixed(0)}%) | 깊이: ${d.toLocaleString()}`
+      : `Total zeros: ${totalSparsity.toFixed(0)}% (biological: ${bioZeroRate.toFixed(0)}% | expressed sampling zeros: ${techZeroRate.toFixed(0)}%) | Depth: ${d.toLocaleString()}`,
+    showarrow:false,font:{color:techZeroRate>40?'#f87171':'#4ade80',size:11},xanchor:'left'
   });
 
   const layout={
@@ -445,7 +499,7 @@ function buildHeatmap() {
     xaxis:{...darkBase.xaxis,showticklabels:false,title:lang==='ko'?`세포 (세포 유형으로 정렬)`:`Cells (sorted by type)`,zeroline:false},
     yaxis:{...darkBase.yaxis,tickfont:{size:9},zeroline:false,automargin:true},
     shapes,annotations,
-    margin:{t:60,r:20,b:60,l:90}
+    margin:{t:72,r:20,b:60,l:90}
   };
   Plotly.react('plot-heatmap',[trace],layout,{responsive:true,displayModeBar:false});
 }
@@ -495,24 +549,43 @@ umapCellDefs.forEach(cd=>{
   cellPts[cd.name_en]=pts;
 });
 
+function updateUmapAnnotation() {
+  if (umapMode === 'pca') {
+    document.getElementById('umap-annotation').textContent = lang === 'ko'
+      ? 'PCA (PC1–PC2): 선형 투영에서는 세포 집단이 크게 겹치지만, 실제 군집화와 이웃 그래프는 상위 20–50개 주성분 공간에서 계산합니다.'
+      : 'PCA (PC1–PC2): linear projection overlaps cell populations in 2D, yet graph clustering and neighbor finding operate in the top 20–50 principal components.';
+    return;
+  }
+  const msgs={
+    ko:{
+      0:'n_neighbors=5 (낮음): 매우 타이트한 국소 클러스터. 하나의 세포 유형이 여러 섬으로 쪼개질 수 있으며, 군집 간 거리는 정량 해석하면 안 됩니다.',
+      1:'n_neighbors=15 (중간): 국소 구조를 균형 있게 보여주는 표준 UMAP. 2D 거리는 왜곡되므로 scDEED 같은 진단으로 신뢰도를 점검합니다.',
+      2:'n_neighbors=50 (높음): 더 넓은 이웃을 반영해 클러스터가 느슨해집니다. 파라미터에 따라 지도가 달라지므로 UMAP은 시각화 도구로만 사용합니다.'
+    },
+    en:{
+      0:'n_neighbors=5 (low): very tight local clusters. A single cell type can fragment into multiple islands; never read inter-cluster distances quantitatively.',
+      1:'n_neighbors=15 (mid): standard balanced UMAP emphasizing local neighborhoods. Because 2D projections warp global distances, diagnostics like scDEED audit embedding reliability.',
+      2:'n_neighbors=50 (high): broader neighborhood smoothing yields looser clusters. Because map geometry shifts with hyperparameters, treat UMAP strictly as a visualization aid.'
+    }
+  };
+  document.getElementById('umap-annotation').textContent=msgs[lang][nnLevel];
+}
+
 function setUmapMode(m) {
   umapMode=m;
   document.getElementById('btn-pca').classList.toggle('active',m==='pca');
   document.getElementById('btn-umap').classList.toggle('active',m==='umap');
   document.getElementById('nn-slider-wrap').style.opacity = m==='umap'?'1':'0.3';
   document.getElementById('nn-slider').disabled = m==='pca';
+  updateUmapAnnotation();
   updateUMAP();
 }
 
 function onNNChange(v) {
-  nnLevel=parseInt(v);
+  nnLevel=parseInt(v, 10);
   const nn=NN_LEVELS[nnLevel];
   document.getElementById('nn-val').textContent=nn;
-  const msgs={
-    ko:{0:'n_neighbors=5 (낮음): 매우 타이트한 클러스터. 한 세포 유형이 여러 섬으로 쪼개질 수 있습니다.',1:'n_neighbors=15 (중간): 균형 잡힌 UMAP. 가장 일반적으로 쓰입니다.',2:'n_neighbors=50 (높음): 느슨한 클러스터. 일부 세포 유형들이 가까워집니다.'},
-    en:{0:'n_neighbors=5 (low): very tight clusters. A single cell type can fragment into multiple islands.',1:'n_neighbors=15 (mid): balanced UMAP. Most commonly used.',2:'n_neighbors=50 (high): loose clusters. Some cell types move closer together.'}
-  };
-  document.getElementById('umap-annotation').textContent=msgs[lang][nnLevel];
+  updateUmapAnnotation();
   updateUMAP();
 }
 
@@ -527,6 +600,7 @@ function updateUMAP() {
   const gene = document.getElementById('gene-select').value;
   const nn = NN_LEVELS[nnLevel];
   const traces=[];
+  const geneRng = makeRng(7000 + gene.charCodeAt(0) * 31 + gene.charCodeAt(1));
 
   umapCellDefs.forEach((cd,ci)=>{
     const pts=cellPts[cd.name_en];
@@ -544,15 +618,24 @@ function updateUMAP() {
       markerColor=cd.color;
     } else {
       const baseExpr=geneExprByType[gene][ci];
-      markerColor=pts.map(()=>Math.max(0,gaussRnd(baseExpr,baseExpr*0.3)));
-      colorbarConfig={colorscale:[[0,'#0b0b11'],[0.3,'#1e4d7a'],[0.7,'#a78bfa'],[1,'#f87171']],cmin:0,cmax:9,colorbar:{title:gene,titlefont:{color:'#e4e0d8',size:10},tickfont:{color:'#7a756d',size:9}}};
+      markerColor=pts.map(()=>Math.max(0,gaussRnd(baseExpr,baseExpr*0.3,geneRng)));
+      colorbarConfig={
+        colorscale:[[0,'#0b0b11'],[0.3,'#1e4d7a'],[0.7,'#a78bfa'],[1,'#f87171']],
+        cmin:0, cmax:9,
+        showscale: ci === 0
+      };
+      if (ci === 0) {
+        colorbarConfig.colorbar = {title:gene,titlefont:{color:'#e4e0d8',size:10},tickfont:{color:'#7a756d',size:9}};
+      }
     }
 
     const tr={
       x:xs,y:ys,mode:'markers',type:'scatter',
       name:lang==='ko'?cd.name_ko:cd.name_en,
       marker:{color:markerColor,size:5,opacity:0.8,line:{color:'rgba(0,0,0,0.2)',width:0.5}},
-      hovertemplate:`<b>${lang==='ko'?cd.name_ko:cd.name_en}</b><extra></extra>`
+      hovertemplate:colorMode==='gene'
+        ? `<b>${lang==='ko'?cd.name_ko:cd.name_en}</b><br>${gene}: %{marker.color:.2f}<extra></extra>`
+        : `<b>${lang==='ko'?cd.name_ko:cd.name_en}</b><extra></extra>`
     };
     if(colorbarConfig) Object.assign(tr.marker, colorbarConfig);
     if(colorMode==='gene') tr.showlegend=false;
@@ -578,11 +661,8 @@ function updateUMAP() {
 
 // ─── INIT ──────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded',()=>{
+  setUmapMode('pca');
   setLang('ko');
-  drawBulkSC();
-  buildHeatmap();
-  updateUMAP();
-  // init readout texts
   onNTypeChange(2);
   onDepthChange(1);
   onNNChange(1);

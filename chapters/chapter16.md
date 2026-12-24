@@ -2,87 +2,39 @@
 
 **[Interactive: Chapter 16](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter16.html)**
 
-The download progress bar reads: terabytes of data. Tens of millions of cells. About 20,000 genes per cell. Human Cell Atlas-scale efforts and related public atlases are steadily mapping cell types across the body, and the datasets keep growing. If you printed each cell's expression profile on a single sheet of paper, the stack would stretch across cities.
-
-The scale is not just logistically staggering — it breaks traditional analysis pipelines. No graduate student can manually annotate tens of millions of cells. No standard clustering algorithm scales well to this size. Batch correction across dozens of labs, protocols, and patient cohorts becomes a hard combinatorial problem. And yet, buried somewhere in those expression profiles are undiscovered cell states, rare populations that appear in disease but not in health, and regulatory programs that no one has described. The data contains answers. The question is how to ask it.
-
-The solution mirrors what happened in natural language processing when the internet became too large for human curation: stop annotating everything manually, and instead train a model large enough to learn the structure of the data itself. GPT didn't need humans to label every sentence as grammatical or ungrammatical — it learned grammar by reading enough text. A single-cell foundation model doesn't need humans to annotate every cell — it learns what "normal" cell states look like by reading enough expression profiles, so it can spot what's abnormal, incomplete, or novel.
-
-This is the shift this chapter describes: from analysis pipelines that require labeled data at every step, to foundation models that learn a general cellular language and then apply it wherever it's needed — across tissues, diseases, and species they've never seen before.
+Public single-cell repositories now span more than 100 million transcriptomic profiles across organs, developmental stages, and disease cohorts, with CELLxGENE Discover alone hosting 169.3 million profiles (93.6 million unique cells) and automated repositories such as scBaseCount surpassing 502 million cells. Each experiment records measurements across 20,000 to 30,000 genes per cell, pushing combined atlas matrices into trillions of sparse count entries. Manual cell-type annotation, study-by-study clustering, and bespoke batch-correction pipelines struggle to maintain consistent cellular taxonomies across dozens of laboratories, sequencing chemistries, and patient cohorts. Drawing inspiration from self-supervised language modeling, single-cell foundation models pretrain large transformer backbones on tens to hundreds of millions of unlabeled expression profiles to learn reusable gene and cell representations. Once pretrained, these models can be probed zero-shot, adapted through parameter-efficient fine-tuning, or interrogated by in silico perturbations to nominate candidate regulators. Between 2022 and 2026, tokenization designs branched rapidly across fixed-length Performer encoders (scBERT), corpus-median rank encoders (Geneformer v1 and v2), generative binned-expression transformers (scGPT), continuous read-depth-aware asymmetric autoencoders (scFoundation), protein-anchored cross-species models (UCE and TranscriptFormer), and spatial-dissociated hybrids (Nicheformer). Alongside this architectural expansion, rigorous independent benchmarks established where foundation models fall behind linear, tabular, and perturbation-mean baselines and where cross-species transfer, distribution shift, and spatial mapping deliver verified gains. This chapter examines both the architectures and the empirical evidence governing their responsible use in single-cell genomics.
 
 ---
 
-## The Biological Challenge
+## The biological challenge
 
-Single-cell RNA-sequencing has generated a rapidly growing volume of data. By the mid-2020s, public repositories and atlas projects contained gene expression measurements from well over 100 million individual cells. The Human Cell Atlas aims to create reference maps of human cell types across tissues, while related portals such as CELLxGENE aggregate standardized datasets at even larger scale.
-
-But this volume of data creates new challenges:
-
-**The Scale Problem**: Each scRNA-seq experiment generates a matrix with 20,000–30,000 genes (rows) and 10,000–500,000 cells (columns). That's up to 15 billion measurements per experiment. Training a model on even a fraction of published datasets requires processing tens of billions of data points.
-
-**The Integration Problem**: Cells sequenced in different labs, using different protocols, from different individuals show substantial technical variation. A beta cell from Lab A looks different from a beta cell from Lab B, even though they're biologically similar. Integrating data across studies requires sophisticated methods to separate biological variation from technical noise.
-
-**The Annotation Problem**: Manually identifying cell types requires expert knowledge and is very time-consuming. The same cell type may have different names in different papers (pancreatic beta cell = β-cell = insulin-producing cell = INS+ cell). Creating consistent annotations across millions of cells is impossible without automation.
-
-**The Generalization Problem**: Traditional machine learning models trained on one tissue or condition often fail when applied to new contexts. A model trained on healthy pancreatic tissue may not recognize stressed beta cells from patients with diabetes. We need models that capture fundamental principles of cellular biology that transfer across contexts.
+Single-cell RNA-sequencing (scRNA-seq) routinely yields matrices of 20,000 to 30,000 genes across 10,000 to 500,000 cells per study, generating up to 15 billion raw measurements in a single experiment. Aggregating hundreds of studies inside consortia such as the Human Cell Atlas and portals such as CELLxGENE introduces four persistent analytical bottlenecks. First, data volume makes manual marker inspection across tens of millions of cells impractical while exposing inconsistent naming conventions across publications, where identical pancreatic beta cells may appear under labels such as beta cell, islet endocrine cell, or *INS*-positive cell. Second, technical batch effects across droplets, plate protocols, dissociation kinetics, and donor cohorts distort absolute UMI counts so that identical cell types from two laboratories often separate more strongly by study than by biology. Third, supervised classifiers trained on a single healthy tissue or single protocol often degrade when transferred to diseased biopsies, new species, or altered sequencing depths. Fourth, sparse dropout and shallow sequencing obscure low-abundance transcription factors whose subtle expression shifts govern cell-fate transitions. Addressing these bottlenecks motivated pretrained cellular representations intended to capture shared regulatory modules across tissues, diseases, and species. Evaluating whether a pretrained model genuinely overcomes these hurdles requires measuring it directly against well-tuned statistical and tabular baselines on held-out donors, unseen species, and interventional screens.
 
 ---
 
-## Learning Objectives
+## Learning objectives
 
-By the end of this chapter, you should be able to:
+After completing this chapter, you will be able to:
 
-- [ ] Explain how transfer learning applies to single-cell data analysis
-- [ ] Describe how transformer architectures are adapted for gene expression data
-- [ ] Compare and contrast different single-cell foundation models (scBERT, Geneformer, scGPT)
-- [ ] Understand how these models create meaningful gene and cell embeddings
-- [ ] Evaluate the appropriate use cases for different foundation model approaches
-- [ ] Interpret model predictions in terms of biological mechanisms
+- Explain how self-supervised pretraining and transfer learning apply to sparse single-cell transcriptomic matrices.
+- Compare the five major single-cell tokenization and backbone designs represented by scBERT, Geneformer v1 and v2, scGPT, scFoundation, and protein-anchored or spatial models (UCE, TranscriptFormer, and Nicheformer).
+- Derive scaled dot-product self-attention for gene tokens and distinguish linear-complexity Performer attention from tiled FlashAttention.
+- Interpret independent empirical benchmarks (Kedzierska et al., Fischer et al., Boiarsky et al., Cupaioli & Merelli, Ahlmann-Eltze et al., and Csendes et al.) comparing foundation models against linear, PCA, tabular, and perturbation-mean baselines.
+- Identify the specific regimes (cross-species transfer, disease distribution shift, spatial niche bridging, and regulatory-network recovery) where pretrained cellular models deliver measured advantages.
+- Apply rigorous fine-tuning, quantization, and hyperparameter-tuning discipline without relying on universal default settings.
+- Evaluate biological, causal, ancestry-bias, and clinical limitations when interpreting cell embeddings and in silico perturbation predictions.
 
 ---
 
-## 16.1 The Foundation Model Approach
+## 16.1 Foundation model principles for single-cell transcriptomics
 
-### What Makes a Model "Foundational"?
+### Representation transfer and cellular expression grammar
 
-The term "foundation model" emerged in 2021 to describe large AI systems trained on broad data that can be adapted to many downstream tasks. Think of GPT-3 for language or CLIP for images. These models learn general representations during pre-training, then can be fine-tuned for specific applications with minimal additional data.
+Foundation models are large neural architectures pretrained once on broad unlabeled corpora so their learned internal representations transfer across diverse downstream tasks with modest task-specific adaptation. In single-cell biology, a pretrained model consumes millions of heterogeneous expression profiles during self-supervised pretraining, then supplies cell and gene embeddings for zero-shot inspection or undergoes task-specific fine-tuning on smaller annotated cohorts. Expression profiles share several structural features with natural language that make transformer backbones attractive. Coordinated transcription factor modules regulate co-expressed gene batteries in structured combinations analogous to multi-word phrases. Gene function depends tightly on cellular context: *CD4* expression carries distinct regulatory implications inside a helper T lymphocyte compared with a myeloid monocyte or macrophage. Core cellular programs including cell-cycle progression, unfolded protein response, oxidative phosphorylation, and lineage commitment recur across tissues and vertebrate species, offering transferable statistical structure across datasets. At the same time, single-cell transcriptomes differ structurally from sentences because genes possess no intrinsic left-to-right reading order inside a cell and enter measurement as sparse, noisy count vectors subject to sequencing depth variation. Every single-cell foundation model therefore hinges on a deliberate tokenization choice that translates an unordered vector of gene counts into a sequence of vectors compatible with transformer self-attention.
 
-For single-cell biology, this approach is a major change. Instead of training a new neural network from scratch for every biological question, we can:
+### Masked gene prediction and self-supervised pretraining
 
-1. **Pre-train** once on massive datasets (millions of cells)
-2. **Fine-tune** quickly for specific tasks (hours instead of days)
-3. **Apply** zero-shot or few-shot learning to new cell types
-
-The key idea is that the pre-trained model learns a "universal language" of gene expression—patterns that hold across tissues, conditions, and even species.
-
-### Why Single-Cell Data is Well Suited for Foundation Models
-
-Single-cell datasets share key properties with language:
-
-**Structure**: Just as words appear in sequences with grammatical rules, genes are expressed in coordinated patterns governed by regulatory networks. Co-expressed genes are like phrases; regulatory modules are like grammar.
-
-**Context-dependence**: A gene's "meaning" depends on what other genes are expressed, just as a word's meaning depends on surrounding words. The gene CD4 in a T cell context has different biological implications than CD4 in a different cellular context.
-
-**Transferability**: Core biological principles (cell cycle, stress response, differentiation) appear across cell types, similar to how narrative structure transfers across texts.
-
-**Scale**: We have hundreds of millions of single-cell profiles—sufficient data to learn meaningful patterns.
-
-> **Biological analogy:** Think of scBERT, Geneformer, and scGPT as BERT for text, but instead of words, the "vocabulary" is genes, and instead of sentences, the "text" is a cell's gene expression profile. Just as BERT learns that "bank" means something different in "river bank" vs. "bank account," these models learn that CD4 means something different in a T cell versus a macrophage.
-
-### The Pre-training Objective
-
-Most single-cell foundation models use **masked gene prediction** as their pre-training task, directly inspired by BERT's masked language modeling:
-
-1. Start with a cell's gene expression profile (20,000 genes)
-2. Randomly mask 15% of gene values
-3. Train the model to predict the masked genes from the unmasked ones
-4. The model learns gene-gene relationships and cellular state representations
-
-This seemingly simple task forces the model to learn:
-- Which genes are co-regulated
-- Which gene expression patterns define cell types
-- How gene expression changes during cellular processes
-- What "normal" gene expression looks like (establishing a reference for detecting altered states)
+Most early single-cell foundation models adapt masked language modeling into masked gene prediction. During pretraining, the pipeline samples a cell's expression profile, hides a random subset of gene values or ranked gene identities (commonly 15% of tokens), and trains the transformer to reconstruct the hidden targets from the remaining visible genes. Minimizing reconstruction loss across millions of cells compels the attention layers to encode co-regulation patterns, cell-type marker combinations, metabolic states, and transcriptional baselines without human cell-type labels. Two distinct masking formulations emerged across early architectures. Value-masking models such as scBERT and scGPT retain gene identity at the masked position while hiding its expression bin, training the network to infer quantitative expression magnitude from surrounding genes. Rank-masking models such as Geneformer hide the gene identity occupying a masked rank position inside an ordered list, training the network to infer which gene belongs at that relative expression tier. Because self-supervised loss measures predictive co-expression across observational snapshots, successful masked reconstruction confirms that the model learned statistical correlations among transcripts, while causal regulatory direction still requires interventional data or experimental verification. The animation below illustrates the core masked-prediction loop on a compact nine-gene cell profile before scaling to full transcriptomes.
 
 <iframe src="../assets/animations/masked-gene-prediction.html" title="Animation: a model guesses a hidden gene from the other genes in the same cell and gradually learns which genes are expressed together" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
 
@@ -94,65 +46,23 @@ This seemingly simple task forces the model to learn:
 
 ---
 
-## 16.2 scBERT: Adapting BERT to Single Cells
+## 16.2 scBERT: linear-attention masking across the full transcriptome
 
-### Architecture and Design
+### Performer architecture and full-transcriptome tokenization
 
-scBERT (2022) was one of the first attempts to apply transformer architecture to single-cell data. The key idea was treating genes as "words" and cells as "sentences."
+Introduced as an early proof of concept for transcriptomic transformers, scBERT adapted BERT-style masked modeling to single-cell RNA-seq without discarding low-variance genes through highly variable gene (HVG) filtering (Yang et al., 2022). Standard quadratic self-attention over more than 16,000 genes would require over 256 million pairwise attention entries per head and exceed standard GPU memory. To preserve full-transcriptome input, scBERT replaced vanilla self-attention with Performer, a kernelized linear-attention transformer stacked to 6 layers with 10 attention heads per layer. Each cell enters as a fixed-length sequence spanning more than 16,000 genes. Every gene position receives a 200-dimensional input representation formed by summing a pretrained `gene2vec` identity embedding with a discrete embedding of its binned expression level. This dual representation lets the encoder track both gene identity (such as *CD3D* or *BRCA1*) and discretized transcriptional abundance. Pretraining ran on 1,126,580 human single-cell profiles (`1.13M` cells) compiled across 209 PanglaoDB datasets covering 74 tissues using masked reconstruction over non-zero expression values. By letting every gene attend linearly to every other gene across six Performer layers, scBERT builds contextualized gene states that pool into cell-level features for downstream classifiers.
 
-**Input representation**: Each gene's expression is represented as:
-```
-Gene Embedding = Gene Identity Embedding + Expression Value Embedding
-```
+### Downstream annotation behavior and architectural constraints
 
-The gene identity tells the model "this is the BRCA1 gene," while the expression value indicates "it's highly expressed" or "barely detectable." This dual embedding captures both what genes are present and how active they are.
-
-**Architecture note**:
-scBERT follows the BERT pretraining/fine-tuning idea for scRNA-seq and uses attention-efficient transformer components to handle thousands of genes per cell. Exact layer counts, embedding sizes, and training sets depend on the implementation and should be cited from the model paper or repository when used in a methods section.
-
-### How scBERT Processes Cells
-
-Let's walk through what happens when scBERT sees a T cell:
-
-1. **Tokenization**: The cell's 20,000 gene expression values are converted to tokens. Genes with zero or very low expression might be filtered out, leaving ~5,000–8,000 "active" genes.
-
-2. **Embedding**: Each gene gets a 128-dimensional vector that combines gene identity and expression level. Highly variable genes (like T cell markers CD3D, CD3E) get specialized representations.
-
-3. **Self-attention**: The transformer layers allow every gene to "attend" to every other gene. CD3D can look at CD3E, CD8A, and other T cell markers to understand the cellular context.
-
-4. **Cell-level representation**: The final hidden states are pooled to create a single vector representing the entire cell's transcriptional state.
-
-### Practical Applications
-
-**Cell type annotation**: After pre-training, scBERT can be fine-tuned on labeled cells from one dataset and achieve strong performance on held-out cells. Performance on completely new datasets depends on tissue, batch effects, annotation granularity, and how closely the new data match the pretraining and fine-tuning data.
-
-**Batch effect correction**: Because scBERT learned gene expression patterns across many studies, it naturally learns to separate biological variation (real differences between cell types) from technical variation (differences between sequencing runs).
-
-**Gene imputation**: scBERT can predict expression levels for genes that were missed by sequencing (dropouts). The model uses patterns from other genes to infer what the missing values should be.
-
-### Limitations
-
-scBERT treats all genes equally, but we know that transcription factors and signaling molecules have outsized importance in determining cell state. The model doesn't incorporate our prior biological knowledge about gene regulatory networks.
-
-Also, scBERT operates on processed count data, losing information about RNA splicing, velocity (directionality of change), or spatial context that might be available in the original data.
+After self-supervised pretraining, scBERT adds a lightweight classification head and fine-tunes on labeled reference cohorts to annotate query cells across batches and tissues (Yang et al., 2022). Retaining over 16,000 genes avoids hard-coded marker panels and lets fine-tuning draw on subtle transcriptional signatures when separating closely related immune or stromal subtypes. Cross-study pretraining also provides partial resilience to batch variation and supports dropout imputation. Independent follow-up evaluations later clarified important operational constraints of this first-generation design. Across the Zheng68K peripheral blood mononuclear cell benchmark, L1-regularized logistic regression reached 0.811 accuracy compared with 0.766 for fine-tuned scBERT. Skipping pretraining altogether yielded 0.758 accuracy (`p = 0.34`), which reveals minimal net pretraining gain on well-separated immune subsets (Boiarsky et al., 2023). The same ablation noted pronounced sensitivity to training batch size and random seed, and found that removing `gene2vec` embeddings still left 72% masked-expression accuracy driven largely by majority-bin frequency heuristics. Architecturally, scBERT treats abundant structural genes and low-copy regulatory transcription factors symmetrically without explicit regulatory priors, and its input relies solely on static count matrices without RNA splicing kinetics or spatial tissue coordinates.
 
 ---
 
-## 16.3 Geneformer: Gene Networks as Context
+## 16.3 Geneformer: rank-value encoding from v1 to v2
 
-### A Network-Aware Design
+### Corpus-median rank-value encoding
 
-Geneformer (2023) took a different approach by representing each cell as a ranked list of expressed genes. Instead of relying on absolute count values, it asks which genes are unusually high or low within a cell relative to a large reference corpus.
-
-**Rank-value encoding**: Genes are sorted by expression level within each cell:
-- Rank 1: Highest expressed gene
-- Rank 2: Second highest
-- ...
-- Rank N: Lowest detected gene
-
-This rank-based approach makes the model robust to technical variation in absolute expression levels. A gene might have 100 counts in one experiment and 1,000 counts in another, but if it's the 5th most highly expressed gene in both cases, it gets the same rank.
-
-**Why ranking matters**: In single-cell data, the relative order of gene expression often matters more than absolute values. If FOXP3 is among the top 50 expressed genes in a T cell, that's probably a regulatory T cell—regardless of whether FOXP3's count is 50 or 500.
+Geneformer introduced rank-value encoding to decouple single-cell representation learning from platform-specific scaling of absolute UMI counts (Theodoris et al., 2023). For each cell, every detected gene's expression count is divided by that gene's non-zero median expression across the entire pretraining corpus. All expressed genes in the cell are then sorted from highest to lowest normalized value to form a ranked sequence of gene tokens. Because constitutive housekeeping genes such as ribosomal subunits display high expression across almost every cell, dividing by their large corpus median lowers their rank inside any individual cell. Conversely, cell-state-defining transcription factors such as *FOXP3* in regulatory T cells exhibit low expression across most cells in the corpus, so modest transcript detection inside a regulatory T cell produces a high relative ratio and lifts *FOXP3* near the top of the ranked token list. Ranking makes each cell representation invariant to monotonic rescaling of sequencing depth and dampens technical shifts between droplet batches. The same compression discards fine-grained quantitative fold changes once two cells share identical rank order, creating a deliberate trade-off between cross-study invariance and quantitative expression precision. The animation below tracks corpus-median normalization and rank sorting on a single regulatory T cell.
 
 <iframe src="../assets/animations/geneformer-rank-encoding.html" title="Animation: the genes of one regulatory T cell are divided by their typical level in a reference corpus, sorted again, and passed to Geneformer as a ranked list" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
 
@@ -162,26 +72,9 @@ This rank-based approach makes the model robust to technical variation in absolu
 
 *How Geneformer turns one cell into its input. Each gene is first divided by its median level in the pretraining corpus, counting only cells where it was detected, and the genes are then ranked by the result. This is why a transcription factor such as FOXP3 can outrank a housekeeping gene with far more RNA. The expression values are illustrative. This input belongs to Geneformer: scBERT does not rank genes and instead gives each gene an embedding of its binned expression value.*
 
-### The Geneformer Architecture
+### Geneformer v1 architecture and in silico network perturbation
 
-**Model specifications**:
-- Pre-trained on about 30 million single-cell transcriptomes
-- Represents each cell using rank-value encoding of expressed genes
-- Learns gene and cell representations through self-supervised masked-gene prediction
-- Can be fine-tuned for downstream network-biology tasks with limited labeled data
-
-**Integration with biological knowledge**: Geneformer does not need to initialize gene embeddings from Gene Ontology annotations. Instead, it learns gene-gene relationships from large-scale single-cell expression context. Biological structure emerges from the self-supervised task and can then be probed through attention, perturbation, and fine-tuning analyses.
-
-### Transfer Learning and In Silico Perturbation
-
-Perhaps Geneformer's strongest capability is transfer learning for network biology. After pretraining, the model can be fine-tuned for tasks such as gene dosage sensitivity, chromatin dynamics, and disease-state modeling with much less task-specific data than would be needed to train from scratch.
-
-**Example**: Prioritizing cardiomyopathy targets
-1. Pretrain Geneformer on a large corpus of single-cell transcriptomes
-2. Fine-tune or adapt the model to cardiomyocyte disease data
-3. Perform in silico perturbations to nominate genes whose simulated changes shift cells toward a healthier state
-
-These predictions are hypotheses for experimental follow-up, not direct proof of therapeutic efficacy.
+Geneformer v1 implemented a compact 6-layer bidirectional transformer with 4 attention heads, 256-dimensional hidden states, 10 million parameters, and a 2,048-gene input context window (Theodoris et al., 2023). Pretraining used Genecorpus-30M, an assembly of 29.9 million human single-cell transcriptomes filtered down to 27.4 million non-malignant, non-immortalized profiles after excluding cancer cell lines and high-mutational-burden tumors so baseline regulatory grammar reflected primary human tissues. Geneformer v1 included no `<CLS>` classification token; cell embeddings were computed by mean pooling the final contextualized embeddings across all gene tokens present in the cell. Without initializing embeddings from Gene Ontology or curated interaction databases, masked rank prediction enabled fine-tuned transfer learning on scarce labeled datasets for dosage-sensitivity classification, bivalent chromatin prediction, and heart-failure state modeling. To nominate candidate disease modifiers, Geneformer introduced in silico deletion: removing a single gene token from a diseased cell's ranked sequence, re-running the transformer, and measuring the cosine shift of the resulting cell embedding toward a healthy target state. Applied to cardiomyocytes from dilated cardiomyopathy, this deletion screen nominated *PLN* and *GSN* alongside core cardiac transcription factors *GATA4*, *NKX2-5*, and *MEF2C*, and subsequent CRISPR knockout of top candidates improved contractile force in *TTN*-mutant engineered heart tissue (Theodoris et al., 2023). Such perturbation shifts provide prioritized hypotheses for experimental testing while leaving downstream biochemical mechanisms to be confirmed in the laboratory. The animation below demonstrates single-gene deletion on a dilated-cardiomyocyte rank sequence.
 
 <iframe src="../assets/animations/in-silico-gene-deletion.html" title="Animation: genes are deleted one at a time from the ranked list of a diseased heart muscle cell, and the shift of the cell embedding is recorded for each deletion" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
 
@@ -191,414 +84,133 @@ These predictions are hypotheses for experimental follow-up, not direct proof of
 
 *An in silico deletion screen on one cardiomyocyte. Removing a gene changes the ranked list, and the model places the changed cell somewhere else in embedding space. Genes whose deletion moves the cell toward non-failing hearts become candidates. Positions and shifts are simulated. PLN and GSN are two candidates that Theodoris et al. (2023) predicted for dilated cardiomyopathy. The authors then knocked out these targets in engineered heart tissue carrying a TTN mutation, and its contraction improved.*
 
-### Mechanistic Interpretations
+### Geneformer v2 scaling, quantization, and parameter-efficient adaptation
 
-Because Geneformer uses attention mechanisms, we can examine which genes the model focuses on when making predictions. In heart-cell analyses, attention and perturbation patterns can highlight cardiac transcription factors such as GATA4, NKX2-5, and MEF2C, which gives researchers hypotheses to compare with known biology.
-
-This interpretability is essential for biological applications. We don't just want a "black box" that makes good predictions; we want to understand why it makes those predictions and whether its reasoning matches biological mechanisms.
+Second-generation Geneformer (Geneformer v2) addressed four architectural and practical limits of the 2023 release through coordinated corpus expansion, context widening, explicit pooling tokens, and low-precision quantization (Chen et al., 2026; Zhang et al., 2026). Pretraining scaled more than threefold to Genecorpus-104M, totaling 103.9 million cells (`103,877,737` profiles across 2,903 datasets and roughly 150 billion gene tokens), including expanded disease and cancer coverage absent from v1. Input context doubled from 2,048 to 4,096 ranked genes per cell, capturing the complete expressed transcriptome for 93% of profiled cells without mid-tail truncation. Architecturally, Geneformer v2 introduced explicit `<CLS>` and `<EOS>` boundary tokens, allowing cell-level embeddings to be read directly from `<CLS>` alongside mean pooling while scaling model capacity from 38 million up to 316 million parameters (GF-316M). Pretraining loss followed smooth power-law scaling with model size and data volume, and the 316-million-parameter checkpoint surpassed smaller fine-tuned baselines zero-shot on gene-level regulatory classification tasks (Chen et al., 2026). Because full-precision fine-tuning of a 316-million-parameter transformer taxes academic GPUs, Geneformer v2 paired 4-bit QLoRA low-rank adaptation for fine-tuning with 8-bit quantized inference. Quantized Geneformer v2 retained correlation `r > 0.99` against full-precision embeddings while reducing GPU memory footprint by 47% and inference runtime by 67%, making billion-token-pretrained models accessible on single laboratory workstations. Together with the companion protocol warning against blind default hyperparameters (Zhang et al., 2026), Geneformer v2 illustrates how architectural scaling and memory efficiency must advance together.
 
 ---
 
-## 16.4 scGPT: Generative Pre-training for Cells
+## 16.4 scGPT and scFoundation: generative prompting and continuous value encoding
 
-### From Classification to Generation
+### Generative pretraining and supervised perturbation in scGPT
 
-scGPT (2023) asks a different question: instead of just predicting masked genes, can we generate entirely new cellular states? This generative approach enables new applications like:
+Published in 2024, scGPT moved single-cell transformers toward unified generative pretraining across more than 33.0 million non-disease human cells from CELLxGENE spanning 51 organs and 441 studies (Cui et al., 2024). Its backbone stacks 12 transformer layers with 512-dimensional hidden states and 8 attention heads accelerated by exact tiled FlashAttention. Each cell is tokenized by sampling up to 1,200 non-zero expressed genes, discretizing expression values into equal-mass bins per cell to absorb library-size shifts, summing gene identity and binned-value embeddings, and prepending a dedicated `<cls>` cell token. Pretraining relies on a specialized attention mask enabling iterative generative prediction under two complementary prompts: gene-prompt generation (`GEP`) predicts unknown gene values conditioned on visible genes, and cell-prompt generation (`GEPC`) reconstructs masked gene expression conditioned on the cell embedding. Pretraining in scGPT does not predict spatial tissue neighbors; Elastic Cell Similarity (`ECS`) is an optional contrastive objective during downstream fine-tuning when separating cell clusters or harmonizing batches. To model genetic perturbations, scGPT applies supervised fine-tuning (`perturb-GEP`) using explicit perturbation and condition tokens paired with Perturb-seq training cohorts such as Adamson, Replogle, and Norman. During inference on a target perturbation, the fine-tuned network reads the control cell alongside the perturbation condition token to predict post-perturbation transcript counts, a supervised conditional formulation distinct from Geneformer's zero-shot token deletion. As independent perturbation audits detailed in Section 16.6 demonstrate, supervised perturbation correlations vary strongly across datasets and require strict comparison against simple mean and additive baselines.
 
-- Predicting how cells respond to drugs
-- Simulating cellular differentiation trajectories
-- Generating synthetic training data for rare cell types
+### Continuous scalar projection and read-depth awareness in scFoundation
 
-**Generative modeling**: Given a cell's current state, scGPT learns the probability distribution over possible next states. This is similar to how GPT predicts the next word in a sentence, but here we're predicting cellular state transitions.
-
-### Architecture Choices
-
-**Multi-task pre-training**: scGPT trains on three tasks simultaneously:
-
-1. **Masked gene prediction** (like scBERT)
-2. **Cell-cell similarity prediction** (which cells are neighbors in the tissue?)
-3. **Generative modeling** (what genes should be expressed together?)
-
-This multi-task approach forces the model to learn different aspects of cellular biology:
-- Task 1: Gene co-expression patterns
-- Task 2: Spatial and temporal relationships
-- Task 3: Statistical co-expression and generative structure; causal claims require perturbation experiments
-
-**Model specifications**:
-- 12 transformer layers
-- 512-dimensional embeddings
-- Pre-trained on a large public single-cell corpus
-- Can condition on cell type, tissue, and perturbation information
-- Processes ~100 cells per second
-
-### Conditional Generation
-
-A key feature in scGPT is **conditional generation**—the ability to generate cells with specific properties.
-
-**Example**: Simulating drug treatment
-```
-Input: Baseline cardiomyocyte + "doxorubicin treatment"
-Output: Predicted gene expression after drug exposure
-```
-
-The model learned patterns of how cells respond to perturbations by training on datasets where the same cell types were measured with and without treatments. It can then predict responses to drugs or genetic perturbations it hasn't seen during training.
-
-### Perturbation Prediction
-
-One of scGPT's strongest capabilities is predicting cellular responses to genetic perturbations:
-
-**Task**: What happens if we knock out gene X in cell type Y?
-
-The model approaches this by:
-1. Taking a reference cell of type Y
-2. Setting gene X's expression to zero
-3. Propagating this change through the learned gene network
-4. Predicting compensatory changes in other genes
-
-For example, knocking out a transcription factor might cause downstream target genes to decrease, while stress response genes increase to compensate. The model predicts these cascade effects.
-
-**Validation**: Perturbation prediction must be evaluated against CRISPR, drug-treatment, or other perturbation datasets in the relevant cell type. Reported correlations vary by benchmark and should not be treated as a universal performance guarantee.
+Although frequently misgrouped with multimodal architectures, scFoundation is a unimodal scRNA-seq foundation model engineered to preserve full-transcriptome continuous expression values and explicit sequencing-depth conditioning (Hao et al., 2024). Pretrained across 50.0 million human single-cell profiles covering all 19,264 genes with 100 million parameters, scFoundation eliminates expression binning and rank truncation by projecting each raw continuous expression scalar directly into a high-dimensional token embedding. Its asymmetric `xTrimoGene` encoder–decoder reduces computational cost without dropping unexpressed genes. A deep transformer encoder processes only the subset of non-zero genes expressed in a given cell, and a lightweight Performer decoder combines those contextualized representations with zero-expression tokens to reconstruct all 19,264 genes. Pretraining introduces a Read-Depth-Aware (`RDA`) masking objective that appends two scalar total-count tokens representing the source cell's observed sequencing depth (`S`) and a target sequencing depth (`T`). During training, the model receives a downsampled version of a high-depth profile tagged with `S` alongside target depth `T` and learns to recover high-depth gene counts across masked positions. At inference time, setting `T` higher than `S` enables zero-shot read-depth recovery and dropout denoising across shallow libraries. Contextual gene and cell embeddings extracted from scFoundation also feed downstream modules for drug-response modeling and perturbation prediction, though empirical benchmarks show that downstream perturbation accuracy still depends heavily on interventional training data.
 
 ---
 
-## 16.5 Model Comparison and Selection
+## 16.5 Cross-species, spatial, network-focused, and literature-anchored models
 
-### Architectural Differences
+### Protein-anchored cross-species foundation models: UCE and TranscriptFormer
 
-| Model family | Released | Main input | Key Idea | Best For |
-|--------------|----------|------------|----------------|----------|
-| **scBERT** | 2022 | scRNA-seq | BERT-style pretraining for cell annotation | Cell type annotation |
-| **Geneformer** | 2023 | scRNA-seq | Rank-value encoding and transfer learning | Network biology and in silico perturbation |
-| **scGPT** | 2024 | single-cell multi-omics-style inputs | Generative pretraining and perturbation modeling | Perturbation prediction and integration |
-| **scFoundation** | 2024 | large-scale transcriptomics | Large-scale transcriptomic representation learning | General transcriptomic transfer tasks |
-| **Multimodal/spatial models** | emerging | RNA, ATAC, spatial, protein | Incorporate additional measurements | Tissue context and regulatory mechanisms |
+Early single-cell transformers indexed genes through fixed human-specific token vocabularies, forcing brittle ortholog mapping tables whenever researchers transferred models to mice, birds, or non-model vertebrates. Universal Cell Embedding (UCE) removed fixed species vocabularies by representing every protein-coding gene from any organism through its frozen 5,120-dimensional ESM-2 (15B) protein language model embedding projected into 1,280 dimensions (Rosen et al., 2026). Pretrained as a 33-layer transformer exceeding 650 million parameters on 36.0 million cells spanning 8 species, UCE represents each cell by sampling 1,024 genes with replacement weighted by normalized expression, grouping sampled genes by chromosome, and adding chromosome-start and `<cls>` tokens. On the held-out Tabula Sapiens v2 atlas (581,430 cells), zero-shot UCE exceeded Geneformer by +13.9% in overall score and +16.2% in biological conservation, while mapping unseen species such as African green monkey with 13 of 17 cell types matched top-1 and 17 of 17 within top-3. Extending protein-anchored modeling to deep metazoan evolution, TranscriptFormer built a generative autoregressive architecture with 302 million active parameters and coupled gene-identity and zero-truncated Poisson (ZT-Poisson) count decoder heads fed by ESM-2 gene tokens (Pearce et al., 2026). Its broadest checkpoint, TF-Metazoa, trained on 112.0 million cells across 12 species spanning 1.53 billion years of evolution (alongside TF-Exemplar on 110 million cells across 5 species and TF-Sapiens on 57 million human cells). Across unseen-species benchmarks, average macro-F1 reached 0.778 for TF-Metazoa and 0.770 for TF-Exemplar versus 0.701 for UCE, and on 310-million-year chicken-to-mammal transfer TF-Exemplar scored 0.448 compared with 0.251 for UCE, while the authors explicitly noted that TranscriptFormer is not specialized for zero-shot perturbation prediction. Both protein-anchored architectures share an intrinsic biological blind spot: because gene tokens derive from protein-coding ESM-2 embeddings, long non-coding RNAs and other non-protein-coding nuclear transcripts are excluded from the input vocabulary.
 
-### When to Use Each Model
+### Spatial, network-focused, and literature-anchored architectures
 
-**Use scBERT when**:
-- You have standard scRNA-seq data
-- You need fast, accurate cell type annotation
-- You're integrating data across batches
-- Interpretability is less important than accuracy
+Beyond dissociated scRNA-seq, four complementary architectures expanded single-cell foundation modeling across tissue microenvironments, gene regulatory networks, linear-attention scaling, and literature priors. Nicheformer trained a 49.3-million-parameter transformer jointly on SpatialCorpus-110M, combining 57.1 million (`57.06M`) dissociated single cells with 53.8 million (`53.83M`) image-based spatial transcriptomics cells from MERFISH, Xenium, CosMx, and in situ sequencing across human and mouse (110.9 million cells total; Tejada-Lapuerta et al., 2025). Each cell enters as 1,500 ranked tokens drawn from a 20,310-gene vocabulary prefixed by explicit `<ASSAY>`, `<MODALITY>`, and `<ORGANISM>` contextual tokens. Adding just 1% spatial data (~1.1 million cells) outperformed three times as much dissociated data on spatial niche composition tasks and enabled Nicheformer to transfer tissue-microenvironment annotations directly onto standard dissociated scRNA-seq profiles. Targeting gene regulatory network inference, scPRINT pretrained on 54.1 million human and mouse cells (with scPRINT-2 extending to 350 million cells across 16 organisms), combining ESM-2 protein embeddings, genomic coordinates, and MLP expression projections under denoising, bottleneck, and ontology-label objectives (Kalfon et al., 2025). For laboratory compute budgets, the medium scPRINT model trained on a single NVIDIA A40 GPU in 48 hours yet recovered 67% more Omnipath regulatory links than GENIE3 (versus 42% for scGPT) and 20% ENCODE transcription-factor enrichment (versus 0% for scGPT across 26 cell types). Scaling single-cell sequence length via linear-attention ERetNet blocks, CellFM pretrained 800 million parameters across 102.3 million human cells (Zeng et al., 2025), while GeneCompass trained across 126 million human and mouse cells combined with promoter, co-expression, gene-family, and regulatory prior knowledge (Yang et al., 2024). Offering an essential conceptual control, GenePT bypassed single-cell pretraining altogether by embedding NCBI text summaries of genes with a general text language model; paired with simple logistic regression, GenePT achieved 0.82 AUC on gene–gene interaction prediction compared with 0.65 to 0.67 for scGPT and Geneformer, showing that curated literature text already encodes substantial gene-function similarity (Chen & Zou, 2024).
 
-**Use Geneformer when**:
-- You have limited labeled training data
-- You need to identify rare cell types
-- You want biological interpretability
-- You're working with new cell types not in your training data
+| Model | Year | Pretraining corpus | Parameters | Tokenization and context | Primary operating strength |
+|---|---|---|---|---|---|
+| scBERT | 2022 | 1.13M human cells (209 datasets) | ~7M (6L Performer) | Fixed >16,000 genes; 200-d gene2vec + binned counts | Full-transcriptome masked annotation |
+| Geneformer v1 | 2023 | 29.9M total / 27.4M filtered human | 10M (6L, 4H, 256-d) | Corpus-median rank encoding, 2,048 tokens, mean pool | Network biology, in silico token deletion |
+| Geneformer v2 | 2026 | 103.9M human cells (Genecorpus-104M) | 38M–316M (4-bit QLoRA / 8-bit) | Corpus-median rank, 4,096 tokens, `<CLS>`/`<EOS>` | Scaled zero-shot gene tasks, cross-species FT |
+| scGPT | 2024 | 33.0M non-disease human cells | ~51M (12L FlashAttention) | Binned non-zero counts (cap 1,200), `<cls>`, GEP/GEPC | Multi-batch transfer, disease shift, supervised perturb-GEP |
+| scFoundation | 2024 | 50.0M human scRNA-seq cells | 100M (asymmetric xTrimoGene) | Continuous scalar projection + `T`/`S` depth tokens, 19,264 genes | Unimodal read-depth recovery, full-gene embeddings |
+| UCE | 2026 | 36.0M cells (8 species) | >650M (33L) | ESM-2 15B embeddings, 1,024 sampled genes by chromosome | Zero-shot multi-species cell mapping (coding genes) |
+| TranscriptFormer | 2026 | 112.0M cells (12 spp, 1.53B yr) | 302M active | ESM-2 gene tokens + coupled gene / ZT-Poisson heads | Deep cross-species transfer (310 Myr bird–mammal) |
+| Nicheformer | 2025 | 110.9M (57.1M dissoc + 53.8M spatial) | 49.3M | 1,500 ranked tokens + `<ASSAY><MODALITY><ORGANISM>` | Spatial niche prediction, spatial-to-scRNA transfer |
+| scPRINT | 2025 | 54.1M cells (human, mouse; v2: 350M) | Compact (single A40, 48 h) | ESM-2 + genomic position + MLP expression | Cell-type GRN inference, single-GPU pretraining |
+| CellFM | 2025 | 102.3M human cells | 800M (ERetNet) | Linear-attention full-scale gene expression | Large-scale human representation learning |
 
-**Use scGPT when**:
-- You're predicting responses to perturbations
-- You need to generate synthetic cells
-- You're studying cellular dynamics
-- You have paired perturbation datasets
+Figure 16.1 contrasts these five tokenization pathways and summarizes verified pretraining corpus scales across human dissociated, cross-species, and spatial atlases.
 
-**Use multimodal or spatial models when**:
-- You have both RNA and chromatin accessibility data
-- You're studying gene regulation
-- You need to integrate across data modalities
+![Figure 16.1: Single-cell foundation model tokenization paradigms and pretraining corpus scale](../assets/figures/chapter16_figure1_scfm_tokenization_scale.png)
 
-### Performance Benchmarks
-
-Benchmark numbers depend heavily on train/test split, tissue, cell ontology, preprocessing, and whether a model is fine-tuned. A model that performs well for cell type annotation may not be best for perturbation prediction, batch integration, or rare-state discovery. Choose based on your biological question, not just overall accuracy.
+**Figure 16.1.** Single-cell foundation model tokenization designs and pretraining corpus scale. (a) Five architectural pathways converting one sparse cell count vector into transformer representations: scBERT maps fixed `>16,000` genes via `200`-dimensional gene2vec plus binned expression embeddings through a 6-layer Performer; Geneformer v1 (`2,048` context, mean pooling) and v2 (`4,096` context, `<CLS>`/`<EOS>`, up to `316M` parameters with 4-bit QLoRA and 8-bit quantization) apply corpus-median rank encoding; scGPT encodes equal-mass binned non-zero counts capped at `1,200` genes with `<cls>` and condition tokens inside a 12-layer FlashAttention transformer trained with generative GEP/GEPC prompts; scFoundation feeds continuous scalar value projections plus `T`/`S` read-depth tokens into an asymmetric xTrimoGene encoder–decoder covering all `19,264` genes (`100M` parameters); and cross-species or spatial models (`UCE >650M`, `TranscriptFormer 302M`, `Nicheformer 49.3M`) introduce ESM-2 15B protein-anchored embeddings (carrying a non-coding RNA blind spot) or `<ASSAY><MODALITY><ORGANISM>` contextual tokens. (b) Verified pretraining corpus sizes (millions of cells) grouped by scope across human dissociated, cross-species, and dissociated-plus-spatial atlases: scBERT `1.13M`, Geneformer v1 `29.9M`, scGPT `33.0M`, UCE `36.0M` (8 species), scFoundation `50.0M`, scPRINT `54.1M` (2 species), CellFM `102.3M` (`800M` parameters), Geneformer v2 `103.9M` (`316M` parameters), Nicheformer `110.9M` (`57.1M` dissociated plus `53.8M` spatial), and TranscriptFormer `112.0M` (12 species spanning 1.53 billion years).
 
 ---
 
-> **[Optional: The Math] — Attention Mechanisms in Single-Cell Models**
+> **[Optional: The Math]**
 >
-> The self-attention mechanism is central to all these foundation models. Here's how it works for gene expression:
+> *Scaled dot-product self-attention over gene tokens*
 >
-> **Input**: A cell with gene expression values g₁, g₂, ..., gₙ
+> Let `X` (shape `N × d`) store the `d`-dimensional token embeddings of `N` genes in a single cell. Learned projection matrices `W_Q`, `W_K`, and `W_V` map `X` into queries, keys, and values:
 >
-> **Step 1: Create Query, Key, Value matrices**
-> ```
-> Q = W_Q × [g₁, g₂, ..., gₙ]
-> K = W_K × [g₁, g₂, ..., gₙ]
-> V = W_V × [g₁, g₂, ..., gₙ]
-> ```
-> Where W_Q, W_K, W_V are learned weight matrices.
+> `Q = X × W_Q`, `K = X × W_K`, `V = X × W_V`
 >
-> **Step 2: Compute attention scores**
-> ```
-> Attention(gᵢ, gⱼ) = exp(Qᵢ · Kⱼ / √d) / Σⱼ exp(Qᵢ · Kⱼ / √d)
-> ```
-> This score represents "how much should gene i pay attention to gene j?"
+> Scaled dot-product attention computes pairwise compatibility across every pair of genes `(i, j)` simultaneously:
 >
-> **Step 3: Weighted combination**
-> ```
-> Output_i = Σⱼ Attention(gᵢ, gⱼ) × Vⱼ
-> ```
+> `Attention(Q, K, V) = softmax((Q × K^T) / √d_k) × V`
 >
-> **Biological interpretation**: High attention from CD3D to CD3E makes sense—they're both T cell receptor components. High attention from FOXP3 to IL2RA makes sense—both are regulatory T cell markers. The model learns these gene-gene relationships from data.
+> For a single gene `i`, its normalized weight on gene `j` is `α_ij = exp((Q_i · K_j) / √d_k) / Σ_m exp((Q_i · K_m) / √d_k)`, and its updated contextual state is `Output_i = Σ_j α_ij × V_j`. Dividing by `√d_k` prevents dot-product magnitudes from growing with embedding dimension and saturating softmax gradients.
+>
+> *Complexity trade-offs: FlashAttention versus Performer*
+>
+> Exact attention materializes `N × N` pairwise interactions (`O(N^2)` operations). When `N` is capped near `1,200` to `4,096` expressed genes (scGPT, Geneformer v1/v2), FlashAttention computes exact `softmax((Q × K^T) / √d_k) × V` in fast on-chip SRAM tiles without storing the full `N × N` matrix in GPU HBM. When `N` exceeds `16,000` genes (scBERT, scFoundation decoder), Performer approximates the exponential kernel via positive random features `φ(·)` so `(φ(Q) × (φ(K)^T × V))` executes in linear `O(N)` time and memory. High attention between *CD3D* and *CD3E* or between *FOXP3* and *IL2RA* reflects statistical co-expression learned across pretraining cells and remains a correlational signal pending perturbation testing.
 
 ---
 
-## 16.6 Fine-Tuning for Specific Tasks
+## 16.6 Critical empirical benchmarks and model operating regimes
 
-### The Transfer Learning Pipeline
+### Zero-shot clustering, donor-disjoint annotation, and linear baselines
 
-Foundation models are useful, but you'll almost always need to adapt them to your specific biological question. Here's the typical workflow:
+As pretraining corpora expanded from one million to over one hundred million cells, independent benchmarking revealed that pretrained single-cell transformers frequently fail to outperform simple classical and tabular methods on standard within-species tasks. Across five human tissue datasets ranging from 12,000 to 483,000 cells, frozen Geneformer (average silhouette width, ASW, `0.38–0.52`) and frozen scGPT (median ASW `0.53`) trailed simple highly variable gene selection, Harmony, and scVI (median ASW `0.54`) on both biological conservation (AvgBIO) and batch integration (Kedzierska et al., 2025). Frozen scGPT surpassed classical baselines on only one of five benchmarks (PBMC 12k, AvgBIO `0.77`), while Geneformer ranked last on batch mixing with more batch variance inside its embeddings than in raw counts. In the same zero-shot evaluation, the larger 33-million-cell scGPT-human model slightly underperformed the tissue-matched 10.3-million-cell scGPT-blood checkpoint. Scaling supervised annotation across 22.2 million donor-disjoint cells spanning 5,052 donors and 164 fine-grained cell types, the scTab benchmark produced a sharp ranking in ontology-corrected macro-F1 (Fischer et al., 2024). Supervised tabular and linear models led the benchmark: scTab (`0.830`), XGBoost (`0.813`), multilayer perceptron (`0.797`), and optimized linear logistic regression (`0.785`) all outperformed fine-tuned scGPT (`0.749`), CellTypist (`0.730`), and zero-shot scGPT (`0.730`). Controlled ablations on smaller reference datasets echoed this pattern, as L1 logistic regression beat scBERT on Zheng68K PBMC (`0.811` versus `0.766` accuracy; `0.707` versus `0.675` F1; skipping pretraining yielded `0.758`, `p = 0.34`) and beat scGPT on Pancreas (`0.973` versus `0.965` accuracy; F1 `0.718` versus `0.748`) and Tumor Myeloid (`0.683` versus `0.627` accuracy; Boiarsky et al., 2023). On well-annotated within-species single-cell datasets, regularized linear models, PCA, gradient-boosted trees, and scVI therefore remain mandatory baseline comparators.
 
-**Step 1: Load pre-trained model** — obtain the publicly released model weights from the authors' repository.
+### Perturbation prediction limits versus additive and mean baselines
 
-**Step 2: Prepare your data** — normalize and filter your scRNA-seq data as described in Chapter 15.
+Independent audits of genetic perturbation prediction exposed an even steeper gap between architectural complexity and empirical accuracy. Across Norman double perturbations and Adamson and Replogle single-gene CRISPRi screens, 0 of 7 deep-learning perturbation and foundation architectures (scGPT, scFoundation, GEARS, CPA, Geneformer, scBERT, and UCE) beat the simple additive baseline on held-out double perturbations (Ahlmann-Eltze et al., 2025). Across 5,035 tested gene pairs at a 5% false discovery rate (where only 2.3% exhibited buffering and 0.6% epistatic synergy), 0 of 7 deep models outperformed a trivial no-change interaction baseline, and none consistently surpassed linear or mean baselines on unseen single perturbations. In contrast, a simple linear regression model supplied with perturbation embeddings pretrained directly on Replogle perturbation profiles outperformed all deep transformer decoders. That linear advantage shows that interventional perturbation measurements supply the causal signal required for perturbation forecasting beyond observational atlas scale. A four-dataset Perturb-seq benchmark measuring Pearson `Δ` correlation across Adamson, Norman, Replogle K562, and Replogle RPE1 confirmed the same deficit (Csendes et al., 2025). Across all four datasets, the trivial Train Mean baseline (`0.711`, `0.557`, `0.373`, and `0.628`) beat both scGPT (`0.641`, `0.554`, `0.327`, and `0.596`) and scFoundation (`0.552`, `0.459`, `0.269`, and `0.471`). Adding biological domain priors through a Random Forest trained on Gene Ontology features (`0.739`, `0.586`, `0.480`, and `0.648`) beat both the Train Mean baseline and every evaluated single-cell foundation model across all four cohorts. Observational co-expression pretraining thus teaches a transformer which genes vary together in unperturbed cells while remaining blind to directional downstream cascades unless paired with explicit perturbation corpora.
 
-**Step 3: Fine-tune on labeled subset** — use 1,000 labeled cells to teach the model cell type classification for your specific tissue.
+### Regimes with verified foundation model gains
 
-**Step 4: Apply to all cells** — classify all 50,000 cells using the fine-tuned model.
+Careful benchmarking separates marketing claims from the specific biological regimes where pretrained single-cell models deliver verifiable gains over linear and classical pipelines. First, under strong disease distribution shift on Multiple Sclerosis brain cohorts, fine-tuned scGPT reached `0.859` accuracy (`0.720` F1) compared with `0.812` accuracy (`0.642` F1) for L1 logistic regression. Broad multi-tissue pretraining can therefore stabilize classifier boundaries when pathology perturbs canonical marker expression (Boiarsky et al., 2023). Second, cross-species transfer represents the clearest empirical victory for large pretrained cellular transformers. In a head-to-head public-data audit (Cupaioli & Merelli, 2026), standard PCA achieved `0.945` accuracy (`0.844` F1) on within-species Tabula Muris lung annotation, outperforming every evaluated foundation model (`0.839–0.902`), yet on human-to-mouse cross-species transfer Nicheformer (`0.980`) and Geneformer v2 (`0.914`) decisively outperformed CellTypist (`0.684`). Third, protein-anchored cross-species models extend transfer across deep evolutionary splits where gene-name dictionaries fail: on unseen vertebrate and invertebrate species, TF-Metazoa (`0.778`) and TF-Exemplar (`0.770`) surpassed UCE (`0.701`), and across the 310-million-year divergence from chicken to mammals TF-Exemplar reached `0.448` macro-F1 versus `0.251` for UCE (Pearce et al., 2026). Fourth, modality-matched pretraining outperforms generic scale: Nicheformer's spatial-plus-dissociated corpus transfers spatial microenvironment labels onto dissociated scRNA-seq, and scPRINT's network-targeted training outperforms both GENIE3 and scGPT on Omnipath and ENCODE regulatory benchmarks (Tejada-Lapuerta et al., 2025; Kalfon et al., 2025). Matching model inductive bias to the deployment regime (cross-species mapping, disease shift, spatial bridging, or network inference) consistently beats blind substitution of transformers for PCA or linear classifiers (Figure 16.2).
 
-### How Much Data Do You Need?
+![Figure 16.2: Empirical benchmarks of single-cell foundation models against linear, tabular, and perturbation baselines](../assets/figures/chapter16_figure2_scfm_critical_benchmarks.png)
 
-This is where foundation models help most. Traditional approaches might need:
-- 10,000+ labeled cells to train from scratch
-- Hours to days of computation
-- Careful hyperparameter tuning
-
-With pre-trained models:
-- **100–1,000 labeled cells** often sufficient for fine-tuning
-- **Minutes to hours** of computation
-- **Default hyperparameters** usually work well
-
-### Learning Rate Selection
-
-When fine-tuning, use a much smaller learning rate than pre-training:
-- Pre-training: learning rate ~1e-3
-- Fine-tuning: learning rate ~1e-5 to 1e-6
-
-Why? The pre-trained model has already learned good representations. You want to gently adjust these representations for your task, not overwrite them completely.
-
-**Layer freezing**: You can freeze earlier layers and only train later layers. This prevents overfitting when you have limited labeled data. Early layers learn general features (basic gene co-expression patterns), while later layers learn task-specific features (which patterns indicate specific cell types).
+**Figure 16.2.** Empirical benchmarks of single-cell foundation models against linear, tabular, and perturbation baselines. (a) Left: ontology-corrected macro-F1 on the `22.2M`-cell donor-disjoint scTab cross-tissue atlas (`164` fine cell types; Fischer et al., 2024), where supervised scTab (`0.830`), XGBoost (`0.813`), MLP (`0.797`), and optimized linear logistic regression (`0.785`) outperform fine-tuned scGPT (`0.749`), CellTypist (`0.730`), and zero-shot scGPT (`0.730`). Right: test accuracy of L1 logistic regression versus foundation models (Boiarsky et al., 2023) across Zheng68K PBMC (`0.811` vs scBERT `0.766` and no-pretraining `0.758`), Pancreas (`0.973` vs scGPT `0.965`), Tumor Myeloid (`0.683` vs scGPT `0.627`), and Multiple Sclerosis disease shift (`0.812` vs scGPT `0.859`). (b) Left: unseen-species average macro-F1 (`TF-Metazoa 0.778`, `TF-Exemplar 0.770`, `UCE 0.701`) and 310-million-year chicken-to-mammal transfer (`TF-Exemplar 0.448` vs `UCE 0.251`; Pearce et al., 2026). Right: within-species Tabula Muris lung accuracy (`PCA 0.945` vs scFMs `0.839–0.902`) contrasted with human-to-mouse transfer accuracy (`Nicheformer 0.980`, `Geneformer v2 0.914` vs `CellTypist 0.684`; Cupaioli & Merelli, 2026). (c) Perturb-seq Pearson `Δ` across Adamson, Norman, Replogle K562, and Replogle RPE1 (Csendes et al., 2025), showing Random Forest plus Gene Ontology features (`0.739`, `0.586`, `0.480`, `0.648`) and the Train Mean baseline (`0.711`, `0.557`, `0.373`, `0.628`) ahead of scGPT (`0.641`, `0.554`, `0.327`, `0.596`) and scFoundation (`0.552`, `0.459`, `0.269`, `0.471`); consistent with Ahlmann-Eltze et al. (2025), `0/7` deep models beat the additive baseline on Norman double perturbations or the no-change baseline across `5,035` genetic interactions at `5%` FDR.
 
 ---
 
-## 16.7 Embeddings: Capturing Cellular Identity
+## 16.7 Fine-tuning, cell and gene embeddings, and hyperparameter discipline
 
-### What Are Cell Embeddings?
+### Transfer-learning pipelines, quantization, and hyperparameter sensitivity
 
-After processing a cell through the model, we get a high-dimensional vector (e.g., 512 dimensions) that represents that cell's transcriptional state. This is the **cell embedding**.
+Adapting a pretrained single-cell foundation model to a laboratory dataset follows a disciplined sequence: match input preprocessing to the checkpoint's tokenization rules (corpus-median rank encoding for Geneformer, equal-mass binning for scGPT, continuous counts with total-UMI tokens for scFoundation, or ESM-2 protein mappings for UCE and TranscriptFormer), evaluate zero-shot embeddings against classical baselines on donor-disjoint validation splits, and run supervised fine-tuning only when zero-shot representations fall short. Required fine-tuning sample sizes vary widely across tasks, spanning from hundreds to millions of labeled cells depending on cell-type granularity and protocol shift (Baek et al., 2025). Crucially, the Geneformer protocol warns explicitly that there are no default or universally optimal hyperparameters: every downstream application requires systematic hyperparameter tuning, and generic Hugging Face default settings for Geneformer v2 are explicitly discouraged and emit a runtime warning (Zhang et al., 2026). Independent ablations reinforce this warning, documenting marked accuracy swings across batch sizes and random seeds during scBERT fine-tuning (Boiarsky et al., 2023). Fine-tuning learning rates are typically tuned orders of magnitude below pretraining rates (often exploring `10^-5` to `10^-6` compared with pretraining schedules near `10^-3` to `10^-4`), so task gradients adjust pretrained representations without erasing broad transcriptional structure. Freezing lower transformer blocks or attaching 4-bit QLoRA adapters restricts trainable parameters on small cohorts, while 8-bit quantized inference in Geneformer v2 trims memory by 47% and runtime by 67% at `r > 0.99` fidelity (Chen et al., 2026). Compute footprints vary sharply across the field as well: multi-billion-parameter perturbation transformers train across 128-GPU clusters, whereas medium scPRINT trained across 54.1 million cells on a single NVIDIA A40 GPU in 48 hours (Kalfon et al., 2025). Treating tuning, donor-disjoint splitting, and resource budgeting as primary experimental choices keeps fine-tuning reproducible across laboratories.
 
-Cells with similar embeddings should be biologically similar:
-- Two CD8+ T cells → similar embeddings
-- A CD8+ T cell and a hepatocyte → very different embeddings
+### Cell, gene, and cross-species embedding geometry
 
-### Visualizing Embeddings
-
-We can use dimensionality reduction (UMAP, t-SNE) to visualize these embeddings in 2D:
-
-```
-High-dim embedding (512-D) → UMAP → 2D plot
-```
-
-**Key point**: Foundation model embeddings often produce cleaner, more interpretable UMAP plots than traditional methods (PCA on raw counts) because they've learned to emphasize biologically relevant variation while ignoring technical noise.
-
-> **Biological analogy:** Gene regulatory network inference from embeddings is like reconstructing who gave instructions to whom in a cell — if gene A's expression always predicts gene B's across millions of cells, A might be upstream of B in the regulatory network. Foundation models make this inference much more reliable by drawing on patterns from far more cells than any single experiment.
-
-### Gene Embeddings
-
-Beyond cells, these models also create **gene embeddings**—vectors representing each gene's functional properties:
-
-- Genes with similar embeddings have similar functions
-- Co-regulated genes cluster together
-- Transcription factors form a distinct cluster
-
-**Application**: Finding genes with unknown function
-1. Get embedding for mystery gene
-2. Find nearest neighbors in embedding space
-3. Infer function from neighbors
-
-For example, if an uncharacterized gene's embedding is surrounded by cell cycle genes, it likely plays a role in cell division.
-
-### Cross-Species Embeddings
-
-Some foundation models are trained on data from multiple species (human, mouse, zebrafish). This creates **cross-species embeddings** where:
-
-- Human heart cells and mouse heart cells map to similar locations
-- Orthologous genes (evolutionary counterparts) have similar embeddings
-- We can transfer knowledge from well-studied model organisms to human
-
-This is useful for studying human disorders where we can't do experiments directly.
+Passing a cell through a pretrained transformer yields a fixed-length vector (extracted by mean pooling across gene tokens in Geneformer v1 or read from a dedicated `<CLS>` or `<cls>` token in Geneformer v2, scGPT, and UCE) that summarizes its transcriptional state in 256 to 1,280 dimensions. Cells sharing a lineage or activation state occupy nearby regions of this embedding space, allowing two-dimensional UMAP projections and nearest-neighbor queries to surface rare subpopulations or transitional states. Visual cleanliness on a UMAP plot never proves biological superiority on its own, because independent audits showed that frozen foundation model embeddings can retain stronger batch variance than Harmony or scVI; quantitative silhouette and batch-mixing scores must always accompany visual plots (Kedzierska et al., 2025). Alongside cell vectors, transformer token tables and contextualized hidden states provide gene embeddings whose nearest neighbors group co-regulated pathways, cell-cycle machinery, and lineage transcription factors. Querying the neighborhood of an uncharacterized open reading frame can nominate candidate pathway roles, although literature-anchored embeddings such as GenePT (`0.82` AUC on gene–gene interactions) act as a sobering control verifying whether expression pretraining adds information beyond curated gene descriptions (Chen & Zou, 2024). In multi-species models trained on shared ESM-2 protein representations (UCE and TranscriptFormer) or orthologous vocabularies (Geneformer v2 and Nicheformer), embeddings map homologous cell types across humans, mice, birds, and invertebrates. Cross-species embedding mapping allows candidate biomarkers or cell states identified in experimental model organisms to transfer onto human tissues while accounting for the non-coding RNA blind spot inherent in protein-coding vocabularies. Combining embedding geometry with classical marker verification ensures that biological interpretations track real transcriptional programs.
 
 ---
 
-## Teaching Scenario: Identifying Disease-Associated Cell States in Type 2 Diabetes
+## 16.8 Illustrative workflow: stressed pancreatic beta-cell states in type 2 diabetes
 
-**Background**: Type 2 diabetes involves dysfunction of pancreatic beta cells, but the molecular mechanisms remain unclear. Different patients show different patterns of beta cell stress and failure.
-
-**The Challenge**: Researchers collect pancreatic islet samples from individuals with type 2 diabetes and unaffected controls. After scRNA-seq, they have expression data from many thousands of cells. But which specific beta cell states associate with the disorder?
-
-**Foundation Model Approach**:
-
-**Step 1: Transfer learning**
-- Used a scGPT-style model pre-trained on a large public single-cell corpus
-- Fine-tuned on 5,000 labeled beta cells from published studies
-- Model learned "typical" beta cell expression patterns
-
-**Step 2: Identify altered states**
-- Applied model to patient samples
-- Model calculates "distance from typical beta cell state"
-- Cells with large distances are in altered states
-
-**Step 3: Cluster altered cells**
-- Used model embeddings to cluster the altered beta cells
-- Found 4 distinct stressed states:
-  1. ER stress state (high expression of ATF4, DDIT3)
-  2. Inflammatory state (high IL1B, TNFA)
-  3. Dedifferentiation state (low INS, high FOS/JUN)
-  4. Senescent state (high CDKN2A, CDKN1A)
-
-**Step 4: Patient stratification**
-- Different patients showed different proportions of these states
-- This explains clinical heterogeneity
-
-**Key Results**:
-- Patients with >20% dedifferentiated beta cells had worst glycemic control
-- ER stress state correlated with obesity measures
-- These cell states were invisible to traditional analysis
-
-**Clinical Implications**:
-- Suggests different patients might benefit from different therapeutic approaches
-- ER stress → might respond to PERK inhibitors
-- Inflammatory state → might respond to anti-inflammatory treatments
-- Enables precision medicine based on cellular phenotypes
-
-**Why Foundation Models Helped**:
-- Learned "typical" beta cell state from millions of reference cells
-- Could quantify deviations from typical in a principled way
-- Found biologically interpretable patterns
-- Required minimal manual tuning
+Consider an illustrative single-cell analysis exploring pancreatic beta-cell heterogeneity in type 2 diabetes, where patient cohorts show variable insulin secretion and distinct cellular stress phenotypes across donor islets. A rigorous workflow starts by partitioning donors into training and held-out validation splits and running classical baselines (highly variable gene PCA, Harmony or scVI batch integration, and L1 logistic regression) to establish reference cluster separation and donor-level batch mixing before invoking a foundation model. Next, the analyst adapts a pretrained checkpoint (such as scGPT or Geneformer v2) on annotated healthy reference beta cells using donor-stratified hyperparameter tuning to establish a baseline representation of unstressed endocrine states. Scoring patient-derived beta cells by their latent distance from the healthy reference manifold highlights candidate perturbed cells whose deviations can be compared directly against clusters recovered by scVI on the same cohort. Sub-clustering high-deviation cells and testing differential gene expression against canonical markers separates distinct biological programs: an endoplasmic reticulum stress signature marked by *ATF4* and *DDIT3*, an inflammatory response marked by *IL1B* and *TNF*, a dedifferentiation shift with reduced *INS* alongside increased *FOS* and *JUN*, and a senescent state marked by *CDKN2A* and *CDKN1A*. Aggregating donor-level proportions of each stressed sub-state and running pseudobulk differential tests (treating donors, not individual cells, as biological replicates) determines whether dedifferentiation or endoplasmic reticulum stress correlates with clinical glycemic measures across individuals. Comparing these sub-states across both the fine-tuned transformer and classical baselines verifies that candidate states reflect genuine donor biology and not batch artifacts or model-specific hallucinations. Only after orthogonal confirmation (such as spatial islet staining, chromatin accessibility, or targeted perturbation of PERK and inflammatory signaling pathways in primary human islets) do these computationally nominated sub-states inform therapeutic stratification hypotheses.
 
 ---
 
-## 16.8 Multi-Modal Foundation Models
+## 16.9 Biological limits, technical constraints, and practical guidelines
 
-### Beyond RNA: Integrating Data Modalities
+### Fundamental biological and interpretability limits
 
-The newest generation of foundation models extends beyond scRNA-seq to integrate multiple data types:
+Four structural limitations bound current single-cell foundation models regardless of corpus size. First, self-supervised pretraining on observational cell atlases captures statistical co-expression correlations without identifying causal direction. Two transcripts that rise together across millions of cells may share an upstream regulator without one regulating the other, explaining why zero-shot and observational-only models fail to surpass additive or mean baselines on Perturb-seq benchmarks (Ahlmann-Eltze et al., 2025; Csendes et al., 2025). Second, corpus imbalance concentrates model capacity on abundant tissues and canonical lineages while leaving ultra-rare cell states underrepresented, and protein-anchored cross-species architectures omit non-coding RNAs that perform regulatory roles in neural and immune nuclei. Third, standard dissociated scRNA-seq matrices freeze cells at static time points after tissue dissociation, discarding physical microenvironment contacts, intercellular ligand–receptor proximity, unspliced RNA kinetics, and rapid signaling transitions. Spatial hybrids such as Nicheformer begin recovering neighborhood context, while time-resolved perturbation and mechanistic models examined in Chapter 17 tackle state transitions directly. Fourth, mechanistic interpretability remains partial because attention weights inside deep multi-head transformers mix features across residual layers and can track sequencing depth, donor batch, or constitutive housekeeping genes alongside genuine transcription factor modules. Treating attention heatmaps and latent perturbation shifts as falsifiable hypotheses subject to CRISPR, chemical perturbation, or orthogonal assay validation prevents overinterpreting correlational model outputs as biochemical proof.
 
-**scFoundation** (2024): A large-scale single-cell transcriptomics foundation model
-- Learns reusable representations from scRNA-seq expression profiles
-- Supports downstream tasks such as perturbation response and drug-response prediction
-- Multimodal models, including scGPT-style approaches, extend this idea by incorporating ATAC-seq, spatial context, or other measurements
+### Selection guidelines and equity considerations
 
-**Spatial foundation models**: Incorporate spatial information from spatial transcriptomics
-
-Traditional scRNA-seq loses spatial context—we don't know where cells were in the tissue. Spatial transcriptomics preserves this, but generates different data types.
-
-These models learn:
-- How cell types are spatially organized
-- Which cells communicate with neighbors
-- How spatial position affects gene expression
-
-**Trajectory and perturbation models**: Predict cellular differentiation trajectories
-
-During development, cells transition through intermediate states. Trajectory-aware models learn these temporal relationships from time-course, perturbation, or RNA velocity-style data.
-
-**Example**: Reprogramming fibroblasts to neurons
-1. Start with fibroblast gene expression
-2. A trajectory-aware model predicts effects of adding transcription factors
-3. Suggests optimal factor combinations
-4. Test the top predictions experimentally against random or baseline selections
+Empirical evidence from 2023 through 2026 supports a clear, baseline-first selection workflow for single-cell foundation models. For routine within-species cell-type annotation, clustering, and batch integration on well-characterized human or mouse tissues, begin with fast, transparent classical and tabular baselines (PCA, Harmony, scVI, L1 logistic regression, XGBoost, or scTab). These classical and tabular models match or surpass zero-shot and fine-tuned transformers across donor-disjoint benchmarks while running at a fraction of the compute cost (Kedzierska et al., 2025; Fischer et al., 2024; Boiarsky et al., 2023). Adopt pretrained single-cell foundation models selectively in regimes with verified empirical gains: cross-species annotation transfer across mammals or distant vertebrates (Nicheformer, Geneformer v2, UCE, and TranscriptFormer), severe disease or protocol distribution shifts where fine-tuned transformers stabilize boundaries (scGPT), transferring spatial niche annotations onto dissociated scRNA-seq (Nicheformer), or inferring cell-type-specific regulatory networks (scPRINT). For perturbation response modeling, always benchmark deep models against the Train Mean, additive combination, and gene-feature Random Forest baselines, and prioritize models trained on matched interventional screens. Data curation and label hygiene constrain every stage because noisy reference ontologies propagate directly through supervised fine-tuning. Ethical deployment must also confront ancestry bias: public human single-cell corpora draw heavily from donors of European ancestry, creating a documented risk that disease-state embeddings and biomarker classifiers generalize unevenly across global populations. Single-cell foundation models currently function as research discovery instruments, requiring multi-ancestry external validation, prospective clinical evaluation, and formal regulatory review before clinical diagnostic use.
 
 ---
 
-## 16.9 Limitations and Challenges
+## Synthesis of Chapter 16
 
-### What Foundation Models Don't Capture
-
-**Causality**: These models learn correlations, not causal relationships. Just because genes X and Y are always co-expressed doesn't mean X causes Y (they might both be caused by Z).
-
-**Rare cell types**: Models are biased toward common cell types in training data. A cell type that appears in only 1% of training samples will be poorly represented.
-
-**Dynamic processes**: Current models see static snapshots. They struggle with rapidly changing processes (immune responses, cell cycle) where timing matters.
-
-**Cellular interactions**: Single-cell models analyze isolated cells. They miss intercellular signaling, physical contacts, and tissue-level organization (though spatial models are addressing this).
-
-### Technical Challenges
-
-**Computational requirements**:
-- Pre-training requires 100+ GPUs for weeks
-- Fine-tuning needs 1–8 GPUs for hours
-- Inference (applying trained models) can run on CPUs but is slow
-
-**Data quality**:
-- "Garbage in, garbage out" applies
-- If training data has annotation errors, model learns wrong patterns
-- Batch effects must be carefully handled
-
-### Interpretability Challenges
-
-Foundation models are complex. Understanding why they make specific predictions remains difficult:
-
-- Attention weights show what genes the model focuses on, but not why
-- Embeddings capture patterns, but may not match our biological categories
-- Models might rely on spurious correlations (artifacts) rather than true biology
-
-**Good practice**: Always validate model predictions experimentally when possible. Use the model to generate hypotheses, not as final proof.
-
----
-
-## 16.10 Practical Guidelines for Using Foundation Models
-
-### When to Use Pre-Trained Models
-
-**Good use cases**:
-- Standard scRNA-seq analysis tasks
-- Limited labeled training data available
-- Need fast iteration/experimentation
-- Working with well-studied tissues/cell types
-
-**Problematic use cases**:
-- Highly specialized organisms not in training data
-- Novel experimental protocols (spatial, temporal)
-- When you need perfect accuracy for clinical decisions
-- When interpretability is more important than performance
-
-### Workflow Recommendations
-
-**Start simple**:
-1. Try a pre-trained model with zero-shot learning
-2. If inadequate, fine-tune with minimal labeled data
-3. Only train from scratch if fine-tuning fails
-
-**Validate predictions**:
-- Compare to known marker genes
-- Check biological plausibility
-- Validate key findings experimentally
-- Use multiple models and compare results
-
-### Ethical Considerations
-
-**Training data bias**:
-- Most models trained primarily on data from individuals of European ancestry
-- May not generalize to other populations
-- Important for clinical applications
-
-**Clinical translation**:
-- Foundation models are research tools, not clinical diagnostic tools (yet)
-- FDA approval required before clinical use
-- Must validate on diverse populations
-
----
-
-## Summary
-
-### Main Points
-
-- **Foundation models** learn general patterns from massive datasets and can be adapted to specific tasks through fine-tuning, requiring far less labeled data than training from scratch
-
-- **scBERT** pioneered BERT-style masked gene prediction for single cells, treating genes as tokens and cells as sequences, achieving strong performance on cell type annotation
-
-- **Geneformer** introduced rank-value encoding and self-supervised transfer learning, enabling network-biology predictions and in silico perturbation analysis with limited task-specific data
-
-- **scGPT** added generative capabilities, allowing prediction of cellular responses to perturbations and simulation of drug treatments or genetic modifications
-
-- **Multimodal and spatial models** integrate RNA-seq with chromatin accessibility, spatial position, protein abundance, or temporal dynamics to capture additional biological complexity
-
-- **Transfer learning** greatly reduces data requirements: fine-tuning on 100–1,000 labeled cells often achieves performance that would require 10,000+ cells when training from scratch
-
-- **Cell and gene embeddings** provide interpretable, low-dimensional representations that capture biological similarity and can transfer knowledge across species
-
-- **Limitations** include lack of causal understanding, bias toward common cell types, computational requirements, and interpretability challenges that require careful validation
+- Single-cell foundation models pretrain transformer backbones across 1.13 million to 112.0 million single-cell profiles via masked expression, masked rank, generative prompt, or read-depth-aware objectives to produce reusable gene and cell representations.
+- Five major tokenization pathways convert sparse count matrices into transformer sequences: fixed full-transcriptome `gene2vec` plus binned counts in scBERT (`>16,000` genes, `200`-d, 6-layer Performer on `1.13M` cells), corpus-median rank-value encoding in Geneformer v1 (`10M` params, `2,048` context, `29.9M` total / `27.4M` filtered cells, mean pooling without `<CLS>`) and v2 (`103.9M` cells, `4,096` context, `<CLS>`/`<EOS>`, up to `316M` params, 4-bit QLoRA / 8-bit quantization), equal-mass binned non-zero counts capped at `1,200` genes with generative `GEP`/`GEPC` prompts and supervised `perturb-GEP` condition tokens in scGPT (`33.0M` cells, 12-layer FlashAttention), unimodal continuous scalar projections plus `T`/`S` read-depth tokens in scFoundation (`100M` params, `50.0M` cells, all `19,264` genes, asymmetric `xTrimoGene`), and ESM-2 protein-anchored or `<ASSAY><MODALITY><ORGANISM>` contextual tokens in UCE, TranscriptFormer, and Nicheformer.
+- Independent benchmarks establish strict baseline boundaries: frozen Geneformer and scGPT trail HVG/Harmony/scVI on zero-shot clustering (Kedzierska et al., 2025); supervised scTab (`0.830`), XGBoost (`0.813`), MLP (`0.797`), and optimized linear LR (`0.785`) beat fine-tuned (`0.749`) and zero-shot (`0.730`) scGPT across `22.2M` donor-disjoint cells (Fischer et al., 2024); L1 LR beats scBERT on PBMC (`0.811` vs `0.766` / no-pretrain `0.758`) and scGPT on Pancreas (`0.973` vs `0.965`) and Myeloid (`0.683` vs `0.627`; Boiarsky et al., 2023); and within-species lung PCA (`0.945`) beats all evaluated scFMs (`0.839–0.902`; Cupaioli & Merelli, 2026).
+- On Perturb-seq forecasting, `0/7` deep models surpassed the additive baseline on Norman double perturbations or the no-change baseline across `5,035` genetic interactions at `5%` FDR (Ahlmann-Eltze et al., 2025), and both Random Forest plus GO features (`0.739 / 0.586 / 0.480 / 0.648`) and the Train Mean baseline (`0.711 / 0.557 / 0.373 / 0.628`) beat scGPT (`0.641 / 0.554 / 0.327 / 0.596`) and scFoundation (`0.552 / 0.459 / 0.269 / 0.471`; Csendes et al., 2025).
+- Verified foundation model gains emerge under disease shift (Multiple Sclerosis scGPT `0.859` vs L1 LR `0.812`), cross-species transfer (human-to-mouse Nicheformer `0.980` and Geneformer v2 `0.914` vs CellTypist `0.684`; unseen-species macro-F1 TF-Metazoa `0.778`, TF-Exemplar `0.770` vs UCE `0.701`; chicken-to-mammal `0.448` vs `0.251`), spatial-to-dissociated transfer (Nicheformer `110.9M` corpus), and cell-type GRN inference (scPRINT trained on a single A40 GPU in 48 hours).
+- Practical deployment demands per-task hyperparameter tuning (no universal default hyperparameters exist; Zhang et al., 2026), donor-disjoint validation, classical baselines, awareness of non-coding RNA blind spots and ancestry bias, and experimental validation of nominated targets.
 
 ---
 
@@ -606,86 +218,73 @@ Foundation models are complex. Understanding why they make specific predictions 
 <summary><strong>📖 Key Terms</strong></summary>
 
 | Term | Definition |
-|------|-----------|
-| **Attention mechanism** | A neural network component that learns which parts of the input are most relevant for making predictions, allowing the model to focus on important gene-gene relationships |
-| **Batch effect** | Technical variation in gene expression measurements arising from different experimental conditions, sequencing runs, or laboratories rather than true biological differences |
-| **Cell embedding** | A high-dimensional vector representation of a cell's transcriptional state learned by a neural network, where similar cells have similar embeddings |
-| **Conditional generation** | The ability to generate synthetic data with specific properties by conditioning the generative model on desired characteristics (e.g., cell type, treatment condition) |
-| **Fine-tuning** | Adapting a pre-trained model to a specific task by training on a small amount of task-specific data with a low learning rate |
-| **Foundation model** | A large AI model trained on broad data that can be adapted to many downstream tasks, typically through fine-tuning or few-shot learning |
-| **Gene embedding** | A vector representation of a gene that captures its functional properties and regulatory relationships based on co-expression patterns across many cells |
-| **Generative model** | A model that learns the probability distribution of data and can generate new synthetic samples, rather than just classifying existing samples |
-| **In-context learning** | The ability to perform a task by seeing a few examples without any parameter updates or fine-tuning, analogous to few-shot learning in language models |
-| **Masked gene prediction** | A pre-training objective where random genes are hidden and the model learns to predict them from surrounding context, forcing it to learn gene-gene relationships |
-| **Multi-modal learning** | Training models on multiple data types simultaneously (e.g., RNA expression and chromatin accessibility) to learn relationships between modalities |
-| **Perturbation prediction** | Using trained models to forecast how cells will respond to genetic or chemical interventions without running actual experiments |
-| **Rank-value encoding** | Representing gene expression by ranking genes within each cell rather than using absolute expression values, making models more robust to technical variation |
-| **Transfer learning** | Training a model on one dataset or task, then applying or adapting it to a different but related task with minimal additional training |
-| **Zero-shot learning** | Applying a model to tasks or data types it has never been explicitly trained on, relying on general patterns learned during pre-training |
+|---|---|
+| Cell embedding | A fixed-length dense vector representing a cell's transcriptional state, extracted by mean pooling over gene tokens (Geneformer v1) or a dedicated `<CLS>`/`<cls>` token (Geneformer v2, scGPT, UCE). |
+| ESM-2 protein-anchored embedding | Representing each protein-coding gene across arbitrary species by its frozen ESM-2 (15B) protein language model embedding (used in UCE, TranscriptFormer, and scPRINT), avoiding ortholog tables at the cost of excluding non-coding RNAs. |
+| FlashAttention | Hardware-aware exact self-attention algorithm tiling `Q × K^T` inside GPU SRAM to compute exact attention over `1,200–4,096` gene tokens without materializing the full `N × N` matrix in main memory. |
+| Geneformer v1 / v2 | Corpus-median rank-value-encoded single-cell transformers scaling from v1 (`10M` params, `2,048` context, `29.9M` total / `27.4M` filtered cells, mean pool) to v2 (`103.9M` cells, `4,096` context, `<CLS>`/`<EOS>`, up to `316M` params, 4-bit QLoRA and 8-bit quantization). |
+| GenePT | Text-based baseline embedding NCBI gene summaries via a general language model, reaching `0.82` AUC on gene–gene interactions with logistic regression. |
+| Masked gene prediction | Self-supervised pretraining objective hiding a random fraction of gene expression bins (scBERT, scGPT) or ranked gene identities (Geneformer) and training the transformer to reconstruct them from cellular context. |
+| Nicheformer | A `49.3M`-parameter transformer pretrained jointly on `110.9M` cells (`57.1M` dissociated plus `53.8M` image-based spatial cells) using `<ASSAY>`, `<MODALITY>`, and `<ORGANISM>` contextual tokens. |
+| Performer linear attention | Kernelized approximation of softmax self-attention scaling as `O(N)` in sequence length, enabling scBERT (`>16,000` genes) and the scFoundation decoder (`19,264` genes) to span the full transcriptome. |
+| Perturb-GEP | scGPT's supervised fine-tuning objective pairing control expression profiles with explicit perturbation condition tokens on Perturb-seq training sets to predict post-perturbation gene expression. |
+| QLoRA and 8-bit quantization | Low-precision adaptation and inference techniques allowing `316M`-parameter Geneformer v2 models to run with `47%` less GPU memory and `67%` less runtime while preserving `r > 0.99` embedding correlation. |
+| Rank-value encoding | Ordering a cell's detected genes by expression divided by each gene's non-zero pretraining-corpus median, down-weighting constitutive housekeeping genes and raising specific transcription factors. |
+| Read-Depth-Aware (RDA) pretraining | Unimodal scFoundation objective conditioning masked continuous-value reconstruction on source (`S`) and target (`T`) total-count tokens to enable zero-shot read-depth recovery. |
+| scFoundation | A `100M`-parameter unimodal scRNA-seq foundation model (`50.0M` cells, `19,264` genes) combining continuous scalar value projections, `T`/`S` depth tokens, and an asymmetric `xTrimoGene` encoder–decoder. |
+| scGPT | A 12-layer FlashAttention transformer pretrained on `33.0M` non-disease human cells using binned non-zero counts (cap `1,200`), `<cls>`, and generative `GEP`/`GEPC` masked expression prompts. |
+| scTab | Feature-attention tabular neural network supervised on `22.2M` donor-disjoint human cells (`164` fine cell types) reaching `0.830` ontology-corrected macro-F1, ahead of XGBoost (`0.813`) and fine-tuned scGPT (`0.749`). |
+| TranscriptFormer | Generative autoregressive cross-species foundation model (`302M` active params, up to `112.0M` cells across 12 species / 1.53 billion years) pairing ESM-2 gene tokens with coupled gene and zero-truncated Poisson count heads. |
 
 </details>
 
 ---
 
-## Conceptual Questions
+## Conceptual questions
 
-1. **Explain why masked gene prediction is an effective pre-training objective for single-cell data.** What biological knowledge does a model gain by learning to predict masked genes from unmasked ones?
+1. Contrast how scBERT, Geneformer v1 and v2, scGPT, and scFoundation translate a sparse 20,000-gene expression vector into transformer tokens. What biological information does each tokenization scheme preserve, and what does it discard?
 
-2. **Compare rank-value encoding (Geneformer) with absolute expression values (scBERT).** In what scenarios would each approach be more appropriate? What biological assumptions does each make?
+2. Explain why Geneformer v1 (10M parameters, 2,048 context, mean pooling without `<CLS>`) and Geneformer v2 (up to 316M parameters, 4,096 context, `<CLS>`/`<EOS>`, 4-bit QLoRA and 8-bit quantization) handle rare transcription factors differently from scBERT's fixed-length `>16,000`-gene Performer input.
 
-3. **A foundation model trained primarily on immune cells is applied to analyze neurons.** What challenges might arise? How would you assess whether the model is making valid predictions?
+3. Why does scGPT's perturbation prediction (`perturb-GEP`) require supervised Perturb-seq training with explicit condition tokens, and how does this conditional mechanism differ from zeroing an input gene count or from Geneformer's in silico token deletion?
 
-4. **Consider a model that achieves 98% accuracy on cell type classification but uses attention patterns that don't match known biology.** Is this model trustworthy? What additional validation would you require before using it for hypothesis generation?
+4. On the 22.2M-cell donor-disjoint scTab benchmark, scTab (`0.830`), XGBoost (`0.813`), MLP (`0.797`), and optimized linear logistic regression (`0.785`) all outscored fine-tuned scGPT (`0.749`) and zero-shot scGPT (`0.730`). Explain why supervised tabular models remain strong on within-species cross-tissue annotation and identify two distinct regimes where single-cell foundation models still win.
 
-5. **How do foundation models handle the scale problem in single-cell biology?** Explain why training one large model on millions of cells is more effective than training separate models for each experiment.
+5. Across four Perturb-seq benchmarks in Csendes et al. (2025), the simple Train Mean baseline beat both scGPT and scFoundation on every dataset, while Ahlmann-Eltze et al. (2025) found 0 of 7 deep models beat the additive baseline on Norman double perturbations. What does the outperformance of a linear model supplied with Replogle-pretrained perturbation embeddings reveal about observational versus interventional pretraining data?
 
-6. **Describe the trade-off between model size and computational efficiency.** When might you choose a smaller, faster model over a larger, more accurate one?
+6. How do ESM-2 (15B) protein embeddings allow UCE and TranscriptFormer to map cell types across 310 million to 1.53 billion years of evolution without gene ortholog tables, and what specific class of transcripts falls into their blind spot?
 
-7. **Explain how cell embeddings enable cross-species comparison.** What does it mean for a human T cell and a mouse T cell to have similar embeddings?
+7. Explain why Zhang et al. (2026) warn against using universal default hyperparameters when fine-tuning single-cell foundation models, and design a donor-disjoint evaluation protocol that compares a fine-tuned model fairly against PCA, scVI, and L1 logistic regression.
 
-8. **Why is fine-tuning with a small learning rate important?** What would happen if you used the same learning rate for fine-tuning as for pre-training?
+8. Compare the computational trade-offs between Performer linear attention (`O(N)`), tiled exact FlashAttention (`O(N^2)` in SRAM), single-GPU pretraining in scPRINT (54.1M cells on one A40 in 48 hours), and 4-bit QLoRA / 8-bit quantization in Geneformer v2.
 
 ---
 
-## Further Reading
+## Further reading
 
-### Foundational Papers
+- Ahlmann-Eltze, C., Huber, W., & Anders, S. (2025). Deep-learning-based gene perturbation effect prediction does not yet outperform simple linear baselines. *Nature Methods*. https://doi.org/10.1038/s41592-025-02772-6
+- Baek, S., Song, K., & Lee, I. (2025). Single-cell foundation models: bringing artificial intelligence into cell biology. *Experimental & Molecular Medicine*, 57, 2169–2181. https://doi.org/10.1038/s12276-025-01547-5
+- Boiarsky, R., Singh, N. M., Buendia, A., Getz, G., & Sontag, D. (2023). A deep dive into single-cell RNA sequencing foundation models. *bioRxiv*. https://doi.org/10.1101/2023.10.19.563100
+- Chen, H., et al. (2026). Scaling and quantization of large-scale foundation model enables resource-efficient predictions in network biology. *Nature Computational Science*. https://doi.org/10.1038/s43588-026-00972-4
+- Chen, Y., & Zou, J. (2024). Simple and effective embedding model for single-cell biology built from ChatGPT. *Nature Biomedical Engineering*. https://doi.org/10.1038/s41551-024-01284-6
+- Csendes, G., Sanz, G., Szalay, K. Z., & Szalai, B. (2025). Benchmarking foundation cell models for post-perturbation RNA-seq prediction. *BMC Genomics*. https://doi.org/10.1186/s12864-025-11600-2
+- Cui, H., Wang, C., Maan, H., Pang, K., Luo, F., Duan, N., & Wang, B. (2024). scGPT: toward building a foundation model for single-cell multi-omics using generative AI. *Nature Methods*, 21, 1470–1480. https://doi.org/10.1038/s41592-024-02201-0
+- Cupaioli, F., & Merelli, I. (2026). Where single-cell foundation models help: a public-data benchmark of annotation, in silico perturbation and gene regulatory inference. *bioRxiv*.
+- Fischer, F., Fischer, D. S., Mukhin, R., Kaymaz, A., Commenie, E., & Theis, F. J. (2024). scTab: scaling cross-tissue single-cell annotation models. *Nature Communications*, 15, 6611. https://doi.org/10.1038/s41467-024-51059-5
+- Hao, M., Gong, J., Zeng, X., Liu, C., Guo, Y., Cheng, X., Wang, T., Ma, J., Zhang, X., & Song, L. (2024). Large-scale foundation model on single-cell transcriptomics. *Nature Methods*, 21, 1481–1491. https://doi.org/10.1038/s41592-024-02305-7
+- Kalfon, J., Samaran, J., Peyré, G., & Cantini, L. (2025). scPRINT: pre-training on 50 million cells allows robust gene network predictions. *Nature Communications*, 16, 3607. https://doi.org/10.1038/s41467-025-58699-1
+- Kedzierska, K. Z., Crawford, L., Amini, A. P., & Lu, A. X. (2025). Zero-shot evaluation reveals limitations of single-cell foundation models. *Genome Biology*, 26, 101. https://doi.org/10.1186/s13059-025-03574-x
+- Lähnemann, D., Köster, J., Szczurek, E., et al. (2020). Eleven grand challenges in single-cell data science. *Genome Biology*, 21, 31. https://doi.org/10.1186/s13059-020-1926-6
+- Pearce, J. D., et al. (2026). TranscriptFormer: a generative cell atlas across 1.5 billion years of evolution. *Science*. https://doi.org/10.1126/science.aec8514
+- Rosen, Y., et al. (2026). Universal cell embedding provides a foundation model for cell biology. *Nature*. https://doi.org/10.1038/s41586-026-10689-z
+- Tejada-Lapuerta, A., Bertin, P., Schaub, D., et al. (2025). Nicheformer: a foundation model for single-cell and spatial omics. *Nature Methods*. https://doi.org/10.1038/s41592-025-02814-z
+- Theodoris, C. V., Xiao, L., Chopra, A., Chaffin, M. D., Al Sayed, Z. R., Hill, M. C., Mantineo, H., Brydon, E. M., Zeng, Z., Liu, X. S., & Ellinor, P. T. (2023). Transfer learning enables predictions in network biology. *Nature*, 618, 616–624. https://doi.org/10.1038/s41586-023-06139-9
+- Yang, F., Wang, W., Wang, F., Fang, Y., Tang, D., Huang, J., Lu, H., & Yao, J. (2022). scBERT as a large-scale pretrained deep language model for cell type annotation of single-cell RNA-seq data. *Nature Machine Intelligence*, 4, 852–866. https://doi.org/10.1038/s42256-022-00534-z
+- Yang, X., Liu, G., Feng, G., et al. (2024). GeneCompass: deciphering universal gene regulatory mechanisms with a knowledge-informed cross-species foundation model. *Cell Research*, 34, 830–845. https://doi.org/10.1038/s41422-024-01034-y
+- Zeng, Y., Xie, J., Wei, Z., et al. (2025). CellFM: a large-scale foundation model pre-trained on transcriptomics of 100 million human cells. *Nature Communications*, 16, 4679. https://doi.org/10.1038/s41467-025-59926-5
+- Zhang, Y., et al. (2026). Discovery of candidate therapeutic targets with Geneformer. *Nature Protocols*. https://doi.org/10.1038/s41596-026-01364-8
 
-**scBERT**
-- Yang, F., Wang, W., Wang, F., et al. (2022). "scBERT as a large-scale pretrained deep language model for cell type annotation of single-cell RNA-seq data." *Nature Machine Intelligence*, 4, 852–866.
-
-**Geneformer**
-- Theodoris, C.V., Xiao, L., Chopra, A., et al. (2023). "Transfer learning enables predictions in network biology." *Nature*, 616, 616–624.
-
-**scGPT**
-- Cui, H., Wang, C., Maan, H., et al. (2024). "scGPT: toward building a foundation model for single-cell multi-omics using generative AI." *Nature Methods*, 21, 1470–1480.
-
-### Recent Reviews
-
-- Baek, S., Song, K., & Lee, I. (2025). "Single-cell foundation models: bringing artificial intelligence into cell biology." *Experimental & Molecular Medicine*, 57, 2169-2181.
-- Lähnemann, D., Köster, J., Szczurek, E., et al. (2020). "Eleven grand challenges in single-cell data science." *Genome Biology*, 21, 31.
-
-### Online Resources
-
-- CELLxGENE: https://cellxgene.cziscience.com/ (100M+ cells, standardized annotations)
+Online resources:
+- CZ CELLxGENE Discover: https://cellxgene.cziscience.com/
 - Human Cell Atlas Data Portal: https://data.humancellatlas.org/
-- Geneformer repository: https://huggingface.co/ctheodoris/Geneformer
-
----
-
-## What's Next
-
-In **Chapter 17: Toward Whole-Cell Modeling**, we'll explore how foundation models are being integrated into complete models of entire cells. We'll see how:
-
-- Multiple data modalities (RNA, chromatin, protein, metabolism) can be integrated into unified cell models
-- Dynamic models capture temporal evolution of cellular states
-- Spatial models represent tissue architecture and cell-cell interactions
-- The *Mycoplasma genitalium* whole-cell model demonstrates feasibility of complete modeling
-- The Human Cell Atlas aims to create a reference map of all human cell types
-
-Before moving on, make sure you can:
-
-- [ ] Explain the key differences between scBERT, Geneformer, and scGPT
-- [ ] Describe when to use pre-trained models vs training from scratch
-- [ ] Interpret cell and gene embeddings from foundation models
-- [ ] Critically evaluate model predictions and identify when experimental validation is needed
+- Geneformer model repository: https://huggingface.co/ctheodoris/Geneformer

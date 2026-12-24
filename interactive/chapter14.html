@@ -69,10 +69,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
 <section class="hero">
   <canvas id="hero-canvas"></canvas>
   <div class="hero-ch">Chapter 14</div>
-  <h1 class="t" data-ko="차세대 DNA 모델:<br>HyenaDNA · Mamba · Caduceus" data-en="Next-Generation DNA Models:<br>HyenaDNA · Mamba · Caduceus"></h1>
+  <h1 class="t" data-ko="차세대 DNA 모델:<br>HyenaDNA · Mamba · Caduceus · Evo 2" data-en="Next-Generation DNA Models:<br>HyenaDNA · Mamba · Caduceus · Evo 2"></h1>
   <p class="hero-sub t"
-     data-ko="맥락 창이 클수록 더 멀리 보고, 더 많은 생물학을 이해한다. 수용 영역이 예측 능력을 어떻게 결정하는지 직접 탐색해보세요."
-     data-en="A larger context window sees farther and understands more biology. Explore directly how receptive field size determines predictive power."></p>
+     data-ko="맥락 창이 커질수록 장거리 조절 요소를 한 번에 볼 수 있지만, 비지도 맥락만으로 지도 전문가 모델을 자동으로 대체하지는 못합니다. 수용 영역과 연산 복잡도를 직접 탐색해보세요."
+     data-en="A larger context window brings distant regulatory elements into view, though unsupervised length alone does not replace functional supervision. Explore receptive fields and scaling complexity directly."></p>
   <div class="hero-scroll" onclick="document.getElementById('s1').scrollIntoView({behavior:'smooth'})">
     <div class="t" data-ko="스크롤하여 탐색" data-en="scroll to explore">scroll to explore</div>
     <div style="font-size:1.4rem;margin-top:.4rem">↓</div>
@@ -83,11 +83,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
 <div class="section" id="s1">
   <div class="section-label t" data-ko="수용 영역 탐색기" data-en="Receptive Field Explorer">Receptive Field Explorer</div>
   <h2 class="section-title t"
-      data-ko="모델이 '볼 수 있는' 범위가 예측 능력을 결정한다"
-      data-en="How Far the Model 'Sees' Determines What It Can Predict"></h2>
+      data-ko="모델이 '볼 수 있는' 범위가 포착 가능한 조절 거리를 결정한다"
+      data-en="Context Window Size Determines Reachable Regulatory Distances"></h2>
   <p class="section-body t"
-     data-ko="슬라이더로 모델의 컨텍스트 창 크기를 조절하세요. 창이 작으면 프로모터에서 50kb 떨어진 인핸서를 볼 수 없습니다. 창이 커질수록 더 복잡한 조절 상호작용을 예측할 수 있습니다."
-     data-en="Use the slider to change the model's context window size. A small window cannot see the enhancer 50kb from the promoter. As the window grows, the model can predict increasingly complex regulatory interactions."></p>
+     data-ko="슬라이더로 컨텍스트 창을 1 kb에서 1 Mb까지 조절하세요. 아래 1 Mb 유전체 트랙에서 창이 커질수록 원거리 인핸서와 TAD 경계가 시야에 들어옵니다. 단, 막대 그래프는 거리에 따른 이론적 접근성을 보여주는 개념적 예시이며, 실제 DNALONGBENCH(Cheng et al. 2025)에서는 Enformer·Akita 같은 지도 모델이 5/5 과제에서 비지도 장거리 언어 모델을 앞섭니다."
+     data-en="Slide the context window from 1 kb to 1 Mb across the 1-Mb genomic locus below to see distant enhancers and TAD boundaries enter view. Note that the bar chart is an illustrative conceptual guide to distance reach: on DNALONGBENCH (Cheng et al. 2025), supervised experts (Enformer, Akita, Puffin-D, ABC) still outperform unsupervised long-context DNA LMs on all 5/5 tasks."></p>
   <div class="plot-card">
     <div class="slider-row">
       <span class="slider-label t" data-ko="컨텍스트 창:" data-en="Context window:">컨텍스트 창:</span>
@@ -97,7 +97,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
 
     <div class="region-wrap">
       <div class="region-label-row">
-        <span>0</span><span>50kb</span><span>100kb</span><span>150kb</span><span>200kb</span>
+        <span>0</span><span>250kb</span><span>500kb</span><span>750kb</span><span>1Mb</span>
       </div>
       <canvas id="region-canvas" height="80" style="width:100%;display:block"></canvas>
     </div>
@@ -105,9 +105,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
     <div id="plot-receptive" style="height:280px"></div>
 
     <div class="insight-box t" id="ctx-insight"
-         data-ko="<strong>10kb 컨텍스트:</strong> 국소적인 모티프(TF 결합 사이트, 코어 프로모터)는 검출 가능하지만, 50kb 떨어진 인핸서는 보이지 않습니다. 원거리 조절 상호작용 예측 불가."
-         data-en="<strong>10kb context:</strong> Local motifs (TF binding sites, core promoter) are detectable, but the enhancer 50kb away is invisible. Long-range regulatory interactions cannot be predicted.">
-      10kb 컨텍스트: 국소 모티프 검출 가능, 원거리 인핸서는 보이지 않음.
+         data-ko="<strong>10kb 컨텍스트:</strong> 국소 모티프와 코어 프로모터는 시야 안에 들어오지만, 수백 kb 떨어진 인핸서와 TAD 경계는 창 밖에 놓입니다."
+         data-en="<strong>10kb context:</strong> Local motifs and the core promoter fit inside the window, while enhancers hundreds of kb away and TAD boundaries remain outside view.">
+      10kb 컨텍스트: 국소 모티프 검출 가능, 원거리 인핸서는 시야 밖.
     </div>
   </div>
 </div>
@@ -118,24 +118,24 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
 <div class="section" id="s2">
   <div class="section-label t" data-ko="아키텍처 메커니즘 비교" data-en="Architecture Mechanism Comparison">Architecture Mechanism Comparison</div>
   <h2 class="section-title t"
-      data-ko="CNN vs Transformer vs SSM — 정보가 어떻게 흐르는가"
-      data-en="CNN vs Transformer vs SSM — How Information Flows"></h2>
+      data-ko="CNN vs Transformer vs SSM · Hyena · Evo 2 — 정보가 어떻게 흐르는가"
+      data-en="CNN vs Transformer vs SSM · Hyena · Evo 2 — How Information Flows"></h2>
   <p class="section-body t"
-     data-ko="세 아키텍처가 같은 DNA 서열을 처리하는 방식을 비교하세요. 필터가 슬라이딩하는 CNN, 모든 위치를 연결하는 Transformer, 상태를 흘려보내는 SSM — 각자 다른 방식으로 장거리 맥락을 다룹니다."
-     data-en="Compare how three architectures process the same DNA sequence. A filter sliding in CNN, all positions connected in Transformer, state flowing in SSM — each handles long-range context differently."></p>
+     data-ko="세 계열이 같은 DNA 서열을 처리하는 방식과 1 kb 기준 정규화 연산량 스케일링을 비교하세요. 팽창 합성곱 CNN(O(n)), 전역 어텐션 Transformer(O(n²)), 그리고 Mamba(O(n))·HyenaDNA(O(n log n))·StripedHyena 2(Evo 2)의 차이를 확인할 수 있습니다."
+     data-en="Compare how three architectural families process DNA and inspect asymptotic compute normalized to 1.0× at 1 kb: dilated CNN O(n), dense Transformer O(n²), Mamba SSM O(n), and HyenaDNA O(n log n) / Evo 2 StripedHyena 2."></p>
   <div class="plot-card">
     <div class="arch-panels" id="arch-panels">
       <div class="arch-panel active" id="arch-cnn" onclick="selectArch('cnn')">
         <div class="arch-panel-title" style="color:#38bdf8">CNN</div>
-        <div class="arch-panel-desc t" data-ko="필터가 슬라이딩하며 국소 패턴 감지. 팽창 합성곱(dilated conv)으로 수용 영역 확장. O(n)." data-en="Filter slides to detect local patterns. Dilated convolutions (Basenji2) extend receptive field to ~100kb. O(n).">필터가 슬라이딩하며 국소 패턴 감지. 팽창 합성곱으로 수용 영역 확장. O(n).</div>
+        <div class="arch-panel-desc t" data-ko="필터가 슬라이딩하며 국소 패턴 감지. 팽창 합성곱(Basenji2)으로 ~32–40 kb 유효 수용 영역 확보. O(n)." data-en="Filter slides to detect local patterns. Dilated convolutions (Basenji2) reach ~32–40 kb effective receptive field. O(n).">필터가 슬라이딩하며 국소 패턴 감지. O(n).</div>
       </div>
       <div class="arch-panel" id="arch-transformer" onclick="selectArch('transformer')">
         <div class="arch-panel-title" style="color:#c4a35a">Transformer</div>
-        <div class="arch-panel-desc t" data-ko="모든 위치가 서로 어텐션 연결. O(n²) 복잡도 — 100kb 이상 서열에서 메모리 폭발." data-en="Every position attends to every other. O(n²) complexity — memory explodes beyond ~100kb sequences.">모든 위치가 서로 어텐션 연결. O(n²). 100kb 이상에서 비현실적.</div>
+        <div class="arch-panel-desc t" data-ko="모든 위치 쌍을 직접 어텐션으로 연결. O(n²) 복잡도 — 100 kb 이상 단일 염기 서열에서 메모리 급증." data-en="Every position attends to every other directly. O(n²) complexity — memory explodes for single-nt inputs beyond ~100 kb.">모든 위치 쌍 어텐션 연결. O(n²).</div>
       </div>
       <div class="arch-panel" id="arch-ssm" onclick="selectArch('ssm')">
-        <div class="arch-panel-title" style="color:#4ade80">SSM / HyenaDNA</div>
-        <div class="arch-panel-desc t" data-ko="Mamba: 입력 의존적 선택 상태 업데이트, O(n). HyenaDNA: FFT 장합성곱, O(n log n). 둘 다 1Mb+ 서열 처리 가능." data-en="Mamba: input-dependent selective state update, O(n). HyenaDNA: FFT long convolution, O(n log n). Both handle 1Mb+ sequences.">Mamba O(n) / HyenaDNA O(n log n). 둘 다 1Mb 서열 처리.</div>
+        <div class="arch-panel-title" style="color:#4ade80">SSM / HyenaDNA / Evo 2</div>
+        <div class="arch-panel-desc t" data-ko="Mamba O(n)(Caduceus 최대 131 kb), 인과형 HyenaDNA O(n log n)(1 Mb), 다중 하이브리드 Evo 2 StripedHyena 2(1 Mb)." data-en="Mamba O(n) (Caduceus up to 131 kb), causal HyenaDNA O(n log n) (1 Mb), and multi-hybrid Evo 2 StripedHyena 2 (1 Mb).">Mamba O(n), HyenaDNA O(n log n), Evo 2 (1 Mb).</div>
       </div>
     </div>
 
@@ -143,12 +143,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
       <canvas id="arch-canvas" height="200" style="width:100%;display:block"></canvas>
     </div>
 
-    <div id="plot-arch-complexity" style="height:260px;margin-top:1rem"></div>
+    <div id="plot-arch-complexity" style="height:270px;margin-top:1rem"></div>
 
     <div class="insight-box t" id="arch-insight"
-         data-ko="<strong>CNN:</strong> 필터 폭만큼만 볼 수 있습니다. 레이어를 쌓으면 수용 영역이 늘어나지만 여전히 제한적입니다. 100kb 거리의 인핸서-프로모터 상호작용을 직접 포착할 수 없습니다."
-         data-en="<strong>CNN:</strong> Can only see as far as the filter width. Stacking layers increases the receptive field but it remains limited. Cannot directly capture enhancer-promoter interactions 100kb apart.">
-      <strong>CNN:</strong> 필터 폭만큼만 볼 수 있습니다. 레이어를 쌓으면 수용 영역이 늘어나지만 여전히 제한적입니다.
+         data-ko="<strong>CNN:</strong> 필터 폭만큼만 봅니다. 팽창 합성곱으로 수용 영역을 넓히지만 1 Mb 단일 염기 상호작용은 직접 포착하지 못합니다."
+         data-en="<strong>CNN:</strong> Sees only its filter width; dilated layers expand reach to tens of kb without reaching 1 Mb directly.">
+      <strong>CNN:</strong> 필터 폭만큼만 볼 수 있습니다.
     </div>
   </div>
 </div>
@@ -157,27 +157,27 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
 
 <!-- SECTION 3: LONG-RANGE PREDICTION -->
 <div class="section" id="s3">
-  <div class="section-label t" data-ko="장거리 예측: 인핸서-프로모터" data-en="Long-Range Prediction: Enhancer–Promoter">Long-Range Prediction: Enhancer–Promoter</div>
+  <div class="section-label t" data-ko="장거리 조절 개념도: ZRS–Shh" data-en="Long-Range Concept: ZRS–Shh">Long-Range Concept: ZRS–Shh</div>
   <h2 class="section-title t"
-      data-ko="긴 맥락이 가능하게 하는 것: 구체적인 생물학적 사례"
-      data-en="What Long Context Enables: A Concrete Biological Example"></h2>
+      data-ko="긴 맥락 창이 열어주는 생물학적 시야: ZRS와 Shh"
+      data-en="Biological Reach of Megabase Context: ZRS and Shh"></h2>
   <p class="section-body t"
-     data-ko="Shh 지체 인핸서(ZRS)는 목표 유전자에서 약 1Mb 떨어진 곳에 있습니다. 단거리 모델은 인핸서 자체는 감지하지만 어떤 유전자를 조절하는지 예측할 수 없습니다. 긴 맥락 모델만이 전체 그림을 볼 수 있습니다."
-     data-en="The Shh limb enhancer (ZRS) sits ~1Mb from its target gene. A short-context model detects the enhancer itself but cannot predict which gene it regulates. Only a long-context model sees the full picture."></p>
+     data-ko="사지 발달을 조절하는 Shh 인핸서(ZRS)는 인간 7번 염색체 LMBR1 인트론 5에 위치해 Shh 프로모터에서 약 1 Mb(마우스 ~848 kb) 떨어져 있습니다(Lettice et al. 2003). 아래 개념적 도식은 단거리 창(10 kb)과 1 Mb 창의 시야 차이를 보여주며, 실제 1 Mb 3D 접촉 예측에서는 지도 모델(Akita SCC 0.230, Orca r=0.73–0.85)이나 기능 후학습 하이브리드(NTv3, AlphaGenome)가 비지도 단일 언어 모델(0.115–0.133)을 크게 앞섭니다."
+     data-en="The limb-specific Shh enhancer (ZRS) resides in intron 5 of LMBR1 roughly 1 Mb from the human Shh promoter (~848 kb in mouse; Lettice et al. 2003). The conceptual diagram below contrasts a 10-kb window against a 1-Mb window; in real 1-Mb benchmarks (DNALONGBENCH), supervised 2D/track models (Akita SCC 0.230, Orca r=0.73–0.85, AlphaGenome, NTv3) still outperform purely unsupervised DNA LMs (0.115–0.133)."></p>
   <div class="plot-card">
     <div class="toggle-row">
       <button class="toggle-btn active t" id="lrp-btn-short" onclick="showLRP('short')"
-              data-ko="단거리 모델 (CNN-like, 10kb)" data-en="Short-context (CNN-like, 10kb)">단거리 모델 (CNN-like, 10kb)</button>
+              data-ko="단거리 창 (10 kb 개념도)" data-en="Short-context (10 kb schematic)">단거리 창 (10 kb 개념도)</button>
       <button class="toggle-btn t" id="lrp-btn-long" onclick="showLRP('long')"
-              data-ko="장거리 모델 (HyenaDNA-like, 1Mb)" data-en="Long-context (HyenaDNA-like, 1Mb)">장거리 모델 (HyenaDNA-like, 1Mb)</button>
+              data-ko="장거리 창 (1 Mb 개념도)" data-en="Long-context (1 Mb schematic)">장거리 창 (1 Mb 개념도)</button>
     </div>
 
     <div id="plot-lrp" style="height:400px"></div>
 
     <div class="insight-box t" id="lrp-insight"
-         data-ko="<strong>단거리 모델:</strong> ZRS 인핸서 영역에서 로컬 신호를 감지하지만, Shh 유전자까지의 거리(~1Mb)가 컨텍스트 창보다 훨씬 길어서 타겟 유전자 발현 예측에 실패합니다."
-         data-en="<strong>Short-context model:</strong> Detects local signal at the ZRS enhancer, but the distance to Shh (~1Mb) far exceeds the context window, so it fails to predict target gene expression.">
-      <strong>단거리 모델:</strong> ZRS 인핸서를 감지하지만 타겟 유전자 발현 예측 실패.
+         data-ko="<strong>단거리 창:</strong> ZRS 인핸서의 국소 신호는 감지하지만 ~1 Mb 떨어진 Shh 프로모터를 같은 창에 담지 못합니다."
+         data-en="<strong>Short-context window:</strong> Captures local signal at ZRS but cannot hold the Shh promoter ~1 Mb away inside the same window.">
+      <strong>단거리 창:</strong> ZRS 인핸서를 감지하지만 타겟 유전자까지 닿지 못함.
     </div>
   </div>
 </div>
@@ -185,12 +185,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
 <footer class="page-footer">
   <p class="t" data-ko="AI for Genomic Science — 챕터 14 인터랙티브" data-en="AI for Genomic Science — Chapter 14 Interactive">AI for Genomic Science — Chapter 14 Interactive</p>
   <p style="margin-top:.5rem"><a href="../chapters/chapter14.md" class="t" data-ko="← 챕터 14 본문으로" data-en="← Back to Chapter 14">← 챕터 14 본문으로</a></p>
-  <p style="margin-top:1.5rem;font-size:.75rem;color:var(--muted);line-height:1.8;max-width:680px;margin-left:auto;margin-right:auto">
+  <p style="margin-top:1.5rem;font-size:.75rem;color:var(--muted);line-height:1.8;max-width:700px;margin-left:auto;margin-right:auto">
     <strong style="color:var(--gold)">References</strong><br>
     Nguyen E. et al. (2023) <em>HyenaDNA: Long-Range Genomic Sequence Modeling at Single Nucleotide Resolution.</em> NeurIPS 2023. <a href="https://arxiv.org/abs/2306.15794" style="color:var(--gold)">arXiv:2306.15794</a><br>
     Gu A. &amp; Dao T. (2023) <em>Mamba: Linear-Time Sequence Modeling with Selective State Spaces.</em> <a href="https://arxiv.org/abs/2312.00752" style="color:var(--gold)">arXiv:2312.00752</a><br>
     Schiff Y. et al. (2024) <em>Caduceus: Bi-Directional Equivariant Long-Range DNA Sequence Modeling.</em> ICML 2024. <a href="https://arxiv.org/abs/2403.03234" style="color:var(--gold)">arXiv:2403.03234</a><br>
-    Lettice L.A. et al. (2003) A long-range <em>Shh</em> enhancer regulates expression in the developing limb. <em>Science</em> 299:1753–1755.<br>
+    Brixi G. et al. (2026) <em>Genome modelling and design across all domains of life with Evo 2.</em> <em>Nature</em>. https://doi.org/10.1038/s41586-026-10176-5<br>
+    Cheng X. et al. (2025) <em>DNALONGBENCH: benchmarking long-range DNA sequence models.</em> <em>Nature Communications</em>.<br>
+    Lettice L.A. et al. (2003) A long-range <em>Shh</em> enhancer regulates expression in the developing limb and fin and is associated with preaxial polydactyly. <em>Human Molecular Genetics</em> 12(14):1725–1735.<br>
     Sagai T. et al. (2005) Elimination of a long-range cis-regulatory module causes complete loss of limb-specific <em>Shh</em> expression and truncation of the mouse limb. <em>Development</em> 132:797–803.
   </p>
 </footer>
@@ -212,12 +214,12 @@ function setLang(l) {
 
 const plotLabels = {
   'plot-receptive': {
-    xaxis:{ko:'컨텍스트 창 크기',en:'Context Window Size'},
-    yaxis:{ko:'예측 정확도 (%)',en:'Prediction Accuracy (%)'}
+    xaxis:{ko:'예측 과제 유형',en:'Prediction Task Type'},
+    yaxis:{ko:'개념적 접근성 점수 (%)',en:'Conceptual Reach Score (%)'}
   },
   'plot-arch-complexity': {
     xaxis:{ko:'서열 길이 (bp)',en:'Sequence Length (bp)'},
-    yaxis:{ko:'연산량 (상대적)',en:'Compute (relative)'}
+    yaxis:{ko:'상대 연산량 (1 kb = 1.0× 기준)',en:'Relative Compute (1 kb = 1.0×)'}
   }
 };
 
@@ -275,7 +277,7 @@ const PT = {
   frame();
 })();
 
-// ─── PLOT 1: RECEPTIVE FIELD ──────────────────────────────────────────────────
+// ─── PLOT 1: RECEPTIVE FIELD (FULL 0–1,000 kb TRACK) ─────────────────────────
 const CTX_STEPS = [
   {label:'1kb',   kb:1,    accMotif:58, accTFBS:42, accEnhancer:12, accEP:5,  accTAD:2},
   {label:'5kb',   kb:5,    accMotif:78, accTFBS:70, accEnhancer:35, accEP:8,  accTAD:4},
@@ -286,20 +288,20 @@ const CTX_STEPS = [
 ];
 
 const CTX_INSIGHTS_KO = [
-  '<strong>1kb 컨텍스트:</strong> 개별 뉴클레오타이드 모티프와 간단한 TF 결합 사이트만 감지할 수 있습니다. 국소적인 서열 특징에 매우 제한적입니다.',
-  '<strong>5kb 컨텍스트:</strong> TF 결합 사이트와 코어 프로모터를 더 잘 감지하지만, 원거리 인핸서는 여전히 보이지 않습니다.',
-  '<strong>10kb 컨텍스트:</strong> 국소적인 모티프 검출은 좋지만 50kb 이상 떨어진 인핸서-프로모터 상호작용은 예측 불가입니다.',
-  '<strong>50kb 컨텍스트:</strong> 인핸서 활성을 감지하기 시작하고 일부 E-P 상호작용을 예측할 수 있습니다. TAD 경계는 여전히 어렵습니다.',
-  '<strong>200kb 컨텍스트:</strong> 인핸서-프로모터 상호작용 예측이 크게 향상됩니다. TAD 경계의 일부를 포착할 수 있습니다.',
-  '<strong>1Mb 컨텍스트:</strong> 전체 TAD를 처리합니다. 장거리 조절 상호작용, TAD 경계, 인핸서-프로모터 루프를 모두 예측합니다.'
+  '<strong>1kb 컨텍스트 (개념적 예시):</strong> 개별 뉴클레오타이드 모티프와 국소 TF 결합 사이트만 창 안에 포함됩니다.',
+  '<strong>5kb 컨텍스트 (개념적 예시):</strong> 코어 프로모터와 근접 모티프는 포착되지만 원거리 인핸서는 시야 밖입니다.',
+  '<strong>10kb 컨텍스트 (개념적 예시):</strong> 국소 조절 서열(예: IRF6 −10 kb)은 포함되지만 수백 kb 떨어진 인핸서–프로모터 연결은 시야를 벗어납니다.',
+  '<strong>50kb 컨텍스트 (개념적 예시):</strong> 중거리 인핸서(예: HBB LCR ~54 kb, BCL11A +55/+58 kb)가 접근 가능해집니다. TAD 경계는 여전히 창 밖입니다.',
+  '<strong>200kb 컨텍스트 (개념적 예시):</strong> Enformer(197 kb)·Caduceus(131 kb) 규모에 대응하며 다수의 E-P 쌍을 포괄하지만 1 Mb TAD 전체에는 미치지 못합니다.',
+  '<strong>1Mb 컨텍스트 (개념적 예시):</strong> HyenaDNA·Evo 2·NTv3·AlphaGenome 규모로 전체 TAD를 한 번에 수용합니다. 단, 실제 DNALONGBENCH에서는 긴 창만으로 지도 모델(Akita·Enformer)을 이기지 못하며 기능적 지도가 함께 필요합니다.'
 ];
 const CTX_INSIGHTS_EN = [
-  '<strong>1kb context:</strong> Can only detect individual nucleotide motifs and simple TF binding sites. Very limited to local sequence features.',
-  '<strong>5kb context:</strong> Better TF binding site and core promoter detection, but distant enhancers are still invisible.',
-  '<strong>10kb context:</strong> Good local motif detection, but enhancer-promoter interactions more than 50kb away are unpredictable.',
-  '<strong>50kb context:</strong> Begins to detect enhancer activity and can predict some E-P interactions. TAD boundaries are still difficult.',
-  '<strong>200kb context:</strong> Enhancer-promoter interaction prediction improves dramatically. Can capture some TAD boundaries.',
-  '<strong>1Mb context:</strong> Processes entire TADs. Predicts long-range regulatory interactions, TAD boundaries, and E-P loops.'
+  '<strong>1kb context (illustrative):</strong> Only local sequence motifs and short TF binding sites fit within the window.',
+  '<strong>5kb context (illustrative):</strong> Core promoters and proximal elements enter view, while distal enhancers remain unseen.',
+  '<strong>10kb context (illustrative):</strong> Proximal enhancers (e.g. IRF6 −10 kb) fit, whereas enhancers hundreds of kb away remain outside the window.',
+  '<strong>50kb context (illustrative):</strong> Mid-range enhancers (e.g. HBB LCR ~54 kb, BCL11A +55/+58 kb) come into reach; TAD boundaries remain outside.',
+  '<strong>200kb context (illustrative):</strong> Comparable to Enformer (197 kb) and beyond Caduceus (131 kb), capturing many E-P pairs but not full 1-Mb TADs.',
+  '<strong>1Mb context (illustrative):</strong> Matches HyenaDNA, Evo 2, NTv3, and AlphaGenome span across an entire TAD. On real DNALONGBENCH tasks, however, unsupervised 1-Mb context still requires functional supervision to match Akita or Enformer.'
 ];
 
 function drawRegion(ctxKb) {
@@ -310,67 +312,62 @@ function drawRegion(ctxKb) {
   const H = 80;
   ctx.clearRect(0, 0, W, H);
 
-  // Draw genomic features (positions in kb, total region = 200kb)
+  // Full 0–1,000 kb (1 Mb) genomic track so 1 Mb window spans the full ruler honestly
   const features = [
-    {type:'gene',   start:0,   end:20,  color:'rgba(56,189,248,0.4)',  label:'Gene A', labelColor:'#38bdf8'},
-    {type:'ctcf',   start:22,  end:23,  color:'rgba(167,139,250,0.6)', label:'CTCF',   labelColor:'#a78bfa'},
-    {type:'enh',    start:45,  end:55,  color:'rgba(196,163,90,0.5)',  label:'Enhancer',labelColor:'#c4a35a'},
-    {type:'prom',   start:80,  end:82,  color:'rgba(74,222,128,0.6)',  label:'Prom',   labelColor:'#4ade80'},
-    {type:'gene',   start:82,  end:120, color:'rgba(56,189,248,0.4)',  label:'Gene B', labelColor:'#38bdf8'},
-    {type:'ctcf',   start:122, end:123, color:'rgba(167,139,250,0.6)', label:'CTCF',   labelColor:'#a78bfa'},
-    {type:'enh',    start:150, end:160, color:'rgba(196,163,90,0.5)',  label:'Enhancer',labelColor:'#c4a35a'},
-    {type:'prom',   start:178, end:180, color:'rgba(74,222,128,0.6)',  label:'Prom',   labelColor:'#4ade80'},
-    {type:'gene',   start:180, end:200, color:'rgba(56,189,248,0.4)',  label:'Gene C', labelColor:'#38bdf8'},
+    {type:'ctcf',   start:55,  end:68,  color:'rgba(167,139,250,0.65)', label:'CTCF',     labelColor:'#a78bfa'},
+    {type:'enh',    start:140, end:185, color:'rgba(196,163,90,0.55)',  label:'Distal Enh',labelColor:'#c4a35a'},
+    {type:'gene',   start:260, end:330, color:'rgba(56,189,248,0.4)',   label:'Gene A',   labelColor:'#38bdf8'},
+    {type:'enh',    start:420, end:455, color:'rgba(196,163,90,0.55)',  label:'Enh',      labelColor:'#c4a35a'},
+    {type:'prom',   start:492, end:508, color:'rgba(74,222,128,0.7)',   label:'Prom',     labelColor:'#4ade80'},
+    {type:'gene',   start:508, end:610, color:'rgba(56,189,248,0.45)',  label:'Gene B',   labelColor:'#38bdf8'},
+    {type:'enh',    start:720, end:760, color:'rgba(196,163,90,0.55)',  label:'Enh',      labelColor:'#c4a35a'},
+    {type:'gene',   start:810, end:890, color:'rgba(56,189,248,0.4)',   label:'Gene C',   labelColor:'#38bdf8'},
+    {type:'ctcf',   start:930, end:943, color:'rgba(167,139,250,0.65)', label:'CTCF',     labelColor:'#a78bfa'},
   ];
 
-  const total = 200;
+  const total = 1000;
   const toX = kb => (kb / total) * W;
 
-  // Draw track background
   ctx.fillStyle = 'rgba(255,255,255,.03)';
   ctx.fillRect(0, 20, W, 40);
 
   features.forEach(f => {
     const x0 = toX(f.start), x1 = toX(f.end);
-    const w = Math.max(x1-x0, 2);
-    const y = f.type==='gene'?22 : f.type==='enh'?28 : f.type==='prom'?22 : 22;
-    const h = f.type==='gene'?36 : f.type==='enh'?20 : 16;
+    const w = Math.max(x1-x0, 3);
+    const y = f.type==='gene'?22 : f.type==='enh'?28 : 22;
+    const h = f.type==='gene'?36 : f.type==='enh'?20 : 18;
     ctx.fillStyle = f.color;
     ctx.beginPath();
     ctx.roundRect(x0, y, w, h, 3);
     ctx.fill();
 
-    if (w > 18) {
+    if (w > 22) {
       ctx.fillStyle = f.labelColor;
       ctx.font = '9px SF Mono, monospace';
       ctx.fillText(f.label, x0+2, y+h-4);
     }
   });
 
-  // Draw viewport
-  // Center viewport on Gene B / Enhancer area
-  const centerKb = 80;
+  // Center viewport on Gene B promoter (500 kb)
+  const centerKb = 500;
   const halfKb = ctxKb / 2;
   const vpStart = Math.max(0, centerKb - halfKb);
   const vpEnd = Math.min(total, centerKb + halfKb);
   const vx0 = toX(vpStart), vx1 = toX(vpEnd);
-  const vw = Math.max(vx1-vx0, 2);
+  const vw = Math.max(vx1-vx0, 4);
 
-  // Dim outside
   ctx.fillStyle = 'rgba(11,11,17,0.65)';
   ctx.fillRect(0, 0, vx0, H);
   ctx.fillRect(vx1, 0, W-vx1, H);
 
-  // Viewport border
   ctx.strokeStyle = '#c4a35a';
   ctx.lineWidth = 2;
   ctx.strokeRect(vx0, 2, vw, H-4);
 
-  // Viewport label
   ctx.fillStyle = '#c4a35a';
   ctx.font = '700 10px system-ui';
-  const label = ctxKb >= 1000 ? '1Mb' : ctxKb >= 1000 ? '1Mb' : ctxKb + 'kb';
-  ctx.fillText(label, vx0+4, 15);
+  const label = ctxKb >= 1000 ? '1Mb' : ctxKb + 'kb';
+  ctx.fillText(label, Math.min(vx0 + 4, W - 36), 15);
 }
 
 function updateReceptiveField(val) {
@@ -378,10 +375,8 @@ function updateReceptiveField(val) {
   const s = CTX_STEPS[i];
   document.getElementById('ctx-val').textContent = s.label;
 
-  // Draw region
   drawRegion(s.kb);
 
-  // Bar chart: accuracy per task type
   const catKo = ['모티프 검출','TFBS 검출','인핸서 활성','E-P 상호작용','TAD 경계'];
   const catEn = ['Motif Detection','TFBS Detection','Enhancer Activity','E-P Interaction','TAD Boundary'];
   const cats = lang==='ko' ? catKo : catEn;
@@ -397,9 +392,9 @@ function updateReceptiveField(val) {
   const layout = {
     ...PT,
     xaxis:{...PT.xaxis, title:{text:lang==='ko'?'예측 과제 유형':'Prediction Task Type',font:{color:'#7a756d',size:12}}, tickfont:{color:'#e4e0d8',size:10}},
-    yaxis:{...PT.yaxis, title:{text:lang==='ko'?'예측 정확도 (%)':'Prediction Accuracy (%)',font:{color:'#7a756d',size:12}}, range:[0,105], tickfont:{color:'#7a756d',size:10}},
-    showlegend:false, margin:{t:20,r:20,b:90,l:60},
-    title:{text:lang==='ko'?`컨텍스트 창 = ${s.label}`:`Context Window = ${s.label}`, font:{color:'#e4e0d8',size:12}}
+    yaxis:{...PT.yaxis, title:{text:lang==='ko'?'개념적 접근성 점수 (%)':'Conceptual Reach Score (%)',font:{color:'#7a756d',size:12}}, range:[0,108], tickfont:{color:'#7a756d',size:10}},
+    showlegend:false, margin:{t:32,r:20,b:90,l:60},
+    title:{text:lang==='ko'?`컨텍스트 창 = ${s.label} (개념적 거리 접근성 예시)`:`Context Window = ${s.label} (Illustrative Distance Reach)`, font:{color:'#e4e0d8',size:12}}
   };
   Plotly.react('plot-receptive', trace, layout, {displayModeBar:false, responsive:true});
 
@@ -409,8 +404,6 @@ function updateReceptiveField(val) {
   box.dataset.en = CTX_INSIGHTS_EN[i];
   box.innerHTML = insights[i];
 }
-
-updateReceptiveField(2);
 
 // ─── PLOT 2: ARCHITECTURE COMPARISON ─────────────────────────────────────────
 let currentArch = 'cnn';
@@ -425,16 +418,16 @@ function selectArch(arch) {
 
   const insightData = {
     cnn: {
-      ko:'<strong>CNN:</strong> 기본 합성곱 필터는 수 bp~수십 bp만 봅니다. Basenji2 같은 현대 게놈 CNN은 <em>팽창 합성곱(dilated convolution)</em>과 잔차 연결로 수용 영역을 ~100kb까지 확장합니다. 연산 복잡도는 O(n)이지만, 1Mb 거리 조절은 직접 포착 불가합니다.',
-      en:'<strong>CNN:</strong> A basic convolution filter sees only a few bp. Modern genomic CNNs like Basenji2 use <em>dilated convolutions</em> and residual connections to extend the receptive field to ~100kb. Compute is O(n), but direct 1Mb-range regulation remains out of reach.'
+      ko:'<strong>CNN:</strong> 기본 합성곱 필터는 수 bp~수십 bp만 봅니다. Basenji2 같은 팽창 합성곱 CNN은 유효 수용 영역을 ~32–40 kb까지 확장하며 연산 복잡도는 O(n)이지만, 1 Mb 단일 염기 원거리 조절을 직접 연결하지는 못합니다.',
+      en:'<strong>CNN:</strong> A basic convolution filter sees only a few bp. Dilated genomic CNNs like Basenji2 extend effective receptive fields to ~32–40 kb in O(n) time, yet cannot directly link 1-Mb regulatory pairs at base resolution.'
     },
     transformer: {
-      ko:'<strong>Transformer:</strong> 모든 위치가 직접 어텐션으로 연결되어 장거리 상호작용을 즉시 포착합니다. 하지만 연결 수가 n²으로 증가해 >100kb 서열에서 메모리와 연산 비용이 폭발적으로 커집니다. 실용적 한계는 약 100kb입니다.',
-      en:'<strong>Transformer:</strong> All positions are directly connected via attention, immediately capturing long-range interactions. But connections grow as n², making memory and compute costs explode beyond ~100kb. Practical limit is roughly 100kb.'
+      ko:'<strong>Transformer:</strong> 모든 위치 쌍을 직접 어텐션으로 연결하지만 연산량과 어텐션 쌍이 n²으로 증가합니다. 1 kb 대비 1 Mb에서 연산량이 10⁶배 증가하므로 단일 염기 1 Mb 밀집 어텐션은 비현실적입니다.',
+      en:'<strong>Transformer:</strong> Connects every position pair directly, but compute grows as n² — a 10⁶-fold jump from 1 kb to 1 Mb — making dense single-nucleotide 1-Mb attention intractable.'
     },
     ssm: {
-      ko:'<strong>SSM / HyenaDNA:</strong> <b>Mamba</b>는 입력에 따라 B, C, Δ 행렬이 달라지는 <em>선택적 상태 공간 모델</em>입니다 — 각 위치에서 무엇을 기억하고 잊을지를 입력이 결정합니다. O(n) 선형 복잡도. <b>HyenaDNA</b>는 FFT로 구현한 장합성곱(long convolution) 연산자를 사용하며 O(n log n) 복잡도로 1Mb 서열을 처리합니다. 어텐션을 전혀 사용하지 않습니다.',
-      en:'<strong>SSM / HyenaDNA:</strong> <b>Mamba</b> is a <em>selective state space model</em> where B, C, and Δ matrices depend on the current input — the model learns what to remember and forget at each position. O(n) linear complexity. <b>HyenaDNA</b> uses FFT-computed long convolution operators, achieving O(n log n) and handling sequences up to 1M bp — no attention mechanism at all.'
+      ko:'<strong>SSM / HyenaDNA / Evo 2:</strong> <b>Mamba</b>는 대각 상태 행렬 A를 입력 독립으로 유지하되 B(t), C(t), Δ(t)를 입력에서 계산해 O(n)으로 1 Mb 서열을 처리하며(Caduceus는 양방향 RC-등변 BiMamba로 최대 131 kb), <b>HyenaDNA</b>는 엄격히 인과형(decoder-only) FFT 장합성곱 O(n log n)으로 1 Mb를 처리합니다. <b>Evo 2 (StripedHyena 2)</b>는 다중 스케일 Hyena 합성곱과 로터리 어텐션을 결합해 1 Mb에서 트랜스포머 대비 최대 3× 빠릅니다.',
+      en:'<strong>SSM / HyenaDNA / Evo 2:</strong> <b>Mamba</b> keeps diagonal matrix A input-independent while computing B(t), C(t), and Δ(t) from the input in O(n) time (Caduceus adds bidirectional RC-equivariant BiMamba up to 131 kb). <b>HyenaDNA</b> is strictly causal (decoder-only) using FFT long convolutions in O(n log n) up to 1 Mb, while <b>Evo 2 (StripedHyena 2)</b> interleaves multi-scale Hyena operators with rotary attention up to 1 Mb (3× faster than Transformers).'
     }
   };
   const box = document.getElementById('arch-insight');
@@ -451,7 +444,8 @@ function drawArchCanvas(arch) {
   const H = 200;
   ctx.clearRect(0, 0, W, H);
 
-  const seq = 'ATCGCGATCGTATCGTA';
+  // Recognizable motifs: GATAAG at indices 2..7 and TATAA at indices 12..16
+  const seq = 'CCGATAAGCGCGTATAA';
   const n = seq.length;
   const boxW = Math.min(30, (W - 40) / n);
   const boxH = 24;
@@ -460,7 +454,6 @@ function drawArchCanvas(arch) {
   const nucColors = {A:'rgba(74,222,128,.6)',C:'rgba(56,189,248,.6)',G:'rgba(196,163,90,.6)',T:'rgba(248,113,113,.6)'};
   const nucText = {A:'#4ade80',C:'#38bdf8',G:'#c4a35a',T:'#f87171'};
 
-  // Draw sequence
   seq.split('').forEach((c, i) => {
     const x = startX + i * (boxW + 3);
     ctx.fillStyle = nucColors[c]||'rgba(255,255,255,.2)';
@@ -471,32 +464,27 @@ function drawArchCanvas(arch) {
   });
 
   if (arch === 'cnn') {
-    // Draw a sliding filter of width 5 centered at position 7
-    const filterPos = 6;
-    const filterW = 5;
+    const filterPos = 2;
+    const filterW = 6; // spans GATAAG
     const fx = startX + filterPos*(boxW+3) - 2;
     const fw = filterW*(boxW+3) + 1;
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(fx, seqY-3, fw, boxH+6);
 
-    // Fill filter
     ctx.fillStyle = 'rgba(56,189,248,0.12)';
     ctx.fillRect(fx, seqY-3, fw, boxH+6);
 
-    // Label
     ctx.fillStyle = '#38bdf8';
     ctx.font = '700 11px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(lang==='ko'?'필터 (폭=5)':'Filter (width=5)', fx + fw/2, seqY + boxH + 22);
+    ctx.fillText(lang==='ko'?'필터 (폭=6, GATAAG 스캔)':'Filter (width=6, scanning GATAAG)', fx + fw/2, seqY + boxH + 22);
 
-    // Gray out outside
     ctx.fillStyle = 'rgba(11,11,17,0.5)';
     ctx.fillRect(startX, seqY-2, fx - startX + 2, boxH+4);
     const rightStart = fx + fw - 2;
     ctx.fillRect(rightStart, seqY-2, (startX + n*(boxW+3)) - rightStart, boxH+4);
 
-    // Arrow showing slide direction
     ctx.strokeStyle = 'rgba(56,189,248,0.5)';
     ctx.lineWidth = 1.5;
     const arrowY = seqY - 14;
@@ -515,16 +503,16 @@ function drawArchCanvas(arch) {
     ctx.fillText(lang==='ko'?'슬라이딩':'slides →', fx + fw + 24, arrowY + 4);
 
   } else if (arch === 'transformer') {
-    // Draw attention lines from position 8 to all others
-    const focal = 8;
+    const focal = 13; // A in TATAA
     const fx = startX + focal*(boxW+3) + boxW/2;
     const lineY = seqY + boxH + 5;
     seq.split('').forEach((c, i) => {
       if (i===focal) return;
       const ix = startX + i*(boxW+3) + boxW/2;
-      const w = 0.15 + 0.5 * Math.exp(-Math.abs(i-focal)*0.25);
+      const isMotif = (i>=2 && i<=7) || (i>=12 && i<=16);
+      const w = isMotif ? 0.55 : 0.14;
       ctx.strokeStyle = `rgba(196,163,90,${w})`;
-      ctx.lineWidth = w * 2;
+      ctx.lineWidth = w * 2.4;
       ctx.beginPath();
       ctx.moveTo(fx, lineY);
       const cy1 = lineY + 20 + Math.abs(i-focal)*3;
@@ -532,32 +520,26 @@ function drawArchCanvas(arch) {
       ctx.stroke();
     });
 
-    // Highlight focal
     ctx.strokeStyle = '#c4a35a';
     ctx.lineWidth = 2.5;
     const fx0 = startX + focal*(boxW+3);
     ctx.strokeRect(fx0-2, seqY-2, boxW+4, boxH+4);
 
-    // n² label
-    ctx.fillStyle = 'rgba(196,163,90,0.8)';
+    ctx.fillStyle = 'rgba(196,163,90,0.85)';
     ctx.font = '700 11px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(lang==='ko'?'모든 위치 쌍 연결 (n² 연결)':'All-pairs attention (n² connections)', W/2, H-10);
+    ctx.fillText(lang==='ko'?'모든 위치 쌍 직접 연결 (n² 연산)':'All-pairs attention (n² comparisons)', W/2, H-10);
 
-  } else { // SSM
-    // Draw flowing state
-    const stateY = seqY + boxH + 20;
+  } else { // SSM highlighting actual GATAAG (2..7) and TATAA (12..16) motifs
+    const stateY = seqY + boxH + 22;
     const stateH = 16;
-    // Draw state boxes with fading
     seq.split('').forEach((c, i) => {
       const sx = startX + i*(boxW+3);
-      // importance: stronger at positions 3,7,11 (arbitrary motif positions)
-      const imp = [0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,0][i] || 0;
-      const alpha = 0.15 + imp * 0.55;
+      const isMotif = (i >= 2 && i <= 7) || (i >= 12 && i <= 16);
+      const alpha = isMotif ? 0.72 : 0.14;
       ctx.fillStyle = `rgba(74,222,128,${alpha})`;
       ctx.fillRect(sx, stateY, boxW, stateH);
 
-      // Arrow between state boxes
       if (i < n-1) {
         const ax = sx + boxW + 1;
         ctx.strokeStyle = 'rgba(74,222,128,0.4)';
@@ -569,13 +551,17 @@ function drawArchCanvas(arch) {
       }
     });
 
-    // Memory label
+    ctx.fillStyle = '#c4a35a';
+    ctx.font = '700 9px SF Mono, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('GATAAG', startX + 4.5*(boxW+3), seqY - 8);
+    ctx.fillText('TATAA', startX + 14*(boxW+3), seqY - 8);
+
     ctx.fillStyle = '#4ade80';
     ctx.font = '700 10px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(lang==='ko'?'선택적 상태 업데이트: 입력이 B, C, Δ 결정 → 기억/망각 제어':'Selective state update: input controls B, C, Δ → what to remember/forget', W/2, stateY + stateH + 18);
+    ctx.fillText(lang==='ko'?'선택적 상태 업데이트: 고정 A + 입력 의존 B(t), C(t), Δ(t) → GATAAG·TATAA 모티프 유지':'Selective SSM: fixed A + input-dependent B(t), C(t), Δ(t) → retains GATAAG & TATAA motifs', W/2, stateY + stateH + 20);
 
-    // Flow arrow
     ctx.strokeStyle = 'rgba(74,222,128,0.5)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -587,10 +573,10 @@ function drawArchCanvas(arch) {
     ctx.lineTo(startX + n*(boxW+3) + 5, stateY + stateH/2);
     ctx.lineTo(startX + n*(boxW+3), stateY + stateH/2 + 5);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(74,222,128,0.7)';
+    ctx.fillStyle = 'rgba(74,222,128,0.75)';
     ctx.font = '10px system-ui';
     ctx.textAlign = 'left';
-    ctx.fillText(lang==='ko'?'O(n) →':'O(n) →', startX + n*(boxW+3)+8, stateY + stateH/2 + 4);
+    ctx.fillText('O(n) →', startX + n*(boxW+3)+8, stateY + stateH/2 + 4);
   }
 }
 
@@ -598,21 +584,19 @@ function renderComplexityPlot(arch) {
   const seqLens = [1000,5000,10000,50000,100000,500000,1000000];
   const labels = seqLens.map(l => l>=1e6?'1M':l>=1e5?'100k':l>=1e4?'10k':l>=1e3?'1k':'');
 
-  // CNN: O(n) — linear sliding convolution (dilated convolutions stay linear)
-  const cnn_comp    = seqLens.map(n => n * 1.2);
-  // HyenaDNA: O(n log n) — FFT-based long convolution (Nguyen et al. 2023)
-  const hyena_comp  = seqLens.map(n => n * Math.log2(n) * 0.5);
-  // Transformer: O(n²) — all-pairs attention
-  const transf_comp = seqLens.map(n => (n * n) / 1e4);
-  // Mamba SSM: O(n) — selective state space, linear scan (Gu & Dao 2023)
-  const ssm_comp    = seqLens.map(n => n * 0.9);
+  // Normalize all curves strictly to 1.0× at n = 1,000 bp for mathematically honest asymptotic slopes
+  const n0 = 1000;
+  const n0Log = n0 * Math.log2(n0);
+  const cnn_comp    = seqLens.map(n => n / n0);
+  const ssm_comp    = seqLens.map(n => (n / n0) * 0.98); // slight offset so O(n) curves stay visually distinct
+  const hyena_comp  = seqLens.map(n => (n * Math.log2(n)) / n0Log);
+  const transf_comp = seqLens.map(n => Math.pow(n / n0, 2));
 
-  // Active arch key: map 'ssm' panel to both ssm and hyena highlighted
   const archMeta = {
     cnn:         {label:'CNN — O(n)',             color:'#38bdf8', vals:cnn_comp,    key:'cnn'},
+    ssm:         {label:'Mamba SSM — O(n)',       color:'#4ade80', vals:ssm_comp,    key:'ssm'},
     hyena:       {label:'HyenaDNA — O(n log n)',  color:'#a78bfa', vals:hyena_comp,  key:'ssm'},
-    transformer: {label:'Transformer — O(n²)',    color:'#c4a35a', vals:transf_comp, key:'transformer'},
-    ssm:         {label:'Mamba SSM — O(n)',        color:'#4ade80', vals:ssm_comp,    key:'ssm'}
+    transformer: {label:'Transformer — O(n²)',    color:'#c4a35a', vals:transf_comp, key:'transformer'}
   };
 
   const traces = Object.entries(archMeta).map(([k,v]) => {
@@ -622,8 +606,8 @@ function renderComplexityPlot(arch) {
       x:seqLens, y:v.vals,
       line:{color:v.color, width: isActive?3:1.5, dash: isActive?'solid':'dot'},
       marker:{color:v.color, size: isActive?8:5, opacity: isActive?1:0.5},
-      opacity: isActive?1:0.4,
-      hovertemplate:`${v.label}<br>%{x:,}bp: %{y:.1f}<extra></extra>`
+      opacity: isActive?1:0.45,
+      hovertemplate:`${v.label}<br>%{x:,} bp: %{y:,.1f}× (vs 1 kb)<extra></extra>`
     };
   });
 
@@ -631,16 +615,14 @@ function renderComplexityPlot(arch) {
     ...PT,
     xaxis:{...PT.xaxis, type:'log', title:{text:lang==='ko'?'서열 길이 (bp)':'Sequence Length (bp)',font:{color:'#7a756d',size:12}},
       tickvals:seqLens, ticktext:labels, tickfont:{color:'#7a756d',size:10}},
-    yaxis:{...PT.yaxis, type:'log', title:{text:lang==='ko'?'연산량 (상대적)':'Compute (relative)',font:{color:'#7a756d',size:12}}, tickfont:{color:'#7a756d',size:10}},
+    yaxis:{...PT.yaxis, type:'log', title:{text:lang==='ko'?'상대 연산량 (1 kb = 1.0× 기준)':'Relative Compute (1 kb = 1.0×)',font:{color:'#7a756d',size:12}}, tickfont:{color:'#7a756d',size:10}},
     legend:{font:{color:'#e4e0d8',size:11}, bgcolor:'rgba(20,20,31,.85)', bordercolor:'#22222e', borderwidth:1},
-    margin:{t:20,r:20,b:60,l:65}
+    margin:{t:20,r:20,b:60,l:70}
   };
   Plotly.react('plot-arch-complexity', traces, layout, {displayModeBar:false, responsive:true});
 }
 
-selectArch('cnn');
-
-// ─── PLOT 3: LONG-RANGE PREDICTION ───────────────────────────────────────────
+// ─── PLOT 3: LONG-RANGE PREDICTION (DETERMINISTIC SCHEMATIC) ──────────────────
 let lrpState = 'short';
 
 function showLRP(state) {
@@ -648,62 +630,61 @@ function showLRP(state) {
   document.getElementById('lrp-btn-short').classList.toggle('active', state==='short');
   document.getElementById('lrp-btn-long').classList.toggle('active', state==='long');
 
-  // Genomic positions (kb) for Shh locus simplified to 0-200kb range
-  // ZRS enhancer at ~80-90kb, Shh gene at 150-180kb
   const positions = [];
   for (let i=0; i<=200; i+=2) positions.push(i);
 
-  // Predicted expression signal at each position
+  // Deterministic baseline (no Math.random() flicker on language/mode toggles)
   const signal = positions.map(p => {
-    // Background noise
-    let s = 0.05 + Math.random() * 0.04;
-    // ZRS enhancer peak (both models detect it)
+    let s = 0.06 + 0.015 * Math.sin(p * 0.35) + 0.01 * Math.cos(p * 0.7);
     if (p >= 78 && p <= 92) {
-      s += 0.6 * Math.exp(-Math.pow((p-85)/4, 2));
+      s += 0.60 * Math.exp(-Math.pow((p-85)/4, 2));
     }
-    // Limb enhancer elements scattered
-    if (p >= 60 && p <= 75) s += 0.2 * Math.exp(-Math.pow((p-67)/5, 2));
-    // Shh gene body
+    if (p >= 60 && p <= 75) {
+      s += 0.20 * Math.exp(-Math.pow((p-67)/5, 2));
+    }
     if (p >= 148 && p <= 182) {
       if (state === 'long') {
         s += 0.75 * Math.exp(-Math.pow((p-165)/12, 2));
       } else {
-        s += 0.07 * Math.exp(-Math.pow((p-165)/12, 2)); // barely visible
+        s += 0.07 * Math.exp(-Math.pow((p-165)/12, 2));
       }
     }
     return Math.max(0, Math.min(1, s));
   });
 
-  const titleKo = state==='short' ? '단거리 모델 예측 — Shh 유전자 신호 누락' : '장거리 모델 예측 — Shh 유전자 발현 예측 성공';
-  const titleEn = state==='short' ? 'Short-Context Model — Shh Gene Signal Missing' : 'Long-Context Model — Shh Gene Expression Predicted';
+  const titleKo = state==='short'
+    ? '단거리 창 개념도 (10 kb) — Shh 유전자 신호 누락'
+    : '장거리 창 개념도 (1 Mb) — ZRS·Shh 동시 포함 (예시 도식)';
+  const titleEn = state==='short'
+    ? 'Short-Context Schematic (10 kb) — Shh Gene Signal Missing'
+    : 'Long-Context Schematic (1 Mb) — ZRS & Shh Co-Visible (Illustrative)';
 
   const traces = [
     {
-      type:'scatter', mode:'lines', name: lang==='ko'?'예측 신호':'Predicted Signal',
+      type:'scatter', mode:'lines', name: lang==='ko'?'개념적 활성 신호':'Illustrative Activity',
       x:positions, y:signal,
       line:{color: state==='short'?'#38bdf8':'#4ade80', width:2},
       fill:'tozeroy', fillcolor: state==='short'?'rgba(56,189,248,0.1)':'rgba(74,222,128,0.1)',
-      hovertemplate:'%{x}kb: %{y:.2f}<extra></extra>'
+      hovertemplate:'%{x} (schematic): %{y:.2f}<extra></extra>'
     }
   ];
 
   const annotations = [
-    {x:85, y:0.72, text: lang==='ko'?'ZRS 인핸서':'ZRS Enhancer', showarrow:true, arrowhead:2,
-     arrowcolor:'#c4a35a', font:{color:'#c4a35a',size:11}, ax:40, ay:-30},
-    {x:165, y: state==='long'?0.82:0.14,
-     text: lang==='ko'? (state==='long'?'Shh 유전자 (예측 성공)':'Shh 유전자 (신호 없음)')
-                      : (state==='long'?'Shh Gene (predicted)':'Shh Gene (no signal)'),
+    {x:85, y:0.72, text: lang==='ko'?'ZRS 인핸서 (LMBR1 인트론 5)':'ZRS Enhancer (LMBR1 intron 5)', showarrow:true, arrowhead:2,
+     arrowcolor:'#c4a35a', font:{color:'#c4a35a',size:11}, ax:35, ay:-30},
+    {x:165, y: state==='long'?0.83:0.15,
+     text: lang==='ko'? (state==='long'?'Shh 프로모터 (동시 맥락 내)':'Shh 프로모터 (창 밖)')
+                      : (state==='long'?'Shh Promoter (in context)':'Shh Promoter (out of window)'),
      showarrow:true, arrowhead:2,
      arrowcolor: state==='long'?'#4ade80':'#f87171',
-     font:{color:state==='long'?'#4ade80':'#f87171',size:11}, ax:-50, ay:-30}
+     font:{color:state==='long'?'#4ade80':'#f87171',size:11}, ax:-45, ay:-30}
   ];
 
   if (state === 'long') {
-    // Draw connection arc annotation — real ZRS is ~1Mb from Shh; diagram is schematic
     annotations.push({
       x:125, y:0.55,
-      text: lang==='ko'?'장거리 조절 (실제 ~1Mb, 도식 단순화)':'Long-range regulation (real distance ~1Mb; diagram schematic)',
-      showarrow:false, font:{color:'rgba(74,222,128,0.7)',size:10},
+      text: lang==='ko'?'장거리 조절 (인간 ~1 Mb / 마우스 ~848 kb, 도식 압축)':'Long-range regulation (~1 Mb human / ~848 kb mouse; schematic)',
+      showarrow:false, font:{color:'rgba(74,222,128,0.75)',size:10},
       xanchor:'center'
     });
   }
@@ -711,8 +692,8 @@ function showLRP(state) {
   const layout = {
     ...PT,
     title:{text: lang==='ko'?titleKo:titleEn, font:{color:'#e4e0d8',size:12}},
-    xaxis:{...PT.xaxis, title:{text:lang==='ko'?'게놈 위치 (kb)':'Genomic Position (kb)',font:{color:'#7a756d',size:12}}, tickfont:{color:'#7a756d',size:10}},
-    yaxis:{...PT.yaxis, title:{text:lang==='ko'?'예측 활성':'Predicted Activity',font:{color:'#7a756d',size:12}}, range:[0,1.05], tickfont:{color:'#7a756d',size:10}},
+    xaxis:{...PT.xaxis, title:{text:lang==='ko'?'도식 좌표 (압축된 1 Mb 유전자좌)':'Schematic Coordinate (Compressed 1-Mb Locus)',font:{color:'#7a756d',size:12}}, tickfont:{color:'#7a756d',size:10}},
+    yaxis:{...PT.yaxis, title:{text:lang==='ko'?'개념적 예측 신호':'Illustrative Signal',font:{color:'#7a756d',size:12}}, range:[0,1.05], tickfont:{color:'#7a756d',size:10}},
     annotations,
     showlegend:false, margin:{t:50,r:20,b:60,l:65}
   };
@@ -720,18 +701,15 @@ function showLRP(state) {
 
   const box = document.getElementById('lrp-insight');
   if (state==='short') {
-    box.dataset.ko = '<strong>단거리 모델:</strong> ZRS 인핸서 영역에서 로컬 신호를 감지하지만, Shh 유전자까지의 실제 거리(~1Mb)가 컨텍스트 창보다 훨씬 길어서 타겟 유전자 발현 예측에 실패합니다. ZRS는 마우스/인간 게놈 7번 염색체에서 Shh 프로모터로부터 ~1Mb 떨어진 LMBR1 인트론 5에 위치합니다.';
-    box.dataset.en = '<strong>Short-context model:</strong> Detects local signal at the ZRS enhancer, but the real distance to Shh (~1Mb) far exceeds the context window — the target gene expression peak is completely missed. The ZRS sits in intron 5 of LMBR1, ~1Mb from the Shh promoter on chromosome 7.';
+    box.dataset.ko = '<strong>단거리 창 (10 kb 개념도):</strong> ZRS 인핸서 영역의 국소 모티프는 감지하지만, 인간 7번 염색체에서 약 1 Mb(마우스 ~848 kb) 떨어진 Shh 프로모터가 컨텍스트 창 밖에 놓여 원거리 조절 연결을 볼 수 없습니다.';
+    box.dataset.en = '<strong>Short-context window (10 kb schematic):</strong> Detects local motifs at ZRS, but the Shh promoter (~1 Mb away in human / ~848 kb in mouse) lies far outside the window.';
   } else {
-    box.dataset.ko = '<strong>장거리 모델 (HyenaDNA-like, 1Mb 컨텍스트):</strong> 실제 ~1Mb 거리를 한 번에 처리합니다(도식은 단순화). ZRS 인핸서 활성이 Shh 유전자 발현 피크와 연결됩니다. ZRS는 사지 발달에서 Shh의 시공간적 발현을 제어하는 가장 잘 알려진 장거리 인핸서입니다(Lettice et al. 2003; Sagai et al. 2005).';
-    box.dataset.en = '<strong>Long-context model (HyenaDNA-like, 1Mb context):</strong> Processes the full ~1Mb distance in one pass (diagram is schematic). ZRS enhancer activity is linked to the predicted Shh expression peak. The ZRS is one of the best-characterized long-range enhancers in vertebrate development, controlling spatiotemporal Shh expression in the limb bud (Lettice et al. 2003; Sagai et al. 2005).';
+    box.dataset.ko = '<strong>장거리 창 (1 Mb 개념도):</strong> HyenaDNA·Evo 2·NTv3·AlphaGenome 수준의 1 Mb 창은 ZRS와 Shh 프로모터를 한 번에 수용합니다(Lettice et al. 2003, <em>Hum Mol Genet</em>). 다만 DNALONGBENCH(Cheng et al. 2025)에서 확인되었듯 실제 세포 유형별 인핸서–프로모터 예측에는 비지도 긴 맥락뿐 아니라 기능적 지도(Enformer·AlphaGenome·NTv3)가 필수입니다.';
+    box.dataset.en = '<strong>Long-context window (1 Mb schematic):</strong> A 1-Mb window (HyenaDNA, Evo 2, NTv3, AlphaGenome) spans both ZRS and the Shh promoter in one pass (Lettice et al. 2003, <em>Hum Mol Genet</em>). As DNALONGBENCH (Cheng et al. 2025) showed, accurately predicting cell-type-specific enhancer–promoter wiring also requires functional supervision (Enformer, AlphaGenome, NTv3) beyond unsupervised sequence length.';
   }
   box.innerHTML = box.dataset[lang];
 }
 
-showLRP('short');
-
-// Redraw canvas on window resize
 window.addEventListener('resize', () => {
   updateReceptiveField(document.getElementById('ctx-slider').value);
   drawArchCanvas(currentArch);

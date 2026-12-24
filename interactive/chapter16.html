@@ -139,7 +139,7 @@ select.gene-select:focus{border-color:var(--gold)}
         <div class="pipe-step-num">5</div>
         <div class="pipe-step-title t" data-ko="출력 임베딩 & UMAP 위치" data-en="Output Embedding & UMAP Position"></div>
       </div>
-      <div class="pipe-step-body t" data-ko="트랜스포머의 CLS 토큰이 세포 전체의 밀집 표현(임베딩)이 됩니다. 이 벡터가 UMAP에서 세포의 위치를 결정합니다." data-en="The transformer's CLS token becomes the cell's dense representation (embedding). This vector determines where the cell lands on the UMAP."></div>
+      <div class="pipe-step-body t" data-ko="Geneformer v1에는 &lt;CLS&gt; 토큰이 없어 모든 유전자 임베딩의 평균 풀링(mean pooling)으로 세포 벡터를 만듭니다. 반면 Geneformer v2(Genecorpus-104M)와 scGPT는 전용 &lt;CLS&gt; 토큰을 사용해 세포 전체의 밀집 표현(임베딩)을 얻습니다. 이 벡터가 UMAP에서 세포의 위치를 결정합니다." data-en="Geneformer v1 has no &lt;CLS&gt; token and averages all contextualized gene embeddings (mean pooling) to form the cell vector, whereas Geneformer v2 (Genecorpus-104M) and scGPT read a dedicated &lt;CLS&gt; token as the cell's dense representation (embedding). This vector determines where the cell lands on the UMAP."></div>
       <div class="two-col">
         <div>
           <div style="font:.8rem/1.4 'SF Mono',monospace;color:var(--muted);margin-bottom:.4rem" class="t" data-ko="임베딩 벡터 (첫 40차원):" data-en="Embedding vector (first 40 dims):"></div>
@@ -202,11 +202,11 @@ select.gene-select:focus{border-color:var(--gold)}
     <span class="ctrl-label t" data-ko="녹아웃 유전자:" data-en="Knock out gene:"></span>
     <select class="gene-select" id="ko-gene-select" onchange="applyKnockout(this.value)">
       <option value="none" class="t" data-ko="(선택 없음)" data-en="(none selected)">(선택 없음)</option>
-      <option value="TP53">TP53 (종양 억제 / tumor suppressor)</option>
-      <option value="MYC">MYC (세포 증식 / cell proliferation)</option>
-      <option value="GATA1">GATA1 (적혈구 분화 / erythroid differentiation)</option>
-      <option value="FOXP3">FOXP3 (Treg 정체성 / Treg identity)</option>
-      <option value="PAX5">PAX5 (B 세포 분화 / B cell differentiation)</option>
+      <option value="TP53" class="t" data-ko="TP53 (종양 억제)" data-en="TP53 (tumor suppressor)">TP53 (종양 억제)</option>
+      <option value="MYC" class="t" data-ko="MYC (세포 증식)" data-en="MYC (cell proliferation)">MYC (세포 증식)</option>
+      <option value="GATA1" class="t" data-ko="GATA1 (적혈구 분화)" data-en="GATA1 (erythroid differentiation)">GATA1 (적혈구 분화)</option>
+      <option value="FOXP3" class="t" data-ko="FOXP3 (Treg 정체성)" data-en="FOXP3 (Treg identity)">FOXP3 (Treg 정체성)</option>
+      <option value="PAX5" class="t" data-ko="PAX5 (B 세포 분화)" data-en="PAX5 (B cell differentiation)">PAX5 (B 세포 분화)</option>
     </select>
   </div>
   <!-- Rank list deletion panel -->
@@ -252,7 +252,7 @@ select.gene-select:focus{border-color:var(--gold)}
   <p class="t" data-ko="AI for Genomic Science — 챕터 16 인터랙티브" data-en="AI for Genomic Science — Chapter 16 Interactive"></p>
   <p style="margin-top:.5rem"><a href="../chapters/chapter16.md" class="t" data-ko="← 챕터 16 본문으로" data-en="← Back to Chapter 16">← 챕터 16 본문으로</a></p>
   <p class="source-note" style="font-size:.75rem;color:var(--muted);margin-top:1rem">
-    Based on: Theodoris et al. (2023) Geneformer, Nature; Cui et al. (2024) scGPT, Nature Methods; Fan et al. (2022) scBERT, Nature Machine Intelligence
+    Based on: Theodoris et al. (2023) Geneformer, Nature 618:616–624; Chen et al. (2026) Geneformer v2, Nature Computational Science; Cui et al. (2024) scGPT, Nature Methods 21:1470–1480; Yang et al. (2022) scBERT, Nature Machine Intelligence 4:852–866
   </p>
 </footer>
 
@@ -263,17 +263,18 @@ function setLang(l) {
   lang = l;
   document.querySelectorAll('.lang-btn').forEach(b=>b.classList.toggle('active',b.textContent.trim()===l.toUpperCase()));
   document.querySelectorAll('[data-'+l+']').forEach(el=>{
-    if(el.tagName!=='BUTTON'&&el.tagName!=='INPUT'&&el.tagName!=='SELECT'&&el.tagName!=='OPTION') el.textContent=el.dataset[l];
+    if(el.tagName!=='BUTTON'&&el.tagName!=='INPUT'&&el.tagName!=='SELECT') el.textContent=el.dataset[l];
   });
   updatePlotLanguage(l);
 }
 function updatePlotLanguage(l) {
   renderPipeline();
   buildEmbedUMAP();
-  buildKORankPanel(currentKO);
-  buildKOExpr(currentKO);
-  buildKOUMAP(currentKO);
-  buildKOWaterfall(currentKO);
+  if(selectedEmbedIdx>=0){
+    showNeighbors(selectedEmbedIdx);
+    highlightCell(selectedEmbedIdx);
+  }
+  applyKnockout(currentKO);
 }
 
 // ─── HERO CANVAS ─────────────────────────────────────────────────────────────
@@ -359,22 +360,22 @@ function getUMAPPosition(ranking) {
 function renderPipeline() {
   const ranking = getRanking();
 
-  // Step 1: Gene bars
+  // Step 1: Gene bars (bars in #gene-bars-input, labels aligned in #gene-labels-input)
   const barsEl=document.getElementById('gene-bars-input');
   const labelsEl=document.getElementById('gene-labels-input');
   barsEl.innerHTML=''; labelsEl.innerHTML='';
   const maxExpr=Math.max(...geneExpr);
   GENES.forEach((g,i)=>{
     const heightPct=(geneExpr[i]/maxExpr*100);
-    const wrap=document.createElement('div'); wrap.className='gene-bar-wrap';
     const bar=document.createElement('div'); bar.className='gene-bar';
     bar.style.cssText=`height:${heightPct}%;background:${GENE_COLORS[i]};opacity:${0.5+geneExpr[i]/maxExpr*0.5}`;
     bar.title=`${g}: ${geneExpr[i]}`;
     bar.onclick=()=>toggleGene(i);
+    barsEl.appendChild(bar);
     const lbl=document.createElement('div'); lbl.className='gene-bar-label'; lbl.textContent=g;
-    lbl.style.fontSize='.55rem';
-    wrap.appendChild(bar); wrap.appendChild(lbl);
-    barsEl.appendChild(wrap);
+    lbl.style.cssText='flex:1;min-width:8px;font-size:.55rem;cursor:pointer';
+    lbl.onclick=()=>toggleGene(i);
+    labelsEl.appendChild(lbl);
   });
 
   // Step 2: Ranking
@@ -493,6 +494,7 @@ embedCellDefs.forEach((cd,ci)=>{
 });
 
 let selectedEmbedIdx = -1;
+let embedClickBound = false;
 
 function buildEmbedUMAP() {
   const traces=embedCellDefs.map((cd,ci)=>{
@@ -514,15 +516,21 @@ function buildEmbedUMAP() {
     margin:{t:40,r:10,b:50,l:50},
     hovermode:'closest'
   };
-  Plotly.react('plot-embed-umap',traces,layout,{responsive:true,displayModeBar:false});
-  document.getElementById('plot-embed-umap').on('plotly_click',function(data){
-    const pt=data.points[0];
-    const idx=pt.customdata;
-    selectedEmbedIdx=idx;
-    showNeighbors(idx);
-    highlightCell(idx);
-  });
-  showNeighbors(-1);
+  const gd=document.getElementById('plot-embed-umap');
+  Plotly.react(gd,traces,layout,{responsive:true,displayModeBar:false});
+  if(!embedClickBound){
+    embedClickBound=true;
+    gd.on('plotly_click',function(data){
+      if(!data||!data.points||!data.points.length) return;
+      const pt=data.points[0];
+      if(pt.customdata===undefined) return;
+      const idx=pt.customdata;
+      selectedEmbedIdx=idx;
+      showNeighbors(idx);
+      highlightCell(idx);
+    });
+  }
+  if(selectedEmbedIdx<0) showNeighbors(-1);
 }
 
 function embDist(a,b){
@@ -578,11 +586,13 @@ function showNeighbors(idx) {
 
 function highlightCell(idx) {
   const cell=embedCells[idx];
-  const update={marker:{color:'#c4a35a',size:12,symbol:'star',line:{color:'#fff',width:1.5},opacity:1}};
-  // Re-add highlight trace
-  const allTraces=embedCellDefs.length;
-  Plotly.deleteTraces('plot-embed-umap',allTraces>embedCellDefs.length?[allTraces-1]:[]);
-  Plotly.addTraces('plot-embed-umap',{
+  const gd=document.getElementById('plot-embed-umap');
+  if(gd && gd.data && gd.data.length > embedCellDefs.length){
+    const toDelete=[];
+    for(let t=embedCellDefs.length;t<gd.data.length;t++) toDelete.push(t);
+    Plotly.deleteTraces(gd,toDelete);
+  }
+  Plotly.addTraces(gd,{
     x:[cell.x],y:[cell.y],mode:'markers',type:'scatter',
     marker:{color:'#c4a35a',size:14,symbol:'star',line:{color:'#fff',width:2}},
     name:lang==='ko'?'선택된 세포':'Selected',showlegend:false,
@@ -592,9 +602,15 @@ function highlightCell(idx) {
 
 // ─── SECTION 3: PERTURBATION PREDICTION ────────────────────────────────────
 
-// Simulated representative rank order for a B cell (PAX5 context)
-const KO_RANK_SEQUENCE = ['PAX5','MS4A1','CD79A','IGHM','EBF1','IRF4','IKZF1','RAG1','BCL6','BACH2'];
-const KO_RANK_COLORS   = ['#a78bfa','#4ade80','#38bdf8','#fbbf24','#f87171','#34d399','#fb923c','#67e8f9','#94a3b8','#86efac'];
+// Context-specific representative rank sequences for each KO gene (official HGNC symbols)
+const KO_RANK_SEQUENCES = {
+  TP53:  ['TP53','CDKN1A','MDM2','BBC3','BAX','GADD45A','MYC','BCL2','CASP3','CCND1'],
+  MYC:   ['MYC','CCND1','CDK4','MKI67','PCNA','E2F1','BCL2','TP53','CDKN1A','MCM2'],
+  GATA1: ['GATA1','HBB','HBA1','KLF1','EPOR','ALAS2','TFRC','GYPA','TAL1','ZFPM1'],
+  FOXP3: ['FOXP3','IL2RA','CTLA4','IKZF2','TIGIT','TNFRSF9','TGFB1','IL10','CD3E','CD4'],
+  PAX5:  ['PAX5','MS4A1','CD79A','IGHM','EBF1','IKZF1','IRF4','RAG1','BCL6','BACH2']
+};
+const KO_RANK_COLORS = ['#a78bfa','#4ade80','#38bdf8','#fbbf24','#f87171','#34d399','#fb923c','#67e8f9','#94a3b8','#86efac'];
 
 function buildKORankPanel(gene) {
   const beforeEl = document.getElementById('ko-rank-before');
@@ -602,24 +618,33 @@ function buildKORankPanel(gene) {
   beforeEl.innerHTML = '';
   afterEl.innerHTML  = '';
 
-  KO_RANK_SEQUENCE.forEach((g, i) => {
+  if (gene === 'none' || !KO_RANK_SEQUENCES[gene]) {
+    const phText = lang === 'ko' ? '유전자를 선택하면 해당 세포의 랭크 리스트가 표시됩니다.' : 'Select a gene to see the context-specific rank list.';
+    [beforeEl, afterEl].forEach(el => {
+      const placeholder = document.createElement('div');
+      placeholder.style.cssText = 'font:.8rem/1.5 system-ui;color:var(--muted);font-style:italic';
+      placeholder.textContent = phText;
+      el.appendChild(placeholder);
+    });
+    return;
+  }
+
+  const seq = KO_RANK_SEQUENCES[gene];
+  seq.forEach((g, i) => {
     const isKO = (g === gene);
-    // Before chip
     const chipB = document.createElement('div');
     chipB.className = 'rank-chip';
     chipB.textContent = `#${i+1} ${g}`;
-    chipB.style.borderColor = KO_RANK_COLORS[i];
+    chipB.style.borderColor = isKO ? '#f87171' : KO_RANK_COLORS[i];
     chipB.style.color = isKO ? '#f87171' : KO_RANK_COLORS[i];
     if (isKO) {
-      chipB.style.borderColor = '#f87171';
       chipB.style.textDecoration = 'line-through';
       chipB.style.opacity = '1';
     }
     beforeEl.appendChild(chipB);
 
-    // After chip — skip the knocked-out gene, renumber
     if (!isKO) {
-      const afterRank = KO_RANK_SEQUENCE.slice(0, i+1).filter(x => x !== gene).length;
+      const afterRank = seq.slice(0, i+1).filter(x => x !== gene).length;
       const chipA = document.createElement('div');
       chipA.className = 'rank-chip';
       chipA.textContent = `#${afterRank} ${g}`;
@@ -628,38 +653,29 @@ function buildKORankPanel(gene) {
       afterEl.appendChild(chipA);
     }
   });
-
-  // If no KO selected, show placeholder
-  if (gene === 'none') {
-    const placeholder = document.createElement('div');
-    placeholder.style.cssText = 'font:.8rem/1.5 system-ui;color:var(--muted);font-style:italic';
-    placeholder.textContent = lang === 'ko' ? '유전자를 선택하면 랭크 리스트가 표시됩니다.' : 'Select a gene to see the rank list.';
-    beforeEl.appendChild(placeholder);
-  }
 }
 
-const koGenes=['CD3E','CD4','MS4A1','CD14','NKG7','FOXP3','MYC','HLA-DRA','CD79A','IL7R','LYZ','MKI67'];
 const koBaseExpr = {
-  TP53:  {TP53:8,MYC:7,CDKN1A:1,MDM2:1,BCL2:6,CASP3:1,p21:1,BAX:1},
+  TP53:  {TP53:8,MYC:5,CDKN1A:5,MDM2:5,BCL2:4,CASP3:3,BBC3:4,BAX:4},
   MYC:   {MYC:8,CDK4:5,CCND1:6,E2F1:4,MKI67:5,TP53:3,BCL2:4,PCNA:6},
-  GATA1: {GATA1:8,HBB:6,HBA1:5,KLF1:5,ALAS2:4,EPOR:5,CD71:4,GPA:3},
+  GATA1: {GATA1:8,HBB:6,HBA1:5,KLF1:5,ALAS2:4,EPOR:5,TFRC:4,GYPA:3},
   FOXP3: {FOXP3:8,IL2RA:6,CTLA4:5,TGFB1:4,IL10:3,IKZF2:5,TNFRSF9:4,TIGIT:5},
   PAX5:  {PAX5:8,MS4A1:7,CD79A:6,IGHM:5,EBF1:5,IRF4:4,IKZF1:5,RAG1:3}
 };
 const koEffects = {
-  TP53:  {TP53:-8,MYC:+3,CDKN1A:-2,MDM2:+2,BCL2:+2,CASP3:-1,p21:-3,BAX:-2},
+  TP53:  {TP53:-8,MYC:+3,CDKN1A:-3,MDM2:-3,BCL2:+2,CASP3:-1,BBC3:-3,BAX:-2},
   MYC:   {MYC:-8,CDK4:-3,CCND1:-4,E2F1:-3,MKI67:-4,TP53:+2,BCL2:-2,PCNA:-3},
-  GATA1: {GATA1:-8,HBB:-5,HBA1:-4,KLF1:-3,ALAS2:-3,EPOR:-2,CD71:-3,GPA:-2},
+  GATA1: {GATA1:-8,HBB:-5,HBA1:-4,KLF1:-3,ALAS2:-3,EPOR:-2,TFRC:-3,GYPA:-2},
   FOXP3: {FOXP3:-8,IL2RA:-3,CTLA4:-4,TGFB1:-2,IL10:-2,IKZF2:-3,TNFRSF9:-2,TIGIT:-4},
   PAX5:  {PAX5:-8,MS4A1:-5,CD79A:-4,IGHM:-4,EBF1:-3,IRF4:-2,IKZF1:-3,RAG1:-5}
 };
 const koUMAPShift = {
-  none: {x:3.5,y:2.0,label:''},
-  TP53: {x:3.0,y:-1.5,label_ko:'이상 세포 방향',label_en:'toward aberrant state'},
-  MYC:  {x:2.5,y:3.5,label_ko:'증식 상태',label_en:'proliferative state'},
-  GATA1:{x:1.5,y:0.5,label_ko:'분화 억제',label_en:'differentiation blocked'},
-  FOXP3:{x:4.5,y:1.0,label_ko:'Treg → 일반 T 세포',label_en:'Treg → effector T'},
-  PAX5: {x:2.0,y:-0.5,label_ko:'B 세포 정체성 상실',label_en:'B cell identity lost'}
+  none:  {sx:0,sy:0,x:0,y:0,ctx_ko:'',ctx_en:'',label_ko:'',label_en:''},
+  TP53:  {sx:0.5,sy:-2.0,x:2.6,y:-3.8,ctx_ko:'정상 스트레스 반응 세포',ctx_en:'stress-competent cell',label_ko:'종양 억제 해제',label_en:'tumor suppression lost'},
+  MYC:   {sx:0.5,sy:0.8,x:-1.6,y:-0.8,ctx_ko:'증식 전구세포',ctx_en:'proliferating progenitor',label_ko:'증식 정지 (G1 정지)',label_en:'proliferation arrested (G1)'},
+  GATA1: {sx:-3.5,sy:-2.5,x:-1.0,y:-3.6,ctx_ko:'적혈구 전구세포',ctx_en:'erythroid progenitor',label_ko:'적혈구 분화 차단',label_en:'erythroid differentiation blocked'},
+  FOXP3: {sx:-4.2,sy:2.2,x:-2.1,y:1.0,ctx_ko:'조절 T 세포 (Treg)',ctx_en:'regulatory T cell (Treg)',label_ko:'Treg → 작동 T 세포 방향',label_en:'Treg → effector T shift'},
+  PAX5:  {sx:3.5,sy:2.0,x:1.6,y:-0.4,ctx_ko:'B 세포',ctx_en:'B cell',label_ko:'B 세포 정체성 상실',label_en:'B cell identity lost'}
 };
 
 let currentKO = 'none';
@@ -672,27 +688,27 @@ function applyKnockout(gene) {
   buildKOWaterfall(gene);
   const msgs={
     ko:{
-      none:'유전자를 선택해 녹아웃 효과를 예측합니다.',
-      TP53:'TP53 녹아웃: 종양 억제가 해제됩니다. MDM2 증가, p21 감소, 세포 사멸 경로 약화.',
-      MYC:'MYC 녹아웃: 세포 증식이 멈춥니다. 세포 주기 유전자(CDK4, CCND1) 감소, MKI67 하락.',
-      GATA1:'GATA1 녹아웃: 적혈구 분화가 차단됩니다. HBB, HBA1 등 헤모글로빈 유전자 대폭 감소.',
-      FOXP3:'FOXP3 녹아웃: Treg 정체성이 사라집니다. CTLA4, IL2RA 등 억제 마커 감소.',
-      PAX5:'PAX5 녹아웃: B 세포 발달이 멈춥니다. MS4A1, CD79A, IGHM 등 B 세포 마커 대폭 감소.'
+      none:'유전자를 선택해 녹아웃 효과를 예측합니다. Geneformer는 해당 유전자 토큰을 랭크 리스트에서 제거한 뒤 임베딩 이동 방향으로 다운스트림 효과를 추정합니다 (Theodoris et al., 2023).',
+      TP53:'TP53 녹아웃: p53의 직접 전사 표적인 CDKN1A(p21), MDM2, BBC3(PUMA), BAX가 감소하고 세포사멸·세포주기 정지 경로가 약화되며 MYC와 BCL2가 증가합니다.',
+      MYC:'MYC 녹아웃: 세포 증식이 정지합니다(G1 정지). 세포주기 유전자(CDK4, CCND1, E2F1, PCNA)와 증식 마커 MKI67이 하락합니다.',
+      GATA1:'GATA1 녹아웃: 적혈구 분화가 차단됩니다. 헤모글로빈(HBB, HBA1)과 적혈구 표면·분화 마커(KLF1, TFRC, GYPA)가 크게 감소합니다.',
+      FOXP3:'FOXP3 녹아웃: Treg 정체성이 약화됩니다. 억제 마커(IL2RA, CTLA4, IKZF2, TIGIT)가 감소하며 작동 T 세포 방향으로 이동합니다.',
+      PAX5:'PAX5 녹아웃: B 세포 분화가 차단됩니다. MS4A1, CD79A, IGHM, EBF1 등 B 세포 계통 마커가 대폭 감소합니다.'
     },
     en:{
-      none:'Select a gene to predict its knockout effect.',
-      TP53:'TP53 KO: Tumor suppression released. MDM2 increases, p21 decreases, apoptosis weakened.',
-      MYC:'MYC KO: Cell proliferation halts. Cell cycle genes (CDK4, CCND1) drop, MKI67 falls.',
-      GATA1:'GATA1 KO: Erythroid differentiation blocked. Hemoglobin genes HBB, HBA1 dramatically reduced.',
-      FOXP3:'FOXP3 KO: Treg identity lost. Suppressive markers CTLA4, IL2RA decrease.',
-      PAX5:'PAX5 KO: B cell development blocked. B cell markers MS4A1, CD79A, IGHM massively reduced.'
+      none:'Select a gene to predict its knockout effect. Geneformer removes the gene token from the ranked list, then measures the embedding shift direction and magnitude to estimate downstream regulatory effects (Theodoris et al., 2023).',
+      TP53:'TP53 KO: Direct p53 transcriptional targets CDKN1A (p21), MDM2, BBC3 (PUMA), and BAX decrease as tumor-suppressive arrest and apoptosis weaken, while MYC and BCL2 rise.',
+      MYC:'MYC KO: Cell proliferation arrests (G1 arrest). Cell-cycle genes (CDK4, CCND1, E2F1, PCNA) and proliferation marker MKI67 drop.',
+      GATA1:'GATA1 KO: Erythroid differentiation is blocked. Hemoglobin genes (HBB, HBA1) and erythroid markers (KLF1, TFRC, GYPA) drop sharply.',
+      FOXP3:'FOXP3 KO: Treg identity weakens. Suppressive markers (IL2RA, CTLA4, IKZF2, TIGIT) decrease as the cell shifts toward an effector T state.',
+      PAX5:'PAX5 KO: B cell lineage commitment is blocked. B cell markers (MS4A1, CD79A, IGHM, EBF1) decrease sharply.'
     }
   };
   document.getElementById('ko-annotation').textContent=msgs[lang][gene]||msgs[lang]['none'];
 }
 
 function buildKOExpr(gene) {
-  const base=gene!=='none'?koBaseExpr[gene]:{CD3E:8,CD4:6,MS4A1:0.3,CD14:0.3,NKG7:2,FOXP3:1,MYC:3,HLA:1,CD79A:0.3,IL7R:5,LYZ:0.5,MKI67:2};
+  const base=gene!=='none'?koBaseExpr[gene]:{CD3E:8,CD4:6,MS4A1:0.3,CD14:0.3,NKG7:2,FOXP3:1,MYC:3,'HLA-DRA':1,CD79A:0.3,IL7R:5,LYZ:0.5,MKI67:2};
   const gKeys=Object.keys(base);
   const bVals=gKeys.map(k=>base[k]);
   const koVals=gene!=='none'?gKeys.map(k=>Math.max(0,(base[k]||0)+(koEffects[gene][k]||0))):bVals;
@@ -713,26 +729,30 @@ function buildKOExpr(gene) {
 function buildKOUMAP(gene) {
   const pos=koUMAPShift[gene]||koUMAPShift['none'];
   const bgCells=[
-    {x:[-4,-3.8,-4.2],y:[2,2.4,1.7],col:'#38bdf8'},
-    {x:[3.5,3.3,3.7],y:[2,2.3,1.8],col:'#4ade80'},
-    {x:[1,0.8,1.2],y:[-3.5,-3.3,-3.7],col:'#f87171'},
+    {x:[-4.2,-3.9,-4.5],y:[2.2,2.5,1.8],col:'#38bdf8',lbl:lang==='ko'?'T/Treg':'T/Treg'},
+    {x:[3.5,3.3,3.8],y:[2.0,2.3,1.7],col:'#4ade80',lbl:lang==='ko'?'B 세포':'B cell'},
+    {x:[-3.5,-3.2,-3.8],y:[-2.5,-2.2,-2.8],col:'#fb923c',lbl:lang==='ko'?'적혈구계':'Erythroid'},
+    {x:[0.5,0.2,0.8],y:[-2.0,-1.7,-2.3],col:'#a78bfa',lbl:lang==='ko'?'전구/상피':'Progenitor'}
   ];
-  const traces=bgCells.map(bc=>({x:bc.x,y:bc.y,mode:'markers',type:'scatter',marker:{color:bc.col,size:5,opacity:0.25},showlegend:false,hoverinfo:'skip'}));
-  // Original position (B cell before KO)
-  traces.push({
-    x:[3.5],y:[2.0],mode:'markers',type:'scatter',
-    marker:{color:'#4ade80',size:10,symbol:'circle',line:{color:'#fff',width:1.5}},
-    name:lang==='ko'?'녹아웃 전':'Before KO',
-    hovertemplate:`<b>${lang==='ko'?'녹아웃 전':'Before KO'}</b><extra></extra>`
-  });
+  const traces=bgCells.map(bc=>({x:bc.x,y:bc.y,mode:'markers',type:'scatter',marker:{color:bc.col,size:5,opacity:0.3},showlegend:false,hoverinfo:'skip'}));
+  const annotations=[];
   if(gene!=='none'){
-    // Arrow via annotation, new position
+    traces.push({
+      x:[pos.sx],y:[pos.sy],mode:'markers',type:'scatter',
+      marker:{color:'#4ade80',size:10,symbol:'circle',line:{color:'#fff',width:1.5}},
+      name:lang==='ko'?`녹아웃 전 (${pos.ctx_ko})`:`Before KO (${pos.ctx_en})`,
+      hovertemplate:`<b>${lang==='ko'?pos.ctx_ko:pos.ctx_en}</b><extra></extra>`
+    });
     traces.push({
       x:[pos.x],y:[pos.y],mode:'markers+text',type:'scatter',
       marker:{color:'#f87171',size:10,symbol:'x',line:{color:'#fff',width:1.5}},
-      text:[lang==='ko'?pos.label_ko:pos.label_en],textposition:'top right',textfont:{color:'#f87171',size:9},
+      text:[lang==='ko'?pos.label_ko:pos.label_en],textposition:'top center',textfont:{color:'#f87171',size:9},
       name:lang==='ko'?'녹아웃 후':'After KO',
-      hovertemplate:`<b>${lang==='ko'?'녹아웃 후':'After KO'}</b><br>(${pos.x.toFixed(1)},${pos.y.toFixed(1)})<extra></extra>`
+      hovertemplate:`<b>${lang==='ko'?'녹아웃 후':'After KO'}</b><br>(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})<extra></extra>`
+    });
+    annotations.push({
+      x:pos.x,y:pos.y,ax:pos.sx,ay:pos.sy,xref:'x',yref:'y',axref:'x',ayref:'y',
+      showarrow:true,arrowhead:3,arrowsize:1.1,arrowwidth:1.6,arrowcolor:'#c4a35a'
     });
   }
   Plotly.react('plot-ko-umap',traces,{
@@ -740,6 +760,7 @@ function buildKOUMAP(gene) {
     title:{text:lang==='ko'?'UMAP 위치 변화':'UMAP Position Shift',font:{size:11,color:'#e4e0d8'}},
     xaxis:{...db.xaxis,showticklabels:false,zeroline:false,range:[-6,6]},
     yaxis:{...db.yaxis,showticklabels:false,zeroline:false,range:[-5,5]},
+    annotations,
     margin:{t:30,r:5,b:10,l:5}
   },{responsive:true,displayModeBar:false});
 }
@@ -759,7 +780,7 @@ function buildKOWaterfall(gene) {
     hovertemplate:'<b>%{x}</b><br>%{y:+.1f}<extra></extra>'
   }],{
     ...db,
-    title:{text:lang==='ko'?`${gene} KO — 발현 변화`:` ${gene} KO — Expression Changes`,font:{size:10,color:'#e4e0d8'}},
+    title:{text:lang==='ko'?`${gene} KO — 발현 변화`:`${gene} KO — Expression Changes`,font:{size:10,color:'#e4e0d8'}},
     xaxis:{...db.xaxis,tickfont:{size:9}},
     yaxis:{...db.yaxis,title:'ΔExpr',zeroline:true,zerolinecolor:'#444'},
     margin:{t:30,r:5,b:40,l:50}
@@ -769,12 +790,6 @@ function buildKOWaterfall(gene) {
 // ─── INIT ────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded',()=>{
   setLang('ko');
-  renderPipeline();
-  buildEmbedUMAP();
-  buildKORankPanel('none');
-  buildKOExpr('none');
-  buildKOUMAP('none');
-  buildKOWaterfall('none');
 });
 </script>
 </body>

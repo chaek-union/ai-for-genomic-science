@@ -37,10 +37,11 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .two-col{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
 @media(max-width:640px){.two-col{grid-template-columns:1fr}}
 /* Network canvas */
-#network-canvas{width:100%;border-radius:12px;cursor:pointer;background:#14141f;display:block}
-.ko-btn-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
-.ko-btn{padding:.4rem 1rem;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);font:.82rem/1 system-ui;cursor:pointer;transition:.2s}
+#network-canvas{width:100%;border-radius:12px;cursor:default;background:#14141f;display:block}
+.ko-btn-row,.mode-btn-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
+.ko-btn,.mode-btn{padding:.4rem 1rem;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);font:.82rem/1 system-ui;cursor:pointer;transition:.2s}
 .ko-btn.active{border-color:var(--red);background:rgba(248,113,113,.12);color:var(--red)}
+.mode-btn.active{border-color:var(--gold);background:var(--gold-dim);color:var(--gold)}
 /* Gauge */
 .gauge-wrap{display:flex;flex-direction:column;align-items:center;gap:.5rem}
 .gauge-arc{position:relative;width:120px;height:65px;overflow:hidden}
@@ -88,8 +89,8 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <div class="section-label t" data-ko="유전자 녹아웃 연쇄 시뮬레이터" data-en="Gene Knockout Cascade Simulator"></div>
   <h2 class="section-title t" data-ko="하나의 유전자를 끄면 네트워크 전체가 반응한다" data-en="Knock Out One Gene — The Entire Network Responds"></h2>
   <p class="section-body t"
-     data-ko="아래 네트워크에서 유전자를 선택해 녹아웃하세요. 직접 표적은 즉시 변합니다. 간접 표적은 지연 후 변합니다. 일부 보상 경로는 활성화됩니다. 이것이 상호연결된 시스템의 창발적 행동입니다."
-     data-en="Select a gene to knock out in the network below. Direct targets change immediately. Indirect targets change with delay. Some compensatory pathways activate. This is the emergent behavior of interconnected systems.">
+     data-ko="아래 네트워크에서 유전자 버튼을 누르거나 5개 조절 허브 노드(mTOR, MYC, TP53, HIF1A, AMPK)를 직접 클릭해 녹아웃하세요. 직접 표적은 즉시 변합니다. 간접 표적은 지연 후 변합니다. 일부 보상 경로는 활성화됩니다. 이것이 상호연결된 시스템의 창발적 행동입니다."
+     data-en="Use the buttons below or click any of the five regulatory hub nodes (mTOR, MYC, TP53, HIF1A, AMPK) directly on the network to knock it out. Direct targets change immediately. Indirect targets change with delay. Compensatory pathways activate afterward, illustrating emergent behavior across coupled circuits.">
   </p>
   <div class="ko-btn-row" id="ko-btn-row"></div>
   <div class="chart-wrap" style="padding:1rem">
@@ -111,9 +112,13 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <div class="section-label t" data-ko="플럭스 균형 분석" data-en="Flux Balance Analysis"></div>
   <h2 class="section-title t" data-ko="세포는 어떻게 자원을 최적 배분하는가" data-en="How Does the Cell Optimally Allocate Resources?"></h2>
   <p class="section-body t"
-     data-ko="산소 수준과 포도당 가용성을 조절하면 대사 흐름이 재분배됩니다. FBA는 화학양론 행렬 S·v=0(정상 상태)을 만족하며 선형 계획법으로 바이오매스를 최대화합니다. 호기성 조건에서는 산화적 인산화(~30 ATP/포도당)가 지배합니다. 저산소 조건에서는 해당과정이 급증하고 젖산이 축적됩니다(~2 ATP/포도당) — 워버그 효과입니다. 암세포는 산소가 있어도 이 경로를 선택합니다(호기성 해당과정)."
-     data-en="Adjust oxygen level and glucose availability — metabolic fluxes redistribute. FBA satisfies the stoichiometric constraint S·v=0 (steady state) and uses linear programming to maximize biomass. In aerobic conditions, oxidative phosphorylation (~30 ATP/glucose) dominates. In hypoxia, glycolysis surges and lactate accumulates (~2 ATP/glucose) — the Warburg effect. Cancer cells choose this route even with oxygen available (aerobic glycolysis).">
+     data-ko="세포 모드(정상 세포 vs 암세포)와 산소·포도당 수준을 조절하면 대사 흐름이 화학양론적 질량 보존(S·v=0)을 지키며 재분배됩니다. 정상 세포는 호기성 조건에서 산화적 인산화(~30 ATP/포도당)에 의존하고 저산소 조건에서 혐기성 해당과정과 젖산 발효(~2 ATP/포도당)로 전환합니다 — 파스퇴르 효과(Pasteur effect)입니다. 반면 암세포는 산소가 충분해도 피루브산 대부분을 젖산으로 전환하는 호기성 해당과정 — 워버그 효과(Warburg effect)를 보입니다."
+     data-en="Switch between normal and cancer cell modes and adjust oxygen and glucose levels to watch fluxes redistribute under exact stoichiometric mass conservation (S·v=0). Normal cells rely on oxidative phosphorylation (~30 ATP/glucose) under high oxygen and shift to anaerobic glycolysis and lactate fermentation (~2 ATP/glucose) under hypoxia — the Pasteur effect. Cancer cells divert most pyruvate to lactate even with abundant oxygen — aerobic glycolysis, known as the Warburg effect.">
   </p>
+  <div class="mode-btn-row" id="flux-mode-row">
+    <button class="mode-btn active" id="btn-mode-normal" onclick="setFluxMode('normal')"></button>
+    <button class="mode-btn" id="btn-mode-warburg" onclick="setFluxMode('warburg')"></button>
+  </div>
   <div class="two-col">
     <div>
       <div class="slider-wrap">
@@ -153,10 +158,10 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <div class="controls-row">
     <span class="ctrl-label t" data-ko="유전자 선택:" data-en="Select gene:"></span>
     <select class="sel" id="ms-gene-select" onchange="onMSGeneChange(this.value)">
-      <option value="HIF1A">HIF1A (저산소 반응 / hypoxia response)</option>
-      <option value="MYC">MYC (세포 증식 / cell proliferation)</option>
-      <option value="TP53">TP53 (세포 사멸 / apoptosis)</option>
-      <option value="AMPK">AMPK (에너지 감지 / energy sensing)</option>
+      <option value="HIF1A" data-ko="HIF1A (저산소 반응)" data-en="HIF1A (hypoxia response)">HIF1A (저산소 반응)</option>
+      <option value="MYC" data-ko="MYC (세포 증식)" data-en="MYC (cell proliferation)">MYC (세포 증식)</option>
+      <option value="TP53" data-ko="TP53 (세포 주기 정지·사멸)" data-en="TP53 (cell-cycle arrest &amp; apoptosis)">TP53 (세포 주기 정지·사멸)</option>
+      <option value="AMPK" data-ko="AMPK (에너지 감지·성장 억제)" data-en="AMPK (energy sensing &amp; growth inhibition)">AMPK (에너지 감지·성장 억제)</option>
     </select>
   </div>
   <div class="slider-wrap">
@@ -188,7 +193,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
       <div style="margin-top:.8rem">
         <div class="gauge-wrap">
           <canvas id="gauge-canvas" width="120" height="70"></canvas>
-          <div class="gauge-lbl t" data-ko="성장률" data-en="Growth Rate"></div>
+          <div class="gauge-lbl" id="gauge-lbl">성장률</div>
         </div>
       </div>
     </div>
@@ -206,9 +211,9 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <p class="t" data-ko="AI for Genomic Science — 챕터 17 인터랙티브" data-en="AI for Genomic Science — Chapter 17 Interactive"></p>
   <p style="margin-top:.5rem"><a href="../chapters/chapter17.md" class="t" data-ko="← 챕터 17 본문으로" data-en="← Back to Chapter 17">← 챕터 17 본문으로</a></p>
   <p class="source-note" style="font-size:.75rem;color:var(--muted);margin-top:1rem;line-height:1.8">
-    Based on: Karr et al. (2012) <em>Cell</em> 150:389–401 — first whole-cell model of <em>Mycoplasma genitalium</em> (28 submodels) ·
+    Based on: Karr et al. (2012) <em>Cell</em> 150:389–401 — first whole-cell model of <em>Mycoplasma genitalium</em> (28 submodels, 525 genes) ·
     Orth et al. (2010) <em>Nature Biotechnology</em> 28:245–248 — Flux Balance Analysis (S·v=0, linear programming) ·
-    Bunne et al. (2024) <em>Cell</em> 189:3728–3748 — AI Virtual Cell (universal representations across modalities) ·
+    Bunne et al. (2024) <em>Cell</em> 187(25):7045–7063 — AI Virtual Cell (universal representations and virtual instruments) ·
     Warburg (1956) <em>Science</em> — aerobic glycolysis in cancer cells ·
     Kierans &amp; Taylor (2021) <em>J. Physiology</em> — HIF-1α regulation of glycolysis (GLUT1, HK2, LDHA, PDK1)
   </p>
@@ -226,9 +231,13 @@ function setLang(l) {
   updatePlotLanguage(l);
 }
 function updatePlotLanguage(l) {
+  buildKOButtons();
+  updateCascadeAnnotation();
   drawNetwork();
   drawCascadeBars();
+  updateFluxModeButtons();
   onFluxChange();
+  updateMSLabels();
   onMSExprChange(document.getElementById('ms-expr-slider').value);
 }
 
@@ -371,6 +380,15 @@ function drawNetwork() {
     const x=n.x*W, y=n.y*340;
     const r=getNodeSize(n.id);
     const col=getNodeColor(n.id);
+    if(KO_SCENARIOS[n.id]){
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x,y,r+4,0,Math.PI*2);
+      ctx.strokeStyle='rgba(196,163,90,0.45)';
+      ctx.setLineDash([3,3]);
+      ctx.lineWidth=1;
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
     ctx.fillStyle=col+'33';
     ctx.fill();
@@ -383,12 +401,41 @@ function drawNetwork() {
   });
 }
 
+function updateCascadeAnnotation() {
+  const annEl=document.getElementById('cascade-annotation');
+  if(!annEl) return;
+  if(selectedKO && KO_SCENARIOS[selectedKO]){
+    const sc=KO_SCENARIOS[selectedKO];
+    annEl.textContent=lang==='ko'?sc.ann_ko.ko:sc.ann_ko.en;
+  } else {
+    annEl.textContent=lang==='ko'
+      ?'유전자를 선택하거나 5개 점선 허브 노드를 클릭해 연쇄 반응을 시뮬레이션합니다. 시스템은 단순한 선형 경로가 아닙니다 — 피드백 루프와 보상 경로가 존재합니다.'
+      :'Select a gene button or click one of the five dashed hub nodes to simulate the cascade. Feedback loops and compensatory pathways drive non-linear responses.';
+  }
+}
+
+function selectKOGene(g) {
+  if(selectedKO===g){
+    selectedKO=null;
+    if(cascadeTimer) clearTimeout(cascadeTimer);
+    initNodeStates();
+    buildKOButtons();
+    drawNetwork();
+    drawCascadeBars();
+    updateCascadeAnnotation();
+  } else {
+    selectedKO=g;
+    buildKOButtons();
+    startCascade(g);
+  }
+}
+
 function startCascade(koId) {
   if(cascadeTimer) clearTimeout(cascadeTimer);
   initNodeStates();
-  if(!koId){drawNetwork();drawCascadeBars();return;}
+  if(!koId){drawNetwork();drawCascadeBars();updateCascadeAnnotation();return;}
   nodeStates[koId]='ko';
-  drawNetwork();drawCascadeBars();
+  drawNetwork();drawCascadeBars();updateCascadeAnnotation();
   const sc=KO_SCENARIOS[koId];
   if(!sc) return;
   cascadeTimer=setTimeout(()=>{
@@ -403,26 +450,47 @@ function startCascade(koId) {
       },600);
     },700);
   },500);
-  // Update annotation
-  const annEl=document.getElementById('cascade-annotation');
-  if(annEl) annEl.textContent=lang==='ko'?sc.ann_ko.ko:sc.ann_ko.en;
 }
 
 function buildKOButtons() {
   const row=document.getElementById('ko-btn-row');
+  if(!row) return;
   row.innerHTML='';
   const genes=['MTOR','MYC','TP53','HIF1A','AMPK'];
   const labels={ko:{MTOR:'mTOR 녹아웃',MYC:'MYC 녹아웃',TP53:'TP53 녹아웃',HIF1A:'HIF1A 녹아웃',AMPK:'AMPK 녹아웃'},
                  en:{MTOR:'KO mTOR',MYC:'KO MYC',TP53:'KO TP53',HIF1A:'KO HIF1A',AMPK:'KO AMPK'}};
   genes.forEach(g=>{
     const btn=document.createElement('button');
-    btn.className='ko-btn';
+    btn.className='ko-btn'+(selectedKO===g?' active':'');
     btn.textContent=labels[lang][g];
-    btn.onclick=()=>{
-      if(selectedKO===g){selectedKO=null;document.querySelectorAll('.ko-btn').forEach(b=>b.classList.remove('active'));initNodeStates();drawNetwork();drawCascadeBars();document.getElementById('cascade-annotation').textContent=lang==='ko'?'유전자를 선택해 연쇄 반응을 시뮬레이션합니다.':'Select a gene to simulate the cascade.';}
-      else{selectedKO=g;document.querySelectorAll('.ko-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');startCascade(g);}
-    };
+    btn.onclick=()=>selectKOGene(g);
     row.appendChild(btn);
+  });
+}
+
+function findHitHubNode(canvas, evt) {
+  const rect=canvas.getBoundingClientRect();
+  const mx=evt.clientX-rect.left;
+  const my=evt.clientY-rect.top;
+  const W=canvas.width, H=canvas.height;
+  for(const n of NODES){
+    if(!KO_SCENARIOS[n.id]) continue;
+    const dx=mx-n.x*W, dy=my-n.y*H;
+    if(Math.hypot(dx,dy)<=getNodeSize(n.id)+6) return n;
+  }
+  return null;
+}
+
+function bindNetworkCanvasEvents() {
+  const canvas=document.getElementById('network-canvas');
+  if(!canvas || canvas.dataset.bound==='1') return;
+  canvas.dataset.bound='1';
+  canvas.addEventListener('mousemove', evt=>{
+    canvas.style.cursor=findHitHubNode(canvas, evt)?'pointer':'default';
+  });
+  canvas.addEventListener('click', evt=>{
+    const hit=findHitHubNode(canvas, evt);
+    if(hit) selectKOGene(hit.id);
   });
 }
 
@@ -461,110 +529,113 @@ function drawCascadeBars() {
 }
 
 // ─── SECTION 2: FLUX BALANCE ANALYSIS ───────────────────────────────────────
-// Biologically calibrated model (Orth et al. 2010 FBA; Warburg 1956):
-//   Aerobic:   glycolysis ~10 units, TCA/OXPHOS ~90 units → ~30 ATP/glucose
-//   Anaerobic: glycolysis ~100 units, TCA ~2 units → ~2 ATP/glucose (fermentation)
-//   Warburg (cancer, aerobic): glycolysis ~80-100 even with O2 present
-//   Glycolysis:Lactate — in fermentation essentially all pyruvate → lactate
-//   ATP aerobic yield ≈ 15x anaerobic per unit glucose (30 ATP vs 2 ATP)
-function computeFluxes(o2, glc) {
-  const o2n  = o2/100;   // 0..1  (1 = fully aerobic)
+// Stoichiometrically balanced flux model (S·v = 0 in 3-carbon pyruvate equivalents):
+//   1 Glucose -> 2 Pyruvate (2 three-carbon units)
+//   Pyruvate splits strictly as: pyrToTCA + pyrToLact = pyrTotal
+//   TCA + OXPHOS outputs conserve total respiratory allocation: tcaToATP + tcaToCO2 + tcaToROS = pyrToTCA
+//   Normal mode:  high O2 -> ~92% pyruvate to TCA (~28-30 ATP/glucose); low O2 -> Pasteur effect (hypoxic fermentation, ~2 ATP/glucose)
+//   Warburg mode: high O2 -> aerobic glycolysis (~25% pyruvate to TCA, ~75% to lactate despite abundant O2)
+let fluxMode = 'normal';
+
+function updateFluxModeButtons() {
+  const btnN=document.getElementById('btn-mode-normal');
+  const btnW=document.getElementById('btn-mode-warburg');
+  if(!btnN || !btnW) return;
+  btnN.textContent=lang==='ko'?'정상 세포 (파스퇴르 효과)':'Normal Cell (Pasteur Effect)';
+  btnW.textContent=lang==='ko'?'암세포 (워버그 효과)':'Cancer Cell (Warburg Effect)';
+  btnN.classList.toggle('active', fluxMode==='normal');
+  btnW.classList.toggle('active', fluxMode==='warburg');
+}
+
+function setFluxMode(mode) {
+  fluxMode=mode;
+  updateFluxModeButtons();
+  onFluxChange();
+}
+
+function computeFluxes(o2, glc, mode) {
+  const o2n  = o2/100;   // 0..1 (1 = fully aerobic)
   const glcn = glc/100;  // 0.1..2 (1 = normal glucose)
 
-  // Glycolysis flux: low in aerobic, high in hypoxia (Warburg: ~10x increase)
-  // At O2=100%: glycFlux ≈ glcn*10; at O2=0%: glycFlux ≈ glcn*100
-  const glycFlux = glcn * (10 + (1-o2n) * 90);
+  // Glucose uptake in glucose units; 1 Glucose -> 2 Pyruvate (3C equivalents)
+  const glcUptake = mode==='warburg'
+    ? Math.max(4, Math.round(glcn * (65 + (1 - o2n) * 20)))
+    : Math.max(4, Math.round(glcn * (20 + (1 - o2n) * 60)));
 
-  // TCA + OXPHOS: dominant in aerobic, nearly zero in anoxia
-  // Each unit of TCA-fed OXPHOS produces ~15x more ATP than glycolysis per glucose
-  const tcaFlux  = glcn * o2n * 90;
+  const pyrTotal = glcUptake * 2; // exact stoichiometry: 1 Glucose -> 2 Pyruvate
 
-  // ATP: aerobic oxidative phosphorylation ~30 ATP/glucose,
-  //       anaerobic glycolysis ~2 ATP/glucose
-  const atpAer   = tcaFlux  * 0.33;  // TCA/OXPHOS: 30 ATP for 90 flux units → 0.33
-  const atpAnAer = glycFlux * 0.02;  // Glycolysis alone: 2 ATP for 100 flux units → 0.02
-  const atpTotal = atpAer + atpAnAer;
+  // Fraction of pyruvate entering TCA + OXPHOS vs converted to Lactate via LDHA
+  const tcaFrac  = mode==='warburg' ? o2n * 0.25 : o2n * 0.92;
+  const pyrToTCA = Math.round(pyrTotal * tcaFrac);
+  const pyrToLact = pyrTotal - pyrToTCA; // exact S·v = 0 conservation at Pyruvate
 
-  // Lactate: in fermentation (no O2) nearly all glycolytic pyruvate → lactate (LDHA)
-  //          in aerobic, most pyruvate enters TCA → minimal lactate
-  //          lactate fraction = 1 - (proportion entering TCA)
-  const lacFrac  = 1 - o2n * 0.92;   // aerobic: ~8% lactate; anaerobic: ~100%
-  const lact     = glycFlux * lacFrac;
+  // True biochemical ATP yields:
+  //   Glycolysis: 2 ATP per glucose (= 1 ATP per pyruvate)
+  //   OXPHOS:    ~28 additional ATP per fully oxidized glucose (= 14 ATP per oxidized pyruvate)
+  const atpGlyc  = pyrTotal * 1;
+  const atpOx    = pyrToTCA * 14;
+  const atpTotal = atpGlyc + atpOx;
+  const atpPerGlc = atpTotal / glcUptake;
 
-  // ROS: generated by electron transport chain (proportional to OXPHOS activity)
-  const rosFlux  = tcaFlux * 0.06 * glcn;
+  // Conservative Sankey allocation out of TCA+OXPHOS node (sums strictly to pyrToTCA)
+  let tcaToCO2 = 0, tcaToATP = 0, tcaToROS = 0;
+  if(pyrToTCA > 0){
+    tcaToROS = Math.max(1, Math.round(pyrToTCA * 0.08));
+    tcaToCO2 = Math.round((pyrToTCA - tcaToROS) * 0.55);
+    tcaToATP = pyrToTCA - tcaToROS - tcaToCO2;
+    if(tcaToATP < 0){ tcaToATP = 0; tcaToCO2 = pyrToTCA - tcaToROS; }
+  }
 
-  return {glycFlux, tcaFlux, atpTotal, lact, rosFlux};
+  return {
+    glcUptake, pyrTotal, pyrToTCA, pyrToLact,
+    atpGlyc, atpOx, atpTotal, atpPerGlc,
+    tcaToCO2, tcaToATP, tcaToROS
+  };
 }
 
 function onFluxChange() {
-  const o2=parseInt(document.getElementById('o2-slider').value);
-  const glc=parseInt(document.getElementById('glc-slider').value);
+  const o2=parseInt(document.getElementById('o2-slider').value, 10);
+  const glc=parseInt(document.getElementById('glc-slider').value, 10);
   document.getElementById('o2-val').textContent=o2+'%';
   document.getElementById('glc-val').textContent=glc+'%';
-  const f=computeFluxes(o2,glc);
+  const f=computeFluxes(o2, glc, fluxMode);
 
-  // Bar chart
-  const labels_ko=['해당과정','TCA 사이클','ATP 생산','젖산 분비','활성산소'];
-  const labels_en=['Glycolysis','TCA Cycle','ATP Production','Lactate Export','ROS'];
+  // Bar chart (normalized biochemical fluxes & ATP yield scaled cleanly)
+  const labels_ko=['포도당 유입','해당과정 (3C)','TCA+산화적인산화','젖산 분비','총 ATP (÷10)','활성산소 (ROS)'];
+  const labels_en=['Glucose Uptake','Glycolysis (3C)','TCA+OXPHOS','Lactate Export','Total ATP (÷10)','ETC ROS'];
   const labels=lang==='ko'?labels_ko:labels_en;
-  const vals=[f.glycFlux,f.tcaFlux,f.atpTotal,f.lact,f.rosFlux];
-  const colors=['#c4a35a','#38bdf8','#4ade80','#f87171','#fb923c'];
+  const vals=[f.glcUptake, f.pyrTotal, f.pyrToTCA, f.pyrToLact, f.atpTotal/10, f.tcaToROS];
+  const colors=['#a78bfa','#c4a35a','#38bdf8','#f87171','#4ade80','#fb923c'];
+  const modeTag=fluxMode==='warburg'
+    ?(lang==='ko'?'암세포·워버그':'Cancer·Warburg')
+    :(lang==='ko'?'정상 세포':'Normal Cell');
   Plotly.react('plot-flux-bar',[{
     x:labels, y:vals.map(v=>parseFloat(v.toFixed(1))), type:'bar',
     marker:{color:colors,opacity:0.85},
     hovertemplate:'<b>%{x}</b><br>%{y:.1f} units<extra></extra>'
   }],{
     ...db,
-    title:{text:lang==='ko'?'대사 플럭스 (O2='+o2+'%, Glc='+glc+'%)':'Metabolic Flux (O2='+o2+'%, Glc='+glc+'%)',font:{size:11,color:'#e4e0d8'}},
-    xaxis:{...db.xaxis,tickfont:{size:9}},
-    yaxis:{...db.yaxis,title:lang==='ko'?'플럭스 (임의 단위)':'Flux (arbitrary units)',range:[0,200]},
-    margin:{t:40,r:10,b:60,l:60}
+    title:{text:lang==='ko'?`${modeTag} 플럭스 (O2=${o2}%, Glc=${glc}%)`:`${modeTag} Fluxes (O2=${o2}%, Glc=${glc}%)`,font:{size:11,color:'#e4e0d8'}},
+    xaxis:{...db.xaxis,tickfont:{size:9},tickangle:-20,automargin:true},
+    yaxis:{...db.yaxis,title:lang==='ko'?'플럭스 (3C/ATP 단위)':'Flux (3C / ATP÷10 units)',range:[0,Math.max(200, Math.ceil(Math.max(...vals)/20)*20+20)]},
+    margin:{t:40,r:10,b:70,l:60}
   },{responsive:true,displayModeBar:false});
 
-  // Sankey — biologically accurate flux proportions:
-  //   Glucose → Glycolysis (all glucose enters glycolysis)
-  //   Glycolysis → Pyruvate (glycolytic output = glycFlux)
-  //   Pyruvate → TCA (aerobic: most pyruvate → TCA; anaerobic: very little)
-  //   Pyruvate → Lactate (LDHA: remainder that doesn't go to TCA → lactate)
-  //   TCA → ATP (OXPHOS: main ATP source aerobically, ~30 ATP/glucose)
-  //   TCA → CO₂ (byproduct of oxidative decarboxylation)
-  //   Glycolysis → ATP (substrate-level: 2 ATP/glucose regardless of O2)
-  const glcIn=Math.max(10, Math.round(glc*1.0));
-  const gly=Math.max(1, Math.round(f.glycFlux));
-  const tca=Math.max(1, Math.round(f.tcaFlux));
-  const atp=Math.max(1, Math.round(f.atpTotal));
-  const lac=Math.max(1, Math.round(f.lact));
-  const ros=Math.max(1, Math.round(f.rosFlux));
-  // Pyruvate that enters TCA vs goes to lactate
-  const pyrToTCA  = tca;
-  const pyrToLact = lac;
-  // Substrate-level ATP from glycolysis (always ~2 ATP per 100 flux units)
-  const atpFromGlyc = Math.max(1, Math.round(gly * 0.02));
-  // OXPHOS ATP from TCA (bulk of ATP in aerobic)
-  const atpFromTCA  = Math.max(1, Math.round(tca * 0.33));
-  // CO₂ from TCA (each TCA turn releases CO₂)
-  const co2 = Math.max(1, Math.round(tca * 0.5));
-
+  // Stoichiometrically conserved Sankey (S·v = 0 at every internal node):
+  //   0=Glucose (3C equiv), 1=Glycolysis, 2=Pyruvate, 3=TCA+OXPHOS, 4=OXPHOS ATP, 5=Lactate, 6=CO2, 7=ROS
   const sNodes=lang==='ko'
-    ?['포도당','해당과정','피루브산','TCA+산화적인산화','ATP','젖산','CO₂','활성산소']
-    :['Glucose','Glycolysis','Pyruvate','TCA+OXPHOS','ATP','Lactate','CO₂','ROS'];
+    ?['포도당 (3C 환산)','해당과정','피루브산','TCA+산화적인산화','산화적 ATP','젖산','CO₂','활성산소 (ROS)']
+    :['Glucose (3C eq.)','Glycolysis','Pyruvate','TCA+OXPHOS','OXPHOS ATP','Lactate','CO₂','ROS'];
 
-  // Sankey link indices:
-  //   0=Glc, 1=Glycolysis, 2=Pyruvate, 3=TCA+OXPHOS, 4=ATP, 5=Lactate, 6=CO₂, 7=ROS
-  // Links: Glc→Glyc, Glyc→Pyr, Pyr→TCA, Pyr→Lactate, TCA→ATP, TCA→CO₂, Glyc→ATP(substrate)
-  const linkSrc=[0,   1,   2,       2,        3,          3,    1             ];
-  const linkTgt=[1,   2,   3,       5,        4,          6,    4             ];
-  const linkVal=[
-    glcIn,          // Glucose → Glycolysis
-    gly,            // Glycolysis → Pyruvate
-    pyrToTCA,       // Pyruvate → TCA+OXPHOS (aerobic: most; anaerobic: nearly 0)
-    pyrToLact,      // Pyruvate → Lactate (anaerobic/Warburg: most; aerobic: ~8%)
-    atpFromTCA,     // TCA+OXPHOS → ATP (bulk: ~30 ATP/glucose aerobically)
-    co2,            // TCA → CO₂
-    atpFromGlyc,    // Glycolysis → ATP (substrate-level: ~2 ATP always)
-  ];
-  const linkColors=['rgba(196,163,90,0.4)','rgba(196,163,90,0.35)','rgba(56,189,248,0.35)','rgba(248,113,113,0.35)','rgba(74,222,128,0.4)','rgba(56,189,248,0.3)','rgba(74,222,128,0.3)'];
+  const rawLinks=[
+    {s:0, t:1, v:f.pyrTotal,  c:'rgba(196,163,90,0.42)'},
+    {s:1, t:2, v:f.pyrTotal,  c:'rgba(196,163,90,0.38)'},
+    {s:2, t:3, v:f.pyrToTCA,  c:'rgba(56,189,248,0.40)'},
+    {s:2, t:5, v:f.pyrToLact, c:'rgba(248,113,113,0.40)'},
+    {s:3, t:4, v:f.tcaToATP,  c:'rgba(74,222,128,0.42)'},
+    {s:3, t:6, v:f.tcaToCO2,  c:'rgba(148,163,184,0.35)'},
+    {s:3, t:7, v:f.tcaToROS,  c:'rgba(251,146,60,0.50)'}
+  ].filter(l=>l.v>0);
 
   Plotly.react('plot-flux-sankey',[{
     type:'sankey',
@@ -575,29 +646,42 @@ function onFluxChange() {
       color:['#c4a35a','#c4a35a','#38bdf8','#38bdf8','#4ade80','#f87171','#7a756d','#fb923c'],
       line:{color:'rgba(0,0,0,0.3)',width:0.5}
     },
-    link:{source:linkSrc,target:linkTgt,value:linkVal,color:linkColors}
+    link:{
+      source:rawLinks.map(l=>l.s),
+      target:rawLinks.map(l=>l.t),
+      value:rawLinks.map(l=>l.v),
+      color:rawLinks.map(l=>l.c)
+    }
   }],{
     ...db,
-    title:{text:lang==='ko'?'대사 플럭스 흐름 (Sankey)':'Metabolic Flux Flow (Sankey)',font:{size:12,color:'#e4e0d8'}},
+    title:{text:lang==='ko'?`대사 플럭스 흐름 (S·v=0: 피루브산 ${f.pyrTotal} = TCA ${f.pyrToTCA} + 젖산 ${f.pyrToLact})`:`Conserved Flux Flow (S·v=0: Pyr ${f.pyrTotal} = TCA ${f.pyrToTCA} + Lac ${f.pyrToLact})`,font:{size:11,color:'#e4e0d8'}},
     margin:{t:40,r:20,b:20,l:20}
   },{responsive:true,displayModeBar:false});
 
-  // Update annotation — biologically accurate descriptions
+  // Update annotation — clearly distinguishing Pasteur effect vs Warburg effect
   const annEl=document.getElementById('flux-annotation');
   if(annEl){
-    const msgs={
-      ko:o2<30
-        ?`저산소 (O2=${o2}%): 워버그 효과 — 해당과정 ${gly} 단위(↑급증), TCA ${tca} 단위(↓거의 정지). 피루브산 대부분이 LDHA에 의해 젖산(${lac} 단위)으로 전환. 포도당 1분자당 ATP ~2개 생산(호기성의 1/15 수준).`
-        :o2>70
-        ?`호기성 (O2=${o2}%): 산화적 인산화가 지배 — 해당과정 ${gly} 단위(낮음), TCA+OXPHOS ${tca} 단위(높음). 포도당 1분자당 ~30 ATP 생산. 젖산 최소 (${lac} 단위, 피루브산의 ~8%만 LDHA 경유).`
-        :`혼합 조건 (O2=${o2}%): 해당과정 ${gly} 단위, TCA+OXPHOS ${tca} 단위. O2 감소 → HIF-1α 안정화 → GLUT1/HK2/LDHA 상향 조절 → 해당과정 증가.`,
-      en:o2<30
-        ?`Hypoxia (O2=${o2}%): Warburg effect — Glycolysis ${gly} units (↑surge), TCA ${tca} units (↓near-halt). Most pyruvate converted to lactate (${lac} units) by LDHA. Only ~2 ATP/glucose (vs ~30 aerobic).`
-        :o2>70
-        ?`Aerobic (O2=${o2}%): Oxidative phosphorylation dominates — Glycolysis ${gly} units (low), TCA+OXPHOS ${tca} units (high). ~30 ATP/glucose. Minimal lactate (${lac} units; only ~8% of pyruvate via LDHA).`
-        :`Mixed conditions (O2=${o2}%): Glycolysis ${gly} units, TCA+OXPHOS ${tca} units. Decreasing O2 → HIF-1α stabilization → GLUT1/HK2/LDHA upregulation → glycolysis surge.`
-    };
-    annEl.textContent=msgs[lang];
+    const lacPct=Math.round((f.pyrToLact/f.pyrTotal)*100);
+    const yieldStr=f.atpPerGlc.toFixed(1);
+    let msg='';
+    if(fluxMode==='warburg'){
+      msg=lang==='ko'
+        ?`암세포 워버그 모드 (O2=${o2}%): 산소가 충분해도 피루브산의 ${lacPct}%가 젖산(${f.pyrToLact})으로 전환되는 호기성 해당과정이 지배합니다. TCA+OXPHOS 플럭스는 ${f.pyrToTCA}(ROS ${f.tcaToROS}), 포도당당 수율은 ${yieldStr} ATP입니다.`
+        :`Cancer Warburg mode (O2=${o2}%): aerobic glycolysis diverts ${lacPct}% of pyruvate into lactate (${f.pyrToLact}) even when oxygen is abundant. TCA+OXPHOS carries ${f.pyrToTCA} units (ROS ${f.tcaToROS}), yielding ${yieldStr} ATP/glucose alongside biosynthetic intermediates.`;
+    } else if(o2<30){
+      msg=lang==='ko'
+        ?`정상 세포 저산소 (O2=${o2}%): 파스퇴르 효과(Pasteur effect) — 산소 부족으로 TCA(${f.pyrToTCA})가 억제되고 해당과정(${f.pyrTotal} 3C)이 급증해 피루브산의 ${lacPct}%가 젖산(${f.pyrToLact})으로 발효됩니다(포도당당 ${yieldStr} ATP).`
+        :`Normal cell hypoxia (O2=${o2}%): Pasteur effect — low oxygen restricts TCA+OXPHOS (${f.pyrToTCA}), driving high glycolysis (${f.pyrTotal} 3C units) with ${lacPct}% of pyruvate fermented to lactate (${f.pyrToLact}; ${yieldStr} ATP/glucose).`;
+    } else if(o2>70){
+      msg=lang==='ko'
+        ?`정상 세포 호기성 (O2=${o2}%): 산화적 인산화 지배 — 피루브산 ${f.pyrTotal} 중 ${f.pyrToTCA}가 TCA+OXPHOS로 진입(ROS ${f.tcaToROS})하고 젖산은 ${f.pyrToLact}(${lacPct}%)에 그칩니다(포도당당 ${yieldStr} ATP).`
+        :`Normal cell aerobic (O2=${o2}%): oxidative phosphorylation dominates — ${f.pyrToTCA} of ${f.pyrTotal} pyruvate units enter TCA+OXPHOS (ROS ${f.tcaToROS}), with minimal lactate (${f.pyrToLact}, ${lacPct}%; ${yieldStr} ATP/glucose).`;
+    } else {
+      msg=lang==='ko'
+        ?`정상 세포 혼합 산소 (O2=${o2}%): 피루브산 ${f.pyrTotal} = TCA ${f.pyrToTCA} + 젖산 ${f.pyrToLact} (${lacPct}%). 산소 감소에 따라 HIF-1α가 해당 효소를 상향 조절하며 파스퇴르 효과로 전환됩니다(포도당당 ${yieldStr} ATP).`
+        :`Normal cell mixed oxygen (O2=${o2}%): Pyruvate ${f.pyrTotal} = TCA ${f.pyrToTCA} + Lactate ${f.pyrToLact} (${lacPct}%). Declining O2 stabilizes HIF-1α and shifts flux toward anaerobic fermentation (${yieldStr} ATP/glucose).`;
+    }
+    annEl.textContent=msg;
   }
 }
 
@@ -606,49 +690,61 @@ let msGene = 'HIF1A';
 let msExpr = 100;
 let msAnimTimer = null;
 
+// Strictly deterministic multi-scale transfer curves (zero random jitter)
 const MS_GENE_DEFS = {
   HIF1A:{
     protein_ko:{ko:'HIF-1α 단백질 (안정화)',en:'HIF-1α Protein (stabilized)'},
-    phenotype_ko:{ko:'워버그 효과 / 혈관신생',en:'Warburg effect / angiogenesis'},
-    proteinFn: x => Math.min(200, x * 1.2 + 10),
-    growthFn: (x,p) => 80 + (p-80)*0.15 + Math.random()*3,
-    metab_ko:{ko:'젖산 ↑, ATP(혐기성) ↑',en:'Lactate ↑, ATP(anaerobic) ↑'}
+    phenotype_ko:{ko:'해당 생존 지수',en:'Glycolytic Survival Index'},
+    gauge_lbl:{ko:'해당 생존 지수',en:'Glycolytic Survival'},
+    proteinFn: x => Math.min(200, Math.round(x * 1.15 + 5)),
+    growthFn: (x,p) => Math.max(15, Math.min(100, Math.round(62 + (p - 100) * 0.22))),
+    metab_ko:{ko:'GLUT1·LDHA ↑, 젖산 분비 ↑',en:'GLUT1/LDHA ↑, lactate export ↑'}
   },
   MYC:{
-    protein_ko:{ko:'c-Myc 단백질',en:'c-Myc Protein'},
+    protein_ko:{ko:'c-Myc 전사인자',en:'c-Myc Transcription Factor'},
     phenotype_ko:{ko:'세포 증식률',en:'Cell Proliferation Rate'},
-    proteinFn: x => Math.min(200, x * 0.95),
-    growthFn: (x,p) => 60 + p * 0.4 + Math.random()*3,
-    metab_ko:{ko:'뉴클레오타이드 합성 ↑',en:'Nucleotide synthesis ↑'}
+    gauge_lbl:{ko:'세포 증식률',en:'Proliferation Rate'},
+    proteinFn: x => Math.min(200, Math.round(x * 0.95)),
+    growthFn: (x,p) => Math.max(10, Math.min(100, Math.round(25 + p * 0.38))),
+    metab_ko:{ko:'뉴클레오타이드·리보솜 합성 ↑',en:'Nucleotide & ribosome synthesis ↑'}
   },
   TP53:{
-    protein_ko:{ko:'p53 단백질',en:'p53 Protein'},
-    phenotype_ko:{ko:'세포 사멸률 (반비례)',en:'Apoptosis Rate (inverse)'},
-    proteinFn: x => Math.min(200, x * 1.05),
-    growthFn: (x,p) => Math.max(5, 100 - p * 0.25 + Math.random()*3),
-    metab_ko:{ko:'CDKN1A(p21) ↑, BCL2 ↓',en:'CDKN1A(p21) ↑, BCL2 ↓'}
+    protein_ko:{ko:'p53 종양억제 단백질',en:'p53 Tumor Suppressor'},
+    phenotype_ko:{ko:'세포 생존·성장률',en:'Cell Viability & Growth'},
+    gauge_lbl:{ko:'세포 생존·성장률',en:'Viability & Growth'},
+    proteinFn: x => Math.min(200, Math.round(x * 1.05)),
+    growthFn: (x,p) => Math.max(8, Math.min(100, Math.round(98 - p * 0.42))),
+    metab_ko:{ko:'CDKN1A(p21) ↑ → G1 정지·사멸 유도',en:'CDKN1A (p21) ↑ → G1 arrest & apoptosis'}
   },
   AMPK:{
-    protein_ko:{ko:'AMPK (인산화)',en:'AMPK (phosphorylated)'},
-    phenotype_ko:{ko:'대사 에너지 효율',en:'Metabolic Energy Efficiency'},
-    proteinFn: x => Math.min(200, x * 0.9 + 5),
-    growthFn: (x,p) => 50 + p * 0.3 + Math.random()*3,
-    metab_ko:{ko:'mTOR 억제, 지방산 산화 ↑',en:'mTOR inhibition, fatty acid oxidation ↑'}
+    protein_ko:{ko:'인산화 AMPK (에너지 센서)',en:'Phosphorylated AMPK (energy sensor)'},
+    phenotype_ko:{ko:'세포 성장률 (mTOR 억제)',en:'Cell Growth Rate (mTOR-inhibited)'},
+    gauge_lbl:{ko:'세포 성장률',en:'Cell Growth Rate'},
+    proteinFn: x => Math.min(200, Math.round(x * 0.95 + 5)),
+    growthFn: (x,p) => Math.max(12, Math.min(100, Math.round(96 - p * 0.40))),
+    metab_ko:{ko:'mTOR 억제 → 동화작용·성장 감소',en:'mTOR inhibited → anabolism & growth ↓'}
   }
 };
 
-let msProteinTarget = 95;
-let msProteinCurrent = 95;
-let msGrowthTarget = 80;
-let msGrowthCurrent = 80;
+let msProteinTarget = 120;
+let msProteinCurrent = 120;
+let msGrowthTarget = 66;
+let msGrowthCurrent = 66;
 const msTSData = {t:[],gene:[],protein:[],growth:[]};
 let msTick = 0;
 
+function updateMSLabels() {
+  const d=MS_GENE_DEFS[msGene];
+  document.getElementById('ms-gene-body').textContent=msGene+(lang==='ko'?' mRNA 발현':' mRNA expression');
+  document.getElementById('ms-protein-body').textContent=d.protein_ko[lang];
+  document.getElementById('ms-phenotype-body').textContent=d.metab_ko[lang];
+  const gLbl=document.getElementById('gauge-lbl');
+  if(gLbl) gLbl.textContent=d.gauge_lbl[lang];
+}
+
 function onMSGeneChange(g) {
   msGene=g;
-  const d=MS_GENE_DEFS[g];
-  document.getElementById('ms-gene-body').textContent=lang==='ko'?g+' mRNA':g+' mRNA';
-  document.getElementById('ms-protein-body').textContent=lang==='ko'?d.metab_ko.ko:d.metab_ko.en;
+  updateMSLabels();
   msTSData.t=[];msTSData.gene=[];msTSData.protein=[];msTSData.growth=[];msTick=0;
   onMSExprChange(document.getElementById('ms-expr-slider').value);
 }
@@ -741,15 +837,10 @@ function drawMSTimeSeries() {
 
 // ─── INIT ─────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded',()=>{
-  setLang('ko');
   initNodeStates();
-  buildKOButtons();
-  drawNetwork();
-  drawCascadeBars();
-  onFluxChange();
+  bindNetworkCanvasEvents();
+  setLang('ko');
   onMSGeneChange('HIF1A');
-  onMSExprChange(100);
-  drawGauge(80);
 });
 
 // Resize: redraw canvas

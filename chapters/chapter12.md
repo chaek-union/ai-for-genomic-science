@@ -2,482 +2,69 @@
 
 **[Interactive: Chapter 12](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter12.html)**
 
-Consider a chef who has spent 20 years cooking every cuisine in the world — French, Japanese, Ethiopian, Peruvian. They've never cooked Korean food. But when they walk into a Korean kitchen for the first time, they don't start from zero. They already understand heat, timing, flavor balance, fermentation. They know that doenjang is in the same family as miso. Their first attempt at kimchi jjigae will be far better than someone who has never cooked at all.
+Supervised sequence models studied in Chapters 8 through 10—DeepSEA, Basenji2, Enformer, Borzoi, and AlphaGenome—achieve high predictive accuracy when abundant experimental chromatin, expression, or splicing labels exist, yet every new biological regime still demands fresh labeled training data. Across modern genomics, the most clinically pressing or biologically revealing problems often fall inside severe data scarcity: an ultra-rare neurodevelopmental disorder affecting 30 sequenced patients, a newly identified pancreatic islet cell population profiled by sparse ATAC-seq, or a non-model vertebrate lacking ENCODE-scale epigenomic maps. Generating complete supervised labels across every tissue, developmental stage, and species is financially and experimentally infeasible when a single ChIP-seq assay costs USD 1,000–5,000 and cohort-scale functional profiling runs into millions. At the same time, public sequence repositories already hold trillions of unlabeled base pairs spanning reference assemblies, population whole genomes, and multi-species catalogs across the tree of life. Genomic foundation models exploit that asymmetry by pretraining a single large neural network with self-supervised objectives on raw DNA sequences, then transferring its learned representations to downstream prediction tasks with modest or zero task-specific labels. Shared biological grammar—transcription factor binding motifs, canonical splice junctions, polyadenylation signals, and dinucleotide biases—provides the structural bridge across assays and organisms. Whether self-supervised pretraining delivers genuine gains over randomly initialized supervised networks, and where eukaryotic DNA diverges sharply from protein language models, depends on tokenization, model capacity, adaptation strategy, and evolutionary signal density. This chapter establishes the transfer-learning principles, self-supervised objectives, parameter-efficient adaptation methods (LoRA and IA³), and empirical benchmarks (GUE, BEND, DART-Eval, and pretraining audits) that define genomic foundation modeling today.
 
-This is the core idea behind foundation models: train on a massive, diverse dataset to learn *general principles*, then specialize for a new task with very little additional data. The chef's 20 years of broad cooking experience is the pre-training phase. Walking into the Korean kitchen for the first time — and succeeding quickly — is fine-tuning. In genomics, "cooking every cuisine" means pre-training on millions of DNA sequences from across the tree of life. "Walking into a Korean kitchen" means fine-tuning for your specific research question — with perhaps only a hundred labeled examples.
+---
 
-Why does this matter? Because the hardest biological questions are rarely the well-funded ones with thousands of labeled samples. A rare neurological disorder affecting 50 patients worldwide. A previously unstudied cell type from pancreatic islets. A pathogen that no one has sequenced before. In each case, a model trained from scratch would fail — you simply don't have enough data to teach it genomics from the ground up. But a foundation model already knows genomics. You're just teaching it the last mile.
+## Learning objectives
 
-The deep learning models we've encountered so far — DeepSEA, Basenji, Enformer — are powerful but face a major limitation: every new biological question requires new labeled data and new training. Foundation models break this cycle. They learn the grammar of the genome once, from massive unlabeled sequence data, and transfer that grammar wherever it's needed. This chapter is about how they do it.
+After completing this chapter, you will be able to:
 
-## The Biological Challenge
+- Define genomic foundation models and formalize representation transfer from abundant source corpora to data-scarce target assays.
+- Formulate self-supervised DNA pretraining objectives—masked language modeling, causal next-token prediction, and contrastive learning—and compute token-level cross-entropy loss.
+- Compare zero-shot scoring, frozen-backbone probing, parameter-efficient fine-tuning (LoRA and IA³), and full fine-tuning across accuracy, compute, and layer-depth trade-offs.
+- Evaluate real-world pretraining compute costs across DNABERT, DNABERT-2, GPN-MSA, Nucleotide Transformer, and Evo 2.
+- Interpret standardized genomic foundation model benchmarks (Genomic Benchmarks, GUE, NT-18, BEND, DART-Eval, and LRB) alongside critical pretraining-versus-random-initialization audits.
+- Explain why protein language models (ESM-2 and ESM3) follow clean scaling curves while eukaryotic DNA foundation models confront a low evolutionary signal-to-noise ceiling.
+- Assess cross-species transfer, population domain shift, and interpretability diagnostics when choosing between foundation models and task-specific supervised baselines.
 
-The deep learning models we've encountered so far—DeepSEA, Basenji, Enformer—are powerful but face a major limitation: they require task-specific training data. DeepSEA needs chromatin accessibility measurements. Basenji needs expression data across tissues. Each model must be trained from scratch on labeled examples for its specific task.
+---
 
-This creates several problems for biological research:
+## 12.1 Foundations of transfer learning in genomics
 
-**The Data Scarcity Problem:** Many important biological questions involve rare cell types, rare conditions, or novel experimental contexts where labeled training data is limited or nonexistent. You might have RNA-seq from 30 patients with a rare disorder, or ATAC-seq from 100 cells of a newly discovered cell type. Traditional supervised learning fails here—you can't train a deep neural network with 30 examples.
+Coined to describe large pretrained systems adaptable across diverse tasks (Bommasani et al., 2021), a foundation model combines broad unlabeled pretraining data, reusable internal representations, and flexible downstream adaptation. In traditional task-specific genomic modeling, a laboratory defines one prediction target (such as liver enhancers), generates thousands of labeled ChIP-seq windows, initializes a neural network randomly, and trains a specialist predictor that rarely generalizes to brain enhancers, splice junctions, or another organism. A foundation-model workflow inverts that pipeline by investing heavy computation once to pretrain a shared sequence backbone on billions to trillions of unlabeled nucleotides, then adapting that backbone to dozens of biological tasks using small labeled sets or zero-shot likelihood ratios. Genomics provides two natural prerequisites for transfer learning: immense volumes of raw sequence across thousands of genomes and conserved biochemical grammar shared across cell types and lineages, including transcription factor binding motifs (TATA boxes, E-boxes, CTCF sites), canonical GT–AG splice boundaries, polyadenylation signals, and dinucleotide biases. Mathematically, transfer learning separates a data-rich pretraining source `D_source = {(x_1, y_1), (x_2, y_2), …, (x_n, y_n)}` with large *n* (or self-supervised masked sequences drawn directly from raw genomes) from a data-limited target assay `D_target = {(x'_1, y'_1), (x'_2, y'_2), …, (x'_m, y'_m)}` with small *m*. A neural network decomposes into two composed functions, `f(x) = g(h(x))`, where the encoder `h(x)` maps raw DNA input *x* into continuous latent representations and the task head `g(·)` maps those representations to task predictions such as enhancer probability or expression level. Training both `h(·)` and `g(·)` from random initialization on a small dataset `D_target` causes severe overfitting because millions of parameters memorize sample-specific noise, whereas initializing `h(·)` from parameters pretrained on `D_source` supplies motif, GC-content, and sequence-syntax features prior to seeing any target labels. Depending on target dataset size and task similarity, practitioners keep `h(·)` locked (frozen feature extraction), add compact low-rank or multiplicative adapters inside `h(·)` (parameter-efficient fine-tuning), update upper or all layers of `h(·)` (partial or full fine-tuning), or train `h(·)` jointly across multiple correlated epigenomic assays (multi-task learning).
 
-**The Task-Specific Problem:** Every new biological question requires collecting new training data and training a new model. Want to predict enhancers? Train a model. Want to predict promoters? Train another model. Want to predict splice sites? Train yet another model. Each task requires thousands of labeled examples and days of training time.
+---
 
-**The Generalization Problem:** Models trained on one species, tissue, or condition often fail when applied to different contexts. A model trained on human heart tissue might not work for brain tissue. A model trained on reference genomes might not handle patient-specific variants well.
+## 12.2 Self-supervised pretraining objectives for DNA
 
-These challenges point to a fundamental inefficiency: we're asking each model to learn the basic grammar of genomic sequences from scratch, over and over again. It's like teaching someone to read Shakespeare by only showing them Shakespeare—they'll learn Shakespeare specifically, but not the general rules of English that could help them read anything.
-
-The experimental alternative—generating complete labeled data for every possible biological question—would cost billions of dollars and take decades. A model trained to predict chromatin states in one cell type can't simply be asked "What about this other cell type?" without retraining.
-
-What we need is a different approach: models that learn general genomic principles from massive unlabeled data, then transfer that knowledge to specific tasks with minimal additional training. This is the promise of foundation models.
-
-## Learning Objectives
-
-- [ ] Understand the concept of transfer learning and why it's important for genomics with limited labeled data
-- [ ] Explain the two-stage process of pretraining and fine-tuning in foundation models
-- [ ] Describe what zero-shot and few-shot learning mean and how they address data scarcity
-- [ ] Recognize the difference between task-specific models and foundation models in genomics
-- [ ] Identify biological scenarios where foundation models offer advantages over training from scratch
-- [ ] Understand how self-supervised learning enables training on unlabeled genomic sequences
-- [ ] Evaluate the trade-offs between model size, training cost, and transfer learning performance
-
-## 12.1 Introduction: The Foundation Model Revolution
-
-### 12.1.1 What Is a Foundation Model?
-
-The term "foundation model" emerged in 2021 to describe a new approach in artificial intelligence. A foundation model is a large-scale model trained on broad, unlabeled data that can be adapted to a wide range of downstream tasks with minimal task-specific training.
-
-The key characteristics are:
-
-1. **Scale:** Foundation models are large—often billions of parameters—and trained on massive datasets
-2. **Generality:** They learn general patterns applicable to many tasks, not just one specific task
-3. **Adaptability:** They can be fine-tuned or even used directly for new tasks with little or no additional training
-4. **Self-supervised learning:** They typically use clever training objectives that don't require manual labels
-
-The foundation model concept originated in natural language processing (NLP) with models like BERT and GPT. These models are trained on billions of words of text to understand language structure, then can be adapted to specific tasks like sentiment analysis, question answering, or translation with relatively little task-specific data.
-
-### 12.1.2 Why Genomics Needs Foundation Models
-
-Genomics is actually an ideal domain for foundation models, perhaps even more so than natural language:
-
-**Abundant Unlabeled Data:** There are billions of DNA sequences available—complete genomes from thousands of species, metagenomic data from environments, and sequence databases like GenBank containing trillions of base pairs. This data is unlabeled in the sense that we don't have ground-truth annotations for every function, but it contains patterns.
-
-**Conserved Grammar:** Just as all English text follows grammatical rules, all genomic sequences follow biological rules—promoter motifs, splice signals, regulatory grammars, codon usage patterns. A model that learns these rules could apply them across contexts.
-
-**Transfer Across Tasks:** The same sequence features relevant for predicting enhancers might also be relevant for predicting transcription factor binding, chromatin accessibility, or evolutionary constraint. Knowledge should transfer.
-
-**Data Scarcity for Specific Tasks:** While we have abundant sequence data, we often have limited labeled data for specific biological questions—especially for rare cell types, rare conditions, or novel organisms.
-
-**Cost of Experimental Validation:** Generating labeled training data in genomics is expensive. A single ChIP-seq experiment costs $1,000-5,000. Whole-genome sequencing with deep phenotyping for thousands of individuals costs millions. If a foundation model could reduce the labeled data requirement from 10,000 examples to 100 examples, the cost savings would be enormous.
-
-### 12.1.3 From Task-Specific to Foundation Models: A Major Shift
-
-Let's contrast the old approach with the new:
-
-**Old Approach (Task-Specific Models):**
-1. Identify biological question (e.g., "predict enhancers in liver")
-2. Collect labeled training data (e.g., 10,000 regions with ChIP-seq labels)
-3. Design neural network architecture
-4. Train model from random initialization on your specific data
-5. Model works for your task but can't easily transfer to other tasks
-
-**New Approach (Foundation Models):**
-1. **Pretraining:** Train one large model on billions of unlabeled genomic sequences to learn general genomic patterns
-2. **Fine-tuning:** For your specific question, fine-tune the pretrained model on a small amount of task-specific labeled data
-3. Model works for your task AND can be adapted to many other tasks with minimal retraining
-
-The key insight: learning general genomic patterns from unlabeled data is the expensive part. Once learned, adapting to specific tasks is relatively cheap.
-
-This is analogous to how humans learn. You don't learn to read from scratch every time you encounter a new book. You learned general reading skills once, and now you can read anything—scientific papers, novels, recipes—with minimal adjustment.
-
-## 12.2 Transfer Learning: The Core Concept
-
-### 12.2.1 What Is Transfer Learning?
-
-Transfer learning is the ability of a model to apply knowledge learned from one task to a different but related task. Instead of starting from a blank slate (random parameters), you start from a model that already knows something useful.
-
-The biological analogy: imagine you're a cell biologist who studies yeast. You've spent years learning molecular biology techniques, experimental design, and data analysis. Now you switch to studying human cells. You don't start from zero—much of your knowledge transfers. You understand Western blots, PCR, microscopy, statistical analysis. You only need to learn the specifics of human cell culture and human-specific biology. Your "pretrained" expertise transfers.
-
-In neural networks, transfer learning works similarly:
-
-**Source Task (Pretraining):** The model learns general features from a large dataset. For genomics, this might be "predict the next nucleotide in a sequence" trained on 3 billion base pairs of genomic DNA.
-
-**Target Task (Fine-tuning):** The model adapts to a specific task using a smaller dataset. For example, "classify whether a sequence is an enhancer" using 5,000 labeled examples.
-
-The pretrained model's parameters encode general genomic knowledge—motif patterns, dinucleotide frequencies, splice signals, regulatory grammars. This knowledge helps even on tasks the model wasn't explicitly trained for.
-
-### 12.2.2 Why Transfer Learning Works in Genomics
-
-Transfer learning is effective when the source and target tasks share underlying structure. Genomics has abundant shared structure:
-
-**Shared Motifs:** Transcription factor binding motifs like TATA boxes, E-boxes, and CTCF sites appear in many contexts. A model that learns to recognize these motifs when predicting chromatin accessibility can transfer that knowledge to predicting transcription factor binding.
-
-**Shared Regulatory Grammar:** Enhancers in liver and enhancers in brain have different specific sequences, but they follow similar structural principles—transcription factor binding site clustering, appropriate distances from promoters, GC content patterns.
-
-**Conserved Evolutionary Patterns:** Functionally important regions tend to be conserved across species. A model trained to recognize conservation patterns in one context can apply that to other contexts.
-
-**Shared Sequence Context:** The nucleotide patterns surrounding splice sites, start codons, and poly-A signals are similar across genes and tissues.
-
-### 12.2.3 Mathematical View of Transfer Learning
-
-Let's formalize this intuition. Suppose we have:
-
-- A source task with abundant data: $D_{\text{source}} = \{(x_1, y_1), (x_2, y_2), ..., (x_n, y_n)\}$ where $n$ is large
-- A target task with limited data: $D_{\text{target}} = \{(x'_1, y'_1), (x'_2, y'_2), ..., (x'_m, y'_m)\}$ where $m$ is small
-
-A neural network can be thought of as two components:
-
-$$f(x) = g(h(x))$$
-
-Where:
-- $h(x)$ is the **feature extractor** (early layers) that transforms input $x$ into learned features
-- $g()$ is the **task-specific head** (final layers) that maps features to predictions
-
-**Standard Training (No Transfer):**
-- Initialize all parameters randomly
-- Train both $h()$ and $g()$ on $D_{\text{target}}$
-- Problem: with small $m$, overfitting is severe
-
-**Transfer Learning:**
-1. **Pretraining:** Train $h()$ on $D_{\text{source}}$ to learn general features
-2. **Fine-tuning:** Initialize with pretrained $h()$, train on $D_{\text{target}}$
-3. Benefit: $h()$ already encodes useful features, so even small $m$ can train effective $g()$
-
-The pretrained $h()$ learns features like "transcription factor motif detected at position 47" or "high GC content in this window"—features useful for many tasks, not just the source task.
-
-### 12.2.4 Types of Transfer Learning
-
-**Feature Extraction (Frozen Features):**
-- Use pretrained $h()$ as-is, only train task-specific head $g()$
-- Fast, prevents overfitting
-- Works when source and target tasks are very similar
-
-**Fine-tuning (Adapted Features):**
-- Start with pretrained $h()$, allow parameters to update during training on target task
-- Slower, but allows adaptation to target task specifics
-- Works better when tasks differ somewhat
-
-**Multi-task Learning:**
-- Train on multiple related tasks simultaneously
-- Forces model to learn features useful across tasks
-- Common in genomics where you might predict multiple chromatin marks together
-
-## 12.3 Self-Supervised Learning: Training Without Labels
-
-### 12.3.1 The Labeling Problem
-
-Foundation models need to learn from massive datasets, but manually labeling billions of sequences is impossible. Even if you had the funding, what would you label them with? Most sequences don't have functional annotations.
-
-This is where self-supervised learning comes in: using the data itself to create training signals, without needing human-provided labels.
-
-The key insight: you can create a supervised learning problem from unlabeled data by hiding parts of the data and asking the model to predict them.
-
-### 12.3.2 Language Modeling as Self-Supervised Learning
-
-The most successful self-supervised approach is **language modeling**: predicting masked or future tokens.
-
-**For Text (BERT approach):**
-- Original sentence: "The ribosome translates mRNA into protein"
-- Masked sentence: "The ribosome [MASK] mRNA into protein"
-- Task: predict the masked word ("translates")
-
-The model must understand grammar, context, and semantics to predict masked words correctly. By training on billions of sentences, models learn language structure without anyone manually labeling what each sentence means.
-
-**For DNA Sequences (Genomic Language Models):**
-- Original sequence: `ATGCGATTACGATCGTACGAT`
-- Masked sequence: `ATGCGA[MASK][MASK]ACGATCGTACGAT`
-- Task: predict the masked nucleotides
-
-To predict masked nucleotides, the model must learn:
-- Motif patterns (if `ATG` is masked, it might be a start codon)
-- Dinucleotide frequencies (CpG islands have different patterns)
-- Long-range dependencies (distant regulatory elements)
-- Sequence constraints (splice donor sites follow GT-AG rule)
-
-This self-supervised task doesn't require any experimental data—just raw sequences. Yet it forces the model to learn genomic grammar.
-
-### 12.3.3 Self-Supervised Learning Objectives for Genomics
-
-Several self-supervised objectives have proven effective:
-
-**Masked Language Modeling (MLM):**
-- Randomly mask 15% of nucleotides
-- Model predicts masked nucleotides
-- Forces learning of local and global sequence context
-- Used by: DNABERT, Nucleotide Transformer
-
-**Next Token Prediction (Autoregressive):**
-- Given sequence prefix `ATGCGA`, predict next nucleotide
-- Model learns sequential dependencies
-- Used by: GPT-style models
-
-**Sequence Order Prediction:**
-- Shuffle or scramble sequences
-- Model predicts whether sequence is in correct order
-- Forces learning of positional relationships
-
-**Contrastive Learning:**
-- Learn to distinguish similar sequences from dissimilar ones
-- Model learns what makes sequences functionally similar
-- Can incorporate evolutionary information
-
-### 12.3.4 Why Self-Supervised Learning Works
-
-The effectiveness of self-supervised learning might seem magical—how can predicting masked nucleotides teach a model about enhancers, splice sites, or gene expression?
-
-The key is that genomic sequences have structure, and that structure is relevant to function:
-
-**Local Structure:** To predict masked nucleotides in motifs, the model must learn motif patterns. A model that learns `TATA[MASK][MASK]` is often `TATAAA` (TATA box) has learned something about promoters.
-
-**Context Dependencies:** To predict a nucleotide, the model must consider surrounding context. This forces learning of regulatory grammar—transcription factor binding sites cluster near enhancers, splice donor sites appear in specific contexts.
-
-**Evolutionary Constraints:** Functionally important sequences are conserved. A model trained on sequences from multiple species will learn that certain patterns are preserved, indicating functional importance.
-
-**Statistical Patterns:** Gene-rich regions, repeat elements, CpG islands, and other large-scale genomic features have characteristic sequence statistics. Learning to predict nucleotides captures these patterns.
-
-The result: a model pretrained to predict masked nucleotides develops internal representations that encode functional properties of genomic sequences, even though those properties were never explicitly labeled during training.
+Manual functional annotation of billions of nucleotides across hundreds of species is impossible, so genomic foundation models derive supervision directly from raw sequence structure through self-supervised objectives. In masked language modeling (MLM)—adapted from BERT to DNA in DNABERT, DNABERT-2, Nucleotide Transformer, GENA-LM, and GPN-MSA—a subset of tokens (commonly 15% of k-mers, BPE units, or bases) is replaced with a `[MASK]` placeholder, and the bidirectional encoder predicts the hidden identity from flanking sequence on both sides. In causal or autoregressive language modeling (CLM)—used in HyenaDNA, Evo 1, and Evo 2—a unidirectional model predicts each nucleotide conditioned strictly on preceding bases left to right. Complementary objectives include span corruption, sequence-order discrimination, and contrastive learning that pulls orthologous or functionally matched sequences closer in embedding space while pushing unrelated windows apart. Minimizing sequence-reconstruction loss across billions of bases compels the network's hidden states to encode local motifs (predicting `TATAAA` from `TATA[MASK][MASK]` in promoter contexts), periodic codon structure, dinucleotide statistics such as CpG depletion, canonical splice junctions, and evolutionarily conserved constraints across multi-species corpora—all without a single experimental label. Across model families, the choice between bidirectional MLM and causal CLM also shapes downstream variant scoring. Bidirectional encoders access both upstream and downstream flanking nucleotides around a substitution, while causal decoders evaluate full-sequence log-likelihoods across variable-length insertions and deletions. Pretraining corpora must also undergo careful quality control—filtering ambiguous N-runs, balancing repetitive sequences, applying reverse-complement augmentation, and partitioning genomes by chromosome—so self-supervised predictions reflect genuine biological grammar.
 
 > **[Optional: The Math]**
-> ## Math Box: The Masked Language Modeling Objective
 >
-> Let's formalize the masked language modeling objective mathematically.
+> *Masked language modeling objective*
 >
-> Given a genomic sequence $\mathbf{s} = (s_1, s_2, ..., s_L)$ where each $s_i \in \{A, C, G, T\}$ and $L$ is the sequence length:
+> Consider a DNA token sequence `s = (s_1, s_2, …, s_L)` of length *L*, where each nucleotide token `s_i ∈ {A, C, G, T}` (or belongs to a k-mer or BPE vocabulary *V*). A random subset of indices *M* drawn from `{1, 2, …, L}` (typically 15% of positions) is hidden to form the corrupted input `s_masked`, where `s_masked,i = [MASK]` for `i ∈ M` and `s_masked,i = s_i` otherwise. Passing `s_masked` through a neural network `f_θ` parameterized by weights `θ` yields a softmax probability distribution at every masked site:
 >
-> **Step 1: Masking**
-> - Randomly select positions $M \subset \{1, 2, ..., L\}$ to mask (typically 15% of positions)
-> - Create masked sequence $\tilde{\mathbf{s}}$ where $\tilde{s}_i = [MASK]$ if $i \in M$, otherwise $\tilde{s}_i = s_i$
+> `P_θ(s_i | s_masked) = softmax(f_θ(s_masked)_i)`
 >
-> **Step 2: Prediction**
-> - Model $f_\theta$ (parameterized by $\theta$) takes masked sequence and outputs probability distribution over nucleotides for each position:
-> $$P_\theta(s_i | \tilde{\mathbf{s}}) = \text{softmax}(f_\theta(\tilde{\mathbf{s}})_i)$$
+> Training minimizes the negative log-likelihood (cross-entropy loss) summed over all masked positions:
 >
-> **Step 3: Loss Function**
-> - Objective is to maximize probability of correct nucleotides at masked positions:
-> $$\mathcal{L}(\theta) = -\sum_{i \in M} \log P_\theta(s_i | \tilde{\mathbf{s}})$$
+> `L(θ) = −∑_{i ∈ M} log P_θ(s_i | s_masked)`
 >
-> This is negative log-likelihood (cross-entropy loss). We want to maximize log-probability, which is equivalent to minimizing negative log-probability.
->
-> **Biological Interpretation:**
-> - The model learns to encode each position's context (surrounding nucleotides) into a representation
-> - This representation must contain information about motifs, patterns, and constraints
-> - These learned representations transfer to downstream tasks like enhancer prediction
->
-> **Example Calculation:**
-> Suppose at a masked position, the true nucleotide is `A`, and the model outputs probabilities:
-> - $P(A) = 0.7$
-> - $P(C) = 0.1$  
-> - $P(G) = 0.1$
-> - $P(T) = 0.1$
->
-> Loss at this position: $-\log(0.7) = 0.357$
->
-> If the model is uncertain and outputs $P(A) = 0.25$ (random guessing), loss would be $-\log(0.25) = 1.386$—much higher penalty.
->
-> Over billions of sequences, minimizing this loss forces the model to learn predictive patterns in genomic sequences.
->
+> Suppose the true masked nucleotide is `A`. If the model assigns `P(A) = 0.70`, `P(C) = 0.10`, `P(G) = 0.10`, and `P(T) = 0.10`, the natural-log loss at that site equals `−ln(0.70) = 0.357`. An uninformative uniform guess (`P(A) = 0.25`) incurs a much steeper penalty of `−ln(0.25) = 1.386`. Minimizing `L(θ)` across billions of genomic windows drives internal representations to store local motifs and long-range contextual regularities.
 
-## 12.4 Pretraining and Fine-Tuning: The Two-Stage Approach
+---
 
-### 12.4.1 Stage 1: Pretraining
+## 12.3 Pretraining compute, fine-tuning, and parameter-efficient adaptation
 
-Pretraining is the computationally expensive stage where the model learns general genomic knowledge from massive unlabeled data.
+### 12.3.1 Pretraining corpora and empirical compute scale
 
-**Pretraining Data:**
-- Entire reference genomes (human, mouse, hundreds of other species)
-- Total size: often billions to hundreds of billions of nucleotides
-- No experimental labels required—just sequence
+Pretraining a genomic foundation model concentrates computational expense into a single upstream stage whose weights are then released for community reuse. Architectural scale and corpus breadth drive orders-of-magnitude variation in real-world training cost across published models. First-generation single-genome DNABERT trained for roughly 25 days on 8 RTX 2080 Ti GPUs (Ji et al., 2021), while the multi-species BPE model DNABERT-2 trained in roughly 14 days on the same 8-GPU hardware (Zhou et al., 2024). Whole-genome MSA conditioning achieves far higher sample efficiency: the 86M-parameter GPN-MSA model trained on a 100-vertebrate multi-species matrix in roughly 3.5 hours on 4 A100 GPUs (Benegas et al., 2025). Scaling unaligned multi-species transformers increases compute steeply. Nucleotide Transformer required roughly 1 day on 8 A100 GPUs for its 500M-parameter checkpoint versus 28 days on 128 A100 GPUs for its 2.5B-parameter checkpoint (Dalla-Torre et al., 2025), and frontier megabase models such as Evo 2 trained across more than 2,000 H100 GPUs over several months on 9 trillion nucleotides (Ye et al., 2026; Brixi et al., 2026). Preprocessing these corpora requires quality filtering, controlled repeat handling, reverse-complement augmentation, and chromosome-level partitioning so downstream evaluations never leak homologous sequence between training and test splits. Because transformer backbones—introduced conceptually in Chapters 4 and 11 and in supervised form in Chapter 10—amortize pretraining cost across every laboratory that downloads a checkpoint, downstream users typically spend minutes to hours on a single GPU adapting an existing model.
 
-**Pretraining Task:**
-- Self-supervised objective (typically masked language modeling)
-- Model learns to predict masked nucleotides
-- Requires days to weeks on powerful GPUs or TPUs
+### 12.3.2 Full fine-tuning, frozen probing, and parameter-efficient methods (LoRA and IA³)
 
-**Pretraining Outcome:**
-- A model with billions of parameters encoding genomic patterns
-- Model hasn't seen your specific task (e.g., enhancer prediction)
-- But has learned features useful for many genomic tasks
+Adapting a pretrained genomic backbone spans four regimes trading computational cost against representational flexibility. Full fine-tuning updates 100% of backbone and task-head weights using a small learning rate (typically 10–100× lower than pretraining), achieving maximum flexibility on moderate labeled sets at the risk of overfitting or catastrophic forgetting on small datasets. Frozen probing locks all backbone parameters, pools token activations (via mean, max, `[CLS]`, or attention pooling), and trains only a lightweight linear, MLP, or 2-layer CNN head. Parameter-efficient fine-tuning (PEFT) bridges those two extremes by injecting compact trainable modules into a frozen backbone. Low-Rank Adaptation (LoRA; Hu et al., 2022) freezes each pretrained projection matrix `W_0` and learns a low-rank residual update `h = W_0 × x + B × A × x` (with rank `r << d`), reducing trainable parameters up to 10,000-fold and GPU memory 3-fold on GPT-3 175B—compressing checkpoints from 350 GB to 35 MB—while merging cleanly into `W_0` for zero added inference latency. In genomics, Nucleotide Transformer adopted IA³ (learned multiplicative rescaling vectors inside attention and feedforward layers), updating only ~0.1% of parameters, cutting storage 1,000-fold across 18 downstream tasks (171 MB versus 171 GB for 18 full NT-2.5B checkpoints), finishing fine-tuning in under 15 minutes on a single GPU, matching full fine-tuning on chromatin and splicing tasks, and remaining within ~3% on enhancer benchmarks (Dalla-Torre et al., 2025). Systematic probing benchmarks reveal an essential biological distinction between frozen probing and weight adaptation: across four genomic foundation models (HyenaDNA-436K, NT-500M, Omni-DNA-116M, and GENERator-v2-1.2B), frozen probes recover 95–100% of fine-tuned performance on promoter classification (98%, 95%, 98%, and 100%, respectively) yet recover only 60–88% on splice-site recognition (60%, 80%, 72%, and 88%, dropping to 46–79% on the multi-class Splice All task; Datta et al., 2026). On matched DNABERT-2 benchmarks, LoRA scored 97.15 versus 94.78 frozen on Promoter All (where frozen probing ran 9.7× faster) and 95.27 versus 49.57 frozen on Splice All (5.1× faster), showing that broad promoter sequence composition is linearly accessible in frozen features whereas single-nucleotide splice junctions demand layer adaptation (Datta et al., 2026). Both Nucleotide Transformer and Datta et al. (2026) confirmed that the optimal probing representation almost never resides in the final transformer layer—intermediate layers such as layer 20 outperform final layer 24 in NT, with up to a 38% relative performance swing across layer depth (Dalla-Torre et al., 2025).
 
-**Biological Analogy:** Pretraining is like learning to read and write in your native language. You read thousands of books, articles, and documents. You haven't specifically trained for writing scientific papers, but you've learned grammar, vocabulary, and structure that will help with any writing task.
+![Genomic foundation model adaptation spectrum, parameter-efficient tuning, and frozen-probe recovery](../assets/figures/chapter12_figure1_adaptation_spectrum_lora.png)
 
-> **Biological Analogy:** Like a medical residency program: after years of seeing diverse patients and building broad clinical experience, you then choose a specialty. The model reads millions of unlabeled sequences, developing general biological intuition.
+*Figure 12.1. Adaptation spectrum and parameter-efficient fine-tuning for genomic foundation models. (a) Four adaptation regimes ordered by trainable parameter fraction: zero-shot log-likelihood ratio scoring (`log P(alt | context) − log P(ref | context)`, 1 MLM pass for SNVs versus 2 CLM passes supporting indels; Benegas et al., 2025), frozen-backbone probing with pooling and lightweight heads, parameter-efficient LoRA (`h = W_0 × x + B × A × x`, up to 10,000× fewer trainable parameters and `350 GB → 35 MB` checkpoints on GPT-3 175B; Hu et al., 2022) and IA³ (`~0.1%` parameters, `171 GB → 171 MB` across 18 NT-2.5B tasks in `<15 min` on 1 GPU; Dalla-Torre et al., 2025), and full fine-tuning (`100%` weights updated). (b) Frozen-probe recovery as a percentage of fine-tuned score across four genomic foundation models (Datta et al., 2026), contrasting promoter tasks (`95–100%`: HyenaDNA-436K `98%`, NT-500M `95%`, Omni-DNA-116M `98%`, GENERator-v2-1.2B `100%`) against splice-site tasks (`60–88%`: `60%`, `80%`, `72%`, `88%`; Splice All `46–79%`), alongside DNABERT-2 LoRA versus frozen scores (`Promoter All 97.15 vs 94.78`, `9.7×` speedup; `Splice All 95.27 vs 49.57`, `5.1×` speedup).*
 
-### 12.4.2 Stage 2: Fine-Tuning
+---
 
-Fine-tuning is the task-specific stage where the pretrained model adapts to your biological question using a small amount of labeled data.
+## 12.4 Zero-shot and few-shot genomic inference
 
-**Fine-tuning Data:**
-- Task-specific labeled examples
-- Can be small: hundreds to thousands of examples (versus millions needed to train from scratch)
-- Examples: sequences labeled as enhancers/non-enhancers, genes with expression measurements, variants with functional annotations
-
-**Fine-tuning Process:**
-1. Start with pretrained model parameters
-2. Add task-specific output layer (e.g., binary classifier for enhancer prediction)
-3. Train on labeled data, allowing parameters to update
-4. Use lower learning rate than pretraining (don't want to "forget" pretrained knowledge)
-
-**Fine-tuning Outcome:**
-- A model adapted to your specific task
-- Fast: hours instead of days
-- Data-efficient: works with limited labeled examples
-
-**Biological Analogy:** Fine-tuning is like taking a general biology course (pretraining) then specializing in neuroscience (fine-tuning). You don't relearn cell biology from scratch—you build on foundation and add specialization.
-
-> **Biological Analogy:** Like choosing a residency specialty: building on foundational knowledge, you can specialize for a specific task (e.g., variant effect prediction) with relatively few labeled examples.
-
-### 12.4.3 Fine-Tuning Strategies
-
-There are several approaches to fine-tuning, trading off between computation and adaptation:
-
-**Full Fine-Tuning:**
-- Update all model parameters during fine-tuning
-- Most flexible, best performance
-- Slower, requires more data to prevent overfitting
-- Use when you have moderate amounts of labeled data (thousands of examples)
-
-**Feature Extraction (Frozen Backbone):**
-- Freeze pretrained parameters, only train final task-specific layers
-- Fastest, most data-efficient
-- Less flexible—can't adapt pretrained features
-- Use when you have very little labeled data (hundreds of examples)
-
-**Partial Fine-Tuning:**
-- Freeze early layers, fine-tune later layers
-- Middle ground between above approaches
-- Early layers learn general features (nucleotide patterns), later layers learn task-specific combinations
-
-**Low-Rank Adaptation (LoRA):**
-- Keep pretrained parameters frozen
-- Add small trainable "adapter" modules
-- Very parameter-efficient
-- Emerging approach for very large foundation models
-
-### 12.4.4 Case Study: Enhancer Prediction with Fine-Tuning
-
-Let's walk through a concrete example.
-
-**Problem:** Predict enhancers in pancreatic beta cells. You have ChIP-seq data for the enhancer-associated histone mark H3K27ac in beta cells, giving you 3,000 positive examples (enhancers) and 10,000 negative examples (non-enhancers).
-
-**Approach 1: Training from Scratch**
-- Initialize random neural network
-- Train on your 13,000 examples
-- Results: moderate performance (~75% accuracy)
-- Problem: model hasn't seen enough data to learn general sequence patterns
-
-**Approach 2: Using Pretrained Foundation Model**
-- Start with model pretrained on 100 billion nucleotides
-- Pretrained model already recognizes transcription factor motifs, regulatory grammar
-- Fine-tune on your 13,000 examples
-- Results: high performance (~88% accuracy)
-- Why better: model uses general enhancer patterns learned during pretraining, only needs to learn beta-cell specifics
-
-**Actual Numbers from Research:**
-Studies comparing these approaches on ENCODE enhancer prediction tasks found:
-- Training from scratch with 10,000 examples: 72% accuracy
-- Fine-tuning pretrained model with 10,000 examples: 86% accuracy
-- Fine-tuning with only 1,000 examples: 82% accuracy (better than training from scratch with 10x more data!)
-
-This demonstrates the value of transfer learning: pretrained knowledge dramatically reduces labeled data requirements.
-
-## 12.5 Zero-Shot and Few-Shot Learning
-
-### 12.5.1 The Few-Shot Learning Spectrum
-
-Fine-tuning requires some labeled examples. But what if you have almost no labeled data? Foundation models enable a spectrum of learning approaches:
-
-**Traditional Supervised Learning:**
-- Training examples: 10,000 - 1,000,000+
-- How it works: learn from scratch
-- Genomics example: predicting chromatin states with full ENCODE data
-
-**Fine-Tuning:**
-- Training examples: 100 - 10,000
-- How it works: adapt pretrained model with moderate labeled data
-- Genomics example: predicting enhancers in a specific cell type
-
-**Few-Shot Learning:**
-- Training examples: 5 - 100
-- How it works: adapt with minimal examples, or learn from examples at inference time
-- Genomics example: predicting binding sites for a transcription factor with only 20 known sites
-
-**One-Shot Learning:**
-- Training examples: 1
-- How it works: generalize from a single example
-- Genomics example: identifying similar sequences to one characterized regulatory element
-
-**Zero-Shot Learning:**
-- Training examples: 0
-- How it works: generalize to new tasks without any task-specific training
-- Genomics example: predicting function of sequences for which no experimental data exists
-
-### 12.5.2 Zero-Shot Learning: Using Models Without Fine-Tuning
-
-> **Biological Analogy:** Like a trained immunologist recognizing a pathogen they have never seen before. Prior knowledge generalizes to new situations.
-
-Zero-shot learning is the ability to perform a task without any task-specific training examples. This might seem impossible—how can a model do something it was never trained to do?
-
-The key: the pretrained model's internal representations encode genomic properties. Even without explicit training on your task, the model might have learned relevant features during pretraining.
-
-**How It Works:**
-
-1. Extract embeddings (vector representations) from pretrained model
-2. Use embeddings directly for downstream tasks
-3. Embeddings capture sequence properties relevant to many tasks
-
-**Example: Predicting Regulatory Function**
-
-Suppose you want to predict whether a sequence is a promoter, enhancer, or silencer, but you have no labeled training data.
-
-With a pretrained foundation model:
-1. Extract embeddings for sequences from known promoters, enhancers, silencers
-2. These form clusters in embedding space (similar functions have similar embeddings)
-3. For a new unknown sequence, extract embedding and see which cluster it's nearest to
-4. Predict the function based on nearest neighbors
-
-This works because the model learned during pretraining that promoters have certain sequence characteristics (TATA boxes, CpG islands, proximity to transcription start sites), enhancers have others (TF motif clusters, H3K27ac association), etc. Even though it was never explicitly trained to classify regulatory elements, it learned features that distinguish them.
-
-**Limitations:**
-- Performance is typically lower than fine-tuned models
-- Works best when zero-shot task is similar to patterns seen during pretraining
-- Can't learn truly novel task-specific patterns
-
-**When to Use:**
-- Exploring new hypotheses without labeled data
-- Quick preliminary analysis
-- Comparing sequences across contexts where labels don't transfer
-- Generating candidate predictions to guide experimental validation
-
-### 12.5.3 Few-Shot Learning: Learning from Minimal Examples
-
-Few-shot learning extends zero-shot by allowing a handful of examples. The goal is to adapt to a new task with 5-100 examples instead of thousands.
-
-**Approach 1: Fine-Tuning with Regularization**
-- Fine-tune on small labeled set
-- Use strong regularization to prevent overfitting
-- Lower learning rate
-- Early stopping
-
-**Approach 2: Metric Learning**
-- Learn to measure sequence similarity in embedding space
-- Given a few positive examples, find similar sequences
-- Doesn't require updating model parameters
-
-**Approach 3: Prompt-Based Learning**
-- Provide examples as "prompts" to guide model behavior
-- Model sees examples at inference time, not during training
-- Inspired by how large language models like GPT work
-
-**Example: Discovering Binding Sites with Few Examples**
-
-Suppose you're studying a transcription factor with only 10 known binding sites (from ChIP-seq peaks).
-
-**Traditional approach:** Can't train a deep learning model with 10 examples—would severely overfit.
-
-**Few-shot approach with foundation model:**
-1. Extract embeddings from pretrained model for your 10 known sites
-2. Scan genome, extract embeddings for all candidate sites
-3. Rank candidates by similarity to your 10 examples in embedding space
-4. Top-ranked candidates are likely binding sites
-
-Research has shown this can achieve ~70% recall at 5% false positive rate with just 10 examples—far better than motif-based methods.
+Zero-shot inference applies a pretrained foundation model directly to a downstream biological question with zero labeled training examples, whereas few-shot learning adapts to a new target from only 5 to 100 labeled instances. For single-nucleotide variant (SNV) effect prediction, masked language models compute the log-likelihood ratio `LLR = log P(alt | context) − log P(ref | context)` in a single forward pass with the variant position masked, flagging substitutions that violate learned sequence constraints with strongly negative scores; causal models evaluate full reference and alternate sequence likelihoods in two passes, which naturally accommodates insertions and deletions where single-position masking breaks down (Benegas et al., 2025). An alternative zero-shot readout compares embedding vectors between reference and alternate sequences via dot product or cosine distance. Without any variant labels during training, NT-2.5B-multi achieved an AUROC of 0.80 on ClinVar pathogenicity classification, dot-product scores of 0.73 on eQTLs and 0.71 on meQTLs, and a Pearson correlation of 0.44 using token probabilities on *MST1R* splicing variants; once fine-tuned on annotated splice junctions, NT-2.5B-multi reached a whole-genome splicing PR-AUC of 0.98, matching SpliceAI-10k (Dalla-Torre et al., 2025). Zero-shot scores therefore serve best for rapid exploratory screening, non-model species lacking epigenomic labels, and prioritization prior to experimental assays, while high-stakes clinical scoring still benefits from fine-tuning, evolutionary MSA conditioning (Chapter 13), or dedicated supervised predictors (Chapter 10). When 5 to 100 labeled examples exist—such as a poorly characterized transcription factor with a handful of confirmed binding sites—three mechanisms support few-shot transfer: strongly regularized fine-tuning or PEFT (dropout, weight decay, and early stopping), metric-based similarity search in frozen embedding space, and soft-prompting or k-shot in-context adaptation demonstrated in HyenaDNA (Nguyen et al., 2023). Large-scale empirical sweeps across roughly 10,000 fine-tuning runs on 52 genomic tasks show that low-label gains are real yet architecture-dependent: when only 1% of training labels are available, subword-tokenized genomic transformers gain roughly +0.25 MCC from pretraining, whereas character-tokenized models frequently show near-zero or negative transfer in that same low-data regime (Vishniakov et al., 2026). Embedding similarity search thus provides an accessible exploratory screen, while candidate sites ranked highly in embedding space still require motif checks and experimental validation.
 
 The animation below runs this search for the transcription factor CTCF. Ten known sites pass through a model whose weights stay fixed, and each becomes a vector. The average of the ten vectors is then compared with every 19 bp window of a genome sequence, and the closest windows are listed first. The sequences are simulated, and the vectors come from a small toy model rather than a published one. Look at the lower ranks as well: a window can score fairly high without being a real site, which is why the top candidates still need an experiment.
 
@@ -487,567 +74,122 @@ The animation below runs this search for the transcription factor CTCF. Ten know
 
 </iframe>
 
-### 12.5.4 Case Study: Zero-Shot Variant Effect Prediction
-
-Let's examine a practical case study from recent research.
+---
 
-**Problem:** Predict which genomic variants affect gene splicing. Standard approach requires collecting thousands of variants with experimentally validated splicing outcomes—expensive and time-consuming.
-
-**Zero-Shot Approach Using Pretrained Model:**
+## 12.5 Standardized benchmarks, pretraining audits, and protein comparison
 
-Researchers used a genomic foundation model (similar to models we'll discuss in Chapters 13-14) and asked: can embeddings predict splicing effects without any splicing-specific training?
-
-**Method:**
-1. Extract embeddings for reference sequence
-2. Extract embeddings for variant sequence (reference with variant introduced)
-3. Calculate embedding difference (L2 distance)
-4. Hypothesis: larger embedding differences indicate functional impact
+### 12.5.1 Standardized genomic foundation model benchmarks
 
-**Results:**
-- Zero-shot approach achieved 0.78 AUC for predicting splice-disrupting variants
-- Compare to SpliceAI (trained specifically on splice data): 0.95 AUC
-- Zero-shot is less accurate but requires NO labeled splice data
-- Useful for quick screening before experimental validation
+Pretraining perplexity alone measures only how well a model predicts masked tokens and correlates poorly with biological utility, so the field converged on six multi-task benchmark suites evaluating frozen probes, fine-tuned classifiers, and variant-effect predictions. Genomic Benchmarks assembled 8 balanced sequence classification tasks spanning 200 to 4,776 bp across human and model-organism regulatory regions (Grešová et al., 2023). GUE (Genome Understanding Evaluation) expanded evaluation to 28 datasets across 7 task families from 70 to 1,000 bp, with GUE+ extending windows to 10 kb (Zhou et al., 2024). The NT 18-task benchmark evaluated enhancers, histone marks, promoters, and splice sites using held-out chromosomes 20 and 21 (Dalla-Torre et al., 2025). Moving beyond short classification windows, BEND (Benchmarking DNA Language Models) evaluated 7 biologically realistic human tasks spanning 512 bp to 100 kb using frozen embeddings passed into a 2-layer CNN head: pretrained DNA language models matched the supervised CNN Basset on chromatin accessibility (DNABERT AUROC 0.85 versus Basset 0.85), histone modification (0.74 versus 0.72), and CpG methylation (0.92 versus 0.93), yet failed on distal enhancer annotation and lagged behind the traditional hidden Markov model AUGUSTUS on gene finding (Marin et al., 2024). Evaluating mechanistic regulatory sensitivity across 2.3 million ENCODE cCREs and 1,443 HOCOMOCO motifs, DART-Eval exposed a major gap on counterfactual accessibility QTL variant effects: even after fine-tuning, DNA language models trailed the supervised local chromatin model ChromBPNet sharply, reaching African caQTL Pearson `r` of 0.471 (Caduceus), 0.459 (NT-v2), 0.390 (DNABERT-2), and 0.389 (HyenaDNA) versus 0.671 for ChromBPNet, and Yoruban dsQTL Pearson `r` of 0.557 (NT-v2), 0.513 (Caduceus), 0.500 (DNABERT-2), and 0.358 (HyenaDNA) versus 0.738 for ChromBPNet (Patel et al., 2024). Similarly, on the Genomics Long-Range Benchmark (LRB), supervised Enformer reached AUC 0.755 compared with 0.718 (12 kb) and 0.742 (192 kb) for NT-50M (Kao et al., 2024). Across these suites, matching broad chromatin classification does not guarantee accurate allele-specific perturbation scoring.
 
-**Key Insight:** The model learned during pretraining that certain sequence patterns near exon-intron boundaries are important. When variants disrupt these patterns, embeddings change substantially. The model never saw splice labels during training, but learned features relevant to splicing.
+### 12.5.2 Pretraining versus random initialization audits
 
-**Practical Application:**
-- Screen 1000 variants in 10 minutes (zero-shot)
-- Select top 50 candidates
-- Validate experimentally ($$)
-- Much more efficient than validating all 1000
+Between 2025 and 2026, four independent ablation studies directly tested whether self-supervised DNA pretraining actually improves downstream performance over training the exact same architecture—or a lightweight supervised baseline—from random weights. Evaluating lentiMPRA regulatory activity assays, Tang et al. (2025) found that frozen genomic language models generally underperform simple one-hot CNN and ResNet baselines and lag behind supervised multi-track predictors such as Sei and Enformer, while full fine-tuning brings DNA language models roughly on par with ResNet. Comparing pretrained checkpoints against randomly initialized twins across the 28 GUE datasets, Karpinsky et al. (2026) uncovered an architectural split: removing pretraining devastated subword transformer DNABERT-2 (117M), dropping average GUE MCC×100 by −20.91 points from 66.88 pretrained to 45.97 randomly initialized (and collapsing human TF binding from 70.11 to 32.88), whereas convolutional architectures showed no benefit from pretraining (ConvNova 61.08 pretrained versus 61.30 random; U-Net 57.45 versus 57.93). Consistent with strong transformer dependence on pretraining, ModernGENA reported NT-18 average MCC rising from 0.420 at random initialization to 0.671 after vertebrate pretraining (Aspidova et al., 2026). Across ~10,000 fine-tuning runs spanning 52 tasks, Vishniakov et al. (2026) confirmed that pretraining gains average only 2–3% overall and hinge on tokenization: NT-500M gained +0.242 MCC from pretraining, whereas a randomly initialized Caduceus-8M actually outperformed pretrained Caduceus on GUE by 0.114 MCC (−0.114 net pretraining effect). On LingoDNABench across 23 diverse tasks, non-gLM baselines outperformed genomic language models by more than 5% on 15 of 23 tasks (Liang et al., 2026). These audits show that self-supervised DNA pretraining is genuinely valuable for high-capacity subword transformers and low-label regimes, while compact CNNs and supervised functional models remain strong baselines whenever abundant labeled assays exist. Checking random-initialization twins and simple CNN baselines has therefore become a required control in genomic foundation model evaluation.
 
-## 12.6 The Architecture and Training of Foundation Models
+### 12.5.3 Protein versus eukaryotic DNA foundation models
 
-### 12.6.1 Model Architecture Choices
+Comparing DNA foundation models against protein foundation models clarifies why scaling laws behave differently across the two molecules. In protein sequences, almost every amino acid residue sits under strong purifying selection to maintain three-dimensional folding, core stability, and active-site chemistry, supplying dense evolutionary co-variation to masked language models. In eukaryotic genomes, by contrast, only ~3.3% of human bases experience statistically significant evolutionary constraint while ~50% consist of repetitive elements, creating an acute signal-to-noise ceiling for unaligned whole-genome pretraining (Benegas et al., 2025). That biological contrast explains the divergent historical trajectories of protein and DNA foundation models. AlphaFold2 solved high-accuracy protein structure prediction via end-to-end supervised geometric loss (FAPE) trained on experimental PDB structures alongside an auxiliary masked-MSA loss and self-distillation over 355,993 predicted Uniclust structures (Jumper et al., 2021)—a hybrid supervised-plus-distillation design distinct from pure self-supervised MSA pretraining. Purely self-supervised protein language models then demonstrated clean power-law scaling without explicit structural labels: ESM-2 (8M to 15B parameters pretrained on UniRef50) lowered masked perplexity smoothly from 10.45 at 8M parameters to 6.37 at 15B, allowing single-sequence ESMFold to reach a CAMEO TM-score of 0.83 (versus 0.88 for MSA-driven AlphaFold2) and predict structures for over 617 million metagenomic proteins (Lin et al., 2023). Extending this modeling approach across modalities, ESM3 (1.4B, 7B, and 98B parameters trained on 2.78 billion proteins across sequence, structure, and function tokens) lifted CAMEO LDDT at 98B parameters to 0.880 (versus 0.861 for ESMFold) and generated the functional fluorescent protein `esmGFP` sharing only 58% sequence identity with its closest natural template `tagRFP` (Hayes et al., 2025). Achieving comparable evolutionary signal density in human DNA required either multi-species MSA conditioning (GPN-MSA and GPN-Star in Chapter 13) or massive cross-domain corpora paired with supervised post-training (Evo 2 and NTv3 in Chapter 14).
 
-Foundation models for genomics are typically based on transformer architectures (which we introduced in Chapter 10). Key design decisions:
+![Genomic versus protein foundation model benchmarks and pretraining audits](../assets/figures/chapter12_figure2_genomic_vs_protein_fm_benchmarks.png)
 
-**Model Size:**
-- Small models: 10-100 million parameters
-- Medium models: 100-500 million parameters  
-- Large models: 1-10 billion parameters
-- Larger models generally learn better representations but require more compute
+*Figure 12.2. Empirical genomic foundation model benchmarks, pretraining audits, and protein versus eukaryotic DNA scaling contrast. (a) Left: BEND frozen-embedding AUROC (Marin et al., 2024) matching Basset on chromatin accessibility (`0.85 vs 0.85`), histone marks (`0.74 vs 0.72`), and CpG methylation (`0.92 vs 0.93`). Right: DART-Eval counterfactual QTL Pearson `r` (Patel et al., 2024), where ChromBPNet (`0.671` African caQTL; `0.738` Yoruban dsQTL) substantially outperforms fine-tuned Caduceus (`0.471 / 0.513`), NT-v2 (`0.459 / 0.557`), DNABERT-2 (`0.390 / 0.500`), and HyenaDNA (`0.389 / 0.358`). (b) Pretrained versus randomly initialized backbones on GUE (Karpinsky et al., 2026; Vishniakov et al., 2026): DNABERT-2 drops from `66.88` to `45.97` (`−20.91`; TF-Human `70.11 → 32.88`) without pretraining, whereas ConvNova (`61.08 vs 61.30`) and U-Net (`57.45 vs 57.93`) remain flat; Vishniakov et al. show `+0.242` MCC gain for NT-500M versus `−0.114` for Caduceus-8M. (c) Evolutionary signal density (`~3.3%` constrained and `~50%` repetitive human DNA; Benegas et al., 2025) contrasted with clean protein language model scaling in ESM-2 (perplexity `10.45 → 6.37` from `8M` to `15B`; ESMFold CAMEO TM-score `0.83` vs AlphaFold2 `0.88`; Lin et al., 2023) and ESM3 (`98B` CAMEO LDDT `0.880` vs ESMFold `0.861`; Hayes et al., 2025).*
 
-**Context Length:**
-- How many nucleotides the model can process at once
-- Important for genomics: regulatory elements can be far from genes they regulate
-- Standard: 512-4,096 bp
-- Long-range models: up to 100,000 bp or more
-- Longer context enables learning long-range dependencies
+---
 
-**Tokenization:**
-- How to split sequences into tokens
-- Single nucleotide: each A/C/G/T is a token
-- k-mers: overlapping or non-overlapping k-mer tokens (e.g., "ATG", "TGC", "GCA"...)
-- Byte-pair encoding: learned tokenization
-- Choice affects what patterns model can learn
+## 12.6 Cross-species transfer, domain adaptation, and practical selection
 
-**Positional Encoding:**
-- How to encode nucleotide positions
-- Absolute: each position has unique encoding
-- Relative: encode distances between positions
-- Important because position matters in genomics (promoters are upstream of genes)
+Multi-species pretraining enables genomic foundation models to transfer regulatory knowledge from heavily profiled organisms such as human and mouse to species with minimal functional genomics data. Empirical cross-species evaluations document graceful decay with phylogenetic distance across four distinct model families. In GENA-LM, promoter classifiers fine-tuned solely on human sequences achieved F1 scores around ~0.95 on macaque, mouse, rat, and dog, ~0.85 on chicken and zebrafish, and ~0.70 on fruit fly and worm (Fishman et al., 2024). SegmentNT transferred nucleotide-resolution 14-class genome annotation zero-shot and via adaptation across 20 unseen animal and plant species (Almeida et al., 2025). In fungi, SpeciesLM pretrained across 806 species generalized to held-out *Saccharomyces cerevisiae* regulatory elements even where sequence homology blurs (Karollus et al., 2024), and across eukaryotes Evo 2 reached exon classification AUROCs of 0.91–0.99 across 8 held-out species (Brixi et al., 2026). Analogous transfer operates within a single species across tissues (adapting multi-tissue enhancer models to a rarely sampled organ such as pancreatic islets) and across experimental conditions. Whenever target sequences diverge systematically from the pretraining corpus—including applying European-biased genomic datasets to African ancestry cohorts, reference-trained backbones to heavily rearranged somatic cancer genomes, or bulk-trained models to single-cell measurements—domain shift degrades probability calibration and recall. Mitigating domain shift requires diverse pangenome and multi-species pretraining corpora, chromosome-stratified validation splits, unsupervised target-domain adaptation, multi-task sharing, and post-hoc threshold calibration on held-out target cohorts.
 
-### 12.6.2 Pretraining Data and Compute Requirements
+Deciding whether to deploy a genomic foundation model or train a lightweight supervised model from scratch rests on labeled data volume, task localization, sequence context length, and compute budget. Pretrained foundation models deliver the clearest return when labeled training data are scarce (fewer than a few thousand examples, or 1% low-label regimes), when adapting across related assays or under-characterized species, or when fast zero-shot screening is needed before designing wet-lab experiments. Conversely, when tens of thousands of high-quality cell-type-specific functional tracks already exist—or when predicting quantitative chromatin QTLs and distal expression—task-specific supervised CNNs, ResNets, ChromBPNet, Enformer, Borzoi, and AlphaGenome frequently outperform unsupervised DNA language models (Patel et al., 2024; Tang et al., 2025; Liang et al., 2026). When fine-tuning a foundation checkpoint, rigorous practice combines reverse-complement sequence augmentation, strict chromosome-held-out train/validation/test splits to eliminate homologous sequence leakage, reduced learning rates with weight decay and early stopping, and PEFT adapters (LoRA or IA³) when deploying across many tasks. Probing experiments should systematically inspect intermediate transformer layers where regulatory signals often peak, avoiding the default assumption that the final layer is best (Dalla-Torre et al., 2025; Datta et al., 2026). Interpreting predictions combines in silico mutagenesis, gradient attributions, attention inspection, linear probing classifiers, and sparse autoencoders (examined in Chapter 14) to verify that models rely on genuine biological motifs and not compositional confounders. Remaining bottlenecks include short transformer context lengths, ancestry and species representation bias, limited zero-shot sensitivity to rare structural variants, and the gap between sequence statistics and cell-state regulation. Addressing these limits motivates the concrete DNA language models of Chapter 13 (DNABERT, DNABERT-2, Nucleotide Transformer v1/v2, GROVER, GENA-LM, GPN-MSA, and GPN-Star) and the megabase sub-quadratic and hybrid architectures of Chapter 14 (HyenaDNA, Mamba, Caduceus, Evo 1, Evo 2, and NTv3).
 
-Training a genomic foundation model requires substantial resources:
+---
 
-**Data Scale:**
-- Human genome: 3 billion bp
-- Multi-species: 100+ billion bp (including mouse, fly, worm, yeast, bacteria)
-- Metagenomic databases: trillions of bp
-- More diverse data generally improves transfer learning
+## Synthesis of Chapter 12
 
-**Computational Requirements:**
-- Small model on human genome: ~100 GPU-hours (~$500 on cloud)
-- Large model on multi-species data: ~100,000 GPU-hours (~$500,000 on cloud)
-- Pretraining is done once, then model is shared
+- Genomic foundation models pretrain a shared encoder `h(x)` via self-supervised objectives (MLM `L(θ) = −∑ log P_θ(s_i | s_masked)`, CLM, or contrastive loss) on unlabeled DNA corpora, then adapt a lightweight head `g(·)` or adapters across diverse tasks.
+- Pretraining compute varies by orders of magnitude—from ~3.5 hours on 4 A100s (GPN-MSA) and ~14–25 days on 8 RTX 2080 Tis (DNABERT-2 / DNABERT) to 28 days on 128 A100s (NT-2.5B) and >2,000 H100s over months (Evo 2)—making open checkpoints and PEFT essential.
+- Parameter-efficient adaptation (LoRA up to 10,000× fewer trainable parameters; IA³ updating ~0.1% of weights for 1,000× smaller storage `171 MB vs 171 GB` in `<15 min` on 1 GPU) preserves near-full-fine-tuning accuracy, whereas frozen probes recover 95–100% of fine-tuned promoter score yet only 60–88% on splice sites, with intermediate layers outperforming the final layer (Hu et al., 2022; Dalla-Torre et al., 2025; Datta et al., 2026).
+- Zero-shot NT-2.5B-multi reaches 0.80 ClinVar AUROC, 0.73 eQTL, and 0.71 meQTL dot-product scores (and 0.98 whole-genome splicing PR-AUC after fine-tuning), while low-label 1% pretraining gains (+0.25 MCC) concentrate in subword transformers (Dalla-Torre et al., 2025; Vishniakov et al., 2026).
+- Rigorous benchmarks reveal clear boundaries: frozen gLMs match Basset on simple chromatin tracks in BEND (0.85 / 0.74 / 0.92), yet fine-tuned gLMs lag ChromBPNet on DART-Eval counterfactual QTLs (0.389–0.557 versus 0.671–0.738) and random CNNs or random Caduceus-8M can match or exceed pretrained models on specific benchmarks (Marin et al., 2024; Patel et al., 2024; Karpinsky et al., 2026; Vishniakov et al., 2026).
+- Eukaryotic DNA's sparse constraint (~3.3% constrained, ~50% repetitive) creates a harder scaling ceiling than proteins, where ESM-2 (`10.45 → 6.37` perplexity, ESMFold TM 0.83) and ESM3 (CAMEO LDDT 0.880, `esmGFP`) scale smoothly (Benegas et al., 2025; Lin et al., 2023; Hayes et al., 2025).
 
-**Training Time:**
-- Small model: days
-- Large model: weeks to months
-- Requires specialized hardware (GPUs or TPUs)
-
-**Data Preprocessing:**
-- Quality control: remove low-quality sequences
-- Repeat masking: handle repetitive elements
-- Data augmentation: reverse complement, random crops
-- Creating training batches: millions of sequence chunks
-
-### 12.6.3 Evaluation of Foundation Models
-
-How do we know if a foundation model is good? Unlike task-specific models, we can't evaluate on a single task.
-
-**Pretraining Metrics:**
-- Masked nucleotide prediction accuracy
-- Perplexity (how surprised model is by sequences)
-- These measure if model learned to predict sequences, but not if it learned useful features
-
-**Downstream Task Performance:**
-- The real test: does fine-tuning work well?
-- Evaluate on multiple diverse tasks: enhancer prediction, splice site prediction, variant effect prediction, etc.
-- Good foundation model performs well across many tasks
-
-**Probing Tasks:**
-- Design specific tasks to test if model learned particular features
-- Example: can embeddings predict evolutionary conservation?
-- Example: can embeddings cluster sequences by function?
-
-**Data Efficiency:**
-- How many labeled examples needed for fine-tuning?
-- Better foundation models need fewer examples
-- Measure accuracy vs. training set size curves
-
-### 12.6.4 The Scaling Laws of Foundation Models
-
-Research on language models has revealed "scaling laws": predictable relationships between model size, data size, and performance.
-
-**Scaling Laws for Genomics:**
-
-Similar patterns emerge in genomic foundation models:
-
-1. **Larger models → better transfer learning** (but with diminishing returns)
-   - 100M parameters: baseline
-   - 1B parameters: significant improvement
-   - 10B parameters: marginal additional improvement
-
-2. **More diverse data → better generalization**
-   - Training on human genome only: good for human-specific tasks
-   - Adding model organisms: better cross-species transfer
-   - Adding bacteria/archaea: learns more universal genomic principles
-
-3. **Longer training → better, but eventually plateaus**
-   - Optimal training is not "until perfect"—model learns general patterns relatively quickly
-   - Overtraining on pretraining task can reduce transfer ability
-
-**Practical Implications:**
-- For most research labs, using existing pretrained models is more practical than training from scratch
-- Model developers should focus on good data diversity and moderate model sizes
-- Community benefits from a few well-trained foundation models shared widely
-
-## 12.7 Transfer Learning Across Species and Conditions
-
-### 12.7.1 Cross-Species Transfer Learning
-
-One of the most useful applications of genomic foundation models is transferring knowledge across species.
-
-**The Challenge:**
-- You want to predict gene expression in zebrafish
-- But most labeled data exists for human and mouse
-- Can a model trained on mammals help with zebrafish?
-
-**Transfer Learning Approach:**
-
-1. **Pretrain on multi-species data** (human, mouse, zebrafish, fly, etc.)
-   - Model learns sequence patterns conserved across evolution
-   - Learns which patterns are universal vs. species-specific
-
-2. **Fine-tune on target species** with limited data
-   - Model adapts to species-specific patterns
-   - Uses conserved patterns learned during pretraining
-
-**Results from Research:**
-Studies show strong cross-species transfer:
-- Model pretrained on vertebrates, fine-tuned on zebrafish with 500 examples: 75% accuracy
-- Model trained only on zebrafish with 500 examples: 55% accuracy
-- Cross-species pretraining provides +20% accuracy boost
-
-**Why It Works:**
-- Many regulatory mechanisms are conserved (transcription factor binding, splice signals)
-- Model learns these conserved patterns during pretraining
-- Only needs to learn species-specific details during fine-tuning
-
-### 12.7.2 Cross-Tissue and Cross-Condition Transfer
-
-Similar benefits apply within a species across tissues or conditions:
-
-**Example: Tissue-Specific Enhancers**
-- Pretrain on enhancer data from multiple tissues (liver, brain, heart, kidney)
-- Model learns general enhancer characteristics (TF motif clustering, distance from promoters)
-- Fine-tune on new tissue (pancreas) with limited data
-- Works better than training only on pancreas data
-
-**Example: Condition-Specific Expression**
-- Pretrain on gene expression across many conditions (developmental stages, drug treatments, knockouts)
-- Model learns gene regulatory relationships
-- Fine-tune on specific condition (rare disorder) with few samples
-- Can predict expression changes from limited patient data
-
-### 12.7.3 Domain Adaptation: Handling Distribution Shift
-
-A challenge in transfer learning is **domain shift**: when test data differs systematically from training data.
-
-**Examples in Genomics:**
-- Model trained on Europeans applied to African populations (different allele frequencies)
-- Model trained on reference genomes applied to cancer genomes (somatic mutations)
-- Model trained on bulk RNA-seq applied to single-cell RNA-seq (technical differences)
-
-**Approaches to Handle Domain Shift:**
-
-**Domain-Adversarial Training:**
-- Train model to make good predictions while being unable to distinguish source vs. target domain
-- Forces learning domain-invariant features
-
-**Unsupervised Domain Adaptation:**
-- Use unlabeled data from target domain during fine-tuning
-- Helps model adapt to target domain statistics
-
-**Multi-Task Learning:**
-- Train on multiple domains simultaneously
-- Learns features that generalize across domains
-
-**Calibration:**
-- Adjust prediction thresholds based on target domain
-- Simple but often effective
-
-## 12.8 Practical Considerations for Using Foundation Models
-
-### 12.8.1 When to Use Foundation Models
-
-Foundation models aren't always the best choice. Use them when:
-
-**✅ Good Use Cases:**
-- Limited labeled data for your task (< 10,000 examples)
-- New biological context (rare cell type, rare condition, new species)
-- Multiple related tasks (transfer learning amortizes pretraining cost)
-- Need quick results (fine-tuning is faster than training from scratch)
-- Exploratory analysis (zero-shot embeddings for initial screening)
-
-**❌ Less Suitable Cases:**
-- Abundant task-specific data (>100,000 examples)—might not need transfer learning
-- Task very different from anything in pretraining data (transfer may not help)
-- Strict computational constraints (foundation models are large)
-- Need fully interpretable models (complex models harder to interpret)
-
-### 12.8.2 Choosing a Pretrained Model
-
-Many genomic foundation models are now publicly available. How to choose?
-
-**Consider:**
-
-1. **Pretraining Data:**
-   - What species/sequences was model trained on?
-   - Choose model pretrained on data similar to your target
-
-2. **Model Size:**
-   - Larger is usually better but slower
-   - Balance performance vs. computational resources
-
-3. **Context Length:**
-   - Can model process sequences as long as you need?
-   - Longer context needed for long-range regulatory predictions
-
-4. **Task Performance:**
-   - Check published benchmarks on tasks similar to yours
-   - Look for papers evaluating multiple models
-
-5. **Availability and Documentation:**
-   - Is model easy to download and use?
-   - Are there code examples and tutorials?
-
-### 12.8.3 Fine-Tuning Good Practices
-
-To get best results when fine-tuning:
-
-**Data Preparation:**
-- Balance positive and negative examples
-- Use data augmentation (reverse complement for DNA)
-- Split data properly (train/validation/test)
-
-**Hyperparameter Selection:**
-- Lower learning rate than pretraining (typically 10-100x smaller)
-- Smaller batch sizes often work better
-- Monitor validation performance to prevent overfitting
-
-**Regularization:**
-- Use dropout (especially with small datasets)
-- Weight decay (L2 regularization)
-- Early stopping based on validation performance
-
-**Gradual Unfreezing:**
-- Start by only training final layers
-- Gradually unfreeze earlier layers
-- Helps prevent catastrophic forgetting
-
-**Task-Specific Architecture:**
-- Design appropriate output head for your task
-- Classification: softmax layer
-- Regression: linear layer
-- Sequence labeling: per-position predictions
-
-### 12.8.4 Interpreting Foundation Model Predictions
-
-Foundation models are complex and can be hard to interpret. Approaches to understand them:
-
-**Attention Visualization:**
-- Examine which input positions model attends to
-- Reveals which nucleotides influence predictions
-
-**Gradient-Based Methods:**
-- Compute gradient of prediction with respect to input
-- Shows which nucleotides are most important
-
-**In Silico Mutagenesis:**
-- Systematically mutate sequence positions
-- See which mutations change predictions most
-- Reveals functional motifs
-
-**Embedding Analysis:**
-- Project embeddings to 2D (t-SNE, UMAP)
-- Visualize how sequences cluster
-- Helps understand what model learned
-
-**Probing Classifiers:**
-- Train simple classifiers on embeddings
-- Test if embeddings capture specific properties (GC content, conservation, etc.)
-
-## 12.9 Current Limitations and Future Directions
-
-### 12.9.1 Current Limitations
-
-Despite their promise, genomic foundation models face challenges:
-
-**Limited Context Length:**
-- Most models process 1,000-10,000 bp
-- Genomic regulation can span megabases
-- Long-range interactions (enhancer-gene pairs 1Mb apart) are difficult to capture
-
-**Computational Cost:**
-- Large models require significant compute for inference
-- Limits use in resource-constrained settings
-- Processing whole genomes is slow
-
-**Data Bias:**
-- Most training data from well-studied species (human, mouse)
-- Model organisms over-represented
-- Reference genomes may not represent population diversity
-
-**Interpretability:**
-- Complex models are "black boxes"
-- Hard to understand why predictions are made
-- Difficult to extract biological insights
-
-**Generalization to Rare Events:**
-- Pretraining on common sequences
-- May not capture rare but important events (e.g., rare variants, rare cell states)
-
-### 12.9.2 Emerging Solutions
-
-Research is addressing these limitations:
-
-**Longer Context:**
-- New architectures (e.g., Mamba, discussed in Chapter 14) can process 100,000+ bp efficiently
-- Enables modeling long-range regulatory interactions
-
-**Efficient Models:**
-- Distillation: creating smaller models that mimic large ones
-- Quantization: reducing numerical precision
-- Sparse models: only activating relevant parameters
-
-**Diverse Training Data:**
-- Including more species, populations, and conditions
-- Metagenomic data for microbial diversity
-- Ancient DNA for evolutionary perspective
-
-**Interpretable Architectures:**
-- Designing models with interpretable components
-- Attention mechanisms that highlight important regions
-- Modular architectures where each module has clear function
-
-**Active Learning:**
-- Foundation models suggest which experiments to do next
-- Iterative improvement: experiment → update model → new predictions
-- Reduces total experimental cost
-
-### 12.9.3 Future Directions
-
-Exciting developments on the horizon:
-
-**Multi-Modal Foundation Models:**
-- Integrate DNA sequence with other data types
-- Sequence + chromatin accessibility + 3D structure + expression
-- Integrated understanding of genome function
-
-**Foundation Models for Protein Sequences:**
-- Already successful (e.g., ESM, ProteinBERT)
-- Predict structure, function, interactions from sequence
-- Chapter 15 will explore single-cell RNA-seq foundation models
-
-**Genome-Scale Simulations:**
-- Foundation models as "genome simulators"
-- Predict phenotype from genotype
-- Test hypotheses in silico before experiments
-
-**Personalized Genomics:**
-- Foundation models adapted to individual genomes
-- Predict disease risk, drug response for specific patients
-- Precision medicine applications
-
-**Automated Scientific Discovery:**
-- Foundation models generate hypotheses
-- Design experiments to test hypotheses
-- Close the loop between computation and experimentation
-
-## Summary
-
-**Main Points:**
-
-- **Foundation models** are large-scale models pretrained on broad data that can be adapted to many downstream tasks, addressing the challenge of limited labeled data in genomics
-
-- **Transfer learning** enables applying knowledge from one task to another, dramatically reducing the labeled data requirement from tens of thousands to hundreds of examples
-
-- **Self-supervised learning** trains models on unlabeled genomic sequences using objectives like masked nucleotide prediction, learning genomic grammar without experimental data
-
-- **Pretraining and fine-tuning** is a two-stage approach: first learn general genomic patterns from massive unlabeled data, then adapt to specific tasks with small labeled datasets
-
-- **Zero-shot and few-shot learning** extend foundation models to scenarios with minimal or no labeled data, using learned embeddings for prediction without task-specific training
-
-- **Cross-species and cross-condition transfer** allows knowledge learned in one biological context (e.g., human liver) to improve predictions in another (e.g., mouse pancreas) by using conserved genomic principles
-
-- Foundation models work because genomic sequences have shared structure—transcription factor motifs, regulatory grammar, evolutionary conservation—that transfers across contexts and tasks
+---
 
 <details>
 <summary><strong>📖 Key Terms</strong></summary>
 
 | Term | Definition |
-|------|-----------|
-| **Domain adaptation** | Adjusting a model to perform well on a new domain (e.g., different species or tissue) that differs from the training domain |
-| **Embedding** | Vector representation of a sequence produced by a neural network, encoding its properties in continuous space |
-| **Feature extraction** | Using a pretrained model's learned representations without updating its parameters, only training task-specific output layers |
-| **Few-shot learning** | Learning to perform a task with very limited labeled examples (typically 5-100), using pretrained knowledge |
-| **Fine-tuning** | Adapting a pretrained model to a specific task by training on task-specific labeled data with small learning rate adjustments |
-| **Foundation model** | Large-scale model trained on broad data that can be adapted to many downstream tasks through transfer learning |
-| **Masked language modeling (MLM)** | Self-supervised learning objective where random tokens are masked and the model learns to predict them from context |
-| **One-shot learning** | Extreme case of few-shot learning where only a single example is available for a new task |
-| **Pretraining** | Initial training phase where a model learns general patterns from large-scale unlabeled data before being adapted to specific tasks |
-| **Self-supervised learning** | Learning from unlabeled data by creating training signals from the data itself (e.g., predicting masked parts) |
-| **Transfer learning** | Applying knowledge learned from one task or domain to improve performance on a different but related task |
-| **Zero-shot learning** | Performing a task without any task-specific training examples, relying only on pretrained knowledge and embeddings |
+|---|---|
+| BEND | Seven-task human DNA language model benchmark (512 bp–100 kb) evaluating frozen embeddings with a 2-layer CNN head against supervised baselines (Marin et al., 2024). |
+| DART-Eval | Five-task regulatory DNA language model benchmark over 2.3M ENCODE cCREs and 1,443 HOCOMOCO motifs exposing counterfactual QTL gaps relative to ChromBPNet (Patel et al., 2024). |
+| Domain shift | Systematic distributional mismatch between pretraining data and target evaluation sequences (e.g., ancestry differences, somatic cancer genomes, or unseen species). |
+| ESM-2 / ESM3 | Self-supervised protein language models (8M–15B UniRef50 in ESM-2; 1.4B–98B multimodal sequence–structure–function in ESM3) illustrating dense evolutionary scaling. |
+| Few-shot learning | Adapting a pretrained model to a new genomic task using only 5–100 labeled examples via regularized tuning, embedding similarity, or prompting. |
+| Foundation model | Large-scale model pretrained via self-supervision on broad unlabeled data and adaptable across diverse downstream tasks. |
+| Frozen probing | Evaluating or deploying a pretrained backbone with all weights locked, training only a lightweight linear, MLP, or shallow CNN readout head. |
+| GUE (Genome Understanding Evaluation) | Standardized 28-dataset, 7-task genomic benchmark (70–1,000 bp; GUE+ to 10 kb) for comparing DNA foundation models (Zhou et al., 2024). |
+| IA³ | Parameter-efficient adaptation scaling internal attention and feedforward activations (~0.1% parameters, 1,000× smaller checkpoint storage across 18 NT tasks). |
+| LoRA (Low-Rank Adaptation) | Parameter-efficient fine-tuning adding trainable low-rank matrices `B × A` alongside frozen weights `W_0` with zero added inference latency (Hu et al., 2022). |
+| Masked language modeling (MLM) | Self-supervised objective minimizing cross-entropy loss on randomly hidden tokens predicted from bidirectional sequence context. |
+| Zero-shot learning | Scoring variants or sequences directly from pretrained likelihood ratios or embeddings without task-specific labeled fine-tuning. |
 
 </details>
 
-## Conceptual Questions
+---
 
-1. Explain why a genomic foundation model pretrained on human sequences might help predict enhancers in mouse liver, even though it never saw mouse liver ChIP-seq data during pretraining. What genomic features transfer across this species and tissue boundary?
+## Conceptual questions
 
-2. A researcher has RNA-seq data from only 20 patients with a rare neurological disorder. Should they train a deep learning model from scratch or use a pretrained foundation model? Explain your reasoning considering both accuracy and the biology of rare disorders.
+1. Explain why frozen probing recovers 95–100% of fine-tuned performance on promoter classification across four genomic foundation models yet drops to 60–88% on splice-site classification (Datta et al., 2026), and explain why intermediate transformer layers outperform the final layer in probing experiments.
 
-3. Masked language modeling requires a model to predict hidden nucleotides from context. How does this self-supervised task force the model to learn about biologically relevant features like transcription factor binding motifs or splice sites, even though these features are never explicitly labeled during training?
+2. A clinical laboratory has ATAC-seq peaks from only 30 patients with a rare neurodevelopmental syndrome. Compare full fine-tuning, frozen probing, LoRA/IA³, and training a CNN from scratch across overfitting risk, checkpoint storage, and expected accuracy.
 
-4. Compare the computational costs of: (a) training a task-specific model from scratch for 10 different genomic prediction tasks, versus (b) pretraining one foundation model then fine-tuning it for the same 10 tasks. When would each approach be more efficient?
+3. In Karpinsky et al. (2026), removing pretraining caused DNABERT-2 to drop by 20.91 points on GUE (66.88 to 45.97) while ConvNova remained unchanged (61.08 versus 61.30), and in Vishniakov et al. (2026) random Caduceus-8M outperformed pretrained Caduceus by 0.114 MCC. Explain what architectural and tokenization factors produce this divergence.
 
-5. Zero-shot learning allows making predictions without any task-specific training data by using sequence embeddings. Describe a biological scenario where zero-shot predictions would be particularly valuable, and explain what limitations you would expect compared to fine-tuned predictions.
+4. Contrast zero-shot log-likelihood ratio scoring in a bidirectional masked language model versus an autoregressive causal language model. Why can a single-mask MLM pass score single-nucleotide substitutions cleanly while failing on insertions and deletions?
 
-6. Explain why longer context length (the number of nucleotides a model can process at once) is particularly important for foundation models in genomics, compared to foundation models in natural language processing.
+5. Explain the biological difference between protein sequences (where ESM-2 and ESM3 scale smoothly across billions of parameters) and eukaryotic genomic DNA (~3.3% constrained, ~50% repetitive; Benegas et al., 2025). Why does this difference also distinguish AlphaFold2's supervised geometric training from pure self-supervised pretraining?
 
-7. A foundation model trained only on reference human genome sequences might perform poorly when applied to cancer genomes with many somatic mutations. This is called "domain shift." Suggest two approaches to address this problem while still using the pretrained model.
-
-8. Some researchers argue that foundation models are "black boxes" that provide predictions without biological insight, while others claim they can reveal biological principles. Evaluate both perspectives using specific examples of what we can and cannot learn from foundation model embeddings.
+6. BEND showed that frozen DNA language models match Basset on chromatin accessibility (AUROC 0.85) and histone marks (0.74 versus 0.72), whereas DART-Eval showed fine-tuned DNA language models trailing ChromBPNet sharply on counterfactual caQTLs (0.389–0.471 versus 0.671) and dsQTLs (0.358–0.557 versus 0.738). Account for why matching global chromatin classification does not guarantee accurate allele-specific variant scoring.
 
 ---
 
+## Discussion questions
 
-## Discussion Questions
+1. Most early human genomic foundation models relied heavily on GRCh38/hg19 and predominantly European cohorts. Discuss how ancestry-driven domain shift could bias regulatory variant prioritization in underrepresented populations and propose concrete dataset and calibration remedies.
 
-1. **Ethical Considerations in Population Genomics:** Most genomic foundation models are pretrained predominantly on European ancestry genomes. Discuss how this could lead to performance disparities when models are applied to individuals of other ancestries. What steps should researchers take to address this bias, and what are the broader equity implications?
+2. Pretraining a frontier multi-species DNA model can consume tens of thousands to millions of GPU-hours (costing USD 500,000 or more in cloud compute), whereas fine-tuning a shared checkpoint or training a targeted CNN costs roughly USD 1,000 or less. From a scientific ecosystem perspective, when should public research funding prioritize shared foundation pretraining versus targeted experimental assays and lightweight task-specific models?
 
-2. **The Cost-Benefit of Foundation Models:** Pretraining a large genomic foundation model might cost $500,000 in computational resources, while task-specific models for individual labs cost ~$1,000 each. From a scientific community perspective, when does it make sense to invest in foundation models versus encouraging labs to train task-specific models? Consider issues of access, reproducibility, and innovation.
+3. Several recent audits (Tang et al., 2025; Liang et al., 2026; Vishniakov et al., 2026) report that simple supervised CNNs or ResNets rival or outperform genomic foundation models on a majority of benchmarks when abundant labels exist. Debate what benchmark design standards should be required before claiming a new genomic foundation model advances biological modeling.
 
-3. **Interpretability vs. Performance:** Foundation models often provide better predictions than simpler, more interpretable models (like position weight matrices for motifs). In what biological contexts is it acceptable to use "black box" predictions, and when is mechanistic interpretability essential? Give specific examples.
+4. Genomic sequences can uniquely identify human research participants. Evaluate whether large foundation models pretrained on population-scale whole-genome cohorts risk memorizing private haplotypes or rare variants, and discuss technical and governance safeguards needed before open-weight release.
 
-4. **Data Privacy and Sensitive Information:** Genomic data is highly sensitive and can identify individuals. If foundation models are trained on genomic databases, could they inadvertently memorize and reveal information about individuals in the training data? What safeguards should be implemented?
-
-5. **Generalization to Truly Novel Biology:** Foundation models excel at transferring knowledge to scenarios similar to their training data. However, what about truly novel biology—undiscovered regulatory mechanisms, synthetic genomes, or organisms from extreme environments? Discuss the limitations of transfer learning for genuinely new biological phenomena and how these might be addressed.
-
-## Further Reading
-
-### Foundational Papers
-
-1. **Bommasani, R., et al. (2021).** "On the Opportunities and Risks of Foundation Models." *arXiv:2108.07258.*  
-   - Broad overview of the foundation model concept across AI domains
-   - Essential reading for understanding the major shift
-   - [https://arxiv.org/abs/2108.07258](https://arxiv.org/abs/2108.07258)
-
-2. **Devlin, J., et al. (2019).** "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding." *NAACL.*  
-   - Original BERT paper introducing masked language modeling
-   - Foundation for many genomic language models
-   - [https://arxiv.org/abs/1810.04805](https://arxiv.org/abs/1810.04805)
-
-3. **Pan, S. J., & Yang, Q. (2010).** "A Survey on Transfer Learning." *IEEE Transactions on Knowledge and Data Engineering, 22*(10), 1345-1359.  
-   - Classic thorough survey of transfer learning approaches
-   - Theoretical foundations applicable to genomics
-
-### Recent Reviews
-
-1. **Dalla-Torre, H., et al. (2023).** "The Nucleotide Transformer: Building and Evaluating Robust Foundation Models for Human Genomics." *bioRxiv.*  
-   - State-of-the-art genomic foundation model
-   - Thorough evaluation across multiple tasks
-   - [https://www.biorxiv.org/content/10.1101/2023.01.12.523679](https://www.biorxiv.org/content/10.1101/2023.01.12.523679)
-
-2. **Jumper, J., et al. (2021).** "Highly accurate protein structure prediction with AlphaFold." *Nature, 596*, 583-589.  
-   - AlphaFold as protein structure foundation model
-   - Demonstrates value of transfer learning in structural biology
-   - Pretrained on multiple sequence alignments, not just structures
-
-3. **Nguyen, E., et al. (2023).** "HyenaDNA: Long-Range Genomic Sequence Modeling at Single Nucleotide Resolution." *arXiv:2306.15794.*  
-   - Addresses long-context challenge in genomic foundation models
-   - Will be covered in detail in Chapter 14
-
-### Online Resources
-
-- **Hugging Face Genomics Models:** [https://huggingface.co/models?other=genomics](https://huggingface.co/models?other=genomics)  
-  Repository of pretrained genomic models including DNABERT, Nucleotide Transformer
-
-- **Papers with Code - Transfer Learning in Genomics:** [https://paperswithcode.com/task/transfer-learning](https://paperswithcode.com/task/transfer-learning)  
-  Benchmarks and leaderboards for transfer learning methods
-
-- **Awesome Genomic Language Models:** [https://github.com/topics/genomic-language-models](https://github.com/topics/genomic-language-models)  
-  Community-curated list of genomic foundation models and resources
-
-### Textbook References
-
-- **Goodfellow, I., Bengio, Y., & Courville, A. (2016).** *Deep Learning.* MIT Press.  
-  Chapter 15 on representation learning provides theoretical foundations for why transfer learning works
-
-- **Weiss, K., Khoshgoftaar, T. M., & Wang, D. (2016).** "A survey of transfer learning." *Journal of Big Data, 3*(1), 1-40.  
-  Thorough technical survey of transfer learning methods
-
-## What's Next?
-
-You've now learned the conceptual foundations of genomic foundation models—what they are, why they work, and how they're changing genomics research. Foundation models address the fundamental challenge of data scarcity by learning general genomic principles from massive unlabeled data, then transferring that knowledge to specific tasks with minimal labeled examples.
-
-In the next three chapters, we'll examine specific genomic foundation models in detail:
-
-**Chapter 13: DNA Language Models** will cover the first generation of genomic foundation models based on BERT-style architectures:
-- DNABERT: Applying BERT's masked language modeling to k-mer sequences
-- DNABERT-2: Improved tokenization and longer context
-- LOGO: Combining sequence and structure information
-- Nucleotide Transformer: Scaling to billions of parameters
-- GROVER: Multi-task pretraining on diverse genomic tasks
-
-**Chapter 14: Next-Generation DNA Models** will explore newer architectures that address current limitations:
-- HyenaDNA: Processing sequences up to 1 million bp
-- Mamba: Efficient long-context modeling with state-space models
-- Caduceus: Bidirectional Mamba for genomics
-- Hybrid architectures combining multiple approaches
-
-**Chapter 15: Introduction to Single-Cell Omics** will shift from DNA sequences to gene expression, preparing for:
-- **Chapter 16: Single-Cell Foundation Models** covering models like Geneformer and scGPT
-
-Before proceeding, make sure you're comfortable with:
-- [ ] The concept of transfer learning and why pretrained knowledge helps with limited data
-- [ ] How self-supervised learning (masked language modeling) works for DNA sequences
-- [ ] The difference between pretraining and fine-tuning
-- [ ] What zero-shot and few-shot learning mean
-- [ ] When to use foundation models versus task-specific models
-- [ ] How to evaluate whether a foundation model is effective
-
-If any of these concepts are unclear, review the relevant sections in this chapter. The specific models in Chapters 13-14 all build on these foundational concepts, so understanding them now will make the next chapters much easier to follow.
-
-Ready to look at specific DNA language models? Let's explore how BERT-style transformers have been adapted for genomic sequences in Chapter 13!
+5. Cross-species evaluations show strong transfer from human to mammals (~0.95 F1 in GENA-LM) and measurable degradation in zebrafish (~0.85) and invertebrates (~0.70). Discuss how foundation models should be evaluated when applied to genuinely novel regulatory mechanisms, synthetic DNA constructs, or non-model extremophiles lacking reference annotations.
 
 ---
 
-**Chapter 12 Complete**  
-*Next: Chapter 13 - DNA Language Models*
+## Further reading
+
+- Almeida, B. P. de, et al. (2025). SegmentNT: annotating the genome at single-nucleotide resolution with DNA foundation models. *Nature Methods*. https://doi.org/10.1038/s41592-025-02700-8
+- Aspidova, A., et al. (2026). ModernGENA: modernizing encoder-only genomic language models across vertebrate genomes. *Preprint*.
+- Benegas, G., Ye, C., Albors, C., Li, J. C., & Song, Y. S. (2025). Genomic language models: opportunities and challenges. *Trends in Genetics*, 41(4), 286–302. https://doi.org/10.1016/j.tig.2024.11.013
+- Bommasani, R., et al. (2021). On the opportunities and risks of foundation models. *arXiv:2108.07258*. https://arxiv.org/abs/2108.07258
+- Brixi, G., et al. (2026). Genome modelling and design across all domains of life with Evo 2. *Nature*. https://doi.org/10.1038/s41586-026-10176-5
+- Dalla-Torre, H., Gonzalez, L., Mendoza-Revilla, J., Lopez Carranza, N., Grzywaczewski, A. H., Oteri, F., Dallago, C., Trop, E., de Almeida, B. P., Sirelkhatim, H., Richard, G., Skwark, M., Beguir, K., Lopez, M., & Pierrot, T. (2025). Nucleotide Transformer: building and evaluating robust foundation models for human genomics. *Nature Methods*, 22, 287–297. https://doi.org/10.1038/s41592-024-02523-z
+- Datta, S., et al. (2026). Frozen but not always accessible: probing versus fine-tuning in genomic foundation models. *Preprint*.
+- Fishman, V., Kuratov, Y., Petrov, M., Shmelev, A., Shepelin, D., Chekanov, N., Kardymon, O., & Burtsev, M. (2024). GENA-LM: a family of open-source foundational DNA language models for long sequences. *Nucleic Acids Research*, 53(2), gkae1310. https://doi.org/10.1093/nar/gkae1310
+- Grešová, K., Martinek, V., Čechák, D., Šimeček, P., & Alexiou, P. (2023). Genomic Benchmarks: a collection of datasets for genomic sequence classification. *BMC Genomic Data*, 24, 25. https://doi.org/10.1186/s12863-023-01123-8
+- Hayes, T., et al. (2025). Simulating 500 million years of evolution with a language model. *Science*, 387(6736), 850–858. https://doi.org/10.1126/science.ads0018
+- Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., & Chen, W. (2022). LoRA: Low-Rank Adaptation of large language models. *International Conference on Learning Representations (ICLR)*. https://arxiv.org/abs/2106.09685
+- Ji, Y., Zhou, Z., Liu, H., & Davuluri, R. V. (2021). DNABERT: pre-trained Bidirectional Encoder Representations from Transformers model for DNA-language in genome. *Bioinformatics*, 37(15), 2112–2120. https://doi.org/10.1093/bioinformatics/btab083
+- Jumper, J., et al. (2021). Highly accurate protein structure prediction with AlphaFold. *Nature*, 596, 583–589. https://doi.org/10.1038/s41586-021-03819-2
+- Kao, C.-H., et al. (2024). Advancing DNA language models: the Genomics Long-Range Benchmark. *Preprint*.
+- Karollus, A., Hingerl, J., Gankin, D., Grosshauser, M., Klemon, K., & Gagneur, J. (2024). Species-aware DNA language models capture regulatory elements and their evolution. *Genome Biology*, 25, 83. https://doi.org/10.1186/s13059-024-03221-x
+- Karpinsky, A., et al. (2026). Pretraining versus random initialization across genomic foundation model architectures. *Preprint*.
+- Liang, Y., et al. (2026). LingoDNABench: evaluating genomic language models against non-gLM baselines. *Preprint*.
+- Lin, Z., et al. (2023). Evolutionary-scale prediction of atomic-level protein structure with a language model. *Science*, 379(6637), 1123–1130. https://doi.org/10.1126/science.ade2574
+- Marin, F. I., Teufel, F., Horlacher, M., Madsen, D., Pultz, D., Winther, O., & Boomsma, W. (2024). BEND: Benchmarking DNA language models on biologically meaningful tasks. *International Conference on Learning Representations (ICLR)*. https://arxiv.org/abs/2311.12570
+- Nguyen, E., Poli, M., Faizi, M., Thomas, A., Birch-Sykes, C., Wornow, M., Patel, A., Rabideau, C., Massaroli, S., Bengio, Y., Ermon, S., Baccus, S. A., & Ré, C. (2023). HyenaDNA: long-range genomic sequence modeling at single nucleotide resolution. *Advances in Neural Information Processing Systems*, 36. https://arxiv.org/abs/2306.15794
+- Patel, A., et al. (2024). DART-Eval: a comprehensive DNA language model evaluation benchmark on regulatory DNA. *Advances in Neural Information Processing Systems*, 37.
+- Tang, Z., Somia, N., Yu, Y., & Koo, P. K. (2025). Evaluating the representational power of pre-trained DNA language models for regulatory genomics. *Genome Biology*.
+- Vishniakov, K., et al. (2026). Systematic evaluation of pretraining benefits across genomic language models and tasks. *Preprint*.
+- Zhou, Z., Ji, Y., Li, W., Dutta, P., Davuluri, R., & Liu, H. (2024). DNABERT-2: efficient foundation model and benchmark for multi-species genome. *International Conference on Learning Representations (ICLR)*. https://arxiv.org/abs/2306.15006

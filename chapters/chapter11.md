@@ -2,72 +2,39 @@
 
 **[Interactive: Chapter 11](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter11.html)**
 
-Thirty million. That's the number of biomedical research articles indexed in PubMed. If you read one paper per hour, eight hours a day, five days a week, it would take you over 14,000 years to read them all. And while you're reading, another 3,000 papers are published every single day. No human can keep up. The knowledge exists — it's just distributed across a library so vast that no individual scientist can ever walk its full length.
+PubMed indexed 41,682,357 biomedical abstracts and PubMed Central (PMC) held 5,425,084 Open Access full-text articles by February 2025, expanding every day faster than any specialist can read (Wang et al., 2026). Parallel repositories store functional descriptions for more than 200 million protein sequences in UniProt—exceeding 250 million sequences in training corpora for protein language models—alongside millions of unstructured clinical notes recording patient symptoms, imaging findings, and treatment outcomes (Simon et al., 2024). Connecting a disease-associated genetic variant to its cellular mechanism requires synthesizing evidence scattered across variant registries, clinical case reports, and mechanistic papers written in synonym-rich natural language. Exact keyword matching breaks down at every step of that chain because a single gene or allele takes many textual forms: *APOE* ε4, `rs429358`, and `Cys130Arg` denote the same variant, while *BRCA1*, breast cancer 1, and RING finger protein 53 denote the same locus. Simple string queries also miss paraphrase relations such as "upregulated" versus "increased expression" or "T cell activation" versus "lymphocyte stimulation," leaving curated databases incomplete relative to the published literature. Language models address this bottleneck by learning statistical structure directly from large text corpora, encoding synonymy, entity boundaries, and relational context into numerical vectors. Modern encoders read entire abstracts and clinical records in parallel, linking mentions of genes, variants, drugs, and phenotypes even when surface wording varies across journals. Understanding how embeddings, subword tokenizers, self-attention, and domain pretraining operate on biomedical text establishes the sequence-modeling foundation extended directly to DNA sequences across Chapters 12 through 14.
 
-But what if a computer could read all 30 million papers and actually *understand* them — not just search for keywords, but comprehend that "APOE ε4," "rs429358," and "the Cys130Arg variant" all refer to the same thing? That "upregulated" and "overexpressed" mean the same phenomenon? That a sentence about TP53 in a breast cancer paper is relevant to a lung cancer study? This is precisely the gap between keyword search engines and language models. One matches strings. The other understands meaning.
+---
 
-The challenge isn't unique to literature. UniProt holds functional annotations for over 200 million protein sequences written in natural language. Clinical databases store millions of patient records with textual descriptions of symptoms, treatments, and outcomes. Connecting a GWAS hit to its biological mechanism means linking variant databases to clinical literature to mechanistic papers — all written in the messy, synonym-rich, context-dependent language that humans use. Traditional keyword search fails at every step of that chain.
-
-This is what language models do: they learn the statistical structure of language well enough to understand it — synonyms, entity types, relational context, and all. Before we can apply these ideas to DNA sequences in the chapters ahead, we need to understand how they work on human language first. That understanding will make the leap to genomics feel not like a leap at all, but like an obvious next step.
-
-## The Biological Challenge
-
-Biological research generates not just experimental data, but enormous amounts of text. The PubMed database contains over 35 million biomedical abstracts, with approximately 4,000 new papers added every day. The UniProt protein database has detailed functional annotations for over 200 million protein sequences. Clinical databases store millions of patient records with textual descriptions of symptoms, treatments, and outcomes.
-
-A single researcher studying a gene family might need to review thousands of papers. Annotating the function of newly discovered genes requires reading hundreds of studies. Understanding drug-gene interactions means parsing clinical trial reports, case studies, and mechanism descriptions. Connecting genotype to phenotype requires linking variant databases (with text descriptions) to clinical literature.
-
-Traditional keyword search isn't enough. Searching for "BRCA1" won't find papers that only mention "breast cancer 1" or "RING finger protein 53." Simple text matching can't understand that "increased expression" and "upregulated" mean the same thing, or that "T cell activation" and "lymphocyte stimulation" might be related concepts.
-
-We need computers that can read biological text the way biologists do—understanding synonyms, recognizing entities (genes, proteins, disorders), extracting relationships, and making inferences. The volume of text is too large for humans to process manually, but the information within is too valuable to ignore.
-
-This is where natural language processing (NLP) and language models become essential tools. Before we can understand how language models work on DNA sequences (Chapters 12-13), we first need to understand how they work on human language.
-
-## Learning Objectives
+## Learning objectives
 
 After completing this chapter, you will be able to:
 
-- [ ] Explain why biological text analysis requires more than simple keyword matching
-- [ ] Describe how words are converted into numerical representations (embeddings) that computers can process
-- [ ] Understand the concept of semantic similarity and how it applies to biological terms
-- [ ] Explain the attention mechanism and why it's essential for understanding context in text
-- [ ] Describe the transformer architecture and how it processes sequences
-- [ ] Apply pre-trained language models to extract biological entities and relationships from text
-- [ ] Recognize the parallels between processing text and processing DNA sequences
+- Explain why biomedical literature mining requires contextual semantic representations beyond exact keyword search.
+- Describe how static word embeddings, subword tokenizers (WordPiece and BPE), and contextualized vectors map biological terms into continuous numerical spaces.
+- Compute cosine similarity and scaled dot-product self-attention, and explain why attention weights provide hypothesis-generating diagnostics without constituting causal explanations.
+- Compare encoder-only, decoder-only, and encoder–decoder transformer architectures alongside modern design upgrades (RoPE, ALiBi, FlashAttention, Pre-Norm SwiGLU/GeGLU) and empirical compute-optimal scaling laws.
+- Contrast continual domain pretraining (BioBERT) against from-scratch biomedical pretraining with domain vocabularies (SciBERT and PubMedBERT) on biomedical NLP benchmarks.
+- Evaluate named entity recognition, relationship extraction, literature-scale variant mining (PubMind), and clinical note processing alongside empirical hallucination and omission audits (CREOLA).
+- Trace the structural parallels and divergences between natural-language sequence modeling and DNA sequence modeling in Chapters 12 through 14.
 
-## 11.1 From Text to Numbers: The Challenge of Language
+---
 
-Computers work with numbers, not words. When you type "gene expression," your computer stores this as a sequence of numbers (character codes), but these numbers don't capture any meaning. The number for 'g' has no relationship to the number for 'e', and the word "gene" has no mathematical relationship to related words like "genetic" or "genomic."
+## 11.1 Numerical representation of biomedical text
 
-To apply machine learning to text, we need to convert words into numerical representations that preserve meaning. This is harder than it sounds.
+### 11.1.1 Limits of integer encoding and subword tokenization
 
-### 11.1.1 Why Simple Encoding Fails
+Digital computers store character strings as arbitrary code points that carry no semantic geometry: the character encoding of `g` bears no mathematical relation to `e`, and the word `gene` shares no numerical proximity with `genetic` or `genomic`. Assigning each vocabulary word a discrete integer identifier—such as `gene = 1`, `protein = 2`, and `umbrella = 5000`—or expanding words into sparse one-hot vectors leaves every pair of distinct terms equidistant, erasing the biological proximity between `gene` and `protein`. Fixed whole-word vocabularies also fail on open-ended biomedical nomenclature whenever a newly coined symbol, drug name, or mutation identifier such as `CRISPR` or `rs429358` falls outside the predefined lookup table. Modern language models overcome out-of-vocabulary failure through subword tokenization algorithms—chiefly Byte Pair Encoding (BPE) and WordPiece—that segment rare strings into recurring subword units while retaining frequent words intact. In the original transformer machine-translation experiments, shared subword vocabularies of 37,000 BPE merge tokens for English–German and 32,000 WordPiece tokens for English–French balanced vocabulary compactness against sequence length (Vaswani et al., 2017). Matching that subword vocabulary to the target domain matters acutely in biomedicine because general-domain English tokenizers shatter technical terms into meaningless fragments. General BERT's WordPiece vocabulary splits `naloxone` into 4 pieces and `acetyltransferase` into 7 pieces, inflating tokenized sequence length and diluting contextual signal across unrelated morphemes (Gu et al., 2021). Constructing a domain-specific WordPiece vocabulary directly on PubMed text keeps both `naloxone` and `acetyltransferase` as single whole tokens and compresses mean sequence length across biomedical benchmarks, reducing BC5-chem inputs from 35.9 to 28.0 pieces, ChemProt from 75.4 to 55.5 pieces, DDI from 106.0 to 75.9 pieces, and BioASQ passages from 702.4 to 541.4 pieces (Gu et al., 2021). The same trade-off between fixed units and data-driven subword compression reappears directly when tokenizing DNA into single bases, k-mers, or BPE tokens in Chapter 13.
 
-The simplest approach is to assign each word a unique number: "gene" = 1, "protein" = 2, "expression" = 3, and so on.
+### 11.1.2 Word embeddings and the distributional hypothesis
 
-But this creates a problem. In this encoding, the "distance" between "gene" (1) and "protein" (2) is the same as the distance between "gene" (1) and "umbrella" (let's say, 5000). The numbers don't capture that "gene" and "protein" are related biological concepts, while "gene" and "umbrella" are unrelated.
-
-Worse, simple encoding can't handle new words. If your encoding has 10,000 words and you encounter "CRISPR" (word #10,001), your model doesn't know what to do with it.
-
-### 11.1.2 Word Embeddings: Capturing Meaning
-
-The solution came from a simple idea: **words that appear in similar contexts probably have similar meanings**. This is called the distributional hypothesis.
-
-Consider these sentences from biology papers:
-- "We measured *insulin* levels in blood samples"
-- "We measured *glucose* levels in blood samples"
-- "We measured *glucagon* levels in blood samples"
-
-The words "insulin," "glucose," and "glucagon" appear in similar contexts. They're all things you measure in blood. This suggests they're related concepts—and indeed they are, all being molecules involved in glucose metabolism.
-
-A word embedding is a vector (a list of numbers) that represents a word. Instead of representing "insulin" as a single number, we represent it as a vector of perhaps 300 numbers:
+Continuous word embeddings resolve the geometry failure of discrete encodings by operationalizing the distributional hypothesis: words that appear in similar textual contexts tend to share related meanings. In biomedical prose, sentences such as "We measured *insulin* levels in blood samples," "We measured *glucose* levels in blood samples," and "We measured *glucagon* levels in blood samples" place all three metabolic molecules in virtually identical grammatical slots. Training a neural model over millions of such sentences maps every word to a dense vector—typically 100 to 300 real numbers in static embedding models—so that tokens sharing contextual distributions converge to nearby coordinates in vector space. Vectors for `insulin` and `glucose` therefore sit close together with a small angular distance, whereas an unrelated noun such as `umbrella` lands in a distant region of the space. Dense embedding spaces also encode linear relational offsets across recurring domain analogies. Beyond the classic general-language relation `king − man + woman ≈ queen`, biomedical corpora induce parallel domain regularities such as `BRCA1 − breast + ovary ≈ BRCA2` and `insulin − pancreas + liver ≈ glucose` because papers discussing hereditary ovarian cancer or hepatic glucose metabolism mirror the syntactic contexts of breast cancer and pancreatic studies. Static embeddings thus compress corpus-wide co-occurrence patterns into reusable numerical features without manual ontology engineering. At the same time, assigning each vocabulary string a single fixed coordinate creates an immediate ceiling whenever one term carries multiple distinct meanings across disciplines.
 
 ```
-insulin → [0.2, -0.5, 0.8, 0.1, ..., 0.3]  (300 numbers total)
-glucose → [0.3, -0.4, 0.7, 0.2, ..., 0.4]
-umbrella → [-0.8, 0.9, -0.2, 0.6, ..., -0.5]
+insulin  → [ 0.2, -0.5,  0.8,  0.1, ...,  0.3]  (300 dimensions)
+glucose  → [ 0.3, -0.4,  0.7,  0.2, ...,  0.4]
+umbrella → [-0.8,  0.9, -0.2,  0.6, ..., -0.5]
 ```
-
-These embeddings are learned from large text corpora so that words appearing in similar contexts get similar vectors. The mathematical distance between the "insulin" vector and "glucose" vector is small (they're similar), while the distance between "insulin" and "umbrella" is large.
 
 <iframe src="../assets/animations/word-vectors.html" title="Animation of words finding their places in vector space as sentences are read" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
 
@@ -77,107 +44,21 @@ These embeddings are learned from large text corpora so that words appearing in 
 
 *Nine words learn their vectors from nine sentences. Each time a sentence is read, one word moves toward the words around it, and words that fit the same sentences end up close together. The positions come from actually training a small two-dimensional embedding on these sentences; real embeddings use hundreds of dimensions and millions of sentences. Yellow marks the part being read.*
 
-Think of word embeddings like how biologists break sequences into codons (3-letter words)—the model learns meaningful "words" from the sequence, grouping together elements that appear in similar functional contexts.
-
-### 11.1.3 Semantic Relationships in Vector Space
-
-Word embeddings capture more than just similarity—they capture relationships. One famous example is the vector arithmetic:
-
-```
-king - man + woman ≈ queen
-```
-
-In biology, embeddings learn similar relationships:
-```
-BRCA1 - breast + ovary ≈ BRCA2
-insulin - pancreas + liver ≈ glucose
-```
-
-This isn't magic—it's a consequence of how these words are used in text. Papers discussing BRCA1 and breast tissue often have parallel structures to papers discussing BRCA2 and ovarian tissue.
-
 > **[Optional: The Math]**
 >
-> **Vector Similarity**
+> *Cosine similarity between word vectors*
 >
-> How do we measure if two word vectors are similar? The most common metric is cosine similarity.
+> Geometric proximity between two embedding vectors *a* and *b* is commonly measured by cosine similarity, which computes the normalized inner product independent of vector magnitude:
 >
-> Given two vectors **a** and **b**, cosine similarity is:
+> `cosine_similarity(a, b) = (a · b) / (||a|| × ||b||)`
 >
-> ```
-> cosine_similarity(a, b) = (a · b) / (||a|| × ||b||)
-> ```
->
-> Where:
-> - a · b is the dot product (multiply corresponding elements and sum)
-> - ||a|| is the magnitude (length) of vector a
-> - Result ranges from -1 (opposite) to 1 (identical)
->
-> Example with simple 3D vectors:
-> ```
-> insulin = [0.8, 0.3, 0.1]
-> glucose = [0.7, 0.4, 0.2]
->
-> Dot product = 0.8×0.7 + 0.3×0.4 + 0.1×0.2 = 0.56 + 0.12 + 0.02 = 0.70
-> Magnitude of insulin = √(0.8² + 0.3² + 0.1²) = 0.854
-> Magnitude of glucose = √(0.7² + 0.4² + 0.2²) = 0.824
->
-> Cosine similarity = 0.70 / (0.854 × 0.824) = 0.995
-> ```
->
-> A value near 1.0 indicates these vectors are very similar—exactly what we expect for related metabolic molecules.
+> Here `a · b` is the element-wise dot product summed across coordinates, `||a|| = √(∑ a_i²)` is the Euclidean norm of vector *a*, and the score spans `−1` (opposite direction) to `+1` (identical direction). For two illustrative three-dimensional vectors `insulin = [0.8, 0.3, 0.1]` and `glucose = [0.7, 0.4, 0.2]`, the dot product equals `0.8 × 0.7 + 0.3 × 0.4 + 0.1 × 0.2 = 0.70`, the norms equal `√(0.64 + 0.09 + 0.01) = 0.860` and `√(0.49 + 0.16 + 0.04) = 0.831`, and the resulting cosine similarity is `0.70 / (0.860 × 0.831) = 0.980`, confirming close geometric proximity in embedding space.
 
-## 11.2 Context Matters: Beyond Static Embeddings
+---
 
-Word embeddings like Word2Vec have a limitation: each word gets exactly one vector, regardless of context. But words often have multiple meanings.
+## 11.2 Contextualized representations and self-attention
 
-Consider the word "expression" in biology:
-- "We measured gene *expression* using RNA-seq" (transcription activity)
-- "Her facial *expression* suggested confusion" (showing emotion)
-
-Static embeddings give "expression" the same vector in both sentences, even though the meanings are completely different.
-
-### 11.2.1 Contextualized Embeddings
-
-Modern language models solve this by creating context-dependent embeddings. The same word gets different vectors depending on surrounding words.
-
-```
-"gene expression" → expression_vector_1
-"facial expression" → expression_vector_2
-```
-
-How does the model know which vector to use? By looking at the entire sentence and understanding context. This requires a mechanism for words to "communicate" with each other—to share information about what they mean in this particular sentence.
-
-### 11.2.2 The Attention Mechanism in Text
-
-The method that enabled context-dependent understanding is called attention. When processing a word, attention lets the model look at all other words in the sentence and decide which ones are most relevant.
-
-Let's walk through a biological example:
-
-```
-"The TP53 gene encodes a protein that regulates cell cycle progression"
-```
-
-When processing the word "protein," the model should pay attention to:
-- "TP53" (which protein are we talking about?)
-- "regulates" (what does this protein do?)
-- "cell cycle" (what biological process?)
-
-It should pay less attention to:
-- "The" (not biologically meaningful)
-- "a" (grammatical word)
-- "that" (connecting word)
-
-Here's what attention scores might look like for "protein" in our sentence:
-
-```
-protein pays attention to:
-  TP53: 0.45 (high - tells us which protein)
-  regulates: 0.30 (high - tells us the function)
-  cell cycle: 0.15 (medium - tells us the process)
-  gene: 0.05 (low - already implied)
-  encodes: 0.03 (low - grammatical connection)
-  The, a, that: 0.02 total (very low - not meaningful)
-```
+Static embedding tables collapse distinct senses of polysemous words into a single vector, creating severe ambiguity in biological text. The noun "expression" refers to transcriptional activity in "We measured gene *expression* using RNA-seq" and to affective behavior in "Her facial *expression* suggested confusion." Similarly, the symbol `CAT` can denote the human catalase gene (*CAT*), the domestic cat (*Felis catus*), computed axial tomography, or chloramphenicol acetyltransferase. Contextualized language models resolve polysemy by generating a context-dependent token vector conditioned on every surrounding word in the sentence. Self-attention supplies the computational routing mechanism for that contextual integration by comparing each token against all other tokens in the input sequence and forming a weighted combination of their representations. Consider the sentence "The *TP53* gene encodes a protein that regulates cell cycle progression." When constructing the contextual vector for `protein`, attention assigns heavy weight to `TP53` (for example, 0.45 to identify the specific gene product), `regulates` (0.30 to encode molecular activity), and `cell cycle` (0.15 to anchor the biological pathway), while allocating minimal weight to grammatical words such as `The`, `a`, and `that` (around 0.02 combined). Because those weights depend on the tokens present in the current passage, the identical surface word `expression` moves toward transcription and RNA-seq neighbors in a genomics paper and toward affect and psychology neighbors in a clinical note. Computing pairwise compatibility across all tokens in parallel allows every position to gather context from both short-range modifiers and distant clauses within a single layer. Because each layer updates token vectors from the entire sentence at once, contextual models separate biological and non-biological senses reliably without manual sense dictionaries.
 
 <iframe src="../assets/animations/context-vectors.html" title="Animation of attention moving the vector of the word expression in two different sentences" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
 
@@ -189,437 +70,157 @@ protein pays attention to:
 
 > **[Optional: The Math]**
 >
-> **Computing Attention**
+> *Scaled dot-product self-attention*
 >
-> Attention uses three vectors for each word: Query (Q), Key (K), and Value (V).
+> Each token embedding is projected by learned weight matrices into Query (*Q*), Key (*K*), and Value (*V*) vectors of dimension `d_k` and `d_v`. Pairwise compatibility across all sequence positions is computed simultaneously:
 >
-> 1. For each word, create Q, K, V vectors from the word embedding
-> 2. To find how much word i should attend to word j:
->    - Compute score = Q_i · K_j (dot product)
->    - Divide by √d (d = dimension of vectors, for scaling)
->    - Apply softmax to get probabilities
-> 3. Weighted sum: attention_output_i = Σ(attention_score_ij × V_j)
+> `Attention(Q, K, V) = softmax((Q × K^T) / √d_k) × V`
 >
-> For our example with "protein" (word i) and "TP53" (word j):
->
-> ```
-> score = Q_protein · K_TP53 / √64 
->       = (high overlap, so high score)
->       
-> After softmax: attention_weight = 0.45
->
-> Output includes 0.45 × V_TP53 (incorporating TP53 information)
-> ```
->
-> The advantage is that this is computed in parallel for all word pairs simultaneously, making it efficient.
+> For a query token *i* such as `protein` and a key token *j* such as `TP53`, dividing the dot product `Q_i · K_j` by `√d_k` (for example, `√64 = 8`) stabilizes variance so softmax probabilities do not saturate into vanishing gradients. Applying softmax across every key position *j* yields nonnegative weights summing to 1, and multiplying by `V` produces an updated representation combining `0.45 × V_TP53`, `0.30 × V_regulates`, and the remaining weighted token values in parallel across the full sentence.
 
-## 11.3 The Transformer Architecture
+---
 
-In 2017, researchers at Google introduced the transformer architecture in a paper titled "Attention Is All You Need." This architecture has become the foundation for virtually all modern language models—and, as we'll see in later chapters, for DNA sequence models too.
+## 11.3 Transformer architecture and modern language model design
 
-### 11.3.1 Why "Transformer"?
+### 11.3.1 Core components, multi-head attention, and layer families
 
-The transformer transforms input text into rich, context-aware representations. Unlike earlier models that processed text sequentially (one word at a time), transformers process all words simultaneously using attention mechanisms.
+Introduced for machine translation, the transformer replaced sequential recurrent processing with parallel self-attention across entire input sequences (Vaswani et al., 2017). Six core building blocks compose each transformer stack: subword input embeddings, positional encodings supplying token order, multi-head self-attention layers, position-wise feedforward networks, layer normalization to stabilize activations, and residual skip connections that preserve gradient flow across deep stacks. Running multiple attention heads in parallel lets separate projection subspaces specialize simultaneously on distinct linguistic relations within the same sentence. On "TP53 mutations increase cancer risk," one head can link biological entities (*TP53* and cancer), a second can track causal predicates (mutations and increase), a third can bind modifier phrases to head nouns, and a fourth can attend to broader clinical context before concatenating all head outputs through a shared output projection. Stacking 12, 24, or up to 96 transformer layers builds a hierarchical representation in which early layers encode lexical identity and local syntax, middle layers organize syntactic dependencies and semantic arguments, and deeper layers integrate abstract domain relations across clauses—a progressive hierarchy paralleling convolutional networks applied to DNA sequences in Chapters 4, 8, and 9 while replacing fixed local receptive fields with global pairwise routing. Across NLP and biology, transformers divide into three structural families defined by their attention masks and training objectives. Encoder-only models—exemplified by BERT, BioBERT, SciBERT, and PubMedBERT—apply an unmasked full bidirectional attention matrix trained with masked language modeling so every token draws on left and right surroundings for named entity recognition, relationship extraction, and variant-sentence triage. Decoder-only models—exemplified by the GPT family and autoregressive genomic models such as Evo—apply a lower-triangular causal mask predicting each next token left to right for text generation, clinical summarization, and sequence design. Encoder–decoder models—including the original translation transformer (Vaswani et al., 2017) and T5—pair a bidirectional encoder with a causal decoder via cross-attention for sequence translation and structured text conversion.
 
-Key components:
-1. **Input embeddings**: Convert words to vectors
-2. **Positional encoding**: Add information about word position
-3. **Multi-head attention**: Multiple attention mechanisms running in parallel
-4. **Feed-forward networks**: Process attention outputs
-5. **Layer normalization**: Stabilize learning
-6. **Residual connections**: Help information flow through many layers
+### 11.3.2 Modern transformer upgrades and compute-optimal scaling
 
-### 11.3.2 Multi-Head Attention: Multiple Perspectives
+Between 2021 and 2026, four engineering and theoretical advances reshaped transformer architectures across both natural language and biological sequence modeling. First, fixed sinusoidal and absolute learned positional embeddings (Vaswani et al., 2017) gave way to relative schemes suited for long biological contexts: Rotary Position Embeddings (RoPE) inject relative offset directly by rotating query and key vectors in phase space—adopted across Nucleotide Transformer v2 (Dalla-Torre et al., 2025), GPN-MSA (Benegas et al., 2025), ModernGENA (Aspidova et al., 2026), Evo (Nguyen et al., 2024), and NTv3 (Boshar et al., 2025)—while Attention with Linear Biases (ALiBi) subtracts a head-specific distance penalty from attention scores to support length extrapolation in DNABERT-2 (Zhou et al., 2023). Second, FlashAttention reorganized exact scaled dot-product attention into hardware-aware tiled blocks inside fast on-chip SRAM, avoiding materializing the `L × L` attention matrix in main GPU memory and accelerating training across modern biomedical and DNA transformers (Zhou et al., 2023; Aspidova et al., 2026). Third, Pre-LayerNorm residual placement paired with gated feedforward activations (SwiGLU and GeGLU) stabilized deep training and improved parameter efficiency (Zhou et al., 2023; Dalla-Torre et al., 2025). Fourth, empirical compute-optimal scaling laws established how model parameters *N* and training tokens *D* should grow together for a fixed compute budget *C*. IsoFLOPs scaling experiments across roughly 260 biological language models spanning 3.5 million to 10.7 billion parameters (`10^18` to `10^21` FLOPs) demonstrated a sharp objective-dependent split: per 10-fold compute increase, causal language models scale parameters as `N ~ C^0.578` (~4×) and tokens as `D ~ C^0.422` (~3×), whereas masked language models scale parameters more steeply as `N ~ C^0.776` (~6×) and tokens more slowly as `D ~ C^0.230` (~1.7×; Cheng et al., 2024). Consistent with those scaling curves, large biological pretraining runs target at least ~20 billion tokens per billion parameters, with Evo 7B locating its compute-optimal frontier near 250 billion tokens (Nguyen et al., 2024; Veiner et al., 2026). Even with FlashAttention reducing memory traffic, exact self-attention retains `O(L²)` computational time in sequence length *L*, motivating the sub-quadratic long-convolution and selective state-space models (Hyena and Mamba; Gu & Dao, 2023; Consens et al., 2025) developed for megabase DNA in Chapter 14.
 
-Instead of using just one attention mechanism, transformers use multiple attention "heads" running in parallel. Each head can focus on different aspects of the relationship between words.
+![Transformer architectural families, biomedical subword tokenization, and compute-optimal scaling](../assets/figures/chapter11_figure1_transformer_modern_llm_anatomy.png)
 
-For the sentence "TP53 mutations increase cancer risk":
+*Figure 11.1. Transformer architectural families, biomedical subword tokenization, and compute-optimal scaling. (a) Comparison of attention masks across encoder-only (full bidirectional mask for MLM), decoder-only (lower-triangular causal mask for next-token prediction), and encoder–decoder (bidirectional encoder with cross-attention and causal decoder) architectures, paired with biomedical WordPiece tokenization showing general BERT splitting `acetyltransferase` into 7 pieces and `naloxone` into 4 pieces versus 1 whole token each in PubMedBERT (Gu et al., 2021). (b) Modern transformer upgrades (sinusoidal embeddings to RoPE and ALiBi, FlashAttention SRAM tiling, and Pre-Norm SwiGLU/GeGLU blocks) alongside empirical IsoFLOPs scaling exponents across ~260 biological language models (`10^18`–`10^21` FLOPs; Cheng et al., 2024), where a 10× compute increase scales CLMs as `N ~ C^0.578` (~4×) and `D ~ C^0.422` (~3×) versus MLMs as `N ~ C^0.776` (~6×) and `D ~ C^0.230` (~1.7×).*
 
-- **Head 1** might focus on: biological entities (TP53, cancer)
-- **Head 2** might focus on: actions and effects (mutations, increase)
-- **Head 3** might focus on: relationships (mutations cause risk)
-- **Head 4** might focus on: broader context (clinical implications)
+---
 
-Each head learns to capture different types of information. The outputs are combined to form a rich, varied representation.
+## 11.4 Pretraining, domain specialization, and transfer learning
 
-### 11.3.3 Stacking Transformer Layers
+Training a deep transformer from random weights requires billions of tokens, making task-by-task training from scratch impractical for specialized biomedical datasets containing only a few hundred or thousand annotated abstracts. Pretraining and transfer learning decouple broad linguistic representation learning from narrow task specialization, extending the neural representation principles introduced in Chapters 3 and 4 to large-scale sequence corpora. During Stage 1 (pretraining), an encoder or decoder learns grammar, entity co-occurrence, and factual associations from unlabeled text via masked token reconstruction or next-token prediction; general BERT-Base, for instance, trained across 2.5 billion words of English Wikipedia and 0.8 billion words of BooksCorpus (3.3 billion words, or 16 GB of plain text; Gu et al., 2021). During Stage 2 (fine-tuning), attaching a lightweight classification or token-labeling head adapts that pretrained checkpoint to a specific biomedical task over hours on a single GPU using a few hundred labeled examples. Three landmark biomedical encoders quantified how pretraining corpus and vocabulary design govern downstream biological accuracy. BioBERT initialized its weights from general-domain BERT-Base (retaining BERT's general English WordPiece vocabulary) and performed continual pretraining on 4.5 billion words of PubMed abstracts and 13.5 billion words of PMC full-text articles, outperforming prior task-specific neural models by +0.62 F1 across 9 NER benchmarks, +2.80 F1 across 3 relation-extraction benchmarks (GAD 5,330 pairs, EU-ADR 355 pairs, and CHEMPROT 10,031 pairs), and +12.24 mean reciprocal rank (MRR) across 3 BioASQ question-answering benchmarks (Lee et al., 2020). SciBERT trained entirely from scratch on 1.14 million Semantic Scholar full-text papers (82% biomedical and 18% computer science, 3.17 billion tokens) with a newly constructed scientific vocabulary (`SCIVOCAB`) sharing only 42% token overlap with general BERT's `BASEVOCAB`, gaining +2.11 F1 over fine-tuned BERT-Base across scientific evaluations (Beltagy et al., 2019). PubMedBERT tested continual adaptation directly against from-scratch pretraining on the Biomedical Language Understanding and Reasoning Benchmark (BLURB), training from scratch on 14 million PubMed abstracts (3.1–3.2 billion words, 21 GB) with a PubMed-derived WordPiece vocabulary (Gu et al., 2021). Controlled ablations proved that retaining a general vocabulary creates a lasting bottleneck: BLURB scores progressed from 79.16 (Wikipedia + Books WordPiece) and 79.62 (PubMed vocabulary baseline) through 79.96 (Wikipedia + Books whole-word masking) and continual Wikipedia + Books to PubMed adaptation (80.03 with PubMed vocabulary; 80.34 with Wikipedia + Books vocabulary) to 81.16 for full-compute from-scratch PubMedBERT, with even half-compute from-scratch PubMedBERT reaching 80.23 (Gu et al., 2021). Comparative evaluations of long clinical notes similarly showed that domain-adapted clinical encoders handle abbreviation-heavy electronic health record text more accurately than general-domain transformers (Li et al., 2022).
 
-Modern language models stack many transformer layers (12, 24, or even 96 layers). Information flows through these layers:
+---
+
+## 11.5 Biomedical applications of language models
+
+Biomedical language models convert unstructured narrative text into structured biological evidence across entity extraction, literature-scale variant mining, and clinical record parsing. Named entity recognition (NER) classifies token spans into genes (*TP53*, *BRCA1*, *APOE*), proteins (p53, insulin receptor), disorders (cystic fibrosis, type 2 diabetes, autism spectrum disorder), chemicals (glucose, ATP, doxorubicin), and cell types (T cells, hepatocytes), resolving surface synonyms such as *TP53*, `p53`, and `tumor protein p53` through contextual vectors. Relationship extraction links recognized entities into typed interactions—protein–protein binding ("p53 binds MDM2"), transcriptional control ("FOXP3 activates *IL10* transcription"), pharmacological inhibition ("metformin inhibits mitochondrial complex I"), or disease causality ("mutations in *CFTR* cause cystic fibrosis")—as benchmarked on GAD, EU-ADR, CHEMPROT, and BLURB (Lee et al., 2020; Gu et al., 2021). Literature-based discovery chains extracted relations across separate publications to nominate testable hypotheses, such as linking studies where omega-3 supplementation lowers inflammatory cytokines with independent studies linking higher inflammation to Alzheimer disease progression. At full literature scale, clinical variant curation illustrates why automated reading matters to diagnostic specialists like Dr. Sarah An (Chapter 1), whose manual PubMed searches routinely miss functional assays buried under legacy HGVS coordinates, protein-level nomenclature, or supplementary case descriptions. The PubMind system applied LLM-driven variant extraction across all 41,682,357 PubMed abstracts and 5,425,084 PMC Open Access full-text articles, cataloging roughly 1.3 million unique genetic variants—comprising 579,844 single-nucleotide variants (SNVs), 85,966 gene fusions, 69,993 structural variants, and 29,457 copy-number variants (Wang et al., 2026). Only 10.6% (97,214 of 916,538 extracted genomic variants) overlapped ClinVar entries, quantifying how much functional variant evidence remains locked in narrative prose. On a curated functional evaluation of nine *IRF6* variants, PubMind achieved 9/9 functional concordance with published experimental evidence, whereas the sequence-based predictor AlphaMissense matched only 1 of 8 benign calls on that subset, showing why literature mining and sequence modeling supply complementary evidence streams (Wang et al., 2026). Parallel clinical NLP pipelines extract structured fields—demographics, symptom duration, family history, genotype, imaging, and diagnosis—from unstructured electronic health records such as the *APOE* ε4/ε4 note below, enabling cohort-level genotype–phenotype studies (Li et al., 2022).
 
 ```
-Layer 1: Basic word meanings and relationships
-    ↓
-Layer 2-4: Syntactic structure (subject, verb, object)
-    ↓
-Layer 5-8: Semantic relationships (what relates to what)
-    ↓
-Layer 9-12: Abstract concepts and implications
-```
-
-Early layers capture simple patterns. Later layers capture complex, abstract relationships. This hierarchical processing resembles how CNNs process DNA sequences (Chapter 9), but adapted for text.
-
-### 11.3.4 Encoder vs Decoder
-
-Transformers come in three flavors:
-
-**Encoder-only** (e.g., BERT - Bidirectional Encoder Representations from Transformers):
-- Reads entire input sequence
-- Best for understanding and classification
-- Used for: entity recognition, relationship extraction, text classification
-- Biological application: "Is this sentence describing a variant with functional impact?"
-
-**Decoder-only** (e.g., GPT - Generative Pre-trained Transformer):
-- Generates text one word at a time
-- Best for text generation
-- Used for: writing, summarization, question answering
-- Biological application: "Generate a functional description for this protein"
-
-**Encoder-decoder** (e.g., T5 - Text-to-Text Transfer Transformer):
-- Encoder reads input, decoder generates output
-- Best for translation and transformation tasks
-- Biological application: "Translate this gene description to simpler terms"
-
-For biological text mining, encoder-only models are most common because we usually want to extract information (entities, relationships) rather than generate new text.
-
-## 11.4 Pre-training and Transfer Learning
-
-Here's a remarkable fact: you don't need to train a language model from scratch for your specific biological task. Instead, you can use pre-training and transfer learning.
-
-### 11.4.1 The Two-Stage Process
-
-Think of BERT pre-training like a medical student who reads millions of textbooks before specializing—they build broad knowledge first, then fine-tune that knowledge for a specific clinical task.
-
-**Stage 1: Pre-training (expensive, done once)**
-- Train on enormous text corpus (e.g., all of Wikipedia + BookCorpus = 16GB of text)
-- Task: predict masked words ("The cat sat on the [MASK]" → "mat")
-- Learn general language understanding
-- Requires massive compute: weeks on many GPUs
-- Creates a "foundation model"
-
-**Stage 2: Fine-tuning (cheaper, done per task)**
-- Start with pre-trained model
-- Train on smaller, task-specific dataset
-- Task: your specific problem (e.g., identify gene names)
-- Requires modest compute: hours on one GPU
-- Creates a specialized model
-
-This is similar to transfer learning we saw in Chapter 3, but now applied to text instead of images.
-
-### 11.4.2 What Does Pre-training Learn?
-
-During pre-training on general text, the model learns:
-
-- **Grammar and syntax**: How words combine into valid sentences
-- **World knowledge**: "Paris is the capital of France"
-- **Common sense**: "You use a knife to cut, not to drink"
-- **Semantic relationships**: "king" relates to "queen"
-
-For biology, we can use models pre-trained on biomedical text:
-- **PubMed abstracts**: 35+ million papers
-- **PMC full-text articles**: 3+ million papers
-
-Models trained on biomedical text learn biology-specific knowledge:
-- "BRCA1 is associated with breast cancer risk"
-- "PCR amplifies DNA sequences"
-- "Insulin regulates glucose metabolism"
-
-### 11.4.3 BioBERT: BERT for Biomedical Text
-
-BioBERT is BERT pre-trained on PubMed abstracts and PMC articles. Compared to general BERT:
-
-**General BERT** (trained on Wikipedia):
-- Knows "cancer" is a disorder
-- Might confuse medical and non-medical uses of terms
-- Limited vocabulary of gene names
-
-**BioBERT** (trained on PubMed):
-- Knows specific cancer types and subtypes
-- Understands medical context
-- Recognizes thousands of gene names, variants, proteins
-- Understands relationships: "EGFR mutations confer resistance to gefitinib"
-
-For tasks like extracting gene-disorder relationships from papers, BioBERT greatly outperforms general BERT—even with the same architecture and same amount of fine-tuning data. The difference is the pre-training corpus.
-
-### 11.4.4 Fine-tuning for Specific Tasks
-
-Let's say you want to build a model to extract drug-gene interactions from papers. You would:
-
-1. **Start with BioBERT** (already understands biomedical language)
-2. **Prepare training data**: Papers with drug-gene interactions labeled
-3. **Fine-tune**: Update model weights on your specific task
-4. **Evaluate**: Test on held-out papers
-
-With just a few hundred labeled examples, you can build a highly accurate extractor—because BioBERT already understands 90% of what it needs to know. You're just teaching it the specific format of drug-gene interactions.
-
-## 11.5 Biological Applications of Language Models
-
-Language models aren't just academic curiosities. They solve real problems in biological research.
-
-### 11.5.1 Named Entity Recognition (NER)
-
-Identifying biological entities in text:
-- **Genes**: "TP53", "BRCA1", "APOE"
-- **Proteins**: "p53", "hemoglobin", "insulin receptor"
-- **Disorders**: "cystic fibrosis", "Type 2 diabetes", "autism spectrum disorder"
-- **Chemicals**: "glucose", "ATP", "doxorubicin"
-- **Cell types**: "T cells", "neurons", "hepatocytes"
-
-Challenge: Many entities have multiple names. The gene "TP53" is also called "p53", "tumor protein p53", and "cellular tumor antigen p53." Language models learn these synonyms from context.
-
-**Case Study: Extracting Gene-Disease Associations**
-
-Researchers trained BioBERT to extract gene-disorder relationships from PubMed abstracts. Given the sentence:
-
-"*Mutations in CFTR cause cystic fibrosis, a genetic disorder affecting the lungs and digestive system*"
-
-The model extracts:
-- Gene: CFTR
-- Disorder: cystic fibrosis
-- Relationship: causes
-- Affected systems: lungs, digestive system
-
-Across 1 million abstracts, the model extracted 150,000 gene-disorder associations in 6 hours. Manual extraction would have taken years. Importantly, the model found associations not in existing databases, including rare variant-disorder connections mentioned only in case reports.
-
-### 11.5.2 Relationship Extraction
-
-Beyond identifying entities, language models can extract relationships:
-- **Protein-protein interactions**: "p53 binds to MDM2"
-- **Gene regulation**: "FOXP3 activates IL10 transcription"
-- **Drug effects**: "Metformin inhibits complex I of the respiratory chain"
-- **Pathway membership**: "AKT participates in the PI3K signaling pathway"
-
-This builds structured knowledge graphs from unstructured text.
-
-### 11.5.3 Literature-Based Discovery
-
-Sometimes important connections hide across different papers. Consider:
-
-- **Paper A**: "Fish oil consumption is associated with reduced inflammatory markers"
-- **Paper B**: "Elevated inflammatory markers are associated with Alzheimer's disorder progression"
-
-A language model can connect these: fish oil → reduced inflammation → slower Alzheimer's progression. This generates hypotheses for experimental testing.
-
-### 11.5.4 Variant Interpretation from Literature
-
-Remember Dr. Kim from our opening vignette? Language models help with exactly her problem.
-
-Given a specific variant (e.g., APOE ε4 / rs429358), a language model can:
-1. Find all papers mentioning this variant (including synonyms)
-2. Extract which disorders are discussed in context
-3. Summarize the reported effects
-4. Track how understanding has changed over time
-5. Identify contradictory findings
-
-This transforms a 2-month manual literature review into a 2-hour computational analysis.
-
-### 11.5.5 Clinical Text Processing
-
-Clinical notes contain valuable information but are unstructured text:
-
-```
+Clinical note:
 "62 yo F presents with progressive memory difficulties over 18 months.
-Family hx significant for mother with early-onset dementia.
-Genetic testing: APOE ε4/ε4 homozygous.
-MRI shows bilateral hippocampal atrophy.
-Impression: consistent with Alzheimer's disorder."
+ Family hx significant for mother with early-onset dementia.
+ Genetic testing: APOE ε4/ε4 homozygous.
+ MRI shows bilateral hippocampal atrophy.
+ Impression: consistent with Alzheimer disorder."
+
+Structured extraction:
+  Demographics   : 62-year-old female
+  Symptoms       : progressive memory difficulties (18-month duration)
+  Family history : mother with early-onset dementia
+  Genotype       : APOE ε4/ε4 homozygous
+  Imaging        : bilateral hippocampal atrophy
+  Diagnosis      : Alzheimer disorder
 ```
 
-Language models can extract:
-- **Demographics**: 62-year-old female
-- **Symptoms**: progressive memory difficulties, 18-month duration
-- **Family history**: mother with early-onset dementia
-- **Genetic findings**: APOE ε4/ε4 homozygous
-- **Imaging**: bilateral hippocampal atrophy
-- **Diagnosis**: Alzheimer's disorder
+---
 
-This structured data enables large-scale analyses: How do APOE genotypes correlate with symptom progression? What imaging findings predict clinical outcomes?
+## 11.6 Limitations, hallucination, and interpretability caveats
 
-## 11.6 From Text to DNA: Making the Connection
+Deploying language models in biomedical research and clinical genomics requires accounting for four systematic failure modes. First, training corpora inherit scientific publication bias (positive associations appear far more frequently than null results), historical terminology drift (older clinical labels shifting toward current diagnostic standards), and severe symbol ambiguity such as the four-way clash of `CAT` across gene, species, imaging, and enzyme contexts. Second, generative language models produce plausible yet fabricated statements—hallucinations—such as inventing a non-existent `*BRCA3*` susceptibility gene or inverting causal direction. A clinician-annotated audit of GPT-4 clinical notes under the CREOLA framework quantified these failure modes across 12,999 sentences, recording a 1.47% hallucination rate (191 sentences, 44% of which clinicians rated as major errors: 43% fabricated, 30% negation errors, 17% contextual errors, and 10% causality errors) alongside a 3.45% omission rate (1,712 missed clinical facts out of 49,590; Asgari et al., 2025). Structured prompt engineering reduced errors markedly—dropping major hallucinations from 4 to 1 and major omissions from 24 to 10 in one iterative series (Experiments 3 to 8), and cutting major omissions from 61 to 0 in another (Experiments 6 to 11)—yet nonzero error rates persist whenever generative text is left unverified against primary clinical sources (Asgari et al., 2025). Third, attention weights do not furnish guaranteed causal explanations of a model's output. Adversarial probing experiments proved that transformer classifiers can be trained to suppress attention mass on decisive input tokens from 96.2% down to less than `10^-3%` with negligible accuracy loss, confirming that attention heatmaps are hypothesis-generating diagnostics that must be paired with perturbation tests or primary-source verification (Pruthi et al., 2020). Fourth, pretraining large foundation models demands heavy GPU compute and careful energy budgeting, concentrating frontier pretraining in well-resourced centers while most biomedical laboratories rely on shared open checkpoints and targeted fine-tuning.
 
-You might wonder: why are we learning about processing human language in a book about AI for biology?
+![Biomedical language model benchmarks, PubMind literature-scale variant mining, and clinical hallucination audit](../assets/figures/chapter11_figure2_biomedical_nlp_benchmarks_hallucination.png)
 
-Here's the key point: **DNA sequences and text sequences have surprising similarities**.
+*Figure 11.2. Empirical biomedical NLP benchmarks, literature-scale variant mining, and clinical hallucination auditing. (a) BLURB benchmark ablation (Gu et al., 2021) comparing general WordPiece pretraining (`79.16`), PubMed vocabulary (`79.62`), whole-word masking (`79.96`), continual PubMed adaptation (`80.03` with PubMed vocabulary; `80.34` with Wikipedia + Books vocabulary), and from-scratch PubMedBERT (`80.23` at half compute; `81.16` at full compute), paired with a four-task mean token-length subplot (`BC5-chem 35.9 → 28.0`, `ChemProt 75.4 → 55.5`, `DDI 106.0 → 75.9`, `BioASQ 702.4 → 541.4`). (b) PubMind variant mining across `41.68M` PubMed abstracts and `5.43M` PMC full texts (Wang et al., 2026), extracting `~1.3M` unique variants (`579,844` SNVs, `85,966` gene fusions, `69,993` SVs, `29,457` CNVs) with only `10.6%` (`97,214 / 916,538`) ClinVar overlap and `9/9` functional concordance on evaluated *IRF6* variants (versus `1/8` benign calls by AlphaMissense). (c) CREOLA clinician audit of GPT-4 clinical notes (Asgari et al., 2025), quantifying `1.47%` hallucinations across `12,999` note sentences (`191` sentences, `44%` major: `43%` fabricated, `30%` negation, `17%` contextual, `10%` causality), `3.45%` omissions across `49,590` transcript sentences (`1,712` omitted facts), and prompt-refinement reductions (Exp 3 → 8 major hallucinations `4 → 1`, major omissions `24 → 10`; Exp 6 → 11 major omissions `61 → 0`).*
 
-### 11.6.1 Sequences Are Sequences
+---
 
-Both text and DNA are sequences of discrete symbols:
+## 11.7 Practical standards and parallels with genomic sequences
 
-```
-Text: "The cat sat on the mat"
-DNA:  "ATGCGATCGATCGATCGAT"
-```
+Reliable biomedical NLP workflows pair domain-matched pretrained encoders, curated evaluation data, and human expert verification. Selecting a backbone trained from scratch on domain text—such as PubMedBERT for biomedical abstracts, SciBERT for multidisciplinary scientific prose, or specialized clinical encoders for hospital notes—consistently reduces tokenization fragmentation and improves downstream F1 over general-domain BERT (Beltagy et al., 2019; Gu et al., 2021; Li et al., 2022). During fine-tuning, label precision outweighs raw sample count: 500 dual-annotated examples spanning multiple journals, publication eras, and balanced entity classes yield cleaner decision boundaries than 5,000 noisy automated labels. Evaluation requires reporting precision, recall, and F1 score—alongside error breakdowns for negation and omission on clinical summaries—on test documents drawn from independent journals or health systems outside the training split, keeping clinical experts in the loop to audit high-confidence findings and review ambiguous predictions. These same sequence-modeling components transfer directly to genomic DNA because both human text and chromosomes consist of ordered discrete symbols whose meaning depends on surrounding context. In English prose, roughly 30,000 to 50,000 subword tokens follow syntactic structure so `bank` shifts meaning between `river bank` and `savings bank` and distant clauses connect across a sentence. In genomic DNA, a four-letter alphabet (`A`, `C`, `G`, `T`) organizes into transcription factor binding motifs, splice junctions, exons, and enhancers where `ATG` initiates translation in a 5′ coding context and stays silent inside an intergenic repeat, while an enhancer modulates a promoter up to 1 Mb away. At the same time, four biological differences separate DNA from human prose and define the central challenges of Chapters 12 through 14: DNA lacks whitespace boundaries between functional units, encodes biological activity on both forward and reverse-complement strands, contains roughly 50% repetitive sequence with sparse evolutionary constraint across eukaryotic genomes, and operates across regulatory distances spanning hundreds of kilobases to megabases.
 
-In text:
-- Symbols: words (vocabulary ~50,000)
-- Structure: grammar, syntax
-- Context matters: "bank" means different things in "river bank" vs "savings bank"
-- Long-range dependencies: "The cat" at position 1 relates to "sat" at position 3
+| Modeling component | Natural-language processing | Genomic sequence modeling |
+|---|---|---|
+| Base alphabet | Characters and ~30,000–50,000 subwords | 4 nucleotides (`A`, `C`, `G`, `T`) |
+| Tokenization units | Words, WordPiece, BPE | Single bases, overlapping/non-overlapping k-mers, BPE |
+| Input representations | Subword embeddings | Nucleotide, k-mer, or DNA BPE embeddings |
+| Positional geometry | Sinusoidal, RoPE, ALiBi | Absolute, relative, RoPE, ALiBi, RC-equivariant encodings |
+| Sequence interaction | Multi-head self-attention, causal/bidirectional masks | Self-attention, dilated convolutions, FFT long convolutions, selective SSMs |
+| Pretraining corpora | Wikipedia, Books, PubMed, PMC full text | Single reference genomes, population WGS, multi-species corpora, WGAs |
+| Downstream adaptation | NER, relation extraction, QA, clinical summarization | Enhancer/promoter prediction, splicing, variant scoring, sequence design |
 
-In DNA:
-- Symbols: nucleotides (vocabulary = 4: A, T, G, C)
-- Structure: motifs, regulatory elements
-- Context matters: "ATG" means different things in coding vs non-coding regions
-- Long-range dependencies: enhancers can regulate genes 1 million bases away
+---
 
-### 11.6.2 What Works for Text Can Work for DNA
+## Synthesis of Chapter 11
 
-The transformer architecture designed for text has been adapted for DNA:
+- Biomedical literature spans 41,682,357 PubMed abstracts and 5,425,084 PMC Open Access full-text articles (Wang et al., 2026) alongside >200 million UniProt entries, outstripping exact keyword search due to gene synonyms, variant aliases, and contextual paraphrase.
+- Dense word embeddings capture distributional similarity via cosine geometry, while domain-specific WordPiece and BPE tokenizers prevent general-domain vocabulary fragmentation (`acetyltransferase` 7 pieces → 1; BioASQ mean length 702.4 → 541.4; Gu et al., 2021).
+- Contextualized models apply scaled dot-product multi-head self-attention (`Attention(Q, K, V) = softmax((Q × K^T) / √d_k) × V`) across encoder-only (bidirectional MLM), decoder-only (causal CLM), and encoder–decoder families (Vaswani et al., 2017).
+- Modern transformers combine RoPE or ALiBi positional encodings, FlashAttention SRAM tiling, and Pre-Norm SwiGLU/GeGLU blocks; IsoFLOPs biological scaling laws across ~260 models show CLMs scale as `N ~ C^0.578, D ~ C^0.422` versus MLMs `N ~ C^0.776, D ~ C^0.230` (Cheng et al., 2024).
+- From-scratch biomedical pretraining with a domain vocabulary (PubMedBERT BLURB 81.16) outperforms continual pretraining on a general vocabulary (BioBERT 80.34; Gu et al., 2021), while SciBERT (+2.11 F1 with 42% vocabulary overlap) confirms the same principle across scientific full text (Beltagy et al., 2019).
+- LLM literature mining scales to full PubMed/PMC archives—PubMind extracted ~1.3 million unique variants with only 10.6% ClinVar overlap and 9/9 *IRF6* functional concordance (Wang et al., 2026)—yet requires verification because GPT-4 clinical notes still exhibit 1.47% hallucinations and 3.45% omissions (CREOLA; Asgari et al., 2025) and attention weights can be manipulated below `10^-3%` without reducing accuracy (Pruthi et al., 2020).
 
-| Text Processing | DNA Processing |
-|----------------|----------------|
-| Tokenize words | Tokenize k-mers (e.g., 6-bp sequences) |
-| Word embeddings | K-mer embeddings |
-| Sentence context | Genomic context |
-| Multi-head attention | Multi-head attention (same!) |
-| Pre-train on books | Pre-train on genomes |
-| Fine-tune for tasks | Fine-tune for tasks |
-
-Just as biologists break sequences into codons (3-letter words) to find meaning in a reading frame, DNA language models break sequences into k-mers—short overlapping fragments—to build representations of genomic "vocabulary." The model learns that some k-mers appear together in regulatory elements, much like certain words co-occur in scientific sentences.
-
-The same attention mechanism that helps understand "The *protein* encoded by *TP53*" can help understand regulatory relationships in "...TATA...ATG...AATAAA..." sequences.
-
-### 11.6.3 Why This Matters
-
-This connection means we can apply decades of NLP research to genomics:
-- Pre-training strategies
-- Architecture designs
-- Optimization techniques
-- Evaluation methods
-
-Models like BERT changed NLP in 2018. By 2020, researchers were applying BERT-style models to DNA (DNABERT). The transformer architecture introduced in 2017 for language now powers genomic models analyzing sequences millions of bases long.
-
-Understanding language models isn't a detour—it's the foundation for understanding modern genomic AI.
-
-## 11.7 Limitations and Challenges
-
-Language models are useful but not perfect. Understanding their limitations helps us use them appropriately.
-
-### 11.7.1 Data Quality Issues
-
-Language models learn from their training data, including its biases and errors:
-
-**Publication bias**: Positive results are published more often than negative results. A model trained on published papers might overestimate associations.
-
-**Terminology drift**: Medical terms evolve. "Mental retardation" → "intellectual disability." Older papers use outdated terminology, but the underlying biology remains the same.
-
-**Ambiguity**: Gene symbols are reused. "CAT" could mean the *CAT* gene (catalase), the animal (*Felis catus*), CAT scan (computed axial tomography), or chloramphenicol acetyltransferase. Context usually resolves this, but not always.
-
-### 11.7.2 Hallucination and Fabrication
-
-Language models can generate plausible-sounding but incorrect statements:
-
-**Model output**: "*BRCA3* mutations are associated with pancreatic cancer risk"
-
-**Problem**: BRCA3 doesn't exist (there's BRCA1 and BRCA2, but no BRCA3)
-
-This is particularly dangerous in biology, where incorrect information could mislead research. Always verify model outputs against primary sources.
-
-### 11.7.3 Computational Costs
-
-Training large language models is expensive. For most biological applications, you'll use pre-trained models (zero training cost) or fine-tune them (modest cost). But understanding these costs helps explain why relatively few organizations can train foundation models.
-
-### 11.7.4 Interpretability
-
-Why did the model predict a specific gene-disorder association? With neural networks, it's hard to say. Attention weights provide some insight—we can see which words the model focused on—but this doesn't fully explain the decision.
-
-For clinical applications, interpretability is essential. Regulatory agencies require explanations for AI-assisted diagnoses. "The model said so" isn't sufficient.
-
-## 11.8 Good Practices for Biological Text Analysis
-
-Based on lessons learned across thousands of studies, here are guidelines for using language models in biology:
-
-### 11.8.1 Start with Domain-Specific Models
-
-- Use **BioBERT** for biomedical text, not general BERT
-- Use **SciBERT** for scientific papers
-- Use **ClinicalBERT** for clinical notes
-- Pre-training on relevant text greatly improves performance
-
-### 11.8.2 Curate Your Training Data
-
-- Quality over quantity: 500 carefully labeled examples beat 5,000 noisy labels
-- Include diverse examples: different journals, time periods, terminology
-- Balance your classes: equal examples of different entity types
-- Validate annotations: have multiple experts review labels
-
-### 11.8.3 Evaluate Carefully
-
-Don't just report overall accuracy. Report:
-- **Precision**: Of predicted entities, how many are correct?
-- **Recall**: Of true entities, how many did we find?
-- **F1 score**: Harmonic mean of precision and recall
-
-Test on data from different sources than training.
-
-### 11.8.4 Human in the Loop
-
-For critical applications (clinical decisions, drug development):
-- Use models to prioritize, not decide
-- Have experts review high-confidence predictions
-- Flag low-confidence predictions for manual review
-- Continuously collect feedback to improve models
-
-## Summary
-
-### Main Points
-
-- **Biological research generates enormous amounts of text** that contains valuable information but requires computational methods to process at scale.
-
-- **Word embeddings convert text to numerical vectors** that capture semantic meaning, with similar words having similar vectors.
-
-- **Context matters in language**: The same word can mean different things in different contexts, requiring context-dependent representations.
-
-- **Attention mechanisms allow models to focus** on relevant parts of the input when processing each word, enabling detailed context understanding.
-
-- **Transformers use multi-head attention** and stacked layers to build rich, hierarchical representations of text.
-
-- **Pre-training on large text corpora** creates foundation models that understand general language, which can then be fine-tuned for specific biological tasks.
-
-- **BioBERT and similar models pre-trained on biomedical text** greatly outperform general language models for biological applications.
-
-- **Language models enable entity recognition, relationship extraction, and literature-based discovery** at scales impossible for manual analysis.
-
-- **DNA sequences can be processed like text sequences**, using the same transformer architectures—this connection enables applying NLP advances to genomics.
-
-- **Language models have limitations** including data biases, hallucination, computational costs, and interpretability challenges that require careful consideration.
+---
 
 <details>
 <summary><strong>📖 Key Terms</strong></summary>
 
 | Term | Definition |
-|------|-----------|
-| **Attention mechanism** | A method that allows a model to focus on relevant parts of the input when processing each element, computing weighted combinations based on learned importance scores. |
-| **BioBERT** | A version of BERT pre-trained on biomedical text (PubMed abstracts and PMC articles), optimized for biological and medical language understanding. |
-| **Contextualized embeddings** | Vector representations of words that change based on surrounding context, allowing the same word to have different representations in different sentences. |
-| **Decoder** | A transformer component that generates output sequences one element at a time, used in text generation tasks. |
-| **Distributional hypothesis** | The principle that words appearing in similar contexts tend to have similar meanings, forming the basis for word embeddings. |
-| **Encoder** | A transformer component that processes input sequences to create rich representations, used in understanding and classification tasks. |
-| **Fine-tuning** | The process of taking a pre-trained model and training it further on a specific task with a smaller, task-specific dataset. |
-| **Foundation model** | A large model pre-trained on broad data that can be adapted to many downstream tasks through fine-tuning. |
-| **Multi-head attention** | Using multiple attention mechanisms in parallel, each focusing on different aspects of relationships between sequence elements. |
-| **Named entity recognition (NER)** | The task of identifying and classifying specific entities (genes, proteins, disorders, etc.) in text. |
-| **Pre-training** | Initial training of a model on a large, general dataset to learn broad patterns before fine-tuning on specific tasks. |
-| **Relationship extraction** | Identifying and classifying relationships between entities in text, such as protein-protein interactions or gene-disorder associations. |
-| **Transfer learning** | Using knowledge learned from one task (pre-training) to improve performance on a different but related task (fine-tuning). |
-| **Transformer** | A neural network architecture based on self-attention mechanisms that processes sequences in parallel rather than sequentially. |
-| **Word embedding** | A dense vector representation of a word that captures its meaning, with similar words having similar vectors. |
+|---|---|
+| ALiBi (Attention with Linear Biases) | Positional mechanism adding a distance-proportional linear penalty to attention scores, enabling length extrapolation beyond training windows. |
+| Attention mechanism | Differentiable routing operation weighting every token's Value vector by softmax-normalized Query–Key compatibility (`softmax(QK^T / √d_k)V`). |
+| BioBERT | Biomedical encoder initialized from general BERT-Base and continually pretrained on PubMed abstracts (4.5B words) and PMC full texts (13.5B words). |
+| Byte Pair Encoding (BPE) / WordPiece | Subword tokenization algorithms merging frequent character sequences into a compact vocabulary that handles rare biomedical terms without out-of-vocabulary failure. |
+| Contextualized embedding | Context-dependent token vector conditioned on all surrounding tokens in a passage, separating distinct senses of polysemous words such as `expression` or `CAT`. |
+| CREOLA | Clinician-annotated evaluation framework quantifying hallucination (1.47%) and omission (3.45%) rates in LLM-generated clinical notes (Asgari et al., 2025). |
+| Decoder-only transformer | Autoregressive architecture using a lower-triangular causal mask for next-token prediction and sequence design. |
+| Distributional hypothesis | Linguistic principle that words occurring in similar surrounding contexts share related semantic properties. |
+| Encoder-only transformer | Bidirectional architecture using full unmasked self-attention and masked language modeling for representation learning, NER, and classification. |
+| FlashAttention | Hardware-aware exact attention algorithm tiling matrix blocks in GPU SRAM to eliminate `L × L` attention materialization in main memory. |
+| Named entity recognition (NER) | Sequence-labeling task identifying and typing biomedical spans such as genes, proteins, variants, disorders, and chemicals in text. |
+| PubMedBERT | Biomedical encoder pretrained from scratch on 14M PubMed abstracts with a PubMed-derived WordPiece vocabulary (BLURB 81.16). |
+| PubMind | Literature-scale LLM variant-mining resource extracting ~1.3M unique variants from 41.68M PubMed abstracts and 5.43M PMC full texts (Wang et al., 2026). |
+| Relationship extraction | Classification task linking recognized biomedical entities into typed interactions such as gene–disorder causality or drug inhibition. |
+| RoPE (Rotary Position Embedding) | Relative positional encoding rotating query and key vectors in phase space according to token offset. |
+| SciBERT | Scientific encoder pretrained from scratch on 1.14M Semantic Scholar papers (82% biomedical) with a domain vocabulary sharing 42% overlap with general BERT. |
 
 </details>
 
-## Test Your Understanding
+---
 
-1. Explain why simple one-hot encoding of words (assigning each word a unique number) is insufficient for natural language processing. What information does it fail to capture?
+## Conceptual questions
 
-2. A researcher trains a language model on PubMed abstracts to extract gene names. The model performs well on papers from the journals it was trained on but poorly on clinical notes from patient records. What might explain this discrepancy, and how could the researcher address it?
+1. Explain why discrete integer encoding and one-hot word vectors fail to represent biomedical synonymy, and show how domain-specific subword tokenization (WordPiece or BPE) solves both vocabulary fragmentation (`acetyltransferase` in 7 pieces versus 1) and unseen terms.
 
-3. Consider the biological term "expression" which has different meanings in different contexts (gene expression vs. facial expression). How do contextualized embeddings solve this problem differently than static word embeddings?
+2. Contrast static word embeddings with contextualized self-attention representations using an ambiguous biomedical token such as `expression` or `CAT`. Explain how Query, Key, and Value projections allow the same token to occupy different regions of vector space across two sentences.
 
-4. The attention mechanism is described as allowing words to "communicate" with each other. For the phrase "BRCA1 mutations increase breast cancer risk," which words should "mutations" pay most attention to, and why?
+3. Compare encoder-only, decoder-only, and encoder–decoder transformers across their attention masks and training objectives. For each of the following biomedical tasks—extracting variant–disease spans from abstracts, generating a patient-facing summary of a genetic report, and translating structured clinical notes into standardized ontologies—specify which family fits best and justify your choice.
 
-5. Transformers can process all words in a sentence simultaneously, unlike earlier models that processed one word at a time. What computational advantage does this provide? Can you think of any disadvantages?
+4. PubMedBERT (from-scratch pretraining on 14 million PubMed abstracts with a PubMed WordPiece vocabulary) reaches 81.16 on BLURB, outperforming continual PubMed adaptation initialized from general BERT (80.34). Explain the two mechanisms—vocabulary granularity and domain representation fit—that account for this gap.
 
-6. Why is pre-training on biomedical text (like in BioBERT) more effective for biological tasks than pre-training on general text (like in BERT), even when using the same architecture and the same amount of fine-tuning data?
+5. In empirical biological scaling experiments (Cheng et al., 2024), a 10-fold increase in training compute scales parameters roughly 4× and tokens 3× for causal language models (`N ~ C^0.578, D ~ C^0.422`), versus roughly 6× parameters and 1.7× tokens for masked language models (`N ~ C^0.776, D ~ C^0.230`). Explain what this divergence implies for allocating compute budgets when training encoder versus generative models.
 
-7. A language model extracts 1,000 gene-disorder associations from literature, 800 of which are correct. What is the precision? If there are actually 1,200 true associations in the literature, what is the recall? Which metric matters more depends on the application—explain when you'd prioritize precision vs recall.
+---
 
-8. Language models trained on published papers might learn biases from the literature (e.g., over-representing well-studied genes). How could these biases affect scientific research if researchers rely heavily on model predictions? What safeguards would you recommend?
+## Discussion questions
+
+1. PubMind extracted ~1.3 million unique genetic variants from PubMed and PMC with only 10.6% overlap with ClinVar (Wang et al., 2026), while CREOLA measured a 1.47% hallucination rate (44% clinically major) and a 3.45% omission rate in GPT-4 clinical notes (Asgari et al., 2025). Design a clinical curation protocol for a diagnostic genomics laboratory that captures literature variants absent from ClinVar without allowing hallucinated associations into patient reports.
+
+2. Pruthi et al. (2020) showed that attention weights on decisive tokens can be reduced from 96.2% to below `10^-3%` with negligible accuracy loss. Given that result, evaluate what role attention visualization should play in biomedical NLP audits and what complementary evidence is needed before deploying a text-mining system in clinical decision support.
+
+3. A biomedical NER pipeline extracts 1,000 gene–disorder associations from literature, of which 800 are accurate, out of 1,200 true associations present in the corpus. Compute the precision, recall, and F1 score, and discuss how publication bias toward well-studied genes could distort downstream hypothesis generation even when precision and recall appear high.
+
+---
+
+## Further reading
+
+- Asgari, E., Montaña-Brown, N., Dubois, M., Khalil, S., Balloch, J., Yeung, J. A., & Pimenta, D. (2025). A framework to assess clinical safety and hallucination rates of LLMs for medical text summarisation. *npj Digital Medicine*, 8, 274. https://doi.org/10.1038/s41746-025-01670-7
+- Beltagy, I., Lo, K., & Cohan, A. (2019). SciBERT: A pretrained language model for scientific text. *Proceedings of EMNLP-IJCNLP*, 3615–3620. https://doi.org/10.18653/v1/D19-1371
+- Cheng, X., Chen, B., Li, P., Gong, J., Tang, J., & Song, L. (2024). Training compute-optimal protein language models. *Advances in Neural Information Processing Systems*, 37. https://doi.org/10.1101/2024.06.06.597716
+- Gu, Y., Tinn, R., Cheng, H., Lucas, M., Usuyama, N., Liu, X., Naumann, T., Gao, J., & Poon, H. (2021). Domain-specific language model pretraining for biomedical natural language processing. *ACM Transactions on Computing for Healthcare*, 3(1), 1–23. https://doi.org/10.1145/3458754
+- Lee, J., Yoon, W., Kim, S., Kim, D., Kim, S., So, C. H., & Kang, J. (2020). BioBERT: a pre-trained biomedical language representation model for biomedical text mining. *Bioinformatics*, 36(4), 1234–1240. https://doi.org/10.1093/bioinformatics/btz682
+- Li, Y., Wehbe, R. M., Ahmad, F. S., Wang, H., & Luo, Y. (2022). A comparative study of pretrained language models for long clinical text. *Journal of the American Medical Informatics Association*, 30(2), 340–347. https://doi.org/10.1093/jamia/ocac225
+- Pruthi, D., Gupta, M., Dhingra, B., Neubig, G., & Lipton, Z. C. (2020). Learning to deceive with attention-based explanations. *Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics*, 4782–4793. https://doi.org/10.18653/v1/2020.acl-main.432
+- Simon, E., Swanson, K., & Zou, J. (2024). Language models for biological research: a primer. *Nature Methods*, 21, 1422–1429. https://doi.org/10.1038/s41592-024-02354-y
+- Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, Ł., & Polosukhin, I. (2017). Attention is all you need. *Advances in Neural Information Processing Systems*, 30.
+- Wang, Y., et al. (2026). PubMind: literature-based genetic variant interpretation at scale. *Nature Communications*. https://doi.org/10.1038/s41467-026-68352-2

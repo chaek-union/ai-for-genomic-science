@@ -128,12 +128,12 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:4rem 0;max-width:
     <div class="tok-grid" id="tok-grid"></div>
     <div id="plot-tok-vocab" style="height:280px"></div>
     <div class="insight-box t" id="tok-insight"
-         data-ko="<strong>핵심 차이:</strong> DNABERT(Ji et al. 2021)는 stride=1 중첩 6-mer를 사용합니다 — 길이 L 서열에서 L−5개의 토큰이 생성됩니다. Nucleotide Transformer(Dalla-Torre et al. 2023)는 비중첩 6-mer(stride=6)를 사용하며 어휘 크기 4,104입니다. DNABERT-2(Zhou et al. 2023)는 BPE로 전환해 다종 게놈 데이터에서 학습된 ~4,096개의 가변 길이 토큰을 사용합니다."
-         data-en="<strong>Key difference:</strong> DNABERT (Ji et al. 2021) uses overlapping 6-mers with stride=1 — a sequence of length L produces L−5 tokens. Nucleotide Transformer (Dalla-Torre et al. 2023) uses non-overlapping 6-mers (stride=6) with vocab size 4,104. DNABERT-2 (Zhou et al. 2023) switches to BPE, using ~4,096 variable-length tokens learned from multi-species genome data.">
-      <strong>핵심 차이:</strong> 토크나이제이션 전략이 어휘 크기, 토큰 수, 그리고 어떤 생물학적 패턴을 캡처할 수 있는지를 근본적으로 결정합니다.
+         data-ko="<strong>핵심 차이:</strong> DNABERT(Ji et al. 2021)는 stride=1 중첩 6-mer(어휘 4,101, 길이 L에서 L−5개 토큰)를, Nucleotide Transformer(Dalla-Torre et al. 2025)는 비중첩 6-mer(stride=6, 어휘 4,104)를 사용합니다. DNABERT-2(Zhou et al. 2024)는 135종 게놈에서 학습한 4,096개 BPE 토큰을 쓰며, 단일 염기 토큰(GPN-MSA, HyenaDNA, Evo 2)은 스플라이스 부위에서 BPE보다 +0.2235 MCC 우위를 보입니다(Lindsey et al. 2025)."
+         data-en="<strong>Key difference:</strong> DNABERT (Ji et al. 2021) uses overlapping 6-mers (stride=1, vocab 4,101, producing L−5 tokens), while Nucleotide Transformer (Dalla-Torre et al. 2025) uses non-overlapping 6-mers (stride=6, vocab 4,104). DNABERT-2 (Zhou et al. 2024) uses 4,096 BPE tokens learned across 135 species, whereas single-nucleotide tokenization (GPN-MSA, HyenaDNA, Evo 2) outperforms BPE on splice sites by +0.2235 MCC (Lindsey et al. 2025).">
+      <strong>핵심 차이:</strong> 토크나이제이션 전략이 어휘 크기, 토큰 수, 그리고 어떤 생물학적 패턴을 캡처할 수 있는지를 결정합니다.
     </div>
     <p class="source-note" style="font-size:.75rem;color:var(--muted);margin-top:.5rem">
-      Based on: Ji et al. (2021) DNABERT, <em>Bioinformatics</em> 37:2112; Zhou et al. (2023) DNABERT-2, <em>ICLR 2024</em>; Dalla-Torre et al. (2023) Nucleotide Transformer, <em>Nature Methods</em>
+      Based on: Ji et al. (2021) DNABERT, <em>Bioinformatics</em> 37:2112; Zhou et al. (2024) DNABERT-2, <em>ICLR 2024</em>; Dalla-Torre et al. (2025) Nucleotide Transformer, <em>Nature Methods</em> 22:287–297; Lindsey et al. (2025) <em>Bioinformatics</em>
     </p>
   </div>
 </div>
@@ -155,11 +155,11 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:4rem 0;max-width:
          data-en="Click a nucleotide to mutate it (A↔T, C↔G). The attention heatmap updates immediately.">뉴클레오타이드 클릭 → 변이 도입. 어텐션 히트맵이 업데이트됩니다.</div>
 
     <div class="tok-label" style="margin-bottom:.4rem" id="attn-seq-label">
-      <span class="t" data-ko="서열 (클릭하여 변이 도입):" data-en="Sequence (click to mutate):">서열 (클릭하여 변이 도입):</span>
+      <span class="t" data-ko="20 bp 서열 (클릭하여 변이 도입):" data-en="20-bp sequence (click to mutate):">20 bp 서열 (클릭하여 변이 도입):</span>
     </div>
     <div class="seq20" id="attn-seq-display"></div>
     <div style="margin:.6rem 0;font:.78rem/1.5 system-ui;color:var(--muted)" id="attn-mut-hint">
-      <span class="t" data-ko="CTCF 모티프 (위치 5-12): 골드 테두리로 표시됨" data-en="CTCF motif (positions 5-12): shown with gold border">CTCF 모티프 (위치 5-12): 골드 테두리로 표시됨</span>
+      <span class="t" data-ko="CTCF 핵심 모티프 (1-indexed 위치 5-12, CCGCGAGG): 골드 테두리로 표시됨" data-en="CTCF core motif (1-indexed positions 5–12, CCGCGAGG): shown with gold border">CTCF 핵심 모티프 (1-indexed 위치 5-12, CCGCGAGG): 골드 테두리로 표시됨</span>
     </div>
 
     <div id="plot-attention" style="height:360px;margin-top:.5rem"></div>
@@ -181,26 +181,26 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:4rem 0;max-width:
 <div class="section" id="s3">
   <div class="section-label t" data-ko="변이 효과 예측 파이프라인" data-en="Variant Effect Prediction Pipeline">Variant Effect Prediction Pipeline</div>
   <h2 class="section-title t"
-      data-ko="서열 → 토크나이징 → 어텐션 → 예측"
-      data-en="Sequence → Tokenize → Attend → Predict"></h2>
+      data-ko="서열 → 토크나이징 → 우도비(LLR) → 예측"
+      data-en="Sequence → Tokenize → Log-Likelihood Ratio → Predict"></h2>
   <p class="section-body t"
-     data-ko="DNA 언어 모델이 변이 효과를 예측하는 전체 과정을 단계별로 확인하세요. 병원성 BRCA1 변이, 양성 동의어 변이, 의의불명 변이(VUS) 세 가지를 비교합니다."
-     data-en="Follow the complete pipeline of how a DNA language model predicts variant effects step by step. Compare a pathogenic BRCA1 mutation, a benign synonymous variant, and a VUS."></p>
+     data-ko="DNA 언어 모델이 변이 효과를 점수화하는 전체 과정을 비교하세요. 단일 염기 치환(SNV)은 마스크드 언어 모델(GPN-MSA 등)의 단일 [MASK] 로그 우도비로 평가하지만, BRCA1 c.5266dupC 같은 삽입·결실(indel)은 단일 마스크 LLR을 쓸 수 없으므로 Evo 2와 같은 자기회귀(causal) 모델의 전체 서열 로그 우도 차이로 점수화합니다."
+     data-en="Compare how DNA language models score three variant classes. Single-nucleotide variants (SNVs) are scored via single-position [MASK] log-likelihood ratio (e.g., GPN-MSA), whereas insertions/deletions such as BRCA1 c.5266dupC cannot use single-mask LLR and require full-sequence autoregressive log-likelihood scoring (e.g., Evo 2)."></p>
   <div class="plot-card">
     <div class="toggle-row">
-      <button class="toggle-btn active" id="var-btn-0" onclick="selectVariant(0)">BRCA1 c.5266dup</button>
-      <button class="toggle-btn" id="var-btn-1" onclick="selectVariant(1)" data-ko-text="양성 동의어 변이" data-en-text="Benign synonymous">양성 동의어 변이</button>
-      <button class="toggle-btn" id="var-btn-2" onclick="selectVariant(2)">VUS (BRCA2)</button>
+      <button class="toggle-btn active" id="var-btn-0" onclick="selectVariant(0)">BRCA1 c.5266dupC</button>
+      <button class="toggle-btn" id="var-btn-1" onclick="selectVariant(1)" data-ko-text="양성 동의어 SNV (예시)" data-en-text="Benign synonymous SNV">양성 동의어 SNV (예시)</button>
+      <button class="toggle-btn" id="var-btn-2" onclick="selectVariant(2)" data-ko-text="미스센스 VUS (합성 예시)" data-en-text="Illustrative missense VUS">미스센스 VUS (합성 예시)</button>
     </div>
 
     <div id="vp-steps"></div>
-    <div id="plot-vep" style="height:260px;margin-top:1rem"></div>
+    <div id="plot-vep" style="height:280px;margin-top:1rem"></div>
 
     <div class="insight-box t" id="vep-insight"
-         data-ko="변이를 선택하면 파이프라인과 예측 결과가 업데이트됩니다."
-         data-en="Select a variant to see the full pipeline and prediction.">변이를 선택하면 파이프라인이 업데이트됩니다.</div>
+         data-ko="변이를 선택하면 파이프라인과 예시 점수 결과가 업데이트됩니다."
+         data-en="Select a variant to see the full scoring pipeline and illustrative scores.">변이를 선택하면 파이프라인이 업데이트됩니다.</div>
     <p class="source-note" style="font-size:.75rem;color:var(--muted);margin-top:.5rem">
-      Based on: Benegas et al. (2023) "DNA language models are powerful predictors of genome-wide variant effects", <em>PNAS</em> 120:e2311219120; Ji et al. (2021) DNABERT, <em>Bioinformatics</em>
+      Based on: Benegas et al. (2025) GPN-MSA, <em>Nature Biotechnology</em> 43:1962–1968 (human SNV LLR); Brixi et al. (2026) Evo 2, <em>Nature</em> (human <em>BRCA1</em> coding/noncoding SNV and indel scoring); Benegas et al. (2025) <em>Trends in Genetics</em> (MLM SNV vs CLM indel scoring). Bar heights are illustrative pedagogical scores.
     </p>
   </div>
 </div>
@@ -222,7 +222,6 @@ function setLang(l) {
     if (['DIV','P','H1','H2','SPAN','BUTTON'].includes(el.tagName)) el.innerHTML = v;
     else el.textContent = v;
   });
-  // variant buttons with special label handling
   document.querySelectorAll('[data-ko-text]').forEach(el => {
     el.textContent = l==='ko' ? el.dataset.koText : el.dataset.enText;
   });
@@ -249,6 +248,7 @@ function updatePlotLanguage(l) {
   runTokenize();
   renderAttnSeq();
   renderAttnPlot();
+  updateAttnInsight();
   selectVariant(currentVariant);
 }
 
@@ -261,28 +261,20 @@ const PT = {
 };
 
 // ─── PLOT 1: TOKENIZATION ─────────────────────────────────────────────────────
-// Pre-compute a realistic BPE vocabulary based on genomic frequencies
 const BPE_VOCAB = ['ATG','GCG','CGC','ATCG','TATA','GCTA','CGT','TAT','GCC','ATGC','CGA','TCG','ATC','GCT','TATAC','CGAT','GCGA'];
 
 function tokenizeSingle(seq) {
   return seq.split('').map(c => ({text:c, color:nucColor(c)}));
 }
 
-// DNABERT uses OVERLAPPING k-mers with stride=1.
-// For k=6, "ATCGATCG" → ["ATCGAT","TCGATC","CGATCG"] — each position generates one token.
-// Ji et al. (2021): "we tokenize a DNA sequence into k-mer sentences with stride 1"
-// This means for a sequence of length L, there are L-k+1 tokens.
-// For display purposes we show every other token to avoid overflow (stride=2 shown).
 function tokenize6mer(seq) {
   const tokens = [];
   const colors = ['rgba(56,189,248,.25)','rgba(196,163,90,.25)','rgba(74,222,128,.25)','rgba(248,113,113,.25)','rgba(167,139,250,.25)','rgba(255,175,100,.25)'];
-  // Overlapping stride-1: token at position i is seq[i..i+6)
   let ci = 0;
   for (let i = 0; i + 6 <= seq.length; i++) {
     tokens.push({text: seq.slice(i, i+6), color: colors[ci % colors.length]});
     ci++;
   }
-  // If sequence shorter than 6, fall back to whole sequence
   if (tokens.length === 0 && seq.length > 0) tokens.push({text: seq, color: colors[0]});
   return tokens;
 }
@@ -293,7 +285,6 @@ function tokenizeBPE(seq) {
   let i = 0, ci = 0;
   while (i < seq.length) {
     let matched = false;
-    // Try longest match first
     for (let len = Math.min(5, seq.length - i); len >= 2; len--) {
       const sub = seq.slice(i, i+len);
       if (BPE_VOCAB.includes(sub)) {
@@ -342,14 +333,12 @@ function runTokenize() {
       id:'kmer',
       titleKo:'중첩 6-mer (DNABERT)',
       titleEn:'Overlapping 6-mer (DNABERT)',
-      vocabSize:4096,
+      vocabSize:4101,
       tokens: tokenize6mer(seq),
       color:'#c4a35a'
     },
     {
       id:'bpe',
-      // DNABERT-2 uses BPE with vocabulary of ~4,096 tokens learned from multi-species genomes.
-      // Zhou et al. (2023) DNABERT-2, ICLR 2024
       titleKo:'BPE (DNABERT-2)',
       titleEn:'BPE (DNABERT-2)',
       vocabSize:4096,
@@ -386,8 +375,8 @@ function runTokenize() {
     grid.appendChild(panel);
   });
 
-  // Bar chart comparing token counts
   const stratNames = strategies.map(s => lang==='ko'?s.titleKo:s.titleEn);
+  const tokenHoverLabel = lang==='ko' ? '토큰 수' : 'Token count';
   const trace = [{
     type:'bar',
     x: stratNames,
@@ -395,7 +384,7 @@ function runTokenize() {
     marker:{color:strategies.map(s=>s.color), opacity:0.85, line:{color:'rgba(255,255,255,.1)',width:1}},
     text: strategies.map(s => s.tokens.length),
     textposition:'outside', textfont:{color:'#e4e0d8',size:12},
-    hovertemplate:'%{x}<br>토큰 수: %{y}<extra></extra>'
+    hovertemplate:`%{x}<br>${tokenHoverLabel}: %{y}<extra></extra>`
   }];
   const layout = {
     ...PT,
@@ -406,20 +395,16 @@ function runTokenize() {
   Plotly.react('plot-tok-vocab', trace, layout, {displayModeBar:false, responsive:true});
 }
 
-runTokenize();
-
 // ─── PLOT 2: ATTENTION HEATMAP ───────────────────────────────────────────────
-// CTCF consensus: CCGCGNGGNGGCAG at positions 4-17 of a 20bp sequence
-const REF_SEQ = 'ATCGCCGCGAGGCAGTTCA'.split('');
-// positions 4-10 are CTCF-core
-const CTCF_MOTIF = [3,4,5,6,7,8,9,10]; // 0-indexed
+// Exact 20-bp sequence; 0-indexed [4..11] = 1-indexed positions 5–12 (CCGCGAGG, CTCF core)
+const REF_SEQ = 'ATCGCCGCGAGGCAGTTCAG'.split('');
+const CTCF_MOTIF = [4,5,6,7,8,9,10,11]; // 0-indexed -> 1-indexed positions 5–12
 
 let attnSeq = [...REF_SEQ];
 let mutatedPositions = new Set();
 
 function complement(c) { return {A:'T',T:'A',C:'G',G:'C'}[c]||c; }
 
-// Pre-compute base attention matrices
 function baseAttnMatrix(seq, mutations) {
   const n = seq.length;
   const mat = Array.from({length:n}, ()=>Array(n).fill(0));
@@ -431,12 +416,10 @@ function baseAttnMatrix(seq, mutations) {
       if (i===j) { mat[i][j]=0.8; continue; }
       const d = Math.abs(i-j);
       let w = 0.05 * Math.exp(-d/6);
-      // CTCF motif internal attention
       if (CTCF_MOTIF.includes(i) && CTCF_MOTIF.includes(j)) {
         if (hasCTCF) w += 0.45;
         else w += 0.05 * (1 - disrupted/CTCF_MOTIF.length);
       }
-      // If CTCF disrupted, scatter attention to random pairs
       if (disrupted > 0 && mutations.has(i)) {
         w += 0.1 * (1-d/n);
       }
@@ -474,7 +457,6 @@ function renderAttnSeq() {
 
 function renderAttnPlot() {
   const mat = baseAttnMatrix(attnSeq, mutatedPositions);
-  const n = attnSeq.length;
   const labels = attnSeq.map((c,i) => `${i+1}:${c}`);
 
   const trace = [{
@@ -512,11 +494,11 @@ function updateAttnInsight() {
   const nonCtcfMutated = [...mutatedPositions].filter(i=>!CTCF_MOTIF.includes(i)).length;
 
   if (mutatedPositions.size === 0) {
-    box.dataset.ko = '<strong>참조 서열:</strong> CTCF 모티프가 온전할 때 어텐션이 모티프 위치들 사이에 집중됩니다 — 모델이 이 영역을 생물학적으로 중요하게 인식하는 것입니다.';
-    box.dataset.en = '<strong>Reference sequence:</strong> When the CTCF motif is intact, attention concentrates among the motif positions — the model recognizes this region as biologically important.';
+    box.dataset.ko = '<strong>참조 서열:</strong> CTCF 핵심 모티프(위치 5-12)가 온전할 때 어텐션이 모티프 위치들 사이에 집중됩니다 — 모델이 이 영역을 생물학적으로 중요하게 인식하는 것입니다.';
+    box.dataset.en = '<strong>Reference sequence:</strong> When the CTCF core motif (positions 5–12) is intact, attention concentrates among motif positions — the model recognizes this region as biologically important.';
   } else if (ctcfMutated > 0) {
     box.dataset.ko = `<strong>CTCF 모티프 변이 (${ctcfMutated}개 위치):</strong> 모티프 내 핵심 위치가 변이되면 어텐션 패턴이 흩어집니다. 모델이 기능적으로 중요한 변화를 '감지'했습니다.`;
-    box.dataset.en = `<strong>CTCF motif mutated (${ctcfMutated} positions):</strong> Mutating key positions within the motif scatters the attention pattern. The model has 'detected' a functionally important change.`;
+    box.dataset.en = `<strong>CTCF motif mutated (${ctcfMutated} positions):</strong> Mutating key positions within the motif scatters the attention pattern. The model has detected a functionally important change.`;
   } else {
     box.dataset.ko = `<strong>비필수 위치 변이 (${nonCtcfMutated}개):</strong> CTCF 모티프 밖의 위치를 변이시켜도 어텐션 패턴이 거의 바뀌지 않습니다. 모델은 이 변이가 기능적으로 중립적임을 인식합니다.`;
     box.dataset.en = `<strong>Non-essential mutation (${nonCtcfMutated} positions):</strong> Mutating positions outside the CTCF motif barely changes the attention pattern. The model recognizes this change as functionally neutral.`;
@@ -524,55 +506,91 @@ function updateAttnInsight() {
   box.innerHTML = box.dataset[lang];
 }
 
-renderAttnSeq();
-renderAttnPlot();
-
 // ─── PLOT 3: VARIANT EFFECT PIPELINE ─────────────────────────────────────────
 const VARIANTS = [
   {
     id:'brca1',
-    name:'BRCA1 c.5266dup',
-    ref:'ATCGGCGATTTACGCAG',
-    alt:'ATCGGCGATTTTACGCAG',
-    typeKo:'병원성 (Pathogenic)',
-    typeEn:'Pathogenic',
+    name:'BRCA1 c.5266dupC (5382insC)',
+    ref:'ATCGGCGACCCCAGCAG',
+    alt:'ATCGGCGACCCCCAGCAG',
+    diffIndices:[12],
+    typeKo:'병원성 프레임시프트 삽입 (Pathogenic Frameshift)',
+    typeEn:'Pathogenic Frameshift Insertion',
     typeColor:'#f87171',
     refScore:0.91, altScore:0.12,
-    deltaKo:'큰 음의 델타 스코어 — 이 변이는 단백질 기능을 크게 손상시킵니다.',
-    deltaEn:'Large negative delta score — this variant severely disrupts protein function.',
-    clinvar:'Pathogenic (ClinVar: VCV000055406)',
-    stepDescKo:['참조(ref)와 대체(alt) 대립유전자를 같은 게놈 맥락에서 비교', '두 서열을 동일한 6-mer 전략으로 토크나이징. 삽입으로 인해 alt가 1토큰 더 길어짐', '변이 위치를 [MASK]로 가린 뒤, 모델이 출력하는 소프트맥스 확률에서 ref/alt 각각의 log P(토큰|맥락)를 계산', '로그 우도비(log-likelihood ratio): score = log P(alt|context) − log P(ref|context)', '델타 스코어 < 0 → alt 서열의 우도가 낮음 = 기능 손상. 이 방식은 Benegas et al. (2023) PNAS에서 검증됨'],
-    stepDescEn:['Compare reference (ref) and alternate (alt) alleles in identical genomic context', 'Tokenize both sequences with the same 6-mer strategy. The insertion makes alt 1 token longer', 'Mask the variant position with [MASK]; compute log P(token | context) from the model\'s softmax output for both ref and alt alleles', 'Log-likelihood ratio score = log P(alt | context) − log P(ref | context)', 'Delta score < 0 → alt allele has lower likelihood = functional disruption. This zero-shot scoring approach is validated in Benegas et al. (2023) PNAS']
+    deltaKo:'큰 음의 델타 스코어 (−0.79) — 시토신 1 bp 중복(c.5266dupC)이 리딩 프레임을 붕괴시켜 조기 종결 코돈을 유발합니다.',
+    deltaEn:'Large negative delta score (−0.79) — a 1-bp cytosine duplication (c.5266dupC) disrupts the reading frame and induces premature termination.',
+    clinvar:'Pathogenic frameshift (ClinVar: VCV000055406)',
+    stepDescKo:[
+      '참조(ref) 서열과 시토신(C) 1 bp가 중복 삽입된 대체(alt) 서열을 동일한 게놈 맥락에서 준비 (교육용 모식 서열)',
+      '단일 뉴클레오타이드 토큰으로 변환 — 삽입으로 인해 alt 서열이 1토큰 길어지며 고정 k-mer 경계 이동을 피함',
+      '단일 위치 [MASK] LLR은 길이 변화가 있는 indel에 적용할 수 없으므로, Evo 2 같은 자기회귀(causal) 모델로 전체 ref/alt 서열의 로그 우도를 각각 계산 (또는 MLM 의사-우도 합산)',
+      '전체 서열 로그 우도 차이 계산: score = log P(alt sequence) − log P(ref sequence)',
+      '큰 음의 델타 스코어(−0.79) → 프레임시프트 기능 상실 시사. Evo 2(Brixi et al. 2026)는 ClinVar 코딩·비코딩 indel과 BRCA1 변이에서 선도 성능을 입증함'
+    ],
+    stepDescEn:[
+      'Prepare reference (ref) and 1-bp cytosine-duplication alternate (alt) sequences in identical flanking context (illustrative motif window)',
+      'Tokenize at single-nucleotide resolution — alt is 1 token longer without k-mer frame-boundary artifacts',
+      'Single-position [MASK] LLR is mathematically invalid for length-changing indels; instead, score full ref and alt sequences via an autoregressive causal model such as Evo 2 (or pseudo-LLR)',
+      'Full-sequence log-likelihood difference: score = log P(alt sequence) − log P(ref sequence)',
+      'Large negative delta (−0.79) flags frameshift disruption. Evo 2 (Brixi et al. 2026, Nature) leads zero-shot scoring on ClinVar coding/noncoding indels and BRCA1 variants'
+    ]
   },
   {
     id:'syn',
-    name:'c.1234A>G (synonymous)',
+    name:'Illustrative synonymous SNV (c.1234A>G)',
     ref:'GCTATGCGATCGACGTT',
     alt:'GCTATGCGGTCGACGTT',
-    typeKo:'양성 (Benign)',
-    typeEn:'Benign',
+    diffIndices:[8],
+    typeKo:'양성 동의어 SNV (Benign Synonymous — 예시)',
+    typeEn:'Benign Synonymous SNV (Illustrative)',
     typeColor:'#4ade80',
     refScore:0.87, altScore:0.85,
-    deltaKo:'거의 0에 가까운 델타 스코어 — 동의어 변이는 아미노산을 바꾸지 않아 기능적 영향이 미미합니다.',
-    deltaEn:'Delta score near zero — synonymous variants do not change the amino acid and have minimal functional impact.',
-    clinvar:'Benign (ClinVar: common variant)',
-    stepDescKo:['참조(ref)와 대체(alt) 대립유전자를 같은 게놈 맥락에서 비교', '두 서열을 동일한 전략으로 토크나이징. 치환이므로 토큰 수는 동일', '변이 위치를 [MASK]로 가린 뒤, 모델이 ref/alt 각각의 log P(토큰|맥락)를 계산', '로그 우도비: score = log P(alt|context) − log P(ref|context). 동의어 변이는 아미노산을 바꾸지 않아 맥락 확률이 거의 동일', '델타 스코어 ≈ 0. 모델이 이 변이를 기능적으로 중립으로 분류'],
-    stepDescEn:['Compare reference (ref) and alternate (alt) alleles in identical genomic context', 'Tokenize both sequences with same strategy. Substitution, so token count is identical', 'Mask the variant position; compute log P(token | context) for both ref and alt from the model\'s softmax output', 'Log-likelihood ratio ≈ 0 for synonymous variants — the surrounding nucleotide context is unchanged, so both alleles are equally likely given context', 'Delta score ≈ 0. Model classifies this variant as functionally neutral']
+    deltaKo:'거의 0에 가까운 델타 스코어 (−0.02) — 아미노산과 스플라이스 신호를 유지하므로 문맥상 두 대립유전자의 우도가 거의 같습니다.',
+    deltaEn:'Near-zero delta score (−0.02) — preserving the amino acid and splice consensus leaves both alleles nearly equally probable in context.',
+    clinvar:'Illustrative benign synonymous SNV',
+    stepDescKo:[
+      '참조(ref)와 단일 염기 치환 대체(alt) 대립유전자를 동일한 게놈 맥락에서 정렬',
+      '단일 염기 토큰으로 변환 — 치환(SNV)이므로 두 서열의 토큰 길이가 동일',
+      '변이 위치를 [MASK]로 가린 뒤, GPN-MSA(Benegas et al. 2025) 같은 MLM 모델의 소프트맥스 출력에서 ref/alt 각각의 log P(토큰 | 맥락)를 1회 순전파로 계산',
+      '로그 우도비(LLR): score = log P(alt | context) − log P(ref | context) ≈ 0',
+      '델타 스코어 ≈ −0.02 → 기능적으로 중립에 가까운 변이로 우선순위 하향'
+    ],
+    stepDescEn:[
+      'Align reference (ref) and single-nucleotide substitution alternate (alt) alleles in identical genomic context',
+      'Tokenize at single-nucleotide resolution — substitution preserves identical token length',
+      'Mask the SNV position with [MASK] and compute log P(alt | context) and log P(ref | context) in one forward pass using an MLM such as GPN-MSA (Benegas et al. 2025)',
+      'Log-likelihood ratio: score = log P(alt | context) − log P(ref | context) ≈ 0',
+      'Delta score ≈ −0.02 → prioritized as likely functionally neutral'
+    ]
   },
   {
     id:'vus',
-    name:'BRCA2 c.7480C>T (VUS)',
+    name:'Illustrative missense VUS (synthetic example)',
     ref:'GCGATCGAATGCGATCG',
     alt:'GCGATCGAATGCTATCG',
-    typeKo:'의의불명 (VUS)',
-    typeEn:'Variant of Uncertain Significance',
+    diffIndices:[12],
+    typeKo:'의의불명 미스센스 변이 (Synthetic VUS 예시)',
+    typeEn:'Illustrative Missense VUS (Synthetic)',
     typeColor:'#c4a35a',
     refScore:0.78, altScore:0.61,
-    deltaKo:'중간 크기의 음의 델타 스코어 — 기능적 영향이 있을 수 있으나 병원성을 확정하기 어렵습니다. VUS의 전형적 특징입니다.',
-    deltaEn:'Intermediate negative delta score — there may be functional impact but pathogenicity cannot be confirmed. This is the signature of a VUS.',
-    clinvar:'Uncertain Significance (ClinVar: VUS)',
-    stepDescKo:['참조(ref)와 대체(alt) 대립유전자를 같은 게놈 맥락에서 비교', '두 서열을 동일한 전략으로 토크나이징. 미스센스 변이로 토큰 수는 동일', '변이 위치를 [MASK]로 가린 뒤, 모델이 ref/alt 각각의 log P(토큰|맥락)를 계산', '로그 우도비가 중간 수준 — alt 대립유전자가 맥락상 약간 덜 예상됨. 델타가 병원성/양성 경계에 위치', '델타 스코어가 경계 영역 — 불확실성이 있습니다. 추가 기능 실험이 필요할 수 있습니다'],
-    stepDescEn:['Compare reference (ref) and alternate (alt) alleles in identical genomic context', 'Tokenize both sequences with same strategy. Missense variant, same token count', 'Mask the variant position; compute log P(token | context) for ref and alt from softmax output', 'Log-likelihood ratio is intermediate — alt allele is somewhat less expected given context, but not dramatically so. Delta falls between pathogenic and benign thresholds', 'Delta score is in the borderline zone — uncertainty remains. Additional functional experiments may be needed']
+    deltaKo:'중간 크기의 음의 델타 스코어 (−0.17) — 양성·병원성 경계 구간에 위치하므로 서열 점수만으로 확정할 수 없으며 가계 분리 및 기능 검증이 필요합니다. (참고: 한국인 BRCA2 창시자 변이 c.7480C>T [p.Arg2494Ter]는 VUS가 아니라 확립된 병원성 넌센스 변이입니다.)',
+    deltaEn:'Intermediate negative delta (−0.17) — falls in the borderline zone where sequence scores alone cannot establish pathogenicity without segregation and functional data. (Note: clinical variants such as BRCA2 c.7480C>T [p.Arg2494Ter] are established pathogenic nonsense mutations, not missense VUSs.)',
+    clinvar:'Synthetic illustrative borderline VUS (non-clinical example)',
+    stepDescKo:[
+      '참조(ref)와 합성 예시 미스센스 치환(alt) 대립유전자를 동일한 게놈 맥락에서 비교',
+      '단일 염기 토큰으로 변환 — SNV 치환이므로 토큰 수 동일',
+      '변이 위치를 [MASK]로 가린 뒤 MLM 소프트맥스 출력에서 ref와 alt의 조건부 확률을 계산',
+      '로그 우도비가 중간 음수(−0.17) — alt 대립유전자가 다소 드물지만 결정적 손상 기준치에는 미달',
+      '경계 영역 점수 → 임상 보고 전 집단 빈도(gnomAD), 가계 분리, 기능 분석으로 추가 검증 필요'
+    ],
+    stepDescEn:[
+      'Compare reference (ref) and synthetic illustrative missense substitution (alt) alleles in identical context',
+      'Tokenize at single-nucleotide resolution — SNV preserves identical token length',
+      'Mask the variant position and compute conditional probabilities for ref and alt from MLM softmax outputs',
+      'Intermediate negative log-likelihood ratio (−0.17) — alt is moderately disfavored but falls between benign and pathogenic cutoffs',
+      'Borderline score → requires gnomAD allele frequency, family segregation, and functional assay evidence before clinical classification'
+    ]
   }
 ];
 
@@ -591,15 +609,9 @@ function selectVariant(idx) {
   document.querySelectorAll('[id^="var-btn-"]').forEach((b,i) => b.classList.toggle('active', i===idx));
   const v = VARIANTS[idx];
 
-  // Find diff positions between ref and alt
-  const diffPos = [];
-  for (let i=0; i<Math.min(v.ref.length, v.alt.length); i++) {
-    if (v.ref[i] !== v.alt[i]) diffPos.push(i);
-  }
-
   const steps = lang==='ko' ? v.stepDescKo : v.stepDescEn;
-  const stepTitlesKo = ['1. 입력: 참조 vs 대체 대립유전자', '2. 토크나이제이션', '3. 모델 처리 (어텐션)', '4. 출력: 기능 점수', '5. 델타 스코어 계산'];
-  const stepTitlesEn = ['1. Input: Reference vs Alternate Allele', '2. Tokenization', '3. Model Processing (Attention)', '4. Output: Functional Score', '5. Delta Score Calculation'];
+  const stepTitlesKo = ['1. 입력: 참조 vs 대체 대립유전자', '2. 토크나이제이션', '3. 모델 우도 계산 (SNV vs Indel)', '4. 출력: 로그 우도비', '5. 델타 스코어 해석'];
+  const stepTitlesEn = ['1. Input: Reference vs Alternate Allele', '2. Tokenization', '3. Likelihood Evaluation (SNV vs Indel)', '4. Output: Log-Likelihood Ratio', '5. Delta Score Interpretation'];
   const titles = lang==='ko' ? stepTitlesKo : stepTitlesEn;
 
   let html = '';
@@ -608,7 +620,7 @@ function selectVariant(idx) {
     if (i===0) {
       extra = `<div style="margin-top:.4rem;display:flex;gap:.6rem;flex-wrap:wrap">
         <div><span style="font:.7rem/1 system-ui;color:var(--muted);margin-right:.3rem">REF</span><span class="seq-inline">${seqToChips(v.ref, [])}</span></div>
-        <div><span style="font:.7rem/1 system-ui;color:var(--muted);margin-right:.3rem">ALT</span><span class="seq-inline">${seqToChips(v.alt, diffPos)}</span></div>
+        <div><span style="font:.7rem/1 system-ui;color:var(--muted);margin-right:.3rem">ALT</span><span class="seq-inline">${seqToChips(v.alt, v.diffIndices)}</span></div>
       </div>`;
     }
     html += `<div class="vp-step">
@@ -622,25 +634,25 @@ function selectVariant(idx) {
   });
   document.getElementById('vp-steps').innerHTML = html;
 
-  // Bar chart: ref vs alt scores + delta
-  const delta = (v.altScore - v.refScore).toFixed(2);
-  const deltaColor = parseFloat(delta) < -0.1 ? '#f87171' : parseFloat(delta) < 0.05 ? '#c4a35a' : '#4ade80';
-  const barLabels = lang==='ko' ? ['참조 서열 점수','대체 서열 점수','델타 스코어'] : ['Ref Score','Alt Score','Delta Score'];
+  const deltaNum = +(v.altScore - v.refScore).toFixed(2);
+  const deltaStr = deltaNum.toFixed(2);
+  const deltaColor = deltaNum < -0.3 ? '#f87171' : deltaNum < -0.05 ? '#c4a35a' : '#4ade80';
+  const barLabels = lang==='ko' ? ['참조 서열 점수','대체 서열 점수','델타 스코어 (Alt − Ref)'] : ['Ref Score','Alt Score','Delta Score (Alt − Ref)'];
   const trace = [{
     type:'bar',
     x: barLabels,
-    y: [v.refScore, v.altScore, parseFloat(delta)],
+    y: [v.refScore, v.altScore, deltaNum],
     marker:{color:['#38bdf8','#a78bfa',deltaColor], opacity:0.85, line:{color:'rgba(255,255,255,.1)',width:1}},
-    text: [v.refScore.toFixed(2), v.altScore.toFixed(2), delta],
+    text: [v.refScore.toFixed(2), v.altScore.toFixed(2), deltaStr],
     textposition:'outside', textfont:{color:'#e4e0d8',size:12},
     hovertemplate:'%{x}: %{y:.2f}<extra></extra>'
   }];
   const layout = {
     ...PT,
     xaxis:{...PT.xaxis, tickfont:{color:'#e4e0d8',size:11}},
-    yaxis:{...PT.yaxis, title:{text:lang==='ko'?'예측 점수':'Predicted Score',font:{color:'#7a756d',size:12}}, range:[-0.5,1.2], tickfont:{color:'#7a756d',size:10}},
+    yaxis:{...PT.yaxis, title:{text:lang==='ko'?'예시 예측 점수':'Illustrative Score',font:{color:'#7a756d',size:12}}, range:[-1.05,1.15], tickfont:{color:'#7a756d',size:10}},
     showlegend:false,
-    shapes:[{type:'line',xref:'paper',yref:'y',x0:0,x1:1,y0:0,y1:0,line:{color:'rgba(255,255,255,.2)',width:1,dash:'dot'}}],
+    shapes:[{type:'line',xref:'paper',yref:'y',x0:0,x1:1,y0:0,y1:0,line:{color:'rgba(255,255,255,.25)',width:1,dash:'dot'}}],
     margin:{t:20,r:20,b:60,l:60}
   };
   Plotly.react('plot-vep', trace, layout, {displayModeBar:false, responsive:true});
@@ -650,8 +662,6 @@ function selectVariant(idx) {
   const deltaDesc = lang==='ko' ? v.deltaKo : v.deltaEn;
   box.innerHTML = `<strong style="color:${v.typeColor}">${typeLabel}</strong> — ${v.clinvar}<br>${deltaDesc}`;
 }
-
-selectVariant(0);
 
 document.addEventListener('DOMContentLoaded', () => setLang('ko'));
 </script>

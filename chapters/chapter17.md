@@ -2,111 +2,34 @@
 
 **[Interactive: Chapter 17](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter17.html)**
 
-You press "Run." On your screen, a virtual *Mycoplasma genitalium* cell begins its life cycle. DNA replication initiates on a compact bacterial chromosome. Ribosomes translate mRNA into proteins at rates constrained by available amino acids and ribosome abundance. Metabolic reactions convert imported nutrients into energy and cellular building blocks. Hours later, after the simulated cell has grown enough to divide, the model produces two daughter cells. None of this happened in a petri dish. Every molecule, every reaction, every stochastic fluctuation was computed — 28 interconnected mathematical models running simultaneously, passing information to each other at every time step.
-
-This is the whole-cell model: biology's equivalent of a flight simulator. And just like a flight simulator lets engineers test "what if the left engine fails?" without crashing a real plane, the whole-cell model lets biologists ask "what if we knock out this gene?" without touching a real cell. The answer isn't just "expression of these 237 genes changes" — it's a mechanistic account of *why* they change. Reduced expression of Gene A causes metabolite X to accumulate. Metabolite X allosterically inhibits enzyme Y. Enzyme Y's reduced activity triggers the SOS stress response. The SOS response upregulates the 50 ribosomal genes you see in your RNA-seq data. The whole-cell model traces every link in that chain.
-
-We are not there yet for human cells. The landmark *M. genitalium* whole-cell model, published in 2012, required years of work and unusually thorough data on nearly every annotated gene product in a very small bacterium. Human cells are vastly more complex. But the trajectory is clear: as AI methods become more capable of integrating heterogeneous biological data — sequences, structures, expression profiles, interaction networks — the distance between today's modular pathway models and tomorrow's whole-cell simulations is shrinking.
-
-This final chapter surveys where that frontier stands today: the existing whole-cell models, the AI methods being developed to extend them, and what it would mean for biology if we could eventually press "Run" on a human cell.
+In 2012, researchers pressed run on a computational model of the bacterium *Mycoplasma genitalium* and simulated an entire cellular life cycle from genome sequence to cell division (Karr et al., 2012). Over simulated hours, 28 coupled mathematical submodels updated chromosome replication, transcription, translation, RNA and protein degradation, metabolic flux, and cell division every second through 16 shared molecular state variables. When a user deletes a single gene inside that simulation, downstream transcriptomic and growth changes arise from linked physical and biochemical reactions—substrate depletion, enzyme capacity bottlenecks, and altered nucleotide pools—connecting genotype to phenotype step by step. Human cells operate at an altogether different scale, with approximately 20,000 protein-coding genes, 1,639 putative transcription factors, roughly 37.2 trillion cells across the human body, and on the order of 10^14 atoms inside a single eukaryotic cell (Regev et al., 2017; Noutahi et al., 2025; Rood et al., 2025; Tabula Sapiens Consortium, 2026). That atomic scale rules out brute-force atomistic simulation of whole eukaryotic cells and motivates a range of abstractions spanning constraint-based metabolism, multiscale tissue simulators, perturbation-trained neural networks, and differentiable mechanistic-ML hybrids. Chapter 1 introduced the community roadmap for AI Virtual Cells (AIVCs), which pairs Universal Representations across molecular, cellular, and tissue scales with Decoder and Manipulator Virtual Instruments (Chapter 1, Figure 1.2; Bunne et al., 2024). Realizing that vision requires solving both forward prediction across unseen cellular contexts and rigorous falsification against experimental null models. This final chapter traces cellular modeling from the 525-gene *M. genitalium* simulator to modern single-cell atlases, perturbation response models, and closed lab-in-the-loop experimental cycles, while auditing the evaluation traps that separate today's one-step transcriptomic predictors from closed dynamical simulators.
 
 ---
 
-## The Biological Challenge
+## The biological challenge
 
-Cells are not collections of isolated pathways—they are integrated systems where every component influences every other component. When we perturb one element through genetic manipulation, drug treatment, or environmental change, the effects ripple through multiple layers of cellular organization.
-
-Consider the scale of cellular complexity:
-
-- **Human cells** contain approximately 20,000 protein-coding genes
-- These genes produce roughly 100,000 different proteins (due to splicing and modifications)
-- Those proteins participate in about 400,000 binary interactions
-- Metabolic networks involve 3,000+ metabolites and 8,000+ reactions
-- Regulatory networks include 1,600+ transcription factors controlling gene expression
-- Signaling pathways connect extracellular signals to intracellular responses through cascades of protein modifications
-
-Measuring all of these components simultaneously across different conditions is not just expensive—it's currently impossible. No technology can capture the complete state of a living cell at molecular resolution in real time.
-
-Yet understanding cellular function requires precisely this kind of integrated view. A mutation might alter a protein's structure (proteomics), which changes its interaction with metabolites (metabolomics), which triggers transcriptional responses (transcriptomics), which feed back to alter the original pathway (regulatory networks). These feedback loops and cross-pathway interactions make it impossible to understand cellular behavior by studying components in isolation.
-
-This is why we need whole-cell computational models: frameworks that integrate multiple data types to simulate the dynamic, interconnected behavior of living cells. These models don't replace experiments—they guide them, helping us predict which measurements matter most and which perturbations will reveal the most about cellular function.
-
-> **Biological analogy:** A whole-cell model is like a flight simulator — instead of modeling one aircraft component at a time, simulate all systems simultaneously to predict emergent behavior. A pilot can train on a flight simulator before touching a real plane; similarly, a researcher can test thousands of genetic perturbations in silico before deciding which experiments are worth running.
+Living cells function as coupled biochemical networks in which genetic variants, drug exposures, and nutrient shifts propagate simultaneously across chromatin accessibility, transcription, protein abundance, metabolic flux, and signal transduction. Even the basic parts list of a human cell illustrates why no single assay captures cellular state completely. The human genome encodes roughly 20,000 protein-coding genes regulated by 1,639 putative transcription factors—1,637 annotated in GRCh38, of which 890 show strong cell-type specificity at τ > 0.85 (Tabula Sapiens Consortium, 2026)—alongside extensive alternative splicing, post-translational protein modification, dense protein-interaction networks, thousands of enzymatic metabolic reactions, and extracellular ligand-receptor cascades. Measuring every molecular species at single-cell resolution across time and experimental perturbations remains physically impossible. Destructive sequencing assays capture one snapshot while destroying the cell, whereas live-cell fluorescence microscopy tracks only a handful of tagged reporters simultaneously. Feedback across regulatory layers further complicates interpretation: a coding mutation can alter enzyme kinetics, shift intracellular metabolite pools, trigger transcriptional stress responses, and remodel downstream regulatory networks over minutes to hours. Mechanistic and statistical whole-cell models bridge these sparse experimental snapshots by encoding physical conservation laws, statistical co-variation, or interventional perturbation responses into runnable computational systems. Used alongside laboratory assays, these models prioritize which perturbations are most informative to measure next and pinpoint where current biological annotations fail to match experimental measurements.
 
 ---
 
-## Learning Objectives
+## Learning objectives
 
 After completing this chapter, you will be able to:
 
-- [ ] Explain why whole-cell modeling requires integrating multiple omics data types rather than studying individual pathways
-- [ ] Describe how the whole-cell *Mycoplasma genitalium* model combines genomics, transcriptomics, proteomics, and metabolomics into a unified simulation
-- [ ] Understand the Human Cell Atlas initiative and how single-cell omics data enables cell-type-specific modeling
-- [ ] Evaluate trade-offs between mechanistic models (detailed but limited in scope) and data-driven models (broad but less interpretable)
-- [ ] Recognize current limitations in whole-cell modeling and major challenges that remain unsolved
-- [ ] Anticipate how foundation models might enable next-generation cellular simulations
+- Explain why simulating cellular behavior requires integrating genomic, epigenomic, transcriptomic, proteomic, metabolic, and spatial layers across distinct timescales.
+- Evaluate the architecture, quantitative validation benchmarks, emergent mechanisms, and unaccounted energy gaps of the 525-gene *Mycoplasma genitalium* whole-cell model and its discrepancy-driven enzyme discoveries.
+- Describe the scale, biological network organization, modality imbalance, and ancestry bias of Human Cell Atlas-scale resources such as CZ CELLxGENE Discover and scBaseCount.
+- Formulate Flux Balance Analysis (S · v = 0), distinguish hypoxic fermentation (the Pasteur effect) from aerobic glycolysis (the Warburg effect), and interpret across-gene versus single-cell mRNA-to-protein correlations accurately.
+- Compare four modeling families spanning mechanistic simulators, latent disentanglement and neural optimal transport, graph-prior and set-transformer virtual cells, and differentiable mechanistic-ML hybrids, relating them to Bunne et al.'s Universal Representations and Virtual Instruments.
+- Diagnose major virtual-cell evaluation traps—including systematic cell-cycle shift in Systema, regularization ablation surprises in PerturBench, and two-step transition closure failure—and design lab-in-the-loop active perturbation cycles.
 
 ---
 
-## 17.1 The First Whole-Cell Model: *Mycoplasma genitalium*
+## 17.1 Mechanistic whole-cell simulation: *Mycoplasma genitalium*
 
-### Why Start with Bacteria?
+### 17.1.1 Genome scale and the 28-submodel architecture
 
-When building the first complete model of a living cell, researchers did not begin with a human cell or even with the laboratory workhorse *E. coli*. They chose *Mycoplasma genitalium*, a bacterium with one of the smallest known genomes among free-living organisms. It offered a tractable starting point:
-
-- A compact genome: about 580,000 base pairs
-- A small gene set: roughly 525 genes rather than thousands
-- A relatively simple bacterial cell plan with no nucleus or membrane-bound organelles
-- Enough experimental data to constrain many core processes
-- Essential processes: DNA replication, transcription, translation, metabolism, and cell division
-
-This choice mattered. *E. coli* is better characterized and grows faster, but it has a much larger genome and richer regulatory biology. Even for the smaller *M. genitalium*, whole-cell modeling proved extraordinarily challenging.
-
-### The 2012 Karr Model: A Landmark Achievement
-
-In 2012, Markus Covert's group at Stanford published the first complete computational model of the life cycle of a living organism. Their *M. genitalium* model integrated:
-
-**Genomic Layer:**
-- Complete genome sequence (~580 kb)
-- Approximately 525 annotated genes with known or predicted functions
-- Regulatory sequences and transcription factor binding sites
-
-**Transcriptomic Layer:**
-- Expression levels of all mRNAs
-- Transcription rates dependent on promoter strength, transcription factor availability, and RNA polymerase abundance
-- mRNA degradation rates and RNA processing
-
-**Proteomic Layer:**
-- Translation rates based on ribosome availability and codon usage
-- Protein abundance, maturation, modification, and degradation
-- Protein complex formation (many proteins work as multi-subunit complexes)
-- Protein degradation and dilution through cell division
-
-**Metabolomic Layer:**
-- Metabolic reactions constrained by stoichiometry and enzyme availability
-- Nutrient uptake from growth medium
-- Energy production and biosynthesis
-- Biosynthesis of all cellular building blocks (amino acids, nucleotides, lipids)
-
-**Cell Cycle:**
-- DNA replication and chromosome maintenance
-- Cell division when growth and replication constraints are satisfied
-- Chromosome segregation mechanics
-
-The model divided these processes into 28 submodels, each handling specific aspects of cellular function. These submodels communicated through shared pools of molecules—for example, amino acid availability links protein synthesis to metabolism.
-
-### How the Model Works
-
-At each timestep (one second of simulated cell time), the model:
-
-1. **Updates metabolite concentrations** based on enzymatic reactions, using current enzyme levels and metabolite availability
-2. **Calculates transcription** for each gene based on transcription factor binding and RNA polymerase availability
-3. **Simulates translation** of mRNAs into proteins, consuming amino acids and energy
-4. **Models protein modifications** and complex assembly
-5. **Tracks DNA replication** progress, including occasional stalling and restart
-6. **Checks cell division criteria** (sufficient mass and completed DNA replication)
-
-This creates a dynamic simulation where changing one component (say, deleting a gene) propagates through the entire cellular network.
+Constructing the first computational model of an entire organism's life cycle began with *Mycoplasma genitalium*, a human urogenital bacterium possessing one of the smallest known genomes among free-living cells (Karr et al., 2012). Its 580-kb circular chromosome carries 525 annotated genes inside a single membrane-bounded compartment lacking a nucleus or eukaryotic organelles, yet it still executes every core cellular task: DNA replication, transcription, RNA processing, translation, protein maturation, metabolic biosynthesis, and cell division. Even at this compact scale, compiling the simulator required synthesizing data from more than 900 primary publications and parameterizing over 1,900 experimentally observed biochemical rates, concentrations, and stoichiometry constraints. Because no single mathematical formalism accurately captures both fast metabolic conversions and rare single-molecule binding events, the model partitioned cellular physiology into 28 specialized submodels coupled through 16 shared cell state variables—such as metabolite concentrations, polymerase counts, and chromosome occupancy—updated synchronously at one-second intervals. The simulator used a hybrid stochastic and deterministic design that matched each biological mechanism to an appropriate solver. High-copy metabolic fluxes and continuous growth rates ran under deterministic ordinary differential equations (ODEs) and Flux Balance Analysis (FBA), while low-copy events—including RNA and protein degradation as Poisson processes and cooperative DnaA binding at the replication origin—ran stochastically. At each one-second step, every submodel reads the shared cell state, advances its own biochemical process independently, and writes molecular changes back to the common pools before checking replication completion and cell-mass division criteria. Deleting a single gene such as an amino acid transporter therefore halts downstream translation automatically once shared amino acid pools empty, even though the translation submodel's own equations remain untouched.
 
 <iframe src="../assets/animations/whole-cell-step.html" title="Animation: 28 submodels read and write one shared cell state every simulated second" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
 
@@ -116,132 +39,29 @@ This creates a dynamic simulation where changing one component (say, deleting a 
 
 *At every one-second step, all 28 submodels read the same cell state, compute their own process, and write their changes back together. In the second run the gene for an amino acid importer is deleted. The translation submodel is unchanged, but it stops once the shared pool of amino acids is empty. The four large circles show what a submodel computes, and the counts are simulated.*
 
-### Validation Against Experimental Data
+### 17.1.2 Quantitative validation, emergent mechanisms, and model gaps
 
-The model wasn't built to simply recapitulate training data; it made testable predictions. The authors validated it against diverse experimental observations, including:
-
-- **Growth and cell-cycle behavior:** whether simulated cells could complete a full life cycle
-- **DNA replication timing:** how replication initiation and completion depended on cellular state
-- **Gene disruption phenotypes:** whether simulated gene disruptions were compatible with growth
-- **Molecular composition:** whether predicted RNA, protein, and metabolite levels stayed within plausible biological ranges
-
-Where predictions failed, discrepancies revealed gaps in biological knowledge—suggesting missing reactions or incorrectly annotated gene functions.
-
-### Insights from the Model
-
-The whole-cell model revealed phenomena that single-pathway studies couldn't capture:
-
-**Resource Competition:**
-During rapid growth, ribosomes become limiting. The model predicted that highly expressed genes would monopolize translation machinery, slowing synthesis of other proteins. Experiments confirmed this prediction.
-
-**Metabolic Bottlenecks:**
-The model identified that under certain nutrient conditions, NAD+/NADH ratio fluctuations created oscillations in energy metabolism. These oscillations propagated to affect transcription of stress response genes, explaining previously mysterious expression patterns.
-
-**Genetic Interaction Effects:**
-When simulating double gene knockouts, the model predicted synergistic effects—some gene pairs whose individual deletions had mild effects caused lethality when combined. This revealed hidden redundancies in metabolic networks.
-
-### Limitations and Lessons
-
-Despite its success, the model had clear limitations:
-
-- **Spatial organization ignored:** Treated the cell as a well-mixed compartment, ignoring actual molecular crowding and spatial gradients
-- **Stochasticity oversimplified:** Used deterministic equations where single-molecule events are actually probabilistic
-- **Parameter uncertainty:** Many reaction rates and binding constants estimated from related organisms
-- **Regulatory networks incomplete:** Missing many post-transcriptional and post-translational controls
-
-Building the model required 10 person-years of effort, which helps explain why whole-cell models remain rare even 12 years later.
+Rigorous validation against unseen experimental measurements separated genuine predictive utility from overfitting to training data (Karr et al., 2012; Sanghvi et al., 2013). On training expression profiles, simulated gene expression recapitulated measured transcript abundances at R^2 = 68%. To evaluate out-of-sample genotype-to-phenotype prediction, the authors executed 3,011 single-gene disruption simulations across all 525 genes and achieved 79% gene-essentiality accuracy (p < 10^-7), predicting 10 of 12 independently tested viable disruption strains correctly while flagging 2 as false nonviable. Subsequent systematic benchmarking across 86 viable single-gene disruption strains yielded 84% agreement with measured growth rates—a sobering result because a naive null model assuming every viable mutant grows at wild-type speed scored 94%—yet dissecting the 18 quantitative discrepancies directly guided experimental discovery of corrected catalytic turnover rates (`k_cat`) for Tdk, Pdp, and GlpK (Sanghvi et al., 2013). Beyond single-gene phenotypes, coupling all 28 submodels surfaced three landmark system-level behaviors absent from isolated pathway models. First, cell-cycle duration self-stabilized without dedicated checkpoint regulators because delayed DNA replication initiation allowed intracellular dNTP pools to accumulate, speeding subsequent replication elongation to keep total division time tight. Second, tracking chromosome-wide DNA-binding kinetics revealed dense competition along the bacterial genome, with 30 DNA-binding protein species occupying 50% of the chromosome within 6 minutes and 90% within 20 minutes. Third, whole-cell energy accounting showed that modeled cellular processes explained only 44.3% of experimentally observed ATP and GTP production, exposing a 55.7% unaccounted energy gap likely absorbed by unmodeled maintenance, futile cycles, and repair. At the same time, treating the cytoplasm as a well-mixed compartment, borrowing unmeasured kinetic parameters from related bacteria, omitting post-transcriptional and post-translational regulators, and relying on years of manual literature curation made direct replication of this workflow across thousands of human cell types intractable. Subsequent mechanistic projects extended bacterial and minimal-cell simulations to larger gene sets and explicit spatial geometries, yet scaling whole-cell modeling to human biology demanded data-driven atlases and machine-learning representations.
 
 ---
 
-## 17.2 The Human Cell Atlas: Mapping Cellular Diversity
+## 17.2 Cellular atlases and omics-layer integration
 
-### The Challenge of Cellular Heterogeneity
+### 17.2.1 Human Cell Atlas scale, diversity, and ancestry bias
 
-Unlike the *M. genitalium* model, which represents one simple bacterial cell type, human biology involves hundreds of distinct cell types. Even cells of the same type show variation:
+Human multicellularity multiplies the modeling problem far beyond a single bacterial blueprint. Although nearly all somatic cells carry the same 3-billion-bp genome, they differentiate into hundreds of specialized identities—and cells within a single named type span activation states (naive, effector, exhausted, and memory T cells), developmental transitions, tissue-position gradients, and variable drug sensitivities. Launched to map the roughly 37.2 trillion cells of the human body (including ~2 × 10^13 nucleated cells; Regev et al., 2017), the Human Cell Atlas (HCA) coordinates 18 HCA Biological Networks assembling first-draft reference atlases such as the Human Lung Cell Atlas v.1, BRAIN Initiative brain and cortex atlases, and Retina v.1 (Rood et al., 2025). Public single-cell repositories have expanded rapidly past initial millions-of-cells milestones: CZ CELLxGENE Discover hosts 169.3 million total cells (93.6 million unique cells) across more than 1,550 datasets and 449 tissues (CZI Cell Science Program et al., 2025), while the AI-agent-curated scBaseCount archive aggregates more than 502 million 10x single-cell profiles across 27 organisms and 75 tissues (Youngblut et al., 2026). These atlases anchor context-specific cellular models by defining cell-type transcriptomes, chromatin accessibility profiles (scATAC-seq), ligand-receptor signaling catalogs, developmental trajectories, and case-control disease shifts. Two severe sampling imbalances still constrain every virtual-cell model trained on public atlases. First, population representation remains heavily skewed, with nearly 90% of genomic reference data derived from European-ancestry donors (Rood et al., 2025). Second, modality coverage is lopsided: at the time of a recent multimodal review, CELLxGENE contained roughly 93 million human scRNA-seq cells compared with only ~200,000 human scATAC-seq cells, leaving chromatin, proteomic, and metabolic layers vastly underrepresented relative to mRNA (Cui et al., 2025).
 
-- **Cell state heterogeneity:** T cells can be naive, activated, exhausted, or memory cells
-- **Developmental stages:** Neural progenitors gradually differentiate into specific neuron subtypes
-- **Tissue microenvironments:** Hepatocytes near portal veins differ from those near central veins
-- **Response variability:** Not all cancer cells respond identically to treatment
+### 17.2.2 Multi-omics timescales, hierarchical coupling, and constraint-based flux
 
-This is where single-cell omics becomes essential for whole-cell modeling.
+Connecting molecular measurements into one cellular state requires reconciling heterogeneous scales and update rates across omics modalities, summarized in the table below. Because metabolic fluxes equilibrate within seconds while transcription and protein turnover unfold over minutes to hours and chromatin remodeling spans hours to days, whole-cell models separate processes by timescale. Hierarchical coupling updates epigenetic accessibility on an hourly clock, mRNA transcription and protein translation on a minute clock, and enzyme-mediated metabolic concentrations on a one-second clock, enforcing causal flow from accessible chromatin to transcript, enzyme, and metabolite flux. Within two-minute intervals, metabolite pools settle within seconds after each enzyme abundance update and then hold near quasi-steady state until the next protein-level shift. When kinetic rate constants are unavailable across thousands of reactions, constraint-based modeling bypasses explicit rate laws entirely. Flux Balance Analysis (FBA) encodes network stoichiometry in a matrix `S`, imposes steady-state mass balance (`S · v = 0`) together with expression- or thermodynamics-bounded flux limits (`v_min ≤ v ≤ v_max`), and applies linear programming to identify flux distributions maximizing a cellular objective such as biomass production or ATP synthesis. Because linear programs solve in milliseconds, genome-scale human metabolic networks can be evaluated across thousands of cell states without fitting enzyme kinetic parameters. Single-cell extensions such as Compass project individual scRNA-seq profiles onto genome-scale metabolic reaction penalties to infer cell-state-specific metabolic flux shifts in immune subpopulations such as Th17 cells (Wagner et al., 2021), while AlphaGEM combines protein structure comparison with deep-learning mining of uncharacterized enzymes to fill missing reactions in genome-scale metabolic networks (Han et al., 2026).
 
-### The Human Cell Atlas Initiative
-
-Launched in 2016, the Human Cell Atlas (HCA) is an international collaboration to create complete reference maps of human cell types. Because the portal is continually updated, exact counts should always be date-stamped. As of recent public portal snapshots, HCA-scale resources contain tens of millions of profiled cells across many organs and tissues, including:
-
-- **Tens of millions of cells** profiled using single-cell RNA-seq and related assays
-- **~37 organs and tissues** including brain, lung, heart, liver, immune system, and developmental samples
-- **Multiple omics modalities:** scRNA-seq, scATAC-seq, spatial transcriptomics, CITE-seq
-- **Developmental time series:** Cells from early embryonic development through adult stages
-- **Disease contexts:** Samples from patients with cancer, autoimmune disorders, neurodegenerative conditions
-
-This data enables a new kind of whole-cell modeling: building cell-type-specific models that capture how different cells implement their unique functions using the same genome.
-
-### Integrating HCA Data into Models
-
-The HCA provides several key inputs for whole-cell modeling:
-
-**1. Cell Type Definitions**
-Single-cell transcriptomics reveals discrete cell types based on co-expressed gene programs. This allows models to be built for specific cell identities rather than mythical "average" cells.
-
-**2. Regulatory State Maps**
-scATAC-seq shows which regulatory regions are accessible in each cell type. This reveals cell-type-specific gene regulatory networks—which transcription factors control which genes in each cellular context.
-
-**3. Cell-Cell Communication**
-Cells express ligands (signaling molecules) and receptors that enable communication. HCA data catalogues which cell types express which communication machinery.
-
-**4. Developmental Trajectories**
-Time-series single-cell data reveals how progenitor cells gradually transition into specialized cell types. This provides constraints for modeling cellular differentiation.
-
-**5. Disease Alterations**
-Comparing cells from patients with specific conditions to unaffected controls reveals disease-associated changes in gene expression, signaling, and metabolic pathways.
-
----
-
-## 17.3 Integration Strategies: Combining Multiple Omics Layers
-
-Whole-cell models require integrating different types of omics data, each with distinct characteristics:
-
-| Omics Type | Molecules Measured | Typical Scale | Key Features |
-|------------|-------------------|---------------|--------------|
-| Genomics | DNA sequence | 3 billion bp (human) | Static, same in all cells |
-| Transcriptomics | mRNA levels | 20,000 genes | Dynamic, cell-type specific |
-| Proteomics | Protein abundance | ~10,000 proteins | Dynamic, slow turnover |
-| Metabolomics | Metabolite concentrations | ~3,000 metabolites | Highly dynamic, subsecond changes |
-| Epigenomics | Chromatin states | 1 million+ regions | Moderately dynamic, cell-type defining |
-
-### Challenge: Different Timescales
-
-Cellular processes operate on vastly different timescales:
-
-- **Fast (milliseconds to seconds):** Metabolic reactions, enzyme kinetics, signaling cascades
-- **Moderate (minutes to hours):** Transcription, translation, protein folding
-- **Slow (hours to days):** Epigenetic changes, cell differentiation, developmental programs
-
-Models must handle this temporal heterogeneity—metabolic fluxes equilibrate while genes are still being transcribed from those same metabolic changes.
-
-### Integration Approach 1: Hierarchical Modeling
-
-Separate processes into hierarchical layers with different update frequencies:
-
-**Layer 1 (slowest):** Epigenetic state
-- Update every simulated hour
-- Determines which genes are accessible for transcription
-
-**Layer 2 (moderate):** Gene expression
-- Update every simulated minute
-- Determines mRNA levels
-
-**Layer 3 (moderate-fast):** Protein synthesis
-- Update every simulated minute
-- Determines protein abundance
-
-**Layer 4 (fast):** Metabolism
-- Update every simulated second
-- Determines metabolite concentrations
-
-This approach mirrors biological causality: epigenetic states influence gene expression, which produces proteins, which catalyze metabolic reactions.
+| Omics layer | Measured molecules | Representative human scale | Dominant kinetic timescale |
+|---|---|---|---|
+| Genomics | DNA sequence | ~3 billion bp | Static across somatic cells (mutational evolution over days to years) |
+| Epigenomics | Chromatin accessibility and marks | Hundreds of thousands of cis-regulatory regions | Hours to days |
+| Transcriptomics | mRNA counts | ~20,000 protein-coding genes | Minutes to hours |
+| Proteomics | Protein abundance and modifications | Tens of thousands of proteoforms | Minutes to days (slow turnover) |
+| Metabolomics | Small-molecule concentrations and fluxes | Thousands of metabolites and enzymatic reactions | Milliseconds to seconds |
 
 <iframe src="../assets/animations/cell-timescales.html" title="Animation: four cell layers updated every hour, minute, minute and second" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
 
@@ -251,72 +71,15 @@ This approach mirrors biological causality: epigenetic states influence gene exp
 
 *Each tick marks one update of a layer. In the two-minute close-up, the metabolite settles within seconds after each enzyme update and then waits for the next one. Over three hours, mRNA follows the chromatin and the enzyme follows more slowly. The curves are simulated with the update intervals listed above.*
 
-### Integration Approach 2: Constraint-Based Modeling
+### 17.2.3 Transcriptome-to-proteome bridges and mRNA-protein concordance
 
-Rather than simulating every molecular detail, use omics data as constraints on cellular behavior:
-
-**Flux Balance Analysis (FBA)** models metabolism by:
-
-1. **Defining reaction network:** List all metabolic reactions the cell can perform
-2. **Setting constraints:** Use transcriptomics and proteomics to constrain reaction rates
-   - Reactions whose enzymes aren't expressed: rate = 0
-   - Highly expressed enzymes: allow higher maximum flux
-3. **Optimizing objective:** Find metabolite fluxes that maximize growth rate
-
-> **Biological analogy:** Flux Balance Analysis is like calculating traffic flow through a city — given the road network (metabolic network) and the speed limits (enzyme capacity determined by gene expression), which routes carry the most traffic (metabolic flux)? The model finds the optimal traffic pattern given all the constraints.
-
-This approach scales better than detailed kinetic models—the human metabolic network with 8,000+ reactions can be analyzed in seconds.
-
-### Integration Approach 3: Machine Learning Bridges
-
-Use machine learning to predict one omics layer from another:
-
-**Example: Predicting protein levels from mRNA**
-
-While the central dogma suggests mRNA levels should correlate with protein levels, the correlation is often weak (r ≈ 0.4) due to:
-- Variable translation efficiency
-- Different mRNA and protein half-lives
-- Post-translational modifications
-
-Train a neural network to predict protein abundance from mRNA level, mRNA secondary structure, codon usage, and cell-type identity. This ML model learns the complex relationship between transcription and translation.
+Because single-cell RNA-seq vastly outnumbers single-cell proteomics and metabolomics, many virtual-cell pipelines treat mRNA abundance as a proxy for protein concentration or train neural bridges to infer missing layers. Interpreting that approximation requires separating across-gene correlations from within-gene and single-cell concordance (Buccitelli & Selbach, 2020). Across thousands of different genes in bulk mammalian tissues, mRNA and protein abundances typically show a Pearson correlation near r ≈ 0.6, corresponding to R^2 ≈ 0.40 (roughly 40% of variance explained)—a statistic frequently misquoted in secondary summaries as r ≈ 0.4 by conflating R^2 with r—with targeted mass-spectrometry cohorts spanning r = 0.39 to 0.79 (Buccitelli & Selbach, 2020). Concordance drops sharply inside individual cells and across perturbations of the same gene. Direct single-cell multi-omic profiling measures median mRNA-to-protein Spearman correlation around ρ ≈ 0.36 in prenatal human excitatory neurons and Pearson r ≈ 0.27–0.29 in mouse cortical neurons and astrocytes. Three post-transcriptional mechanisms drive that divergence: gene-specific translation initiation efficiency, kinetic lags between rapid mRNA decay and longer protein half-lives, and stoichiometric buffering that degrades excess orphan subunits of multi-protein complexes. Machine-learning cross-modal translators predict protein abundance more reliably when they combine mRNA counts with sequence features (codon optimality, untranslated-region motifs), cell-type embeddings, and paired multi-omic measurements such as CITE-seq. Multimodal foundation models generalize this bridging task into three linked operations—contextualizing one assay within broader cellular states, comparing aligned representations across modalities, and completing unmeasured molecular layers when paired training data permit (Cui et al., 2025).
 
 ---
 
-## 17.4 Multi-Scale Modeling: From Molecules to Tissues
+## 17.3 Multiscale spatial organization and agent-based tissue models
 
-### Spatial Organization Matters
-
-Real tissues have spatial structure:
-
-**Liver lobules** are organized radially:
-- Portal vein hepatocytes: receive oxygen-rich, nutrient-rich blood; express different metabolic enzymes
-- Central vein hepatocytes: process waste, handle toxins; different expression profile
-- This spatial gradient creates metabolic zonation
-
-**Tumor microenvironments** show:
-- Cancer cells at the core: hypoxic (low oxygen), high glycolysis
-- Proliferating cells at the edge: access to blood vessels, high biosynthesis
-- Infiltrating immune cells: variable distributions
-
-### Agent-Based Modeling
-
-One approach to spatial multi-cell systems is agent-based modeling:
-
-Each cell is an independent "agent" with:
-- Internal state (gene expression, metabolite levels)
-- Behavioral rules (division when mass threshold reached, death when ATP depleted)
-- Interaction capabilities (sense and secrete signaling molecules)
-
-**Example: Simulating Tumor Growth**
-
-An agent-based model of tumor spheroid growth includes cancer cells with glycolysis-dependent ATP production, and an environment simulating oxygen diffusion from the edge toward the center.
-
-Running this model reveals emergent structure:
-- Proliferating rim: cells with oxygen access divide
-- Quiescent zone: intermediate cells stop dividing but survive
-- Necrotic core: central cells die from oxygen/nutrient deprivation
-
-The model predicts how tumor diameter relates to oxygen diffusion distance—predictions matching experimental tumor spheroid measurements.
+Well-mixed single-cell models omit physical geometry, yet cellular phenotypes inside living organs depend directly on local nutrient, oxygen, and paracrine gradients. In hepatic lobules, hepatocytes lining the oxygen-rich portal vein express gluconeogenic and oxidative metabolic enzymes, whereas hepatocytes surrounding the central vein express detoxification and lipogenic programs, producing stable radial metabolic zonation from identical genomes. Solid tumors display analogous spatial stratification: outer rim cells adjacent to blood vessels receive oxygen and divide rapidly, intermediate cells enter quiescence, and central cells experience severe hypoxia and undergo necrosis. Agent-based modeling treats each cell as an autonomous computational agent holding an internal molecular state, explicit spatial coordinates, secretion and uptake rules, and state transitions triggered when biomass or ATP crosses physiological thresholds. In a tumor spheroid simulation driven solely by local oxygen diffusion and consumption, a dividing outer rim, a quiescent middle layer, and a necrotic core emerge spontaneously without hardcoding tissue zones. Simulated spheroid diameters and zone thicknesses match experimental measurements of tumor spheroids grown across varying oxygen concentrations. Bridging from molecular catalysis (femtoseconds to microseconds) through subcellular transcription and translation (seconds to minutes) and whole-cell division (minutes to hours) to tissue patterning (hours to days) and organismal progression (days to years) remains beyond any single solver. Multiscale workflows therefore rely on three coupling strategies: parameter passing (where tissue oxygen or cytokine fields set boundary bounds for intracellular metabolic models), temporal separation (equilibrating fast metabolic fluxes between slower transcriptional updates), and hybrid coarsening (retaining detailed kinetic equations only for bottleneck pathways while approximating background processes statistically).
 
 <iframe src="../assets/animations/tumor-spheroid.html" title="Animation: a tumor spheroid grows from one cell and forms three zones" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
 
@@ -326,268 +89,83 @@ The model predicts how tumor diameter relates to oxygen diffusion distance—pre
 
 *Each circle is one cell, and each cell checks only the oxygen at its own position. Oxygen enters from outside and is used up on the way in, so the rim keeps dividing, the next layer rests, and the center dies. No rule describes the three zones. The cells and the oxygen curve are simulated.*
 
-### Multiscale Integration Challenge
-
-The ultimate challenge: integrate models across scales:
-
-- **Molecular (femtoseconds to microseconds):** Protein folding, enzyme catalysis
-- **Subcellular (seconds to minutes):** Gene expression, protein synthesis
-- **Cellular (minutes to hours):** Cell cycle, metabolism, differentiation
-- **Tissue (hours to days):** Cell-cell interactions, spatial patterning
-- **Organism (days to years):** Development, aging, disease progression
-
-No current model spans all scales simultaneously. Instead, researchers use scale-bridging strategies:
-
-1. **Parameter passing:** Tissue-level model sets constraints for cell-level model
-2. **Temporal separation:** Fast processes equilibrated before simulating slow processes
-3. **Hybrid methods:** Detailed models for key components, coarse-grained models for context
-
 ---
 
 > **[Optional: The Math] — Flux Balance Analysis**
 >
-> Flux Balance Analysis (FBA) is a constraint-based method for modeling metabolic networks without requiring detailed kinetic parameters.
+> Flux Balance Analysis (FBA) computes steady-state reaction rates across metabolic networks without requiring detailed kinetic rate constants.
 >
-> **The Core Idea:** At steady state, metabolite production rates equal consumption rates. For each metabolite:
+> *Steady-state conservation:* For every internal metabolite, total production flux equals total consumption flux:
 >
-> ∑(production fluxes) − ∑(consumption fluxes) = 0
+> `∑(production fluxes) − ∑(consumption fluxes) = 0`
 >
-> **The Mathematics:**
+> *Linear program formulation:* Let `S` denote the stoichiometric matrix of dimension `m × n` (`m` metabolites by `n` reactions) and `v` denote the `n × 1` reaction flux vector. FBA solves for `v` subject to mass conservation `S · v = 0` and reaction capacity bounds `v_min ≤ v ≤ v_max`, maximizing a linear biological objective `b = c^T · v` (such as biomass synthesis or ATP production).
 >
-> Define:
-> - **S**: Stoichiometric matrix (m × n), where m = metabolites, n = reactions
-> - **v**: Flux vector (n × 1), reaction rates we want to find
->
-> The steady-state constraint: **S · v = 0**
->
-> Also, each reaction has bounds: **v_min ≤ v ≤ v_max**
->
-> FBA typically maximizes biomass production: **maximize: b = c^T · v**
->
-> **Example with Real Numbers (simplified):**
->
-> Reactions:
-> 1. Glucose → 2 Pyruvate (glycolysis)
-> 2. Pyruvate → Acetyl-CoA (oxidative)
-> 3. Pyruvate → Lactate (fermentation)
-> 4. Acetyl-CoA → Biomass
->
-> With glucose uptake fixed at v1 = 10 mmol/hr, maximize v4:
->
-> Solution: v2 = 20, v3 = 0, v4 = 20 — predicts purely oxidative metabolism maximizes growth, matching what cells do in oxygen-rich conditions!
->
-> A related idea appears in cancer metabolism: many tumors show aerobic glycolysis (the Warburg effect), where carbon is diverted toward lactate and biosynthetic pathways even when oxygen is available. Real tumor metabolism is more complex than this toy FBA example, but the example shows how constraints can redirect flux.
+> *Worked numeric network:* Consider four simplified reactions: (1) Glucose → 2 Pyruvate (glycolysis, flux `v_1`), (2) Pyruvate → Acetyl-CoA (oxidative respiration, flux `v_2`), (3) Pyruvate → Lactate (fermentation, flux `v_3`), and (4) Acetyl-CoA → Biomass (flux `v_4`). Fixing glucose uptake at `v_1 = 10` mmol/hr generates `20` mmol/hr of pyruvate, so maximizing biomass (`v_4`) under abundant oxygen yields `v_2 = 20`, `v_3 = 0`, and `v_4 = 20`—predicting pure oxidative respiration (~30 ATP per glucose). Restricting oxygen availability lowers the upper bound on `v_2`, forcing pyruvate through `v_3` into lactate (~2 ATP per glucose), which reflects hypoxic anaerobic fermentation (the Pasteur effect). Many fast-dividing tumor cells divert glucose carbon into lactate even when oxygen is plentiful (aerobic glycolysis, or the Warburg effect), a state captured in extended constraint-based models by adding enzyme-crowding or proteome-allocation bounds on mitochondrial respiration alongside stoichiometric conservation.
 
 ---
 
-## Teaching Scenario 17.1: Predicting Antibiotic Resistance Evolution
+## 17.4 AI Virtual Cells and perturbation response modeling
 
-### The Biological Question
+### 17.4.1 Universal representations, virtual instruments, and causal model classes
 
-When bacteria are treated with antibiotics, resistant mutants eventually emerge. Can we predict which mutations will arise and how long it will take?
+Between 2024 and 2026, whole-cell modeling expanded from handcrafted bacterial differential equations toward AI Virtual Cells (AIVCs) trained on massive observational and interventional single-cell datasets. As outlined in the AIVC community roadmap already introduced in Chapter 1 (Chapter 1, Figure 1.2; Bunne et al., 2024, *Cell* 187(25):7045–7063), an AI Virtual Cell pairs two structural elements: Universal Representations (URs) that embed biological states consistently across molecular, cellular, and multicellular scales, and Virtual Instruments (VIs) that operate on those embeddings. Decoder Virtual Instruments translate a Universal Representation into human-readable experimental readouts such as transcript counts, chromatin accessibility, or tissue morphology. Manipulator Virtual Instruments map one Universal Representation to another to forecast state transitions after a genetic knockout, drug exposure, or environmental shift. Realizing that vision confronts seven grand challenges identified in Bunne et al. (2024), including cross-scale mathematical self-consistency, accuracy-versus-interpretability trade-offs, ancestry and modality bias in training corpora, and standardized prospective evaluation. A complementary causal roadmap distinguishes five non-interchangeable classes of cellular models—representational, genetically causal, statistically causal, predictive or generative, and mechanistic or biochemical—stressing that high observational reconstruction accuracy never automatically confers causal perturbation accuracy (Rood et al., 2024). The combinatorial space of biological interventions shows why predictive generalization is indispensable: across 20,000 human protein-coding genes, exhaustive screening would require roughly 200 million two-gene pairs, 1.33 trillion triples, 6.63 × 10^15 quadruples, and 2.67 × 10^19 quintuples (Rood et al., 2024). Framed under the Predict-Explain-Discover taxonomy (Noutahi et al., 2025), today's neural perturbation models prioritize high-throughput prediction across human cell lines, whereas mechanistic models remain essential where physical explanation and parameter falsification are required.
 
-### The Computational Approach
+### 17.4.2 Four modeling families from mechanistic simulators to differentiable hybrids
 
-This teaching example combines a mechanistic bacterial cell model with evolutionary simulation:
+Implemented cellular simulators fall into four distinct architectural families that trade off physical interpretability against human-genome scale (Figure 17.1). The first family comprises multi-algorithmic mechanistic simulators exemplified by the 28-submodel *M. genitalium* model (Karr et al., 2012), which enforces explicit stoichiometry and physical mass conservation at one-second steps at the cost of intensive manual parameterization. The second family covers latent disentanglement and neural optimal transport models learned directly from single-cell perturbation screens. Early latent arithmetic in scGen coupled a variational autoencoder with linear perturbation difference vectors (`δ`) to transfer drug responses across cell types (Lotfollahi et al., 2019). Compositional Perturbation Autoencoder (CPA) added adversarial discriminators to separate basal cell states from additive perturbation, covariate, and continuous dose-time embeddings, yielding a 35.85% variance gain over scGen and R^2 = 0.81 on held-out combinations in the 63,378-cell combosciplex screen (Lotfollahi et al., 2023). Biolord replaced unstable adversarial penalties with direct latent fitting subject to completeness and minimality constraints, lifting sci-Plex 3 unseen-drug r^2 to 0.76 compared with 0.51 for chemCPA and 0.40 for the baseline (Piran et al., 2024). On the Norman double-perturbation dataset, Biolord also cut top-20 differentially expressed gene normalized MSE to 0.20, 0.35, and 0.50 versus GEARS at 0.28, 0.39, and 0.53 across zero, one, and two unseen genes. Moving beyond mean-shift regression, CellOT trained dual input-convex neural networks to solve unpaired optimal transport between control and perturbed single-cell distributions, preserving cell-to-cell variance and higher moments with roughly one order of magnitude lower L2 error across 35 multiplexed imaging (4i) and 6 scRNA-seq therapies (Bunne et al., 2023), an approach extended to unseen compounds by conditional Monge gap solvers such as CMonge (Driessen et al., 2026).
 
-**Step 1: Enumerate possible resistance mutations**
-- Known resistance genes: efflux pumps, target modifications, drug-degrading enzymes
-- 1,247 possible single mutations in 89 genes
+The third family couples biological knowledge graphs or population-level set transformers with gigascale perturbation atlases. GEARS combined dual graph neural networks over gene co-expression and Gene Ontology graphs to forecast unseen single-gene and two-gene CRISPR perturbations (Roohani et al., 2024). Arc Institute's State architecture introduced a two-module State Embedding (SE) and State Transition (ST) set-level transformer that applies self-attention across matched control and perturbed cell populations—functioning theoretically as a neural optimal transport solver—trained on massive perturbation datasets including Tahoe-100M, Parse-PBMC, and Replogle-Nadig (Adduri et al., 2026). Supplying chemical perturbation scale, Tahoe-100M profiled 153 million raw cells (100.6 million after minimal filtering and 95.6 million after full filtering) across 47 cancer cell lines and 379 drugs covering 17,813 line-drug and 52,886 line-drug-dose conditions at a median depth of 1,287 cells per condition (Zhang et al., 2026). Built atop that resource, Tahoe-x1 scaled a perturbation-trained single-cell foundation model to 3 billion parameters with Morgan-fingerprint `<drug>` tokens, delivering 3× to 30× higher compute efficiency at a model FLOPs ratio (MFU) near 0.43 (Gandhi et al., 2025). The fourth family merges physical differential equations or metabolic stoichiometry directly with machine learning. CellBox formulated a 99-node nonlinear ordinary differential equation network trained end-to-end by automatic differentiation on melanoma proteomic and phenotypic perturbation data, reaching r = 0.93 when extrapolating from single drugs to untested combinations and r = 0.79 under complete leave-one-drug-out testing on unseen molecular targets—outperforming black-box neural networks on out-of-distribution interventions while recovering interpretable interaction weights (Yuan et al., 2021). Alongside metabolic hybrids such as Compass (Wagner et al., 2021) and AlphaGEM (Han et al., 2026), differentiable ODE hybrids illustrate how physical inductive bias constrains extrapolation outside the training support.
 
-**Step 2: Simulate each mutation in the whole-cell model**
-- For each mutation, run the model under antibiotic stress
-- Calculate fitness: growth rate with drug present
-- Calculate cost: growth rate without drug (resistance often reduces growth)
+![Figure 17.1: Whole-cell model validation audit and modeling families bridging mechanistic simulation to AI virtual cells](../assets/figures/chapter17_figure1_mechanistic_to_virtual_cell.png)
 
-**Step 3: Model evolutionary dynamics**
-- Large population (10^9 cells)
-- Mutation rate: 10^−8 per base pair per generation
-- Selection for resistance when antibiotic present
-
-**Step 4: Predict evolutionary trajectories**
-- Which mutations arise first
-- Whether second mutations compound resistance
-- Time to evolve high-level resistance
-
-### Illustrative Experimental Validation
-
-The validation design would compare model predictions against laboratory evolution of bacterial populations under antibiotic selection:
-
-**Prediction 1:** *marA* mutations appear first
-- **Model:** 78% of simulated populations show *marA* mutations by generation 100
-- **Experiment:** 83% of evolved populations had *marA* mutations
-
-**Prediction 2:** Efflux pump gene (*acrB*) duplications provide second step
-- **Model:** 45% of *marA* mutant populations
-- **Experiment:** Found in 52% of populations
-
-**Prediction 3:** Combined mutations enable 4× higher drug tolerance
-- **Model:** MIC increases from 8 μg/mL to 32 μg/mL
-- **Experiment:** Measured MIC of 28–36 μg/mL in evolved strains
-
-### Biological Insights
-
-The model revealed why certain evolutionary paths dominate:
-- *marA* mutations provide broad resistance with minimal fitness cost
-- Alternative paths (target modifications) provide higher resistance but reduce growth rate 15–20%
-- This computational approach could guide antibiotic combination therapy
+**Figure 17.1. Whole-cell model validation audit and modeling families bridging mechanistic simulation to AI virtual cells.** (a) Quantitative validation audit of the 525-gene, 28-submodel, >1,900-parameter *Mycoplasma genitalium* whole-cell simulator (Karr et al., 2012; Sanghvi et al., 2013): single-gene essentiality accuracy across 3,011 simulations (79%, p < 10^-7), viable strain growth match across 86 disruption strains (84% compared with the 94% dashed naive wild-type-growth null, where 18 discrepancies yielded experimental `k_cat` discoveries for Tdk, Pdp, and GlpK), training gene expression recapitulation (R^2 = 68%), and the modeled share of observed ATP/GTP energy (44.3%, leaving a 55.7% unaccounted energy gap). (b) Four modeling families bridging mechanistic simulators and AI virtual cells: multi-algorithmic mechanistic simulation (FBA, ODE, and stochastic updates at 1-second steps), latent disentanglement and neural optimal transport (scGen, CPA, Biolord reaching sci-Plex 3 r^2 = 0.76 versus chemCPA 0.51, and CellOT dual ICNNs), graph-prior and set-transformer virtual cells (GEARS GO/co-expression GNN and State SE+ST set-level attention trained on Tahoe-100M and Parse-PBMC), and differentiable mechanistic-ML hybrids (CellBox 99-node AD-ODE network reaching r = 0.93 on combinations and r = 0.79 on unseen targets, alongside Compass and AlphaGEM).
 
 ---
 
-## Teaching Scenario 17.2: Integrating Single-Cell Atlases to Model Diabetes
+## 17.5 Evaluation traps, transition closure, and lab-in-the-loop discovery
 
-### The Clinical Challenge
+### 17.5.1 Systematic variation, ablation traps, and transition closure failure
 
-Type 2 diabetes involves dysfunction in multiple cell types:
-- Pancreatic β-cells fail to secrete enough insulin
-- Muscle cells become insulin-resistant
-- Liver cells overproduce glucose
-- Adipocytes show altered fat storage
+Independent benchmarks released in 2025 and 2026 revealed three severe evaluation traps showing why impressive single-number correlation scores on perturbation datasets frequently conceal brittle generalization. First, the Systema benchmark demonstrated that genetic perturbations routinely induce broad, shared cellular stress responses—most strikingly cell-cycle arrest—that dominate standard control-referenced evaluation metrics (Viñas Torné et al., 2025). In the Replogle RPE1 Perturb-seq dataset, 46% of perturbed cells accumulated in G1 phase compared with 25% of unperturbed control cells (p = 2.3 × 10^-43). Because every perturbation shares that non-specific shift away from control, a trivial baseline that always predicts the average post-perturbation transcriptome (the perturbed mean) beat CPA, GEARS, and scGPT on standard control-referenced Pearson Δ across all 10 benchmarked datasets. Systema corrects this inflation by centering evaluation around the perturbed centroid and measuring perturbation-specific centroid accuracy so models earn credit only for gene changes unique to each knockout. Second, PerturBench audited latent disentanglement, foundation-model, and linear architectures across six perturbation datasets and uncovered striking ablation reversals (Wu et al., 2025). Measured by RMSE mean rank on the Srivatsan20 chemical screen (where lower rank is better), stripping CPA of its core adversarial discriminator (`CPA*(noAdv)`, rank 0.10) outperformed full `CPA*` (0.16), and removing the sparsity mask from SAMS-VAE (`SAMS-VAE*(S)`, 0.13) outperformed full `SAMS-VAE*` (0.17); both simple `Decoder` (0.14) and linear-adapter `LA(scGPT)` (0.14) clustered near the top, ahead of `Linear` (0.27), `Biolord*` (0.35), and covariate-only `Decoder(Cov)` (0.50), while every tested method exhibited poor differentially expressed gene recall and substantial mode-collapse risk. Third, sequential testing exposed a fundamental dynamical limitation termed transition closure failure (Yu et al., 2026). When two single-gene GEARS predictions on the Norman 2019 dataset were chained sequentially to approximate a two-gene perturbation, L2 prediction error degraded from 295.67 (direct prediction) to 320.12 (chained prediction) with a 0% positive-combination rate. Contemporary perturbation networks therefore operate as one-step transition regressors incapable of self-consistent multi-step simulation.
 
-### Using HCA Data
+### 17.5.2 Lab-in-the-loop active experimental design and blind benchmarks
 
-In a realistic analysis, researchers might combine public single-cell pancreas atlases with a smaller disease cohort, for example samples from controls and individuals with type 2 diabetes:
+Because exhaustive screening across 20,000 human genes (~200 million pairs and 1.33 trillion triples; Rood et al., 2024) exceeds global wet-lab capacity, practical virtual-cell deployment pairs predictive models with closed-loop active experimental design. In a lab-in-the-loop workflow, a virtual cell predicts post-perturbation transcriptomic distributions alongside calibrated epistemic uncertainty. An acquisition rule selects the maximally informative batch of unseen knockouts or compounds for the next experimental round. Wet-lab Perturb-seq or chemical assays then measure true cellular responses, and prediction discrepancies falsify and update the model before the subsequent cycle (Figure 17.2c). Evaluating this loop on a 2,058-gene K562 Perturb-seq screen, IterPert combined multimodal gene priors (protein embeddings, knowledge graphs, and expression profiles) inside a kernel active-learning acquisition loop and achieved a greater than 3× acceleration, reaching the accuracy of five rounds of uniform random screening in roughly 1 to 1.5 experimental rounds (Huang et al., 2024). Complementary decision-theoretic methods such as DiscoBAX explicitly select intervention batches to maximize discovery of phenotypically distinct hit subsets under fixed screening budgets (Lyle et al., 2023). Both methods demonstrate that model utility depends as strongly on calibrated uncertainty as on point-estimate accuracy. To prevent benchmark overfitting and establish a prospective standard analogous to CASP in protein structure prediction, the Virtual Cell Challenge launched an annual blind evaluation built on roughly 300,000 H1 human embryonic stem cell (hESC) CRISPRi profiles spanning 300 genes—partitioned into 150 training, 50 validation, and 100 withheld blind test perturbations at a median of ~1,000 cells per perturbation and >50,000 UMIs per cell—scored jointly on differential expression overlap, perturbation discrimination, and mean absolute error (Roohani et al., 2025).
 
-**Key finding in β-cells:**
+![Figure 17.2: Virtual-cell benchmark traps, context generalization, and lab-in-the-loop perturbation discovery](../assets/figures/chapter17_figure2_virtual_cell_eval_labloop.png)
 
-| Gene Set | Change in Diabetes | Biological Role |
-|----------|-------------------|-----------------|
-| Insulin signaling | ↓ 35% average | Glucose sensing |
-| Mitochondrial genes | ↓ 28% average | ATP production |
-| ER stress genes | ↑ 2.8-fold | Protein misfolding response |
-| Inflammatory markers | ↑ 3.2-fold | Immune activation |
-
-### Illustrative Model Predictions for Diabetes β-cells
-
-Using the altered expression profile from patients with diabetes:
-- **Reduced mitochondrial genes** → 32% lower ATP production capacity
-- **Lower ATP** → impaired insulin granule priming
-- **ER stress activation** → reduced insulin synthesis
-- **Net effect:** 58% reduction in glucose-stimulated insulin secretion
-
-In a real study, this prediction would need to be compared with independent islet physiology measurements under matched glucose conditions.
-
-### Multi-Cell-Type Integration
-
-The team built models for muscle cells, hepatocytes, and adipocytes, integrating across cell types through the bloodstream:
-
-In the diabetes model:
-- Impaired β-cell function → less insulin secreted
-- Muscle resistance → reduced glucose uptake despite insulin
-- Liver overproduction → continued glucose release
-- Net effect: sustained hyperglycemia
-
-### Therapeutic Predictions
-
-The model predicted that:
-1. Improving mitochondrial function in β-cells could restore 40% of insulin secretion
-2. Reducing ER stress could prevent β-cell death
-3. Targeting muscle inflammation might restore insulin sensitivity better than targeting adipose inflammation
-
-These predictions would guide experimental prioritization: test mitochondrial support, ER-stress reduction, and anti-inflammatory interventions in cell-type-specific assays before making therapeutic claims.
+**Figure 17.2. Virtual-cell benchmark traps, context generalization, and lab-in-the-loop perturbation discovery.** (a) Benchmark failure modes: left, Systema analysis of Replogle RPE1 shows a systematic G1 cell-cycle shift from 25% in control cells to 46% in perturbed cells (p = 2.3 × 10^-43; Viñas Torné et al., 2025), inflating naive control-referenced correlations; right, PerturBench Srivatsan20 RMSE mean ranks (lower is better; Wu et al., 2025) show `CPA*(noAdv)` (0.10), `SAMS-VAE*(S)` (0.13), `Decoder` (0.14), `LA(scGPT)` (0.14), `CPA*` (0.16), `SAMS-VAE*` (0.17), `Linear` (0.27), `Biolord*` (0.35), and `Decoder(Cov)` (0.50), revealing that removing adversarial or sparsity penalties improves covariate transfer. (b) Arc Institute State underrepresented-context gains over the next-best baseline across Tahoe-100M (State evaluation split: 100.6M cells, 50 lines), Parse-PBMC (9.7M cells, 18 types), and Replogle-Nadig (643K cells, 4 lines) for Normalized Perturbation Discrimination (+66%, +29%, +10%) and DE Overlap@N (+75%, +35%, +36%; Adduri et al., 2026), alongside a separate subpanel contrasting direct versus chained two-step transition closure error in GEARS on Norman 2019 (L2 error worsening from 295.67 to 320.12; Yu et al., 2026). (c) Lab-in-the-loop active perturbation cycle linking Virtual Cell uncertainty prediction across combinatorial gene space (20,000 genes → ~200M pairs and 1.33T triples; Rood et al., 2024), multimodal active acquisition (IterPert >3× speedup: ~1–1.5 versus 5 random rounds on 2,058 K562 genes; Huang et al., 2024), wet-lab Perturb-seq and chemical screening (Virtual Cell Challenge: 300 H1 hESC CRISPRi genes in a 150/50/100 split; Roohani et al., 2025), and experimental falsification back into model updates.
 
 ---
 
-## 17.5 Current Limitations and Future Directions
+## 17.6 Case study 17.1: discrepancy-driven enzyme discovery in *Mycoplasma genitalium*
 
-### What We Can't Model Yet
-
-**1. Spatial Organization**
-- Most models treat cells as well-mixed compartments
-- Reality: proteins localize to specific organelles, signaling occurs at membranes, chromatin has 3D organization
-
-**2. Stochasticity**
-- Models often use deterministic equations
-- Reality: With low molecule numbers (e.g., 10 copies of a transcription factor), stochastic events matter enormously
-
-**3. Regulatory Completeness**
-- Models include known transcription factors and signaling pathways
-- Reality: Non-coding RNAs, RNA-binding proteins, metabolite-mediated regulation, and mechanical forces all influence gene expression
-
-**4. Parameter Uncertainty**
-- Models need kinetic rates, binding constants, and degradation rates for thousands of reactions
-- Reality: Direct measurements exist for <10% of parameters
-
-**5. Evolutionary Dynamics**
-- Models represent single timepoints or short timescales
-- Reality: Tumor cells evolve over months, bacterial populations evolve under selection
-
-### Emerging Solutions: Foundation Models for Biology
-
-The success of language models (GPT, BERT) suggests a new approach: train large models on broad biological data to learn general principles of cellular function.
-
-**Concept:**
-- Pre-train on massive multi-omics datasets (millions of cells, thousands of conditions)
-- Model learns relationships: which genes co-express, which metabolites correlate, which perturbations cause which responses
-- Fine-tune for specific predictions: effect of a gene knockout, response to a drug, developmental trajectory
-
-**Recent examples:**
-- **Geneformer** (Chapter 16): Trained on 30M single-cell transcriptomes, learned gene regulatory relationships
-- **scGPT**: Predicts cell type, perturbation responses, genetic interactions
-- **ESM-2**: Learned protein structure principles from sequences alone
-
-**Next step: Multi-modal foundation models**
-
-Future models could integrate:
-- Genomic sequences (for every cell)
-- Transcriptomic states (from scRNA-seq)
-- Chromatin accessibility (from scATAC-seq)
-- Protein structures (predicted from sequence)
-- Metabolic networks (from genome annotation)
-- Spatial context (from spatial transcriptomics)
-
-Such models might predict:
-- How a mutation changes cell state (genotype-to-phenotype)
-- How a drug perturbs cellular function (for personalized medicine)
-- How cells differentiate during development (for regenerative medicine)
-- Which genetic interactions cause synthetic lethality (for cancer therapy)
-
-### The Path Forward
-
-Building full whole-cell models requires:
-
-**1. More complete biological data**
-- Continued single-cell omics across all human cell types (HCA)
-- Time-series data to capture dynamics
-- Perturbation data to reveal causal relationships
-
-**2. Better integration methods**
-- Machine learning to bridge omics layers
-- Hybrid mechanistic-ML models
-- Multi-scale methods spanning molecules to tissues
-
-**3. Computational advances**
-- GPU-accelerated simulations
-- Approximate methods for stochastic processes
-
-**4. Experimental validation**
-- CRISPR screens to test model predictions
-- High-throughput assays to measure parameters directly
-- Iterative model refinement based on prediction failures
-
-The ultimate goal: **in silico cell lines** that accurately simulate any perturbation, enabling researchers to test thousands of hypotheses computationally before selecting the most promising for experimental validation. This won't replace experiments—it will make experiments more efficient and more informative.
+Scientific value in whole-cell modeling often arises precisely where simulated predictions disagree with experimental measurements, as demonstrated by the iterative validation of the 525-gene *Mycoplasma genitalium* model (Karr et al., 2012; Sanghvi et al., 2013). In the initial whole-cell study, running 3,011 single-gene disruption simulations across all 525 genes yielded 79% gene-essentiality accuracy (p < 10^-7), while exposing an unexpected contradiction for the metabolic gene *lpdA*, whose simulated deletion appeared lethal despite viable experimental disruption—pointing directly to biochemical compensation by NADH oxidase (Nox) that had been omitted from the initial reaction table (Karr et al., 2012). To push beyond binary live-or-dead classification, Sanghvi et al. (2013) systematically compared simulated doubling times against quantitative experimental growth rates across 86 viable single-gene disruption strains. Across those 86 strains, the whole-cell model matched measured growth phenotypes in 84% of cases—an instructive benchmark because a naive baseline predicting normal wild-type growth for every viable strain achieved 94% agreement, proving that high aggregate accuracy alone can mask weak mutant discrimination. Inspecting the 18 quantitative discrepancies between simulated and experimental growth rates turned model failure into a focused biochemical discovery tool. Tracing which enzymatic bottlenecks restricted growth inside the 28-submodel simulation nominated specific misestimated turnover numbers (`k_cat`) in nucleotide and glycerol metabolism. Subsequent in vitro kinetic assays confirmed the model's predicted `k_cat` ranges for three distinct enzymes—thymidine kinase (Tdk), pyrimidine-nucleoside phosphorylase (Pdp), and glycerol kinase (GlpK)—reducing growth-rate error once the corrected constants were fed back into the simulator (Sanghvi et al., 2013). Paired with the simulator's 44.3% versus 55.7% ATP/GTP energy accounting gap, this case study establishes a practical rule for computational cell biology: calibrated null baselines (such as the 94% wild-type-growth null) prevent overclaiming, while mechanistically localized prediction failures drive targeted laboratory measurements that refine biological knowledge.
 
 ---
 
-## Summary
+## 17.7 Case study 17.2: context generalization and evaluation traps in perturbation virtual cells
 
-### Main Points
+Transferring known drug or genetic perturbation effects into an underrepresented human cell type tests whether modern AI virtual cells generalize across cellular context without overfitting to dataset artifacts. In the Arc Institute State evaluation, researchers paired a State Embedding (SE) encoder with a State Transition (ST) set-level transformer operating on matched single-cell distributions across three large-scale perturbation atlases: the State Tahoe-100M evaluation split (100.6 million cells across 380 drugs, 1,138 conditions, and 50 cancer cell lines, compared with the stricter 47-line / 379-drug fully filtered Tahoe-100M atlas release above), Parse-PBMC (9.70 million cells across 90 cytokines, 18 immune cell types, and 12 donors), and Replogle-Nadig (643,413 cells across 2,024 CRISPR perturbations and 4 cell lines; Adduri et al., 2026). When evaluated on held-out underrepresented cellular contexts where each perturbation had been observed in other cell lines or immune populations during training, State outperformed the next-best baseline across all three atlases, lifting Normalized Perturbation Discrimination by +66% on Tahoe-100M, +29% on Parse-PBMC, and +10% on Replogle-Nadig, improving DE Overlap@N by +75%, +35%, and +36%, and raising effect-size Spearman correlation by +118% (reaching r = 0.9), +35%, and +25% (Adduri et al., 2026). Interpreting those gains requires pairing them with four strict empirical boundaries established across independent benchmarks. First, State predicts only 2,000 highly variable genes, requires the target perturbation to appear in other training contexts, and exhibits limited zero-shot transfer onto entirely unseen external datasets. Second, as Systema proved in Replogle RPE1 (where perturbed cells shifted to 46% G1 versus 25% in controls, p = 2.3 × 10^-43), evaluation must separate perturbation-specific transcriptomic shifts from shared stress or cell-cycle responses (Viñas Torné et al., 2025). Third, PerturBench demonstrated that architectural complexity can actively hurt covariate transfer—with `CPA*(noAdv)` at rank 0.10 beating full `CPA*` at 0.16 on Srivatsan20—confirming the need for bare-bones linear, decoder, and perturbed-mean baselines in every benchmark (Wu et al., 2025). Fourth, chained two-step error inflation in GEARS (L2 rising from 295.67 to 320.12; Yu et al., 2026) shows that one-step context transfer does not yet establish closed dynamical simulation, making blind prospective benchmarks such as the 300-gene H1 hESC Virtual Cell Challenge (150/50/100 split; Roohani et al., 2025) essential arbiters of real-world predictive progress.
 
-- **Whole-cell modeling integrates multiple omics layers** (genomics, transcriptomics, proteomics, metabolomics) to simulate the dynamic, interconnected behavior of living cells rather than studying pathways in isolation
+---
 
-- **The 2012 *M. genitalium* whole-cell model** demonstrated that full cellular simulation is possible, combining 28 submodels to simulate a full bacterial life cycle and predict phenotypes from genotype
+## 17.8 Open limits and the road toward human virtual cells
 
-- **Human Cell Atlas-scale resources provide cell-type-specific data** from tens of millions of human cells, enabling construction of specialized models that capture how different cells use the same genome to perform distinct functions
+Bridging contemporary perturbation predictors and genuine human whole-cell simulators requires resolving six concrete scientific and data bottlenecks. Spatial organization remains largely absent from dissociated single-cell models: proteins segregate into membrane-bound organelles and phase-separated condensates, signal transduction depends on membrane geometry, and enhancers communicate across three-dimensional chromatin folds invisible to well-mixed rate equations or expression-only transformers. Single-molecule stochasticity introduces unavoidable intrinsic noise whenever transcription factors or mRNAs exist at fewer than tens of copies per cell, yet most deep perturbation networks predict smoothed population expectations and omit stochastic single-cell trajectories. Regulatory completeness also lags far behind protein-coding transcriptomes, as non-coding RNAs, RNA-binding proteins, allosteric metabolite-protein interactions, and mechanical tissue forces rarely appear in current training corpora. Parameter sparsity and severe modality imbalance compound these modeling gaps: direct kinetic measurements exist for only a small fraction of human enzymatic reactions, while public single-cell repositories remain heavily skewed toward mRNA (~93 million scRNA-seq cells versus ~200,000 human scATAC-seq cells in CELLxGENE; Cui et al., 2025) and European-ancestry donors (~90% of genomic reference data; Rood et al., 2025). Long-horizon evolutionary selection—clonal sweeps inside tumors over months or antibiotic resistance trajectories across billions of bacterial cells—likewise violates the fixed-state assumptions of one-step perturbation regressors. Closing these gaps depends on four concrete engineering priorities. Generating ancestrally diverse, paired multimodal perturbation atlases spanning RNA, chromatin, protein, metabolism, and spatial tissue coordinates will expand training support beyond dissociated transcriptomes. Embedding physical conservation laws and differentiable ODE constraints inside neural architectures can enforce stoichiometry and multi-step transition closure, while calibrated uncertainty coupled to active lab-in-the-loop acquisition rounds (IterPert, DiscoBAX) and blind prospective challenges will test whether virtual-cell predictions hold up outside the training bench.
 
-- **Integration strategies include hierarchical modeling** (separating fast and slow processes), constraint-based methods like Flux Balance Analysis (using omics data as constraints), and machine learning bridges (predicting one omics layer from another)
+---
 
-- **Multi-scale modeling extends from molecules to tissues** using approaches like agent-based modeling where individual cell behaviors create emergent tissue-level organization
+## Synthesis of Chapter 17
 
-- **Whole-cell and cell-state models can make testable predictions** about antibiotic resistance evolution, diabetes pathophysiology, and drug responses that guide experimental validation and therapeutic development
-
-- **Current limitations include incomplete spatial organization**, stochastic effects, regulatory networks, parameter uncertainty, and evolutionary dynamics—but foundation models trained on broad biological data offer possible solutions
-
-- **The future involves multi-modal foundation models** that integrate genomic sequences, transcriptomic states, chromatin accessibility, protein structures, and spatial context to predict genotype-to-phenotype relationships for personalized medicine
+- The 525-gene *Mycoplasma genitalium* whole-cell simulator (Karr et al., 2012; Sanghvi et al., 2013) integrated 28 hybrid stochastic and deterministic submodels over >900 publications and >1,900 parameters at one-second steps, reaching 79% single-gene essentiality accuracy across 3,011 simulations (p < 10^-7), 68% training expression R^2, and 84% viable growth agreement across 86 strains (below the 94% naive wild-type-growth null), while surfacing emergent dNTP cell-cycle control, chromosome-wide DNA-binding kinetics, a 44.3% modeled ATP/GTP share (55.7% energy gap), and 18 growth discrepancies that uncovered `k_cat` constants for Tdk, Pdp, and GlpK.
+- Human Cell Atlas resources span 18 Biological Networks mapping ~37.2 trillion human cells (~20,000 protein-coding genes, 1,639 putative transcription factors), complemented by 93.6 million unique cells in CZ CELLxGENE Discover and >502 million profiles in scBaseCount, yet remain constrained by ~90% European-ancestry bias and acute modality imbalance (~93 million scRNA-seq versus ~200,000 human scATAC-seq cells).
+- Multi-omics integration combines timescale-separated hierarchical updates, Flux Balance Analysis (`S · v = 0`, `v_min ≤ v ≤ v_max`, maximizing `b = c^T · v`, distinguishing hypoxic Pasteur fermentation from aerobic Warburg glycolysis), and cross-modal ML bridges calibrated against true mRNA–protein correlations (mammalian across-gene Pearson r ≈ 0.6 [R^2 ≈ 0.40], dropping to single-cell Spearman ρ ≈ 0.36 in prenatal human excitatory neurons and r ≈ 0.27–0.29 in mouse neurons and astrocytes).
+- Building on Bunne et al.'s (2024) AI Virtual Cell roadmap (Universal Representations plus Decoder and Manipulator Virtual Instruments; Chapter 1, Figure 1.2), four modeling families bridge mechanistic simulators, latent disentanglement and neural optimal transport (scGen, CPA, Biolord reaching sci-Plex 3 r^2 = 0.76 versus chemCPA 0.51, CellOT), graph-prior and set-transformer virtual cells (GEARS, Arc State SE+ST, Tahoe-x1 3B), and differentiable mechanistic-ML hybrids (CellBox 99-node AD-ODE reaching r = 0.93 combo and r = 0.79 unseen target, Compass, AlphaGEM).
+- Arc Institute State achieved substantial underrepresented-context gains across Tahoe-100M (100.6M cells, 50 lines), Parse-PBMC (9.7M cells, 18 types), and Replogle-Nadig (643K cells, 4 lines) for Normalized Perturbation Discrimination (+66%, +29%, +10%) and DE Overlap@N (+75%, +35%, +36%), though its predictions remain bounded to 2,000 HVGs and perturbations observed in training contexts.
+- Critical benchmarks reveal three evaluation traps: Systema exposed systematic G1 cell-cycle arrest in Replogle RPE1 (46% perturbed versus 25% control, p = 2.3 × 10^-43) allowing perturbed-mean baselines to beat deep models; PerturBench showed `CPA*(noAdv)` (0.10) and `SAMS-VAE*(S)` (0.13) outperforming full `CPA*` (0.16) and `SAMS-VAE*` (0.17) on Srivatsan20 RMSE mean rank; and chaining two single-gene GEARS predictions degraded L2 error from 295.67 to 320.12, proving one-step regressors lack transition closure.
+- Searching combinatorial human gene perturbation space (20,000 genes → ~200 million pairs and 1.33 trillion triples) relies on closed lab-in-the-loop active cycles (IterPert >3× speedup: ~1–1.5 versus 5 random rounds on 2,058 K562 genes; DiscoBAX) validated against blind prospective challenges such as the 300-gene H1 hESC Virtual Cell Challenge (150/50/100 split).
 
 ---
 
@@ -595,66 +173,79 @@ The ultimate goal: **in silico cell lines** that accurately simulate any perturb
 <summary><strong>📖 Key Terms</strong></summary>
 
 | Term | Definition |
-|------|-----------|
-| **Agent-Based Modeling** | Computational approach where individual cells are simulated as independent "agents" with internal states and behavioral rules, enabling emergent tissue-level patterns from cell-level interactions |
-| **Cell State Heterogeneity** | The variation in molecular profiles (gene expression, protein levels, metabolite concentrations) among cells of the same type due to different activity states, developmental stages, or microenvironments |
-| **Constraint-Based Modeling** | Approach to modeling cellular metabolism that uses stoichiometric constraints and optimization objectives rather than detailed kinetic parameters, exemplified by Flux Balance Analysis |
-| **Emergent Behavior** | Tissue- or system-level patterns that arise from interactions among individual components (cells) without being explicitly programmed, such as spatial organization or collective responses |
-| **Flux Balance Analysis (FBA)** | Mathematical method for predicting metabolic fluxes in cellular networks by optimizing an objective (typically growth) subject to mass balance constraints and reaction capacity limits |
-| **Hierarchical Modeling** | Approach that separates cellular processes into layers operating at different timescales (epigenetic, transcriptional, metabolic) with upper layers constraining lower layers |
-| **Human Cell Atlas (HCA)** | International collaboration to create complete reference maps of human cell types using single-cell and spatial omics; portal counts change over time and should be cited with an access date |
-| **Metabolic Flux** | The rate at which metabolites flow through a specific reaction or pathway in a metabolic network, typically measured in mmol per hour per gram of cells |
-| **Multi-Modal Foundation Model** | Machine learning model trained on multiple types of biological data (genomics, transcriptomics, proteomics, etc.) simultaneously to learn broad relationships among cellular components |
-| **Multi-Scale Modeling** | Integration of models spanning different biological scales (molecular, subcellular, cellular, tissue, organism) to capture phenomena that emerge from cross-scale interactions |
-| **Spatial Transcriptomics** | Technology that measures gene expression while preserving spatial location information within tissues, revealing position-dependent cellular states |
-| **Stoichiometric Matrix** | Mathematical representation of a metabolic network where each row represents a metabolite and each column represents a reaction, with matrix entries indicating how many molecules are consumed or produced |
-| **Systems Biology** | Interdisciplinary field that studies biological systems as integrated networks of genes, proteins, and metabolites rather than as collections of isolated components |
-| **Whole-Cell Model** | Complete computational simulation that integrates multiple cellular processes (DNA replication, transcription, translation, metabolism, regulation) into a unified framework |
+|---|---|
+| Agent-based modeling | Spatial simulation modeling individual cells as autonomous agents with internal molecular states, diffusion-coupled environments, and division or death rules that generate emergent tissue zones. |
+| AI Virtual Cell (AIVC) | Community roadmap pairing multi-scale Universal Representations (URs) with Decoder and Manipulator Virtual Instruments (VIs) to simulate cellular states and perturbation transitions (Bunne et al., 2024). |
+| Differentiable hybrid ODE model | Mechanistic ordinary differential equation network (exemplified by CellBox) whose kinetic interaction weights are trained end-to-end by automatic differentiation against perturbation data. |
+| Flux Balance Analysis (FBA) | Constraint-based linear programming method maximizing a cellular objective (`b = c^T · v`) subject to stoichiometric steady-state mass conservation (`S · v = 0`) and capacity bounds (`v_min ≤ v ≤ v_max`). |
+| Human Cell Atlas (HCA) | International consortium organized into 18 Biological Networks mapping cell types across ~37.2 trillion human cells using single-cell and spatial omics. |
+| Lab-in-the-loop active learning | Iterative cycle pairing virtual-cell uncertainty estimates and multimodal acquisition (such as IterPert or DiscoBAX) with targeted wet-lab Perturb-seq screens to falsify and update models. |
+| Neural optimal transport | Machine-learning transport map (exemplified by CellOT input-convex neural networks and State set-transformers) mapping unpaired control and perturbed single-cell distributions beyond population means. |
+| Pasteur versus Warburg effect | Metabolic distinction between hypoxic anaerobic glycolysis triggered by oxygen deprivation (Pasteur effect) and aerobic glycolysis with lactate secretion despite abundant oxygen in fast-dividing tumors (Warburg effect). |
+| Systematic perturbation variation | Shared, non-specific transcriptional shift across perturbations—such as G1 cell-cycle arrest in Replogle RPE1 (46% versus 25% controls)—that inflates naive control-referenced metrics unless centered via Systema. |
+| Transition closure | Property of a self-consistent dynamical simulator whereby sequentially applying two single-gene transitions matches the direct two-gene perturbation outcome without compounding error. |
+| Whole-cell model | Multi-algorithmic simulation integrating DNA replication, transcription, translation, metabolism, and cell division into one coupled state updated over time (first achieved for 525-gene *M. genitalium*). |
 
 </details>
 
 ---
 
-## Conceptual Questions
+## Test your understanding
 
-1. **Explain why whole-cell modeling requires integration of multiple omics types rather than just transcriptomics.** Consider a scenario where you have complete transcriptomic data showing all gene expression levels. What cellular information would you still be missing that affects cell behavior?
+1. The 2012 *Mycoplasma genitalium* whole-cell model matched experimental growth rates across 86 viable single-gene disruption strains with 84% agreement, yet Sanghvi et al. (2013) noted that a naive baseline assuming wild-type growth for every viable strain scored 94%. Explain why that null comparison matters and how the 18 remaining discrepancies still enabled experimentally validated enzyme discoveries.
 
-2. **The 2012 *M. genitalium* whole-cell model divided cellular processes into 28 submodels. Why is this subdivision necessary?** Think about computational complexity, biological causality, and different timescales.
+2. Explain why the *M. genitalium* model required 28 hybrid stochastic and deterministic submodels communicating through 16 shared variables at one-second steps, and discuss what the 44.3% modeled ATP/GTP share (55.7% unaccounted energy gap) indicates about even a thoroughly curated 525-gene bacterial genome.
 
-3. **Compare mechanistic models (like the *M. genitalium* whole-cell model) versus data-driven foundation models.** What are the advantages and limitations of each approach? When would you choose one over the other for a biological question?
+3. A student cites a secondary blog claiming that mammalian mRNA abundance correlates weakly with protein abundance at r ≈ 0.4. Correct this statement using Buccitelli & Selbach (2020) and single-cell proteomics measurements, distinguishing across-gene correlation (r and R^2) from within-gene and single-cell concordance (ρ and r) and naming three biological mechanisms responsible for the gap.
 
-4. **The Human Cell Atlas reveals that cells of the same type show considerable variation in their molecular profiles.** How does this heterogeneity complicate whole-cell modeling? How might you account for it in your model design?
+4. Write down the steady-state constraint, flux bounds, and objective function of Flux Balance Analysis (`S · v = 0`, `v_min ≤ v ≤ v_max`, `b = c^T · v`). Explain why lowering the oxygen upper bound reproduces the Pasteur effect, and describe what additional constraint is required to model aerobic glycolysis (the Warburg effect).
 
-5. **Consider Flux Balance Analysis, which predicts metabolic fluxes without requiring detailed kinetic parameters.** What assumptions does this method make? When might these assumptions fail to capture real cellular behavior?
+5. Compare the four cellular modeling families illustrated in Figure 17.1 (multi-algorithmic mechanistic simulators, latent disentanglement and neural optimal transport, graph-prior and set-transformer models, and differentiable mechanistic-ML hybrids) across inductive bias, data requirements, out-of-distribution generalization, and interpretability.
 
-6. **Agent-based models treat each cell as an independent agent with behavioral rules.** Give an example of a tissue-level phenomenon that could emerge from simple cell-level rules. What would those rules be?
+6. In the Replogle RPE1 Perturb-seq dataset, Systema found 46% of perturbed cells in G1 compared with 25% of control cells (p = 2.3 × 10^-43), allowing a trivial perturbed-mean baseline to beat CPA, GEARS, and scGPT on standard Pearson Δ across all 10 datasets. Explain mathematically why control-referenced correlation rewards predicting this shared shift, and how perturbed-centroid referencing corrects the artifact.
 
-7. **The case study on diabetes required integrating models of β-cells, muscle cells, hepatocytes, and adipocytes.** Why is multi-cell-type modeling essential for understanding metabolic disorders? Would modeling β-cells alone have been sufficient?
+7. On PerturBench Srivatsan20, `CPA*(noAdv)` achieved an RMSE mean rank of 0.10 compared with 0.16 for full `CPA*`, while chaining two single-gene GEARS transitions degraded Norman 2019 L2 error from 295.67 to 320.12. Explain what these two empirical results imply for evaluating new virtual-cell papers such as Arc Institute State.
 
-8. **Current whole-cell models have limitations in capturing spatial organization, stochasticity, and complete regulatory networks.** For each limitation, suggest one experimental technology or computational method that could help address it.
+8. Exhaustive experimental screening across 20,000 human genes spans ~200 million gene pairs and 1.33 trillion triples. Design a three-round lab-in-the-loop perturbation campaign integrating a perturbation virtual cell, multimodal active acquisition (IterPert), and blind prospective validation criteria modeled on the 300-gene H1 hESC Virtual Cell Challenge.
 
 ---
 
-## Further Reading
+## Further reading
 
-### Foundational Papers
+- Adduri, A. K., et al. (2026). Predicting cellular responses to perturbation across diverse contexts with State. *Cell*. https://doi.org/10.1016/j.cell.2026.07.052
+- Buccitelli, C., & Selbach, M. (2020). mRNAs, proteins and the emerging principles of gene expression control. *Nature Reviews Genetics*, 21(10), 630–644. https://doi.org/10.1038/s41576-020-0258-4
+- Bunne, C., et al. (2023). Learning single-cell perturbation responses using neural optimal transport. *Nature Methods*, 20(11), 1759–1768. https://doi.org/10.1038/s41592-023-01969-x
+- Bunne, C., et al. (2024). How to build the virtual cell with artificial intelligence: Priorities and opportunities. *Cell*, 187(25), 7045–7063. https://doi.org/10.1016/j.cell.2024.11.015
+- Cui, H., et al. (2025). Towards multimodal foundation models in molecular cell biology. *Nature*, 640, 623–633. https://doi.org/10.1038/s41586-025-08710-y
+- CZI Cell Science Program, et al. (2025). CZ CELLxGENE Discover: a single-cell data platform for scalable exploration, analysis and modeling of aggregated data. *Nucleic Acids Research*, 53(D1), D886–D900. https://doi.org/10.1093/nar/gkae1142
+- Driessen, A., et al. (2026). Conditional Monge gap enables generalizable neural optimal transport across cellular perturbations (CMonge). *Preprint*.
+- Gandhi, S., et al. (2025). Tahoe-x1: scaling perturbation-trained single-cell foundation models to 3 billion parameters. *Preprint*.
+- Han, Z., et al. (2026). AlphaGEM enables precise genome-scale metabolic modelling by integrating protein structure alignment with deep-learning-based dark metabolism mining. *Nature Communications*. https://doi.org/10.1038/s41467-026-75549-w
+- Huang, K., et al. (2024). Sequential optimal experimental design of perturbation screens guided by multi-modal priors (IterPert). *bioRxiv / RECOMB 2024*.
+- Karr, J. R., et al. (2012). A whole-cell computational model predicts phenotype from genotype. *Cell*, 150(2), 389–401. https://doi.org/10.1016/j.cell.2012.05.044
+- Lotfollahi, M., Wolf, F. A., & Theis, F. J. (2019). scGen predicts single-cell perturbation responses. *Nature Methods*, 16(8), 715–721. https://doi.org/10.1038/s41592-019-0494-8
+- Lotfollahi, M., et al. (2023). Predicting cellular responses to complex perturbations in high-throughput screens. *Molecular Systems Biology*, 19(6), e11517. https://doi.org/10.15252/msb.202211517
+- Lyle, C., et al. (2023). DiscoBAX: discovery of optimal intervention sets in genomic experiment design. *ICML 2023*. https://doi.org/10.48550/arXiv.2312.04064
+- Noutahi, E., et al. (2025). Virtual cells: predict, explain, discover. *Preprint*.
+- Piran, Z., Cohen, N., Hoshen, Y., & Nitzan, M. (2024). Disentanglement of single-cell data with biolord. *Nature Biotechnology*, 42, 1678–1683. https://doi.org/10.1038/s41587-023-02079-x
+- Regev, A., et al. (2017). The Human Cell Atlas. *eLife*, 6, e27041. https://doi.org/10.7554/eLife.27041
+- Rood, J. E., Hupalowska, A., & Regev, A. (2024). Toward a foundation model of causal cell and tissue biology with a Perturbation Cell and Tissue Atlas. *Cell*, 187(17), 4520–4545. https://doi.org/10.1016/j.cell.2024.07.035
+- Rood, J. E., et al. (2025). The Human Cell Atlas from a cell census to a unified foundation model. *Nature*, 637, 1065–1071. https://doi.org/10.1038/s41586-024-08338-4
+- Roohani, Y., Huang, K., & Leskovec, J. (2024). Predicting transcriptional outcomes of novel multigene perturbations with GEARS. *Nature Biotechnology*, 42, 927–935. https://doi.org/10.1038/s41587-023-01905-6
+- Roohani, Y. H., et al. (2025). Virtual Cell Challenge: toward a Turing test for the virtual cell. *Cell*, 188(13), 3370–3374. https://doi.org/10.1016/j.cell.2025.06.008
+- Sanghvi, J. C., et al. (2013). Accelerated discovery via a whole-cell model. *Nature Methods*, 10(12), 1192–1195. https://doi.org/10.1038/nmeth.2724
+- Tabula Sapiens Consortium (2026). Tabula Sapiens 2.0: a single-cell reference atlas of human tissues. *Cell*.
+- Viñas Torné, R., et al. (2025). Systema: a framework for evaluating genetic perturbation response prediction beyond systematic variation. *Nature Biotechnology*. https://doi.org/10.1038/s41587-025-02777-8
+- Wagner, A., et al. (2021). Metabolic modeling of single Th17 cells reveals regulators of autoimmunity. *Cell*, 184(16), 4168–4185.e21. https://doi.org/10.1016/j.cell.2021.05.045
+- Wu, Y., et al. (2025). PerturBench: benchmarking machine learning models for cellular perturbation analysis. *Advances in Neural Information Processing Systems (NeurIPS 2025 Datasets and Benchmarks Track)*.
+- Youngblut, N. D., et al. (2026). scBaseCount: an AI agent-curated single-cell RNA-seq database. *Cell*. https://doi.org/10.1016/j.cell.2026.08.025
+- Yu, H., et al. (2026). What makes a virtual cell: empirical evaluation of transition closure and donor interaction limits. *Preprint*.
+- Yuan, B., et al. (2021). CellBox: interpretable machine learning for perturbation biology with application to the design of cancer combination therapy. *Cell Systems*, 12(2), 128–140.e4. https://doi.org/10.1016/j.cels.2020.11.013
+- Zhang, J., et al. (2026). Tahoe-100M: mapping drug-induced molecular phenotypes at single-cell resolution. *Cell*. https://doi.org/10.1016/j.cell.2026.08.035
 
-1. **Karr, J. R., et al. (2012).** "A whole-cell computational model predicts phenotype from genotype." *Cell*, 150(2), 389–401.
-   - The landmark paper describing the first whole-cell model of *Mycoplasma genitalium*
+### Online resources
 
-2. **Thiele, I., et al. (2013).** "A community-driven global reconstruction of human metabolism." *Nature Biotechnology*, 31(5), 419–425.
-
-3. **Regev, A., et al. (2017).** "The Human Cell Atlas." *eLife*, 6, e27041.
-
-### Recent Reviews
-
-1. **Karr, J. R., & Gutschow, M. V. (2021).** "WC-Lang: A multi-algorithmic language for whole-cell modeling." *Bioinformatics*, 37(23), 4481–4490.
-
-2. **Orth, J. D., et al. (2010).** "What is flux balance analysis?" *Nature Biotechnology*, 28(3), 245–248.
-
-3. **Svensson, V., et al. (2018).** "Exponential scaling of single-cell RNA-seq in the past decade." *Nature Protocols*, 13(4), 599–604.
-
-### Online Resources
-
-- **Human Cell Atlas Data Portal:** https://data.humancellatlas.org/
-- **Whole Cell Knowledge Base:** https://www.wholecell.org/
+- Human Cell Atlas Data Portal: https://data.humancellatlas.org/
+- CZ CELLxGENE Discover: https://cellxgene.cziscience.com/
+- Whole Cell Knowledge Base: https://www.wholecell.org/
+- Virtual Cell Challenge (Arc Institute): https://virtualcellchallenge.org/

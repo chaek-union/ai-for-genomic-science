@@ -28,7 +28,7 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 auto;max-width:
 .plot-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:2rem;margin-bottom:2rem;overflow:hidden}
 .plot-card-title{font:.78rem/1 'SF Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-bottom:1.2rem}
 .ctrl-row{display:flex;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap;align-items:center}
-.styled-select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.55rem 1rem;color:var(--text);font:.9rem/1 system-ui;cursor:pointer}
+.styled-select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.55rem 1rem;color:var(--text);font:.9rem/1 system-ui;cursor:pointer;max-width:100%}
 .styled-select:focus{outline:none;border-color:var(--gold)}
 .insight-box{margin-top:1.5rem;padding:1rem 1.2rem;background:rgba(255,255,255,.03);border-left:2px solid var(--gold);border-radius:0 6px 6px 0;font:.88rem/1.6 system-ui;color:var(--muted)}
 .masked-sentence{margin-bottom:1.5rem;padding:1.2rem 1.4rem;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;font:1.05rem/1.7 'SF Mono',monospace;color:var(--text);letter-spacing:.02em}
@@ -66,7 +66,7 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 auto;max-width:
      data-ko="언어 모델은 의미적으로 유사한 단어들을 벡터 공간에서 가깝게 배치합니다. '전사인자'는 '프로모터'와 '인핸서' 근처에 있지만, '항체'와는 멀리 떨어집니다. 아래 3D 플롯을 회전하여 클러스터를 탐색해보세요."
      data-en="Language models place semantically similar words close together in vector space. 'Transcription factor' is near 'promoter' and 'enhancer' but far from 'antibody'. Rotate the 3D plot below to explore the clusters."></p>
   <div class="plot-card">
-    <div class="plot-card-title t" data-ko="3D 임베딩 공간 (t-SNE 투영, 클릭하여 회전)" data-en="3D Embedding Space (t-SNE projection, click to rotate)">3D Embedding Space</div>
+    <div class="plot-card-title t" data-ko="3D 임베딩 공간 (개념적 t-SNE 투영, 클릭하여 회전)" data-en="3D Embedding Space (Conceptual t-SNE projection, click to rotate)">3D Embedding Space</div>
     <div id="plot-embed3d" style="height:480px"></div>
     <div class="insight-box t"
          data-ko="초록색: 유전자 조절 용어 (전사인자, 인핸서, 프로모터 등). 파란색: 세포 주기 용어. 보라색: 면역 용어. 점 크기는 해당 용어의 학습 데이터 내 빈도를 반영합니다."
@@ -82,23 +82,23 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 auto;max-width:
   <div class="section-label t" data-ko="마스크드 언어 모델링" data-en="Masked Language Modeling">Masked Language Modeling</div>
   <h2 class="section-title t" data-ko="[MASK] 토큰 예측" data-en="Predicting the [MASK] Token"></h2>
   <p class="section-body t"
-     data-ko="BERT 스타일 언어 모델은 문장에서 일부 단어를 마스킹하고 그 단어를 예측하는 훈련을 통해 생물학적 맥락을 학습합니다. 아래에서 다양한 마스킹 문장을 선택하고 모델의 상위 5개 예측과 확률을 확인해보세요."
-     data-en="BERT-style language models learn biological context by masking words in sentences and predicting them. Select a masked sentence below to see the model's top 5 predictions with probabilities."></p>
+     data-ko="PubMedBERT와 같은 BERT 스타일 의생명 언어 모델은 문장에서 일부 토큰을 마스킹하고 예측하는 훈련으로 생물학적 문맥을 학습합니다. 아래 문장을 선택해 상위 5개 예측 토큰과 확률(나머지 어휘에 잔여 확률 분포)을 확인해보세요."
+     data-en="BERT-style biomedical language models such as PubMedBERT learn biological context by masking tokens in sentences and predicting them. Select a masked sentence below to inspect the top 5 predicted tokens (with remaining probability mass spread over the rest of the vocabulary)."></p>
   <div class="plot-card">
-    <div class="plot-card-title t" data-ko="상위 5개 예측 단어 및 확률" data-en="Top 5 Predicted Words and Probabilities">Top-5 Mask Predictions</div>
+    <div class="plot-card-title t" data-ko="상위 5개 예측 토큰 및 확률 (예시 분포)" data-en="Top 5 Predicted Tokens and Probabilities (Illustrative Distribution)">Top-5 Mask Predictions</div>
     <div class="ctrl-row">
       <select class="styled-select" id="mask-select" onchange="renderMask()">
-        <option value="tf">문장 A: "[MASK] binds to the promoter and activates transcription"</option>
-        <option value="dna">문장 B: "The CRISPR-Cas9 system uses guide RNA to target [MASK] sequences"</option>
-        <option value="cell">문장 C: "Histone acetylation is associated with [MASK] gene expression"</option>
-        <option value="disease">문장 D: "A missense variant in BRCA1 [MASK] its tumor suppressor function"</option>
+        <option value="tf" data-ko="문장 A: &quot;The [MASK] binds to the promoter and activates transcription&quot;" data-en="Sentence A: &quot;The [MASK] binds to the promoter and activates transcription&quot;">문장 A: "The [MASK] binds to the promoter and activates transcription"</option>
+        <option value="dna" data-ko="문장 B: &quot;The CRISPR-Cas9 system uses guide RNA to target [MASK] sequences&quot;" data-en="Sentence B: &quot;The CRISPR-Cas9 system uses guide RNA to target [MASK] sequences&quot;">문장 B: "The CRISPR-Cas9 system uses guide RNA to target [MASK] sequences"</option>
+        <option value="cell" data-ko="문장 C: &quot;Histone acetylation is associated with [MASK] gene expression&quot;" data-en="Sentence C: &quot;Histone acetylation is associated with [MASK] gene expression&quot;">문장 C: "Histone acetylation is associated with [MASK] gene expression"</option>
+        <option value="disease" data-ko="문장 D: &quot;A missense variant in BRCA1 [MASK] its tumor suppressor function&quot;" data-en="Sentence D: &quot;A missense variant in BRCA1 [MASK] its tumor suppressor function&quot;">문장 D: "A missense variant in BRCA1 [MASK] its tumor suppressor function"</option>
       </select>
     </div>
     <div id="mask-sentence" class="masked-sentence"></div>
-    <div id="plot-mask" style="height:320px"></div>
+    <div id="plot-mask" style="height:340px"></div>
     <div class="insight-box t" id="mask-note"
-         data-ko="'전사인자'가 가장 높은 확률로 예측됩니다. 모델은 '프로모터에 결합'한다는 문맥에서 전사인자를 강하게 연상합니다."
-         data-en="'Transcription factor' receives the highest predicted probability. The model strongly associates the context 'binds to the promoter' with transcription factors.">
+         data-ko="가장 높은 예측 확률: transcription factor (전사인자, 34%). 나머지 ~15%의 확률 질량은 어휘 내 기타 후보 토큰들에 분산됩니다."
+         data-en="Highest predicted probability: 'transcription factor' (34%). The remaining ~15% probability mass is spread across other tokens in the vocabulary.">
     </div>
   </div>
 </div>
@@ -110,14 +110,14 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:0 auto;max-width:
   <div class="section-label t" data-ko="전이 학습" data-en="Transfer Learning">Transfer Learning</div>
   <h2 class="section-title t" data-ko="사전 훈련 → 파인튜닝 파이프라인" data-en="Pre-training → Fine-tuning Pipeline"></h2>
   <p class="section-body t"
-     data-ko="대규모 데이터로 사전 훈련된 모델을 소규모 레이블 데이터로 파인튜닝하면 훨씬 높은 정확도를 달성할 수 있습니다. 아래 폭포수 차트는 각 단계에서 모델 정확도가 어떻게 향상되는지 보여줍니다."
-     data-en="Fine-tuning a pre-trained model on small labeled data achieves far higher accuracy than training from scratch. The waterfall chart below shows how model accuracy improves at each stage."></p>
+     data-ko="대규모 말뭉치로 사전 훈련된 모델을 소규모 레이블 데이터로 파인튜닝하면 무작위 초기화보다 빠르게 높은 성능에 도달합니다. 아래 교육용 예시 폭포수 차트는 각 단계의 상대적 성능 향상 구조를 보여줍니다."
+     data-en="Fine-tuning a pre-trained model on small labeled data reaches high accuracy far more efficiently than training from scratch. The illustrative pedagogical waterfall chart below shows how each stage contributes to final performance."></p>
   <div class="plot-card">
-    <div class="plot-card-title t" data-ko="전이 학습 단계별 변이 분류 정확도" data-en="Transfer Learning Stage-by-Stage Variant Classification Accuracy">Transfer Learning Accuracy Pipeline</div>
+    <div class="plot-card-title t" data-ko="전이 학습 단계별 정확도 향상 (교육용 예시 시나리오)" data-en="Transfer Learning Accuracy Progression (Illustrative Pedagogical Scenario)">Transfer Learning Accuracy Pipeline</div>
     <div id="plot-transfer" style="height:400px"></div>
     <div class="insight-box t"
-         data-ko="무작위 분류기는 50%에서 시작합니다. 사전 훈련만으로도 65%로 올라갑니다 — 모델이 생물학적 언어를 학습했기 때문입니다. 5,000개의 레이블 변이로 파인튜닝하면 92%에 도달합니다."
-         data-en="A random classifier starts at 50%. Pre-training alone reaches 65% — the model has learned biological language. Fine-tuning on 5,000 labeled variants reaches 92%.">
+         data-ko="교육용 예시 시나리오: 무작위 기준선 50%에서 출발해 사전 훈련으로 +15pp(65%), 5,000개 레이블 데이터 파인튜닝으로 +27pp가 더해져 최종 배포 모델이 92%에 도달하는 구조를 보여줍니다. 실제 의생명 벤치마크(BLURB)에서는 PubMedBERT(81.16)가 일반 BERT(79.16)를 상회합니다(Gu et al., 2021)."
+         data-en="Illustrative pedagogical scenario: starting from a 50% random baseline, pre-training adds +15pp (65%) and fine-tuning on 5,000 labeled examples adds +27pp to reach a 92% deployed model. On real biomedical NLP benchmarks (BLURB), from-scratch PubMedBERT reaches 81.16 versus 79.16 for general BERT (Gu et al., 2021).">
     </div>
   </div>
 </div>
@@ -179,7 +179,6 @@ const CFG = {displayModeBar:false,responsive:true};
 
 // ─── SECTION 1: 3D EMBEDDING ──────────────────────────────
 const EMBED_TERMS = {
-  // Gene regulation cluster (green)
   reg: [
     {t:'transcription factor', tko:'전사인자',    x:1.2, y:0.8, z:0.5,  sz:14},
     {t:'promoter',             tko:'프로모터',    x:1.5, y:1.2, z:0.2,  sz:13},
@@ -190,7 +189,6 @@ const EMBED_TERMS = {
     {t:'histone',              tko:'히스톤',      x:1.4, y:1.6, z:1.1,  sz:12},
     {t:'epigenome',            tko:'후성유전체',  x:0.6, y:1.8, z:0.8,  sz:10},
   ],
-  // Cell cycle cluster (blue)
   cell: [
     {t:'CDK',        tko:'CDK',          x:-1.4, y:0.5, z:0.3,  sz:11},
     {t:'cyclin',     tko:'사이클린',     x:-1.8, y:0.2, z:0.7,  sz:12},
@@ -199,7 +197,6 @@ const EMBED_TERMS = {
     {t:'mitosis',    tko:'유사분열',     x:-1.3, y:-0.2,z:0.8,  sz:10},
     {t:'checkpoint', tko:'체크포인트',   x:-0.9, y:0.3, z:1.4,  sz:10},
   ],
-  // Immune cluster (purple)
   imm: [
     {t:'antibody',    tko:'항체',        x:0.3, y:-1.6, z:0.5,  sz:13},
     {t:'T cell',      tko:'T 세포',      x:0.8, y:-1.4, z:0.2,  sz:12},
@@ -238,49 +235,50 @@ function renderEmbed3D() {
       zaxis:{gridcolor:'#22222e',zerolinecolor:'#22222e',backgroundcolor:'rgba(20,20,31,1)',title:{text:'Dim 3',font:{color:'#7a756d',size:10}}},
       bgcolor:'rgba(20,20,31,1)',
     },
-    title:{text:lang==='ko'?'생물학 용어 3D 임베딩 공간 (t-SNE 투영)':'Biological Term 3D Embedding Space (t-SNE projection)',font:{size:13,color:'#e4e0d8'}},
+    title:{text:lang==='ko'?'생물학 용어 3D 임베딩 공간 (개념적 t-SNE 투영)':'Biological Term 3D Embedding Space (Conceptual t-SNE projection)',font:{size:13,color:'#e4e0d8'}},
     legend:{bgcolor:'rgba(0,0,0,0)',font:{color:'#e4e0d8',size:11}},
     margin:{t:50,r:20,b:20,l:20}
   }, {...CFG, displayModeBar:true, modeBarButtonsToRemove:['toImage']});
 }
 
 // ─── SECTION 2: MASKED LANGUAGE MODELING ─────────────────
+// Top-5 probabilities leave ~14-15% residual mass across the remaining ~30,000-token vocabulary.
 const MASK_DATA = {
   tf: {
-    sentKo: 'The [MASK] binds to the promoter and activates transcription',
+    sentKo: 'The [MASK] binds to the promoter and activates transcription  (프로모터에 결합해 전사를 활성화)',
     sentEn: 'The [MASK] binds to the promoter and activates transcription',
-    predsKo: ['전사인자','단백질','효소','리프레서','활성화인자'],
-    predsEn: ['transcription factor','protein','enzyme','repressor','activator'],
-    probs:   [0.35, 0.22, 0.16, 0.14, 0.13],
-    noteKo: '가장 높은 예측 확률: "전사인자"(35%). "프로모터에 결합"이라는 문맥이 전사인자를 강하게 연상시킵니다.',
-    noteEn: 'Highest predicted probability: "transcription factor" (35%). The context "binds to the promoter" strongly implies a transcription factor.',
+    predsKo: ['transcription factor (전사인자)','protein (단백질)','enzyme (효소)','repressor (억제인자)','activator (활성화인자)','Other tokens (~30k 어휘 잔여)'],
+    predsEn: ['transcription factor','protein','enzyme','repressor','activator','Other vocabulary tokens'],
+    probs:   [0.34, 0.20, 0.14, 0.10, 0.07, 0.15],
+    noteKo: '가장 높은 예측 확률: "transcription factor (전사인자)" (34%). "binds to the promoter" 문맥이 전사인자를 강하게 연상시키며, 나머지 15% 확률은 어휘 내 다른 토큰들에 분산됩니다.',
+    noteEn: 'Highest predicted probability: "transcription factor" (34%). The context "binds to the promoter" strongly favors a transcription factor, with 15% residual mass spread across the remaining vocabulary.',
   },
   dna: {
-    sentKo: 'The CRISPR-Cas9 system uses guide RNA to target [MASK] sequences',
+    sentKo: 'The CRISPR-Cas9 system uses guide RNA to target [MASK] sequences  (가이드 RNA로 표적 서열을 인식)',
     sentEn: 'The CRISPR-Cas9 system uses guide RNA to target [MASK] sequences',
-    predsKo: ['DNA','게놈','특정','상보적','표적'],
-    predsEn: ['DNA','genomic','specific','complementary','target'],
-    probs:   [0.42, 0.28, 0.14, 0.09, 0.07],
-    noteKo: '"DNA"가 가장 높은 확률(42%)을 받습니다. CRISPR-Cas9 문맥에서 모델이 DNA 절단 메커니즘을 학습했습니다.',
-    noteEn: '"DNA" receives the highest probability (42%). The model has learned CRISPR-Cas9\'s DNA cutting mechanism from the training corpus.',
+    predsKo: ['DNA (DNA)','genomic (게놈)','specific (특정)','complementary (상보적)','target (표적)','Other tokens (~30k 어휘 잔여)'],
+    predsEn: ['DNA','genomic','specific','complementary','target','Other vocabulary tokens'],
+    probs:   [0.40, 0.24, 0.11, 0.06, 0.04, 0.15],
+    noteKo: '"DNA"가 가장 높은 확률(40%)을 받습니다. 모델이 CRISPR-Cas9 문맥과 표적 DNA 결합 패턴을 학습했으며, 잔여 15% 확률은 기타 어휘 토큰에 분포합니다.',
+    noteEn: '"DNA" receives the highest probability (40%) from the CRISPR-Cas9 context, while 15% residual probability mass remains distributed across other vocabulary tokens.',
   },
   cell: {
-    sentKo: 'Histone acetylation is associated with [MASK] gene expression',
+    sentKo: 'Histone acetylation is associated with [MASK] gene expression  (히스톤 아세틸화와 유전자 발현의 연관)',
     sentEn: 'Histone acetylation is associated with [MASK] gene expression',
-    predsKo: ['활성화된','증가된','높은','향상된','촉진된'],
-    predsEn: ['activated','increased','elevated','enhanced','promoted'],
-    probs:   [0.38, 0.27, 0.18, 0.10, 0.07],
-    noteKo: '"활성화된"이 38%의 확률로 예측됩니다. 히스톤 아세틸화가 유전자 활성화와 연관되는 생물학적 지식을 모델이 습득했습니다.',
-    noteEn: '"Activated" is predicted with 38% probability. The model has acquired the biological knowledge that histone acetylation is associated with gene activation.',
+    predsKo: ['activated (활성화된)','increased (증가된)','elevated (높은)','enhanced (향상된)','promoted (촉진된)','Other tokens (~30k 어휘 잔여)'],
+    predsEn: ['activated','increased','elevated','enhanced','promoted','Other vocabulary tokens'],
+    probs:   [0.36, 0.24, 0.15, 0.07, 0.04, 0.14],
+    noteKo: '"activated (활성화된)"가 36%로 1위입니다. 히스톤 아세틸화가 전사 활성화와 연관된다는 문헌 통계가 반영되며, 나머지 14%는 기타 어휘 토큰에 분산됩니다.',
+    noteEn: '"Activated" (36%) ranks first, reflecting the literature association between histone acetylation and transcriptional activation, with 14% mass across remaining vocabulary tokens.',
   },
   disease: {
-    sentKo: 'A missense variant in BRCA1 [MASK] its tumor suppressor function',
+    sentKo: 'A missense variant in BRCA1 [MASK] its tumor suppressor function  (BRCA1 미스센스 변이와 종양억제 기능)',
     sentEn: 'A missense variant in BRCA1 [MASK] its tumor suppressor function',
-    predsKo: ['손상시킨다','방해한다','파괴한다','감소시킨다','변경한다'],
-    predsEn: ['disrupts','impairs','abolishes','reduces','alters'],
-    probs:   [0.34, 0.25, 0.20, 0.12, 0.09],
-    noteKo: '"손상시킨다"(34%)가 1위. BRCA1 미스센스 변이는 기능 손실과 연관된다는 임상 지식을 모델이 학습했음을 시사합니다.',
-    noteEn: '"Disrupts" (34%) ranks first, suggesting the model has learned the clinical knowledge that BRCA1 missense variants are associated with loss of function.',
+    predsKo: ['disrupts (손상시킨다)','impairs (방해한다)','abolishes (파괴한다)','reduces (감소시킨다)','alters (변경한다)','Other tokens (~30k 어휘 잔여)'],
+    predsEn: ['disrupts','impairs','abolishes','reduces','alters','Other vocabulary tokens'],
+    probs:   [0.32, 0.22, 0.16, 0.09, 0.06, 0.15],
+    noteKo: '"disrupts (손상시킨다)"가 32%로 가장 높습니다. BRCA1 기능 상실 문맥이 반영되며, 나머지 15% 확률 질량은 어휘 내 다른 동사·토큰에 분산됩니다.',
+    noteEn: '"Disrupts" (32%) ranks first, reflecting loss-of-function context around BRCA1 variants, with 15% residual mass across the rest of the vocabulary.',
   }
 };
 
@@ -291,24 +289,24 @@ function renderMask() {
   const sentHtml = (lang==='ko'?d.sentKo:d.sentEn).replace('[MASK]','<span class="mask-token">[MASK]</span>');
   document.getElementById('mask-sentence').innerHTML = sentHtml;
 
-  const colors = d.probs.map((_,i) => i===0 ? '#c4a35a' : '#38bdf8');
+  const colors = d.probs.map((_,i) => i===0 ? '#c4a35a' : (i===d.probs.length-1 ? '#7a756d' : '#38bdf8'));
 
   Plotly.newPlot('plot-mask', [{
     type:'bar',
     orientation:'h',
     y:[...preds].reverse(),
     x:[...d.probs].reverse(),
-    marker:{color:[...colors].reverse(), opacity:0.8},
+    marker:{color:[...colors].reverse(), opacity:0.85},
     text:[...d.probs].map(p=>`${(p*100).toFixed(0)}%`).reverse(),
     textposition:'outside',
     textfont:{color:'#e4e0d8',size:12},
-    hovertemplate:'<b>%{y}</b><br>'+(lang==='ko'?'확률':'Probability')+': %{x:.0%}<extra></extra>'
+    hovertemplate:'<b>%{y}</b><br>'+(lang==='ko'?'예시 확률':'Illustrative probability')+': %{x:.0%}<extra></extra>'
   }], {
     ...PBASE,
-    title:{text:lang==='ko'?'[MASK] 토큰의 상위 5개 예측':'Top 5 Predictions for [MASK] Token',font:{size:13,color:'#e4e0d8'}},
-    xaxis:{...PBASE.xaxis,range:[0,0.6],title:{text:lang==='ko'?'예측 확률':'Predicted probability',font:{color:'#7a756d',size:11}},tickformat:'.0%'},
-    yaxis:{...PBASE.yaxis,tickfont:{size:12,color:'#e4e0d8'}},
-    margin:{t:50,r:80,b:65,l:160},
+    title:{text:lang==='ko'?'[MASK] 토큰 상위 5개 예측 및 잔여 어휘 분포 (예시)':'Top 5 Predictions + Residual Vocabulary Mass (Illustrative)',font:{size:13,color:'#e4e0d8'}},
+    xaxis:{...PBASE.xaxis,range:[0,0.55],title:{text:lang==='ko'?'예측 확률':'Predicted probability',font:{color:'#7a756d',size:11}},tickformat:'.0%'},
+    yaxis:{...PBASE.yaxis,tickfont:{size:11,color:'#e4e0d8'}},
+    margin:{t:50,r:70,b:65,l:215},
     showlegend:false
   }, CFG);
 
@@ -319,62 +317,54 @@ function renderMask() {
 function renderTransfer() {
   const stagesKo = [
     '무작위 분류기\n(기준선)',
-    '사전 훈련\n(1000만 서열)',
-    '파인튜닝\n(5,000 레이블 변이)',
+    '사전 훈련 추가\n(+15pp)',
+    '파인튜닝 추가\n(+27pp)',
     '최종 모델\n(배포)'
   ];
   const stagesEn = [
     'Random classifier\n(baseline)',
-    'Pre-training\n(10M sequences)',
-    'Fine-tuning\n(5,000 labeled variants)',
+    'Pre-training gain\n(+15pp)',
+    'Fine-tuning gain\n(+27pp)',
     'Final model\n(deployed)'
   ];
   const stages = lang==='ko' ? stagesKo : stagesEn;
   const accuracies = [50, 65, 92, 92];
-  const deltas    = [50, 15, 27,  0]; // waterfall increments
-
-  // Waterfall: measure, delta, measure, delta...
-  const colors = ['#7a756d','#4ade80','#4ade80','rgba(196,163,90,0.8)'];
-  const base   = [0, 50, 65, 0];
+  const heights    = [50, 15, 27, 92]; // final bar renders full 92% height
+  const base       = [0, 50, 65, 0];
+  const colors     = ['#7a756d','#4ade80','#38bdf8','rgba(196,163,90,0.9)'];
 
   const traceBars = {
     type:'bar',
     x: stages,
-    y: deltas,
+    y: heights,
     base: base,
-    marker:{color:colors, opacity:0.85, line:{color:'rgba(255,255,255,0.12)',width:1}},
-    text: accuracies.map((a,i) => i===3 ? `${a}%` : `${a}%`),
+    marker:{color:colors, opacity:0.88, line:{color:'rgba(255,255,255,0.12)',width:1}},
+    text: ['50%', '65%', '92%', '92%'],
     textposition:'outside',
     textfont:{color:'#e4e0d8',size:13},
-    hovertemplate: stages.map((s,i)=>`<b>${s.replace('\n',' ')}</b><br>${lang==='ko'?'정확도':'Accuracy'}: ${accuracies[i]}%<extra></extra>`)
+    hovertemplate: stages.map((s,i)=>`<b>${s.replace('\n',' ')}</b><br>${lang==='ko'?'누적 정확도':'Cumulative accuracy'}: ${accuracies[i]}%<extra></extra>`)
   };
 
-  // Connector lines
   const shapes = [0,1,2].map(i=>({
     type:'line',
-    x0:i+0.45, x1:i+0.55,
+    x0:i+0.42, x1:i+0.58,
     y0:accuracies[i], y1:accuracies[i],
-    line:{color:'rgba(255,255,255,0.3)',width:1.5,dash:'dot'}
+    line:{color:'rgba(255,255,255,0.35)',width:1.5,dash:'dot'}
   }));
 
   const gainAnnotations = [
-    {x:1,y:65+8,text:`+15pp`,font:{color:'#4ade80',size:12},showarrow:false,xanchor:'center'},
-    {x:2,y:92+8,text:`+27pp`,font:{color:'#4ade80',size:12},showarrow:false,xanchor:'center'},
+    {x:1,y:57.5,text:'+15pp',font:{color:'#0b0b11',size:11,weight:'bold'},showarrow:false,xanchor:'center'},
+    {x:2,y:78.5,text:'+27pp',font:{color:'#0b0b11',size:11,weight:'bold'},showarrow:false,xanchor:'center'},
   ];
 
   Plotly.newPlot('plot-transfer', [traceBars], {
     ...PBASE,
-    title:{text:lang==='ko'?'전이 학습 단계별 변이 분류 정확도':'Variant Classification Accuracy Across Transfer Learning Stages',font:{size:13,color:'#e4e0d8'}},
-    yaxis:{...PBASE.yaxis,range:[0,110],title:{text:lang==='ko'?'분류 정확도 (%)':'Classification accuracy (%)',font:{color:'#7a756d',size:11}},
+    title:{text:lang==='ko'?'전이 학습 단계별 변이 분류 정확도 (교육용 예시)':'Variant Classification Accuracy Across Transfer Stages (Illustrative)',font:{size:13,color:'#e4e0d8'}},
+    yaxis:{...PBASE.yaxis,range:[0,108],title:{text:lang==='ko'?'분류 정확도 (%)':'Classification accuracy (%)',font:{color:'#7a756d',size:11}},
       tickvals:[0,25,50,75,92,100],ticktext:['0%','25%','50%','75%','92%','100%']},
     xaxis:{...PBASE.xaxis,tickfont:{size:11,color:'#e4e0d8'}},
     shapes,
-    annotations:[
-      ...gainAnnotations,
-      {x:0,y:57,text:lang==='ko'?'기준선 50%':'Baseline 50%',font:{color:'#7a756d',size:10},showarrow:false},
-      {x:1,y:72,text:lang==='ko'?'사전 훈련 완료':'Post pre-train',font:{color:'#4ade80',size:10},showarrow:false},
-      {x:2,y:99,text:lang==='ko'?'파인튜닝 후 배포':'Fine-tuned & deployed',font:{color:'#c4a35a',size:10},showarrow:false},
-    ],
+    annotations: gainAnnotations,
     margin:{t:55,r:20,b:90,l:70},
     showlegend:false
   }, CFG);

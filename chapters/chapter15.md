@@ -2,86 +2,39 @@
 
 **[Interactive: Chapter 15](https://chaek-union.github.io/ai-for-genomic-science/interactive/chapter15.html)**
 
-Under the microscope, the tumor biopsy looks like a uniform mass of cells. The bulk RNA-seq confirms this impression: moderate upregulation of immune genes, modest changes in metabolic pathways. A seemingly straightforward picture — immune infiltration, metabolic stress, the usual hallmarks. You write it up in your notebook and prepare for the next experiment.
-
-Then a collaborator runs the same tissue through a single-cell sequencer. The result is a revelation. That "uniform mass" contains at least 15 distinct cell populations. Some T cells are in an exhausted state, their cytotoxic function silenced by chronic antigen exposure. Others are actively proliferating — a completely different biology. Some cancer cells are dividing rapidly, others are quiescent and potentially therapy-resistant. The metabolic "moderate upregulation" was actually two opposing populations averaged together — one strongly upregulated, the other completely silent. The average was a statistical artifact that described neither population accurately.
-
-The single-cell data didn't just add resolution. It told an entirely different biological story. The exhausted T cells explain why checkpoint inhibitor therapy might fail in this patient. The quiescent cancer cells explain why the tumor regrows after chemotherapy. The rare dendritic cell population — just 2% of cells, invisible in bulk measurements — shows the strongest activation signature and may be the key to designing a better immunotherapy. None of this was visible at bulk resolution. All of it was present, waiting to be seen.
-
-This is the promise — and the challenge — of single-cell omics. The data is richer by orders of magnitude. But a single experiment profiling 50,000 cells produces as much data as 50,000 bulk experiments. Understanding what you've measured requires computational methods as sophisticated as the biology itself.
+Under a brightfield microscope, a solid tumor biopsy often appears as a uniform sheet of cells, and bulk RNA sequencing reinforces that impression by reporting moderate induction of immune transcripts alongside mild shifts in metabolic pathways. Profiling the same biopsy with single-cell RNA sequencing exposes a qualitatively different cellular architecture composed of more than a dozen distinct lineages and functional states. Cytotoxic T lymphocytes split into actively dividing effectors and chronically stimulated exhausted cells with muted effector capacity, while malignant cells separate into rapidly cycling clones and quiescent subpopulations capable of surviving cytotoxic therapy. What registered as moderate metabolic upregulation in bulk RNA-seq is the arithmetic average of one hypermetabolic subpopulation mixed with a transcriptionally silent neighbor, so the pooled number accurately describes neither group. Rare myeloid subsets such as conventional dendritic cells comprise roughly 1–2% of the tissue yet carry strong activation signatures buried beneath the signal of abundant stromal and epithelial cells in bulk lysates. Measuring each cell individually resolves composition shifts, rare subpopulations, and transitional states across tissues ranging from developing cortex to healthy and fibrotic lung. Achieving that resolution carries an immediate computational price, because an experiment profiling 50,000 cells across 20,000 genes generates one billion count entries governed by sparse sampling noise, ambient RNA contamination, multiplet droplets, and technical batch effects. Modern single-cell genomics therefore couples microfluidic, microwell, and spatial molecular barcoding with statistical models tailored to count-level nuisance structure and large-scale cellular atlases.
 
 ---
 
-## The Biological Challenge: Why Single Cells Matter
+## Biological limits of bulk tissue averaging
 
-When you extract RNA from a tissue sample and perform bulk RNA-seq, you measure the average gene expression across millions of cells. If 90% of cells express gene A at 10 copies and 10% express it at 100 copies, you detect an average of 19 copies per cell. But you have no idea about this heterogeneity.
-
-This averaging problem becomes serious in several contexts:
-
-**Tissue Complexity**: Your brain contains over 100 different neuronal cell types, plus glia, immune cells, and vascular cells. A bulk measurement mixes all these signals together. When studying autism spectrum disorder or Alzheimer's, you can't tell which specific cell types show altered gene expression.
-
-**Rare Cell Populations**: Stem cells often comprise less than 1% of a tissue. Circulating tumor cells can be 1 in 10 million blood cells. Pancreatic beta cells make up only 1-2% of the pancreas. These rare but important populations vanish into the noise of bulk measurements.
-
-**Dynamic Processes**: During development or immune responses, cells transition through transient states. Bulk measurements capture a static average but miss the trajectory. You can't see that some cells are differentiating while others remain in a progenitor state.
-
-**Cellular Heterogeneity in Disease**: Tumors aren't uniform masses—they contain cancer cells at different stages, various immune cells, stromal cells, and more. In autism spectrum disorder, specific neuronal subtypes may be affected while others remain unaffected. Bulk measurements hide this important heterogeneity.
-
-The experimental solution exists: single-cell RNA sequencing (scRNA-seq) and related technologies. But these methods generate massive datasets—analyzing 10,000 cells produces as much data as 10,000 bulk RNA-seq experiments. A single study might profile 100,000–500,000 cells. This is where computational methods become not just helpful but absolutely necessary.
+Bulk RNA sequencing extracts and pools messenger RNA from millions of dissociated cells in a single tube, returning one average expression value per gene that obscures cellular heterogeneity across four recurring biological settings. Complex organs such as the human cerebral cortex contain dozens of neuronal subtypes intermingled with astrocytes, oligodendrocytes, microglia, and vascular cells, so a bulk expression difference in Alzheimer's disease or autism spectrum disorder cannot distinguish transcriptional dysregulation inside neurons from shifts in glial abundance. Rare populations (including adult stem cells comprising less than 1% of a tissue, pancreatic beta cells representing 1–2% of pancreatic mass, pulmonary ionocytes accounting for fewer than 0.1% of lung epithelial cells, or circulating tumor cells present at roughly one cell per ten million leukocytes) vanish below the noise floor of whole-tissue averages. Asynchronous biological transitions during embryonic organogenesis, tissue regeneration, and immune activation place cells along continuous paths of differentiation and signaling at the same sampling time point, collapsing progenitor and mature states into a static composite average. Disease microenvironments add further mixing as malignant clones, infiltrating lymphocytes, activated macrophages, and remodeling fibroblasts coexist within millimeters of one another. Dissociated single-cell sequencing, paired multimodal assays, pooled perturbation screens, and subcellular spatial transcriptomics resolve these layers directly by indexing molecules back to individual cells or submicron tissue coordinates. Because routine studies now profile tens to hundreds of thousands of cells and integrated repositories span hundreds of millions of profiles, statistical modeling and machine learning form the core analytical engine of single-cell biology.
 
 ---
 
-## Learning Objectives
+## Learning objectives
 
 After completing this chapter, you will be able to:
 
-- [ ] Explain the fundamental difference between bulk and single-cell measurements and when each is appropriate
-- [ ] Describe how droplet-based scRNA-seq works at a technical level
-- [ ] Understand the structure and unique characteristics of single-cell data matrices
-- [ ] Identify the major computational challenges in single-cell analysis (sparsity, scale, batch effects)
-- [ ] Outline the standard single-cell analysis pipeline from raw counts to biological interpretation
-- [ ] Recognize the trade-offs between different single-cell technologies
-- [ ] Explain how scATAC-seq complements scRNA-seq for understanding gene regulation
+- Distinguish bulk composition effects from cell-intrinsic transcriptional changes and evaluate when bulk versus single-cell profiling is appropriate.
+- Explain microfluidic droplet barcoding, unique molecular identifiers (UMIs), and technical specifications across 10x GemCode v1, Chromium 3′ v3/v3.1/GEM-X, Smart-seq2, BD Rhapsody WTA, split-pool indexing, and snRNA-seq.
+- Describe why UMI count matrices follow Poisson and negative binomial sampling without requiring zero-inflated negative binomial distributions, and why scATAC-seq matrices are sparser and near-digital.
+- Map the five single-cell nuisance layers (L0–L4) to matching statistical steps (EmptyDrops, SoupX, CellBender, computational doublet callers, analytic Pearson residuals, scIB-benchmarked integration, and pseudobulk differential expression).
+- Evaluate methodological caveats in UMAP embedding distortion (scDEED), Leiden versus Louvain clustering, marker double-dipping, and RNA velocity directionality.
+- Compare paired multimodal assays (10x Multiome, CITE-seq WNN), genome-scale Perturb-seq, subcellular spatial platforms (Stereo-seq, Visium HD, Xenium, CosMx), and atlas-scale repositories from 75,000 to over 500 million cells.
+- Interpret single-cell reference and disease studies accurately using the human lung atlas progression (Travaglini et al., 2020; HLCA Sikkema et al., 2023) and brain epigenomics in neurodegeneration and autism (Corces et al., 2020; Trevino et al., 2021; Wamsley et al., 2024).
 
 ---
 
-## 15.1 From Bulk to Single-Cell Resolution
+## 15.1 Bulk versus single-cell resolution
 
-### 15.1.1 The Bulk Sequencing Approach
+### 15.1.1 Bulk RNA sequencing and tissue averages
 
-In bulk RNA-seq, which you may have encountered in earlier biology courses, the workflow is straightforward:
+Conventional bulk RNA sequencing pools all cells within a tissue biopsy, extracts total or polyadenylated RNA, reverse-transcribes those molecules into complementary DNA (cDNA), sequences millions of fragments, and tallies read counts per gene to produce roughly 20,000 expression estimates per human sample. That pooled measurement works effectively whenever the biological contrast exceeds intra-tissue cellular variation, such as comparing albumin expression in whole liver against whole kidney or quantifying strong transcriptional responses in purified, clonal cell lines. Bulk protocols also deliver high sequencing depth per transcript at low per-sample cost, providing sensitive detection of low-abundance genes, rare splice isoforms, and noncoding transcripts that remain thinly sampled in droplet single-cell libraries. Once a tissue contains multiple lineages whose abundances vary across donors, anatomical locations, or disease stages, however, a single pooled number conflates two independent quantities: how many cells of each lineage are present and how strongly each lineage transcribes a given gene. In a sample where 90% of cells carry 10 mRNA copies of a transcript and 10% carry 100 copies, bulk sequencing reports an average of 19 copies per cell without indicating whether expression is uniform across all cells or concentrated in a tenfold-enriched minority. Distinguishing cell-intrinsic regulatory changes from population-level remodeling requires separating transcripts by cell of origin before counting.
 
-1. Extract RNA from tissue (millions of cells)
-2. Convert RNA to cDNA library
-3. Sequence the library
-4. Count reads per gene
-5. Analyze differential expression
+### 15.1.2 Composition effects in bulk comparisons
 
-The result: one measurement per gene representing the average across all cells. For a human sample with ~20,000 genes, you get ~20,000 measurements total.
-
-This approach works very well for some questions. If you want to know whether liver cells generally express more albumin than kidney cells, bulk sequencing answers this clearly. The liver-versus-kidney difference is so large that cellular heterogeneity within each tissue doesn't matter.
-
-### 15.1.2 When Averages Mislead
-
-Consider a simple example with real numbers. You analyze a tissue sample containing two cell types:
-
-- **Type A cells** (80% of sample): Express gene X at 50 copies per cell
-- **Type B cells** (20% of sample): Express gene X at 0 copies per cell
-
-Bulk sequencing reports: 40 copies per cell on average (0.8 × 50 + 0.2 × 0 = 40).
-
-Now imagine you're comparing unaffected tissue to samples from patients with a metabolic disorder:
-
-**Unaffected tissue:**
-- Type A: 50 copies (80%)
-- Type B: 0 copies (20%)
-- Bulk average: 40 copies
-
-**Affected tissue:**
-- Type A: 50 copies (60%) — some Type A cells died
-- Type B: 0 copies (40%) — Type B cells proliferated
-- Bulk average: 30 copies
-
-Bulk RNA-seq shows a 25% decrease in gene X expression. But gene X expression *in individual cells* hasn't changed at all! The change is entirely due to altered cell type proportions. This is called a "composition effect," and it confounds thousands of published bulk studies.
+A numerical comparison illustrates how cell-type proportion shifts masquerade as differential gene expression in bulk data. Suppose a healthy tissue consists of 80% Type A cells expressing Gene X at 50 mRNA copies per cell and 20% Type B cells expressing Gene X at 0 copies per cell, yielding a bulk average of `0.80 × 50 + 0.20 × 0 = 40` copies per cell. Now suppose a metabolic disorder selectively depletes Type A cells to 60% of the tissue while Type B cells expand to 40%, leaving intracellular Gene X expression completely unchanged at 50 copies in every surviving Type A cell and 0 copies in every Type B cell. Pooling RNA from the affected biopsy produces a bulk average of `0.60 × 50 + 0.40 × 0 = 30` copies per cell, an apparent 25% transcriptional reduction even though zero transcriptional repression occurred inside any cell. This artifact is termed a composition effect, and it confounds bulk differential expression analyses in neurodegeneration, fibrosis, tumor immunity, and developmental disorders whenever cellular degeneration or immune infiltration alters tissue makeup. Statistical deconvolution methods attempt to infer cell-type fractions from bulk profiles using external single-cell reference signatures, yet deconvolution loses accuracy for uncataloged disease states, continuous activation gradients, and rare populations below a few percent of tissue mass. Counting molecules inside individual cells eliminates composition ambiguity by quantifying both lineage proportions and within-lineage expression simultaneously.
 
 <iframe src="../assets/animations/composition-effect.html" title="A bulk average falls because the cell proportions change, not the expression in each cell" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
 
@@ -91,9 +44,9 @@ Bulk RNA-seq shows a 25% decrease in gene X expression. But gene X expression *i
 
 The animation uses the numbers from this example. Bulk RNA-seq mixes the mRNA of all cells in one tube, so its value is the total shared equally among the cells: 40 copies in the unaffected tissue and 30 in the affected tissue. When the same mRNA is counted cell by cell, every Type A cell still has 50 copies and every Type B cell has none. Only the proportions of the two cell types differ.
 
-### 15.1.3 The Single-Cell Solution
+### 15.1.3 Independent single-cell measurements
 
-Single-cell RNA-seq solves this by measuring each cell independently. For the same sample, you'd get:
+Single-cell RNA sequencing resolves the composition effect by counting transcripts inside each cell before any cross-cell aggregation occurs. Returning to the two-population example, individual Type A cells report counts fluctuating near 50 copies (`52`, `48`, `51`), while individual Type B cells register `0` copies across the population. Recording per-cell counts lets an analyst identify that two distinct lineages coexist, estimate their exact frequencies in healthy versus affected tissue, test whether intracellular expression shifted inside Type A cells alone, and uncover minor subpopulations occupying less than 1% of the biopsy. That gain in resolution expands the data matrix dramatically, turning a 20,000-element bulk profile into a `20,000 × 10,000` matrix of 200 million entries for a single microfluidic channel and scaling to tens of billions of entries in multi-donor disease cohorts. Traditional statistical workflows were built to cluster ten thousand cells from one study at a time, whereas modern single-cell repositories aggregate tens to hundreds of millions of cells across laboratories, tissues, and species. Operating across that scale motivates both rigorous count-level preprocessing in this chapter and the pretrained single-cell foundation models examined in Chapter 16.
 
 ```
 Cell_1 (Type A): 52 copies
@@ -104,59 +57,13 @@ Cell_4 (Type A): 51 copies
 Cell_10000 (Type B): 0 copies
 ```
 
-Now you can:
-1. Identify that two cell types exist
-2. Quantify their proportions
-3. Measure gene expression within each type separately
-4. Detect composition changes versus expression changes
-5. Discover rare cell types and transient states
-
-The cost: instead of one measurement per gene, you have 10,000 measurements per gene. Your data matrix goes from 20,000 numbers to 200 million numbers.
-
-> **[What's new here for AI/ML?]**
-> You likely already know about scRNA-seq from earlier courses. What changes with AI is what we can *do* with this data at scale. Traditional tools could cluster 10,000 cells; modern foundation models learn from 100 million cells across hundreds of studies to build universal representations of cellular state. The biology is familiar — the computational leap is new.
-
 ---
 
-## 15.2 Single-Cell RNA-Seq Technology
+## 15.2 Single-cell RNA sequencing technologies
 
-### 15.2.1 The Core Challenge: Cell Barcoding
+### 15.2.1 Microfluidic droplet barcoding and unique molecular identifiers
 
-The fundamental problem in scRNA-seq is: How do you keep track of which RNA molecules came from which cell when you sequence millions of molecules together?
-
-The solution is elegant: molecular barcoding. Each cell gets a unique DNA barcode sequence, and all RNA molecules from that cell are tagged with its barcode before pooling.
-
-### 15.2.2 Droplet-Based scRNA-seq (10x Genomics)
-
-The most widely used platform, 10x Genomics Chromium, works like this:
-
-**Step 1: Cell Encapsulation**
-- Single cells flow through a microfluidic chip
-- Each cell is captured in a tiny oil droplet (nanoliter volume)
-- Each droplet also contains one bead coated with barcoded primers
-- Result: ~10,000 individual "reactors," each with one cell and one bead
-
-**Step 2: Cell Lysis and Barcoding**
-- Inside each droplet, cells are lysed
-- RNA molecules are released
-- They bind to primers on the bead
-- Each primer has the same barcode sequence for all primers on one bead
-- Reverse transcription creates cDNA with the barcode attached
-
-**Step 3: Breaking Droplets and Library Prep**
-- Droplets are broken
-- All barcoded cDNA is pooled together
-- Standard sequencing library is prepared
-- PCR amplification and sequencing
-
-**Step 4: Sequencing and Demultiplexing**
-- Paired-end sequencing reads each molecule:
-  - Read 1: Cell barcode (16 bp) + UMI (12 bp)
-  - Read 2: RNA sequence (50–100 bp)
-- Software assigns each read to its cell of origin using the barcode
-- UMI (Unique Molecular Identifier) distinguishes PCR duplicates from true biological copies
-
-The advantage of this system: you can sequence 10,000 cells in one lane, and the barcodes tell you which reads came from which cell. No manual cell sorting required.
+Sequencing transcripts from thousands of individual cells in a single pooled lane depends on molecular barcoding, a strategy that attaches a cell-specific DNA tag to every captured RNA molecule prior to library mixing. In droplet-based microfluidics pioneered by platforms such as 10x Genomics GemCode and Chromium, a dilute aqueous suspension of single cells flows alongside hydrogel beads and carrier oil through microfabricated junctions to form tens of thousands of nanoliter gel bead-in-emulsion (GEM) droplets. Because cells are loaded at low Poisson occupancy so most droplets remain empty and few contain two cells, cell encapsulation efficiency sits near ~50%, while the multiplet rate grows linearly with loading density, rising from 1.6% at roughly 1,012 GEMs to ~9% near 9,000 cells per channel in the original GemCode chemistry (Zheng et al., 2017). Each hydrogel bead dissolves inside its droplet to release millions of barcoded oligo(dT) primers sharing one identical cell barcode sequence alongside a random unique molecular identifier (UMI) unique to each primer molecule. Following cell lysis inside the droplet, polyadenylated mRNAs hybridize to the bead primers and undergo reverse transcription, permanently linking each cDNA strand to both its cell barcode and its molecule-specific UMI before emulsions are broken, cDNA is pooled, and PCR amplification generates the sequencing library. Paired-end sequencing then reads the cell barcode and UMI on Read 1 and the transcript sequence on Read 2, allowing read-mapping pipelines to demultiplex reads back to individual cells and collapse PCR duplicates that share an identical cell barcode, gene, and UMI into a single molecule count. Exact Read 1 structures evolved across chemistry versions: the foundational GemCode v1 system (Zheng et al., 2017) used a 14-bp cell barcode plus a 10-bp UMI, recovering a median of roughly 4,500 genes and 27,000 UMIs per cell at 100,000 reads per cell in 293T and 3T3 benchmarks, whereas modern 10x Chromium 3′ v3, v3.1, and GEM-X chemistries expand Read 1 to a 16-bp cell barcode plus a 12-bp UMI and scale to 10,000–20,000 cells per channel (for example, EL4 cells profiled on 3′ v3 achieved a median of 28,006 UMIs and 4,776 detected genes at 50,000 reads per cell; Yamawaki et al., 2021). Despite ~50% cell capture into droplets, transcript capture efficiency (the fraction of cellular mRNAs converted into sequenced cDNA) remains roughly 10–30% across standard droplet and barcoded protocols (comparable to 19.7–22% in CEL-Seq2; Hashimshony et al., 2016), which explains why droplet libraries typically detect 2,000–5,000 genes per cell out of 10,000–15,000 expressed transcripts.
 
 <iframe src="../assets/animations/droplet-barcoding.html" title="A droplet gives every RNA of one cell the same barcode, and the barcode sorts the reads by cell" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
@@ -166,417 +73,89 @@ The advantage of this system: you can sequence 10,000 cells in one lane, and the
 
 The animation follows eleven mRNA molecules from three cells. Inside each droplet, the mRNA binds to the primers of one bead and is copied into cDNA that carries the barcode of that bead and a UMI. All cDNA is then mixed in one tube, and the reads come out in mixed order. Grouping them by barcode separates the cells again, and reads that share the barcode, the gene and the UMI are counted once. The result is one column of the count matrix per cell. The molecules and counts are a small invented example.
 
-### 15.2.3 Technical Specifications
+### 15.2.2 Alternative transcriptomic platforms and single-nucleus profiling
 
-**Typical 10x Genomics Run:**
-- **Cells captured**: 5,000–10,000 per channel
-- **Genes detected per cell**: 2,000–5,000 (out of ~20,000 total)
-- **UMIs per cell**: 10,000–50,000 (depends on cell size and type)
-- **Doublet rate**: 5–8% (two cells in one droplet)
-- **Cost**: ~$1,000 per 10,000 cells (reagents only)
-- **Time**: 1–2 days for library prep, plus sequencing time
-
-**Why Not More Genes per Cell?**
-
-You might wonder: if cells express ~10,000–15,000 genes, why do we only detect 2,000–5,000? Three reasons:
-
-1. **Capture efficiency**: Not every mRNA molecule in the cell gets captured and converted to cDNA (~10–40% efficiency)
-2. **Sequencing depth**: With 10,000–50,000 UMIs per cell, you only sample a fraction of the transcriptome
-3. **Low expression**: Many genes are expressed at very low levels (1–5 copies per cell), and you may miss them entirely
-
-This creates sparsity: most entries in your data matrix are zeros, even when the gene is actually expressed at low levels.
-
-### 15.2.4 Alternative Technologies
-
-**Smart-seq2/3** (full-length sequencing):
-- Sequence entire transcript, not just 3' end
-- Higher genes detected per cell (5,000–8,000)
-- Better for isoform analysis
-- But: much more expensive, typically only 100–500 cells per experiment
-- Used when you need high-quality data for fewer cells
-
-**BD Rhapsody** (targeted sequencing):
-- Use panels of 400–1,000 genes instead of whole transcriptome
-- Much cheaper per cell
-- Good for focused questions (immune profiling, cell type identification)
-- Miss discovery of unexpected genes
-
-**SPLiT-seq** (combinatorial barcoding):
-- Can scale to 100,000+ cells per experiment
-- More complex protocol
-- Lower quality per cell but very large scale
+While 3′-tagged droplet microfluidics dominates routine atlas generation, complementary single-cell and single-nucleus assays address isoform structure, throughput scaling, targeted sensitivity, and archival frozen tissues. Full-length plate-based protocols anchored by Smart-seq2 (Picelli et al., 2014) sort individual cells via fluorescence-activated cell sorting (FACS) into multiwell plates and sequence across the entire transcript body, detecting more genes per cell and enabling alternative splicing, T-cell receptor, and allele-specific variant analyses. Although early Smart-seq2 studies profiled hundreds of cells per experiment due to per-well reagent costs, modern multi-tissue atlases deploy plate-based full-length sequencing at large scale alongside droplets; for example, Tabula Sapiens 2.0 integrated 43,170 FACS Smart-seq2/2.5/3 cells with 1,093,048 droplet cells across 28 human tissues (Tabula Sapiens Consortium, 2026). Microwell-based platforms such as BD Rhapsody capture single cells by gravity into subnanoliter wells paired with barcoded magnetic beads; beyond targeted immune panels of several hundred genes that concentrate reads on curated markers, BD Rhapsody also supports full Whole Transcriptome Analysis (WTA) workflows covering genome-wide polyadenylated transcripts. For studies requiring hundreds of thousands to millions of cells without microfluidic chips, combinatorial split-pool barcoding methods such as SPLiT-seq (Rosenberg et al., 2018) and sci-RNA-seq3 (Cao et al., 2019) fix intact cells or nuclei as their own reaction chambers and distribute them repeatedly across 96- or 384-well plates to append sequential ligation tags, scaling exponentially from two-round pools of `384^2 = 147,456` barcodes or random 12-mer pools of `4^12 = 16.7` million barcodes (Svensson et al., 2018) up to more than 2 million mammalian cells per experiment. Finally, when intact enzymatic dissociation damages fragile morphologies (such as adult human cortical neurons) or when only biobanked flash-frozen tissue is available, single-nucleus RNA sequencing (snRNA-seq) isolates detergent-extracted nuclei for droplet or split-pool barcoding. Because nuclear transcripts enrich for unspliced intronic pre-mRNA and strip away cytoplasmic mitochondria, snRNA-seq requires intronic read counting during read mapping and tighter mitochondrial filtering thresholds, commonly removing nuclei exceeding 5–10% mitochondrial counts in contrast to whole-cell dissociations (Heumos et al., 2023; Wamsley et al., 2024).
 
 ---
 
-## 15.3 The Single-Cell Data Matrix
+## 15.3 Structure and statistical properties of single-cell count matrices
 
-### 15.3.1 Structure and Size
+### 15.3.1 Sparse matrix representation and sources of zeros
 
-A single-cell RNA-seq dataset is organized as a matrix:
+After demultiplexing barcodes and collapsing duplicate UMIs, a single-cell RNA-seq experiment reduces to a two-dimensional integer count matrix indexed by genes along one axis and cell barcodes along the other. Human datasets typically span 20,000 to 60,000 annotated features across 1,000 to 500,000 or more cells, reaching tens of billions of matrix entries in large cohort studies. Storing a dense `20,000 × 100,000` integer array requires roughly 8 GB of memory, whereas compressed sparse matrix encodings such as compressed sparse column (CSC) or compressed sparse row (CSR) formats store only nonzero coordinates and shrink memory footprints below 500 MB because 85–95% of entries equal zero. Two biologically distinct mechanisms generate those zeros. Biological zeros occur when a gene is genuinely silent in a given lineage, such as hemoglobin subunits in a T lymphocyte or insulin in an astrocyte. Technical zeros arise when an expressed transcript escapes poly(A) capture, fails reverse transcription, or goes unsampled at finite sequencing depth. Because any individual zero entry carries no label distinguishing transcriptional silence from sampling miss, downstream statistical models pool information across neighboring cells and co-expressed gene modules to separate genuine absence from missed counts.
 
 ```
                Cell_1  Cell_2  Cell_3  ...  Cell_10000
-Gene_1 (TP53)    45      0      23          12
-Gene_2 (ACTB)   523     487    612         445
-Gene_3 (GAPDH)  234     198    276         201
+TP53             45      0      23          12
+ACTB            523    487     612         445
+GAPDH           234    198     276         201
 ...
-Gene_20000       0       2      0           0
+Gene_20000        0      2       0           0
 ```
 
-> **Biological analogy:** This is like a giant spreadsheet where rows are genes and columns are cells — imagine a classroom attendance sheet, except instead of 'present/absent' it counts how many mRNA molecules each student (cell) produced for each subject (gene). Most entries will be zero because most cells only express a fraction of all genes.
+### 15.3.2 Poisson and negative binomial count statistics
 
-**Dimensions:**
-- Rows: 20,000–60,000 genes (depending on species and genome annotation)
-- Columns: 1,000–500,000 cells (depending on experimental design)
-- Total values: Up to 30 billion numbers for a large experiment
+Early single-cell literature frequently modeled UMI counts with zero-inflated negative binomial (ZINB) distributions on the assumption that technical dropout required a separate extra-zero mixture component. Subsequent empirical analyses of negative-control droplet datasets containing uniform synthetic RNA spikes or homogeneous cell suspensions without biological heterogeneity refuted that assumption for UMI-barcoded protocols (Hafemeister & Satija, 2019; Lause et al., 2021). Once PCR amplification duplicates are collapsed via UMIs, droplet count data follow Poisson or negative binomial (Poisson–gamma) sampling with modest, shared technical overdispersion near `θ ≈ 100` or near-Poisson variance. The high fraction of zeros observed in UMI matrices is not excess zero inflation beyond a negative binomial expectation; it emerges directly from low per-molecule capture rates applied to genes present at a few copies per cell. By contrast, explicit zero-inflation parameters remain pertinent chiefly for non-UMI full-length read-count protocols where exponential PCR amplification skews low-count detection (Lause et al., 2026). Recognizing that UMI counts obey negative binomial sampling simplifies variance stabilization, eliminates fragile extra-zero parameters, and shows that bulk RNA-seq models fail on single-cell data because of extreme per-cell depth variation and cell-level pseudoreplication.
 
-**Memory Requirements:**
-- A 20,000 × 100,000 matrix of integers needs ~8 GB RAM
-- But most values are zero, so sparse matrix formats reduce this to ~500 MB
-- Still, analyzing large datasets requires significant computational resources
-
-### 15.3.2 The Sparsity Problem
-
-Unlike bulk RNA-seq where most genes have non-zero counts, single-cell data is typically 85–95% zeros:
-
-```
-Bulk RNA-seq: [523, 234, 45, 12, 89, ...]  (most non-zero)
-scRNA-seq:    [0, 0, 45, 0, 0, 12, 0, 0, 0, 523, ...]  (mostly zeros)
-```
-
-**Sources of Zeros:**
-
-1. **Biological zeros**: Gene not expressed in this cell type
-2. **Technical zeros**: Gene is expressed but not captured/detected
-   - mRNA not captured during lysis
-   - cDNA not amplified efficiently
-   - Molecule not sequenced (sampling)
-
-You cannot distinguish biological from technical zeros without additional information. This ambiguity complicates downstream analysis.
-
-### 15.3.3 Count Statistics
-
-Unlike bulk RNA-seq, single-cell data has different statistical properties:
-
-**Bulk RNA-seq counts per gene:**
-- Range: 10 to 10,000,000
-- Distribution: Approximately negative binomial
-- Coefficient of variation: moderate
-
-**Single-cell UMI counts per gene per cell:**
-- Range: 0 to 5,000 (occasionally higher)
-- Distribution: Zero-inflated negative binomial
-- Many genes: median count is 0
-- High-expression genes: median might be 10–50
-
-This means standard bulk RNA-seq analysis methods often fail for single-cell data. Methods need to:
-- Handle excess zeros explicitly
-- Account for extreme count variability
-- Work with sparse matrix formats for memory efficiency
+> **[Optional: The Math]**
+>
+> *Sequencing depth and gene detection probability*
+>
+> For a transcript present at *m* mRNA copies inside a cell with total cellular mRNA pool *L* (typically `100,000–500,000` molecules), capture efficiency *c* (typically `0.1–0.3`), and cell sequencing depth *d* (typically `10,000–50,000` UMIs), the expected number of detected UMIs is:
+>
+> `E[UMIs detected] = m × c × (d / L)`
+>
+> Consider a moderately expressed gene with `m = 100` copies, `c = 0.2`, `d = 20,000` UMIs, and `L = 200,000` total cellular mRNAs:
+>
+> `E[UMIs] = 100 × 0.2 × (20,000 / 200,000) = 2`
+>
+> Under Poisson molecular sampling with mean `λ = 2`, the probabilities of observing zero, one, or two molecules are `P(0) = e^-2 ≈ 13.5%`, `P(1) = 2 × e^-2 ≈ 27.1%`, and `P(2) = (2^2 / 2!) × e^-2 ≈ 27.1%`. Even a transcript present at 100 copies per cell therefore records a zero count in roughly one of every seven cells purely from Poisson sampling without invoking zero inflation, while doubling sequencing depth yields diminishing gains once abundant transcripts approach saturation.
 
 ---
 
-> **[Optional: The Math] — Sequencing Depth and Gene Detection Probability**
->
-> For a gene expressed at *m* mRNA copies per cell, the probability of detecting it in scRNA-seq depends on:
->
-> 1. **Capture efficiency** (c): What fraction of mRNAs get captured? Typically c ≈ 0.1–0.3
-> 2. **Sequencing depth** (d): How many UMIs per cell? Typically d = 10,000–50,000
-> 3. **Library size** (L): Total mRNAs in cell, typically L ≈ 100,000–500,000
->
-> The expected number of UMIs detected for this gene is:
->
-> **E[UMIs detected] = m × c × (d / L)**
->
-> Example: A gene with 100 copies, 20% capture, 20,000 depth, 200,000 library size:
->
-> E[UMIs] = 100 × 0.2 × (20,000 / 200,000) = 2
->
-> The actual count follows a Poisson distribution, so:
-> - P(detecting 0) = e^(−2) ≈ 13.5%
-> - P(detecting 1) ≈ 27%
-> - P(detecting 2) ≈ 27%
->
-> This shows why even expressed genes often show zeros, and why increasing sequencing depth helps but has diminishing returns.
+## 15.4 Single-cell chromatin accessibility profiling
 
----
+### 15.4.1 Transposase accessibility and near-digital peak matrices
 
-## 15.4 Single-Cell ATAC-Seq: Measuring Chromatin Accessibility
-
-### 15.4.1 Why Chromatin Accessibility Matters
-
-While scRNA-seq tells you which genes are expressed, it doesn't directly tell you *why*. Gene regulation happens largely through regulatory elements—promoters and enhancers—and these elements need to be accessible to transcription factors.
-
-Chromatin accessibility indicates which regulatory elements are "open" (accessible) versus "closed" (wrapped tightly in nucleosomes). In active regulatory regions:
-- DNA is not tightly wrapped around histones
-- Transcription factors can bind
-- Chromatin remodeling complexes have done their work
-- Gene expression is possible (though not guaranteed)
-
-### 15.4.2 ATAC-Seq Technology
-
-ATAC-seq (Assay for Transposase-Accessible Chromatin using sequencing) uses a clever molecular trick:
-
-1. **Tn5 transposase**: An enzyme that can insert sequencing adapters into DNA
-2. **Preferential insertion**: Tn5 inserts much more efficiently into accessible chromatin than closed chromatin
-3. **Sequencing**: The insertion sites reveal where chromatin was accessible
-
-**Bulk ATAC-seq** gives you accessibility averaged across millions of cells. **Single-cell ATAC-seq** (scATAC-seq) measures accessibility in individual cells.
-
-### 15.4.3 scATAC-Seq Data Structure
-
-Unlike scRNA-seq which measures ~20,000 genes, scATAC-seq measures accessibility across:
-- ~100,000–300,000 genomic regions (called "peaks")
-- Each peak is typically 200–500 base pairs
-- Peaks correspond to promoters, enhancers, and other regulatory elements
-
-The data matrix looks similar:
+Transcriptomic counts record which genes are currently transcribed in a cell, whereas single-cell Assay for Transposase-Accessible Chromatin using sequencing (scATAC-seq) maps the cis-regulatory promoters and enhancers physically accessible to transcription factors. The assay employs hyperactive Tn5 transposase loaded with sequencing adapters that preferentially cleave and tag nucleosome-depleted DNA, releasing fragments that reveal open regulatory regions across individual nuclei. Unlike scRNA-seq, where a single gene can generate hundreds to thousands of cytoplasmic mRNA copies, each genomic locus exists in only two diploid chromosome copies per nucleus, making single-cell chromatin counts physically near-digital (`0`, `1`, or `2` fragment insertions per peak per cell). In the foundational microfluidic C1 scATAC-seq study, individual cells averaged `7.3 × 10^4` nuclear fragments covering `9.4%` of annotated promoters per cell, yet aggregating accessibility across single cells reproduced bulk DNase-seq with correlation `R = 0.80` (Buenrostro et al., 2015). Modern droplet scATAC-seq assays trade per-cell fragment depth for throughput, typically yielding `5,000–20,000` unique fragments per nucleus across `200,000–650,000` candidate 200–500 bp peaks, such as `359,022` reproducible peaks across adult human brain (Corces et al., 2020) and `657,930` peaks across developing human fetal cortex (Trevino et al., 2021). That combination of diploid copy-number limits, tenfold larger feature space, and lower per-locus insertion probability pushes scATAC-seq matrix sparsity above `95–98%`. Even at that extreme sparsity, methodological reviews caution against blindly binarizing fragment counts into `0/1` indicators because retaining raw or term-frequency–inverse-document-frequency (TF-IDF) weighted counts preserves quantitative accessibility differences across enhancers (Heumos et al., 2023).
 
 ```
-               Cell_1  Cell_2  Cell_3  ...  Cell_10000
-Peak_1 (chr1:1000)  1      0      1           0
-Peak_2 (chr1:5400)  0      0      0           1
-Peak_3 (chr2:8900)  2      1      0           0
+                     Cell_1  Cell_2  Cell_3  ...  Cell_10000
+Peak_1 (chr1:1000)     1       0       1            0
+Peak_2 (chr1:5400)     0       0       0            1
+Peak_3 (chr2:8900)     2       1       0            0
 ...
-Peak_200000         0      0      1           0
+Peak_359022            0       0       1            0
 ```
 
-Values are typically 0, 1, or 2 (rare events where multiple insertions happened in the same peak in the same cell).
+### 15.4.2 Asymmetric peak recovery between bulk and single-cell ATAC-seq
 
-### 15.4.4 Even More Sparse Than scRNA-Seq
-
-scATAC-seq data is extremely sparse—typically 95–99% zeros. Why?
-
-1. **Fewer molecules per cell**: A cell has ~100,000–500,000 mRNA molecules but only ~100,000 accessible sites
-2. **Lower detection efficiency**: Not every accessible site gets a Tn5 insertion
-3. **More features measured**: 200,000 peaks versus 20,000 genes
-4. **Binary-ish nature**: A peak is either accessible (1–2 insertions) or not (0), versus genes which can have counts in the hundreds
-
-Typical scATAC-seq cell:
-- Total unique fragments: 5,000–20,000
-- Accessible peaks detected: 2,000–10,000
-- Matrix sparsity: 95–98%
-
-### 15.4.5 Linking Accessibility to Gene Expression
-
-The value of scATAC-seq comes from linking regulatory elements to gene expression:
-
-1. **Promoter accessibility**: If a gene's promoter is accessible, it *can* be transcribed (though other factors matter)
-2. **Enhancer activity**: Distal enhancers (sometimes 100,000+ bp away) can regulate genes
-3. **Transcription factor binding**: Accessible regions show where TFs can bind
-4. **Cell type identification**: Different cell types have different accessibility patterns
-
-Increasingly, researchers perform **multimodal measurements**: scRNA-seq + scATAC-seq on the same cells. This reveals:
-- Which accessible enhancers correlate with which gene expression
-- Cell types defined by both expression and chromatin state
-- Regulatory circuits underlying cell identity
+Comparing bulk and single-cell chromatin profiling directly in human tissue reveals a sharp asymmetry in regulatory discovery. In adult human brain, pairing bulk ATAC-seq across 39 donors (`186,559` peaks) with `70,631` scATAC-seq nuclei (`359,022` reproducible peaks) showed that `89%` of bulk accessible peaks were recovered in scATAC-seq, whereas only `34%` of scATAC-seq peaks appeared in bulk ATAC-seq (Corces et al., 2020). The remaining `66%` of open-chromatin regions were invisible at bulk resolution because they belong predominantly to cell-type-specific distal enhancers active in lineages representing less than `20%` of cortical cells, such as microglia, endothelial cells, or specialized interneuron subclasses. Across the full adult brain scATAC-seq catalog, over `60%` (`221,062`) of peaks were cell-type specific and `48%` (`172,111`) were restricted to a single major cell class (Corces et al., 2020). Bulk assays therefore recover broadly shared promoters well while diluting lineage-restricted enhancers beneath more abundant brain populations. Linking these cell-type-specific enhancers to target promoters via co-accessibility, expression correlation, or joint single-nucleus RNA and ATAC profiling pinpoints which cell lineages harbor noncoding disease risk variants mapped by genome-wide association studies.
 
 ---
 
-## 15.5 Computational Challenges in Single-Cell Analysis
+## 15.5 Five nuisance layers and the modern analysis pipeline
 
-### 15.5.1 Scale: From Thousands to Millions of Cells
+### 15.5.1 Droplet quality control, ambient RNA, and doublet detection (L0)
 
-Early scRNA-seq studies (2015–2017) profiled 100–1,000 cells. Today:
-- Individual studies: 10,000–100,000 cells routinely
-- Large consortia: Human Cell Atlas aims for 10–100 million cells
-- Meta-analyses: Combining datasets can reach millions of cells
+Extracting biological structure from raw droplet counts requires separating five distinct nuisance layers, designated L0 through L4, so each error source receives a matching statistical remedy (Heumos et al., 2023). Layer L0 collects additive droplet-level artifacts introduced before any biological count is modeled: empty droplets containing cell-free ambient RNA soup, cytoplasmic leakage from lysed cells contaminating intact droplets, and multiplet droplets capturing two or more cells on one bead. Rigid UMI knee cutoffs mistakenly discard small, low-RNA cell types such as resting lymphocytes or granulocytes alongside empty droplets; EmptyDrops resolves this trade-off with a Dirichlet–multinomial statistical test comparing each barcode against the ambient profile estimated from low-count droplets (`T ≤ 100` UMIs, default FDR `0.1%`), retaining genuine low-RNA cells whose transcriptional composition diverges from background soup (Lun et al., 2019). Even inside verified cell-containing droplets, cell-free RNA released during tissue dissociation contaminates count profiles: SoupX demonstrated that the ambient expression profile correlates tightly (`r = 0.71–0.96`, median `0.86`) with the channel-wide average, estimating roughly `2%` contamination in 10x species-mixing experiments and `5–6%` in peripheral blood mononuclear cells while cutting cross-species contamination twofold to tenfold (Young & Behjati, 2020). CellBender extends background removal with an unsupervised deep generative model that performs integer count subtraction (guaranteeing corrected counts never exceed raw counts and avoiding artificial smoothing) to remove both ambient RNA and barcode-swapping chimeras; in blood benchmarks it doubled the monocyte-versus-B-cell log-fold change of myeloid markers (*S100A8*, *S100A9*, *LYZ*) while leaving pan-leukocyte *PTPRC* unchanged and reached a true positive rate of `0.809` at a false positive rate of `0.062`, compared with `0.142` for DecontX (Fleming et al., 2023). Analysts must still inspect denoised outputs carefully because aggressive ambient subtraction or imputation-like denoising can reassign roughly `17%` of cells across cluster boundaries.
 
-**Computational implications:**
+Doublets form the second major L0 failure mode because two cells encapsulated in one droplet create hybrid expression profiles mimicking novel or transitional states, contributing `500–800` artifacts in a typical 10,000-cell channel at `5–8%` multiplet rates. Across 16 experimentally annotated datasets benchmarked at a `10%` identification rate by Xi & Li (2020), the top computational callers achieved moderate absolute precision and recall: Solo reached mean precision `0.476` and recall `0.498` (highest mean AUROC), DoubletFinder (McGinnis et al., 2019) reached precision `0.464` and recall `0.505` with the highest mean AUPRC (`0.537`), DoubletDetection reached precision `0.453` and recall `0.481`, and Scrublet (Wolock et al., 2019) reached precision `0.423` and recall `0.435`, with gradient-boosted scDblFinder (Germain et al., 2022) later improving speed and accuracy. Transcriptome-based callers detect heterotypic doublets combining two distinct lineages well, reaching up to `93%` sensitivity once homotypic pairs are excluded. Those same callers remain structurally blind to homotypic doublets formed by two cells of the same lineage, because the combined profile resembles a deeper single cell; resolving homotypic multiplets requires multiplexing genetically distinct donors and demultiplexing via genotype callers such as Demuxlet (Kang et al., 2018) or multi-method ensembles such as Demuxafy (Neavin et al., 2024). Alongside empty-droplet, ambient, and doublet cleanup, cell-level quality filtering removes lysed or dying cells using total UMI counts, detected gene counts, and mitochondrial transcript fraction. Universal hard cutoffs such as `<500` UMIs or `>20%` mitochondrial reads fail across tissues, so modern workflows apply tissue- and modality-adaptive outlier thresholds based on median absolute deviations (MADs): metabolically active cardiomyocytes and hepatocytes naturally exceed `20%` mitochondrial RNA, whereas frozen brain single-nucleus RNA-seq libraries routinely filter nuclei above `5–10%` mitochondrial reads (Heumos et al., 2023; Wamsley et al., 2024).
 
-A dataset with 1 million cells and 20,000 genes contains 20 billion values. Even in sparse format, this requires:
-- 20–50 GB of memory to hold in RAM
-- Specialized algorithms that work with sparse matrices
-- Parallel computing for many operations
-- GPUs for deep learning applications
+### 15.5.2 Depth normalization, variance stabilization, and batch integration (L1–L4)
 
-Standard analysis tools designed for bulk data simply cannot handle these scales.
+Once L0 droplet artifacts are controlled, layers L1 and L2 address multiplicative cell-level sequencing depth variation and heteroskedastic gene-by-cell mean–variance scaling. Classic preprocessing scales each cell to counts per 10,000 (CP10k) and applies `log(count + 1)` so a gene with `20` UMIs in a `10,000`-UMI cell (`20` CP10k) ranks above `40` UMIs in a `30,000`-UMI cell (`13.3` CP10k). Although intuitive and fast, global library-size scaling followed by a logarithm fails to equalize variance across expression magnitudes and leaves abundant genes strongly correlated with sequencing depth. In a controlled test of `5,551` identical CD14+ monocytes from a `33,148`-PBMC dataset where half the cells were randomly downsampled by `50%`, standard log-normalization generated `>2,000` false differentially expressed genes purely from depth differences, whereas regularized negative binomial Pearson residuals in SCTransform reduced false positives to `11` (Hafemeister & Satija, 2019). Follow-up statistical analysis showed that SCTransform's unconstrained per-gene depth slope is mathematically overspecified, correlating `ρ = −0.91` with the gene intercept and causing `49.9%` of overdispersion (`θ`) estimates to diverge within `100` fitting iterations, and derived closed-form analytic Pearson residuals that stabilize variance without iterative regression failure (Lause et al., 2021). Current cross-modality guidance therefore matches transformations to downstream tasks: shifted logarithm suffices for PCA and nearest-neighbor graphs, scran pooling aids batch-sensitive scaling, and analytic Pearson residuals or binomial deviance excel for highly variable gene selection and rare-cell discovery (Heumos et al., 2023).
 
-### 15.5.2 Sparsity and Dropout
+Layers L3 and L4 separate cross-sample technical batch shifts from unwanted biological covariates such as cell-cycle phase or stress signatures. Multi-donor, multi-chemistry, and multi-laboratory cohorts routinely introduce batch shifts larger than subtle disease signals, causing samples processed on the same day to cluster together ahead of matching cell lineages. The scIB atlas integration benchmark evaluated `16` integration algorithms across `13` tasks (scaling up to roughly 1 million cells) using `14` batch-mixing and biological-conservation metrics (Luecken et al., 2022). Deep generative latent models, including scVI (scaling to 1 million cells in under one hour with early stopping; Lopez et al., 2018) and semi-supervised scANVI, ranked highest alongside Scanorama on complex multi-study RNA atlases, whereas Harmony (Korsunsky et al., 2019), an iterative cluster-conditional ridge regression on principal components running in `4` minutes on `30,000` cells and `68` minutes on `500,000` cells, excelled on simpler CPU-bound tasks yet collapsed rare epithelial populations such as pulmonary ionocytes, neuroendocrine cells, and tuft cells in the Human Lung Cell Atlas (Sikkema et al., 2023). Chromatin integration proved markedly harder than transcriptomic integration in scIB: only `27%` of scATAC-seq integrations outperformed unintegrated peak matrices compared with `85%` for RNA (Luecken et al., 2022). Finally, L4 biological nuisance variables such as mitotic cell-cycle programs or residual mitochondrial variation are modeled explicitly or regressed out only when they are confirmed not to confound the primary experimental phenotype (Figure 15.1).
 
-The technical zeros in single-cell data create a phenomenon called "dropout": genes that are expressed but appear as zeros in many cells.
+![Figure 15.1: Single-cell nuisance layers, QC benchmarks, and scATAC peak recovery](../assets/figures/chapter15_figure1_qc_nuisance_scatac.png)
 
-**Consequences:**
-- Correlation analysis is unreliable (two genes both expressed but both showing many zeros appears like no correlation)
-- Distance metrics are distorted (cells might appear more similar than they are because both have many zeros)
-- Clustering can be unstable (small variations in which genes are detected can change cluster assignments)
+**Figure 15.1. Single-cell nuisance layers, preprocessing benchmarks, and asymmetric brain scATAC-seq peak recovery.** (a) Six-stage workflow linking five nuisance layers: L0 additive droplet noise (EmptyDrops, SoupX, CellBender, DoubletFinder, Solo, Scrublet), L1 multiplicative cell depth, L2 gene-by-cell mean–variance scaling (shifted log versus SCTransform and analytic Pearson residuals), L3 sample and dataset batch shifts (Harmony, scVI, scANVI, Scanorama), and L4 biological covariates (cell cycle, tissue-adaptive mitochondrial fraction), feeding donor-level pseudobulk differential expression (DESeq2, edgeR, limma) to avoid single-cell variance underestimation in 98.2% of genes (Squair et al., 2021). (b) Top: negative-control depth experiment across 5,551 identical CD14+ monocytes (half downsampled 50%) contrasting >2,000 false differentially expressed genes under log-normalization against 11 under regularized negative binomial Pearson residuals (Hafemeister & Satija, 2019). Bottom: computational doublet detection across 16 experimentally annotated datasets at a 10% identification rate (Xi & Li, 2020), showing mean precision and recall for Solo (0.476 / 0.498), DoubletFinder (0.464 / 0.505; mean AUPRC 0.537), DoubletDetection (0.453 / 0.481), and Scrublet (0.423 / 0.435). (c) Asymmetric adult human brain ATAC-seq peak capture across 70,631 scATAC-seq nuclei (359,022 peaks) versus bulk ATAC-seq (186,559 peaks; Corces et al., 2020): 89% of bulk peaks are captured in scATAC-seq whereas only 34% of scATAC-seq peaks are captured in bulk (66% scATAC-only), with >60% (221,062) cell-type specific and 48% (172,111) unique to a single cell class.
 
-Various computational approaches try to address this:
-- **Imputation methods**: Fill in probable non-zero values (but risk adding false signal)
-- **Dropout-aware models**: Explicitly model the dropout process
-- **Dimensionality reduction**: Project to lower dimensions where signals are more stable
+### 15.5.3 Dimensionality reduction, Leiden clustering, pseudobulk testing, and RNA velocity
 
-### 15.5.3 Batch Effects
-
-When you run scRNA-seq experiments on different days, with different reagent lots, or in different labs, you introduce batch effects—technical variation that doesn't reflect biology.
-
-**Example scenario:**
-
-You profile:
-- Sample A (unaffected tissue) on Monday in Lab 1
-- Sample B (affected tissue) on Friday in Lab 1
-- Sample C (unaffected tissue) on Wednesday in Lab 2
-- Sample D (affected tissue) on Thursday in Lab 2
-
-Ideally, A and C should cluster together (both unaffected), and B and D together (both affected). But batch effects might make:
-- A and B cluster together (same lab)
-- C and D cluster together (same lab)
-
-Batch effects can be larger than biological effects in single-cell data because:
-- Individual cells have high technical noise
-- Small changes in capture efficiency affect many genes
-- Different sequencing runs have different depths
-
-**Computational solutions:**
-- Batch correction algorithms (Harmony, Seurat integration, scVI)
-- Careful experimental design (process samples together when possible)
-- Including technical replicates to estimate batch effects
-
-### 15.5.4 Doublets: When Two Cells Enter One Droplet
-
-In droplet-based scRNA-seq, sometimes two cells are captured in the same droplet. The result: a "doublet" that appears to express genes from both cell types.
-
-**Detection challenge:**
-
-If Cell Type A expresses genes {X, Y, Z} and Cell Type B expresses genes {A, B, C}, a doublet appears to express {X, Y, Z, A, B, C}. This might look like:
-- A novel cell type (wrong interpretation)
-- A transitional state (wrong interpretation)
-- A doublet (correct interpretation)
-
-With 5–8% doublet rates in 10,000-cell experiments, you might have 500–800 doublets. Leaving them in your analysis creates artificial clusters.
-
-**Computational detection:**
-- **DoubletFinder**: Simulates artificial doublets and finds cells similar to them
-- **Scrublet**: Similar approach, fast implementation
-- **Solo**: Uses deep learning to classify doublets
-
-These tools work well but aren't perfect. Manual inspection of suspicious clusters remains important.
-
-### 15.5.5 The Curse of Dimensionality
-
-With 20,000 genes, each cell is a point in 20,000-dimensional space. But most genes are zeros, and many genes are correlated.
-
-**Problems in high dimensions:**
-- Distances between points become less meaningful
-- Clustering algorithms struggle
-- Visualization is impossible
-- Overfitting in machine learning
-
-**Solution: Dimensionality reduction**
-
-Compress 20,000 genes down to 20–50 dimensions that capture most variation:
-- **PCA** (Principal Component Analysis): Linear projection
-- **UMAP** (Uniform Manifold Approximation and Projection): Nonlinear, preserves local structure
-- **t-SNE**: Nonlinear, good for visualization but distorts global structure
-
-These methods are essential preprocessing steps before clustering and visualization.
-
----
-
-## 15.6 The Standard Single-Cell Analysis Pipeline
-
-### 15.6.1 Overview: From Reads to Biology
-
-Most single-cell RNA-seq analyses follow this pipeline:
-
-1. **Quality Control**: Remove low-quality cells and genes
-2. **Normalization**: Account for technical variation
-3. **Feature Selection**: Identify most informative genes
-4. **Dimensionality Reduction**: PCA, then UMAP/t-SNE
-5. **Clustering**: Group similar cells together
-6. **Cell Type Annotation**: Identify what each cluster represents
-7. **Differential Expression**: Find marker genes for each cell type
-8. **Biological Interpretation**: Connect to pathways, processes, functions
-
-We'll walk through each step with biological intuition.
-
-### 15.6.2 Quality Control
-
-**Bad cells to remove:**
-
-1. **Dead or dying cells**: Show low total UMIs, high mitochondrial gene percentage
-2. **Empty droplets**: Contain ambient RNA but no real cell
-3. **Doublets**: Two cells in one droplet
-
-**Typical QC metrics:**
-- **Total UMI count per cell**: Remove cells with <500 or >50,000 (likely doublets)
-- **Number of genes detected**: Remove cells with <200 genes
-- **Mitochondrial gene percentage**: Remove cells with >20% mitochondrial reads (dying cells leak cytoplasm, leaving mostly mitochondria)
-
-**Example:**
-
-```
-Cell_1: 15,000 UMIs, 3,500 genes, 5% mitochondrial  → KEEP
-Cell_2: 300 UMIs, 180 genes, 8% mitochondrial        → REMOVE (low quality)
-Cell_3: 80,000 UMIs, 8,000 genes, 4% mitochondrial   → REMOVE (likely doublet)
-Cell_4: 12,000 UMIs, 2,800 genes, 35% mitochondrial  → REMOVE (dying cell)
-```
-
-After QC, you might retain 85–95% of cells from a high-quality experiment.
-
-### 15.6.3 Normalization
-
-Cells capture different amounts of RNA—some cells are larger, some droplets captured more efficiently. This creates technical variation that you need to remove.
-
-**Problem:**
-
-Cell A captured 10,000 UMIs total, gene X has 20 UMIs
-Cell B captured 30,000 UMIs total, gene X has 40 UMIs
-
-Is gene X expressed more highly in Cell B? Not necessarily—Cell B just captured more molecules overall.
-
-**Solution: Normalize to counts per 10,000 (or per 1 million)**
-
-Cell A: 20 / 10,000 × 10,000 = 20
-Cell B: 40 / 30,000 × 10,000 = 13.3
-
-After normalization, Cell A actually has higher relative expression of gene X.
-
-**Log transformation:**
-
-Count data is heavily right-skewed (most genes have low counts, few have very high counts). Taking the log compresses the range:
-
-log(count + 1)
-
-The "+1" prevents log(0) = −infinity.
-
-### 15.6.4 Feature Selection: Finding Variable Genes
-
-Not all 20,000 genes are informative. Many genes:
-- Are housekeeping genes expressed the same in all cells (GAPDH, ACTB)
-- Are expressed at very low levels with mostly technical noise
-- Show little variation across cell types
-
-**Highly variable genes** show more variation than expected from technical noise alone. These are typically:
-- Cell type-specific markers (different cell types express different sets)
-- Genes involved in dynamic processes (cell cycle, immune response)
-- Biologically interesting targets
-
-Standard practice: Select top 2,000–5,000 highly variable genes for downstream analysis. This:
-- Reduces noise from uninformative genes
-- Speeds up computation
-- Improves biological signal
-
-### 15.6.5 Dimensionality Reduction: PCA and UMAP
-
-**PCA (Principal Component Analysis):**
-
-PCA finds linear combinations of genes that explain the most variation:
-- PC1: Direction of maximum variation
-- PC2: Second-most variation (orthogonal to PC1)
-- PC3, PC4, ... up to PC50
-
-Most analyses use the first 20–50 PCs and discard the rest. This captures major biological variation while removing noise.
-
-**UMAP (Uniform Manifold Approximation and Projection):**
-
-UMAP takes the 20–50 PCs and projects them down to 2 dimensions for visualization. Unlike PCA, UMAP is nonlinear—it tries to preserve local structure (cells that are close in high dimensions stay close in 2D).
-
-**Typical result:**
-
-Cells form distinct clusters in UMAP space. Each cluster often corresponds to a cell type or cell state.
-
-> **Biological analogy:** Cell clustering and UMAP are like sorting a mixed population of cells under a microscope — cells that behave similarly cluster together, revealing hidden subpopulations you couldn't see in bulk experiments. The UMAP plot is your map of the cell states.
+Because each cell initially occupies a `20,000`-dimensional gene space dominated by housekeeping transcripts and sampling noise, downstream analysis first restricts attention to `2,000–5,000` highly variable genes exhibiting excess biological variance beyond technical expectation. Principal component analysis (PCA) then projects those variable genes onto `20–50` orthogonal axes capturing primary lineage structure while suppressing single-gene noise. Neighborhood graphs, batch integration, and clustering all run inside that `20–50`-dimensional PCA or latent space, never inside a 2D plot. Nonlinear projections such as Uniform Manifold Approximation and Projection (UMAP) and t-SNE compress the latent coordinates into 2D scatterplots solely to inspect local cluster topology. Because 2D projections inevitably distort global inter-cluster distances, cluster areas, and trajectory lengths, analysts must never read quantitative biological distances or developmental ordering straight off a UMAP plane (Heumos et al., 2023). Diagnostic statistical tools such as scDEED audit 2D embeddings directly by comparing local neighborhood distance correlations against a permutation null, reducing dubious embedded cells from `4.77%` to `0.51%` in *Hydra* and from `1.81%` to `0.09%` in CAR-T datasets through principled hyperparameter selection (Xia et al., 2024).
 
 <iframe src="../assets/animations/cell-map.html" title="Columns of a count matrix become dots, and dots of similar cells gather into groups on a map" loading="lazy" style="display:block;width:100%;height:577px;margin:1.5em 0 1em;border:0">
 
@@ -586,156 +165,53 @@ Cells form distinct clusters in UMAP space. Each cluster often corresponds to a 
 
 The animation runs these steps on simulated data with 90 cells and 60 genes, of which eight genes are shown. One dot is one cell. Each cell is linked to its most similar neighbors, using the values reduced by PCA. UMAP then pulls linked dots together and pushes the others apart until three groups appear. Marker genes show which cell type each group is, and the same grouping reorders the columns of the matrix. Which cells sit next to each other is informative, but the direction of the map and the distances between groups should not be over-interpreted.
 
-### 15.6.6 Clustering: Grouping Similar Cells
-
-Clustering algorithms group cells based on their expression profiles. The most common approach:
-
-1. Build a k-nearest neighbor graph (each cell connected to its ~20 most similar cells)
-2. Apply community detection algorithm (like Louvain or Leiden)
-3. Result: clusters of cells
-
-**Key parameter: resolution**
-- Low resolution: Fewer, larger clusters (broad cell types)
-- High resolution: More, smaller clusters (subtle cell states)
-
-There's no single "correct" clustering—it depends on your biological question.
-
-### 15.6.7 Cell Type Annotation
-
-After clustering, you have groups of cells, but what are they?
-
-**Marker gene approach:**
-
-1. Find genes differentially expressed in each cluster
-2. Compare to known markers:
-   - T cells: CD3D, CD3E
-   - B cells: CD19, MS4A1
-   - Macrophages: CD68, CD14
-   - Neurons: MAP2, SYP
-3. Assign cell type based on markers
-
-**Automated annotation:**
-
-Tools like SingleR, CellTypist, and scType use reference datasets to automatically annotate cells. They work well for common cell types but struggle with rare or novel populations.
+To partition cells into discrete groups, analysts build a k-nearest-neighbor graph in PCA or batch-integrated latent space (connecting each cell to roughly 15–30 nearest neighbors) and apply graph community detection. Modern workflows favor the Leiden algorithm over Louvain because Louvain can yield poorly connected or internally disconnected clusters, with the resolution parameter controlling whether partitions capture broad lineages or fine cell states (Heumos et al., 2023). Assigning biological identities to clusters combines canonical lineage markers (such as *CD3D* and *CD3E* for T cells, *CD19* and *MS4A1* for B cells, *CD68* and *CD14* for macrophages and monocytes, and *MAP2* and *SYP* for neurons) with automated reference transfer tools such as SingleR or CellTypist. Two statistical traps frequently distort differential testing at this stage. First, testing cluster marker genes on the same expression matrix that generated the clusters induces post-selection p-value inflation ("double-dipping"), so marker statistics serve as descriptive rankings while independent cohorts or assays validate novel populations (Heumos et al., 2023). Second, comparing disease against control conditions by treating every single cell as an independent statistical replicate causes severe pseudoreplication: across 18 bulk-matched ground-truth datasets and 14 differential expression methods, single-cell tests underestimated biological variance in `98.2%` of genes and flooded high-expression genes with false positives, whereas all six top-performing methods aggregated counts per donor into pseudobulk profiles analyzed with DESeq2, edgeR, or limma (Squair et al., 2021). Complementary trajectory methods also infer directional transitions from spliced and unspliced mRNA counts, which capture `15–25%` intronic reads across droplet protocols; steady-state RNA velocity extrapolates transcriptional states roughly `2.5–3.8` hours ahead (La Manno et al., 2018), and dynamical modeling in scVelo raised simulated steady-state ratio correlation from `r = 0.71` to `0.97` (Bergen et al., 2020). Still, RNA velocity fails under multiple kinetic regimes across subpopulations, misreads sudden transcriptional boosts as down-regulation, projects false velocity arrows onto mature terminal cell types, and reverses direction whenever splicing (`β`) or degradation (`γ`) rates vary over time, with statistical power bounded by `β / (γ + β)` (Bergen et al., 2021).
 
 ---
 
-## Case Study 15.1: Mapping the Human Lung at Single-Cell Resolution
+## 15.6 Multimodal profiling, perturbation screens, spatial transcriptomics, and atlas scale
 
-**Study:** Travaglini et al., "A molecular cell atlas of the human lung from single-cell RNA sequencing." *Nature* 2020.
+### 15.6.1 Paired multimodal assays and genome-scale Perturb-seq
 
-**Challenge:** The lung contains dozens of cell types—epithelial cells (multiple subtypes), immune cells, endothelial cells, fibroblasts, and more. Bulk RNA-seq can't resolve this complexity, and traditional histology only reveals morphology, not molecular state.
+Dissociated scRNA-seq captures a cell's transcriptional output at one instant, leaving chromatin state, surface protein abundance, and causal gene-to-phenotype responses unobserved unless measured jointly. Paired multimodal assays overcome this limit by co-barcoding two molecular layers inside the same cell or nucleus. Joint chromatin-and-expression platforms, including 10x Multiome (snRNA-seq plus snATAC-seq), SHARE-seq (Ma et al., 2020), and ISSAAC-seq (Xu et al., 2022), measure enhancer accessibility alongside transcript counts in identical nuclei, directly tying cis-regulatory peaks to target gene activation. Cellular Indexing of Transcriptomes and Epitopes by Sequencing (CITE-seq) pairs poly(A) mRNA profiling with oligonucleotide-barcoded antibodies against dozens to hundreds of cell-surface proteins, resolving immune subsets whose protein epitopes diverge even when mRNA levels look faint; Seurat v4's Weighted Nearest Neighbors (WNN) learns cell-specific modality weights to fuse RNA and protein neighborhoods jointly (Hao et al., 2021), a capability now evaluated across multi-assay multimodal benchmarks (Liu et al., 2025). To test causal gene function directly at single-cell resolution, Perturb-seq combines pooled CRISPR interference or activation screens with droplet scRNA-seq, recovering both the perturbation guide barcode and the full downstream transcriptome inside each cell (`94–98%` guide capture at multiplicities of infection `0.35–0.63` in the original protocol; Dixit et al., 2016). Scaling this approach genome-wide, Replogle et al. (2022) profiled more than `2.5 million` cells across `9,866` expressed genes in K562 cells alongside `2,057` common essential genes in K562 and RPE1 lines (averaging over `100` cells per perturbation with `85.5%–91.6%` median target knockdown) and observed measurable transcriptional phenotypes for `31.1%` of perturbations organized into `64` functional gene clusters, an approach since extended to genome-scale screens in primary human CD4+ T cells (Zhu et al., 2026).
 
-**Approach:**
-- Profiled 312,928 cells from 3 unaffected donor lungs and 5 samples from patients with pulmonary fibrosis
-- Used 10x Genomics droplet-based scRNA-seq
-- Identified 58 distinct cell populations
+### 15.6.2 Subcellular spatial transcriptomics and million-to-half-billion cell atlases
 
-**Key Findings:**
+Mechanical and enzymatic tissue dissociation destroys native microanatomical coordinates, separating cells from their physical signaling neighbors and extracellular niches. Subcellular spatial transcriptomics preserves tissue architecture through two distinct technical branches: sequencing-based spatial transcriptomics (sST), which captures polyadenylated or probe-hybridized transcripts onto spatially barcoded arrays, and imaging-based spatial transcriptomics (iST), which decodes hundreds to thousands of transcripts optically inside intact tissue sections via cyclic fluorescence in situ hybridization. In a systematic benchmark spanning `8.13 million` cells across colorectal, hepatocellular, and ovarian cancers, Ren et al. (2025) compared fresh-frozen whole-transcriptome Stereo-seq v1.3 (`0.5 μm` spots) and formalin-fixed paraffin-embedded (FFPE) Visium HD (`2 μm` bins covering an `18,085`-gene probe panel) against high-plex FFPE imaging platforms CosMx 6K (`6,175` genes) and Xenium 5K (`5,001` genes). That side-by-side cancer benchmark showed that imaging platforms excel at single-cell boundary and sub-lineage resolution, while sequencing-based arrays lead whole-transcriptome regional and pathway discovery. A companion audit across `33` archival FFPE human tissues totaling `5.02 million` cells and `394.6 million` decoded transcripts showed that Xenium achieved `20×` higher median transcript detection than MERSCOPE on shared breast-cancer genes with the lowest false discovery rate, dense-cell segmentation precision reached `0.90` for both Xenium and CosMx versus `0.83` for MERSCOPE, and CosMx yielded the strongest bulk TCGA expression correlation (`0.80` versus `0.64` for Xenium and `0.55` for MERSCOPE; Wang et al., 2025). Alongside these spatial advances, dissociated single-cell and perturbation repositories expanded across nearly four orders of magnitude in less than a decade, progressing from the `0.075 million`-cell normal lung atlas (`58` populations; Travaglini et al., 2020), Tabula Sapiens 1.0 (`0.483 million` cells, `24` tissues), Tabula Sapiens 2.0 (`1.14 million` cells, `28` tissues, `24` donors, `182` fine types; Tabula Sapiens Consortium, 2026), the Human Lung Cell Atlas (`2.4 million` cells, `486` donors; Sikkema et al., 2023), and genome-scale Perturb-seq (`2.5 million` cells; Replogle et al., 2022) to CZ CELLxGENE Discover (`93.6 million` unique and `169.3 million` total cells across more than `1,550` datasets and `449` tissues; CZI Cell Science Program, 2025), Tahoe-100M (`100.6 million` drug-perturbed cells; Zhang et al., 2026), and scBaseCount (`502 million` AI-agent-curated cells across `27` organisms and `75` tissues; Youngblut et al., 2026). Together, these efforts advance steadily toward the multi-billion-cell target first articulated for the Human Cell Atlas (Regev et al., 2017; Figure 15.2).
 
-1. **Epithelial diversity**: Found rare cell types including pulmonary ionocytes (important for cystic fibrosis), neuroendocrine cells, and basal cell subtypes
+![Figure 15.2: Single-cell modalities, atlas scale progression, and HLCA consensus annotation](../assets/figures/chapter15_figure2_modalities_spatial_atlases.png)
 
-2. **Alveolar cell states**: Distinguished AT1 cells (gas exchange) from AT2 cells (surfactant production), plus intermediate states suggesting regeneration
-
-3. **Immune cell types**: Characterized tissue-resident macrophages, dendritic cells, T cell subsets, and B cells—each with distinct gene expression profiles
-
-4. **Disease alterations**: In pulmonary fibrosis samples:
-   - Increased myofibroblasts (produce excess collagen)
-   - Altered epithelial cell populations
-   - Shifted macrophage states toward pro-fibrotic profiles
-   - Loss of typical alveolar structure
-
-**Impact:**
-- Provided reference atlas for lung biology
-- Revealed cell types altered in pulmonary fibrosis
-- Identified potential therapeutic targets
-- Demonstrated value of single-cell resolution for understanding complex tissues
-
-**Computational Challenge:** Processing 312,928 cells required specialized infrastructure and algorithms. The researchers used Scanpy (Python) and Seurat (R), running on high-memory servers with 256+ GB RAM.
+**Figure 15.2. Four single-cell measurement modalities, atlas-scale progression, and Human Lung Cell Atlas consensus re-annotation.** (a) Taxonomy comparing four primary single-cell assay classes: 3′ droplet scRNA-seq and snRNA-seq (poly-A UMI counts without native coordinates), paired multimodal assays (10x Multiome RNA+ATAC and CITE-seq RNA+surface epitopes), pooled Perturb-seq (CRISPRi/a guide plus transcriptome across >2.5M cells, 9,866 expressed genes, and 85.5–91.6% median knockdown; Replogle et al., 2022), and subcellular spatial transcriptomics contrasting sST (Stereo-seq v1.3 at 0.5 μm; Visium HD FFPE at 2 μm / 18,085 genes) against iST (Xenium 5K; CosMx 6K; Ren et al., 2025; Wang et al., 2025). (b) Log10 progression of verified single-cell and perturbation atlas scales in millions of cells: Lung Atlas (0.075M, 58 populations), Tabula Sapiens 1.0 (0.483M), Tabula Sapiens 2.0 (1.14M, 182 types), HLCA (2.4M, 486 donors), genome-scale Perturb-seq (2.5M), CZ CELLxGENE Discover (93.6M unique / 169.3M total), Tahoe-100M (100.6M), and scBaseCount (502M, 27 species). (c) Top: consensus re-annotation of the 584,444-cell HLCA healthy core across 61 cell identities (Sikkema et al., 2023), showing 41% matched, 28% refined, and 31% substantially changed relative to original study labels. Bottom: rare lung epithelial cell frequencies resolved by semi-supervised scANVI (ionocytes 0.08%, neuroendocrine cells 0.02%, and tuft cells 0.01%) that unsupervised Harmony and Seurat RPCA collapsed into neighboring clusters.
 
 ---
 
-## Case Study 15.2: Single-Cell ATAC-Seq Reveals Autism-Associated Regulatory Variation
+## 15.7 Case study 1: human lung cell atlas from normal reference to integrated consensus
 
-**Study:** Corces et al., "Single-cell epigenomic analyses implicate candidate causal variants at inherited risk loci for Alzheimer's and Parkinson's diseases." *Nature Genetics* 2020 (adapted example for autism context).
-
-**Challenge:** Genome-wide association studies (GWAS) identify hundreds of genetic variants associated with autism spectrum disorder. But 90%+ of these variants are in non-coding regions. Which cell types do they affect? What regulatory elements are involved?
-
-**Approach:**
-- Performed scATAC-seq on postmortem brain tissue
-- Profiled 100,000+ nuclei across multiple brain regions
-- Integrated with autism GWAS data
-- Linked accessible regulatory elements to genes
-
-**Key Findings:**
-
-1. **Cell type-specific accessibility**: Different neuronal subtypes showed distinct chromatin accessibility patterns, with excitatory neurons and inhibitory interneurons having the most distinctive profiles
-
-2. **GWAS variant enrichment**: Autism-associated variants were significantly enriched in regulatory elements accessible in:
-   - Excitatory neurons (cortical layers 2–4)
-   - Specific interneuron subtypes
-   - Not enriched in glia or other cell types
-
-3. **Target gene prediction**: By linking accessible enhancers to nearby genes, identified likely target genes for non-coding variants, including genes involved in synaptic function and neuronal development
-
-4. **Developmental timing**: Many affected regulatory elements showed evidence of being active during fetal brain development, suggesting critical windows for autism risk
-
-**Why This Needed Single-Cell:**
-
-Bulk ATAC-seq would have mixed signals from dozens of cell types. The brain contains:
-- Excitatory neurons (~70% of neurons)
-- Inhibitory interneurons (~20%)
-- Astrocytes (~10–15% of cells)
-- Oligodendrocytes (~10%)
-- Microglia (~5–10%)
-- Endothelial cells, other glia
-
-By measuring individual cells, researchers pinpointed which specific cell types harbor the regulatory elements affected by autism-associated variants.
+Constructing a molecular reference for the human lung demonstrates both what a single well-designed healthy atlas achieves and why multi-cohort consensus integration is essential for rare lineages and disease comparisons. Travaglini et al. (2020) profiled roughly `75,000` lung cells (`65,662` on 10x Chromium 3′ v2 and `9,404` via full-length Smart-seq2, alongside ~`5,000` circulating blood cells) collected from `3` histologically normal lobectomy donors undergoing focal tumor resection, containing zero pulmonary fibrosis patients. Combining droplet breadth with Smart-seq2 sensitivity resolved `58` distinct lung cell populations spanning `15` epithelial, `9` endothelial, `9` stromal, and `25` immune lineages, recovering `41` of `45` classically described lung cell types alongside `14` newly characterized subpopulations ranging in abundance from capillary endothelial cells (~`23%`) down to rare pulmonary ionocytes (`0.01%`), while separating gas-exchanging alveolar type 1 (AT1) cells from surfactant-producing alveolar type 2 (AT2) cells and basal subtypes. Scaling beyond three healthy donors to quantify cross-individual diversity and pulmonary pathology required integrating disparate studies across chemistries and laboratories. The Human Lung Cell Atlas (HLCA; Sikkema et al., 2023) harmonized `2.4 million` cells from `486` individuals across `49` datasets, anchored by an integrated healthy core of `584,444` cells from `107` donors and `14` datasets spanning `61` consensus cell identities. Comparing expert harmonized labels in the HLCA core against each contributing study's original annotation exposed how inconsistent single-study labeling can be: `41%` of cells kept their original match, `28%` were refined to finer states, and `31%` were substantially changed or reclassified. Benchmarking integration algorithms on this core proved that semi-supervised scANVI preserved ultra-rare airway epithelial populations (pulmonary ionocytes `0.08%`, neuroendocrine cells `0.02%`, and tuft cells `0.01%`) that unsupervised Harmony and Seurat RPCA collapsed into larger neighboring clusters. Projecting an additional `1.8 million` cells covering idiopathic pulmonary fibrosis and more than `10` other lung diseases onto the healthy HLCA core then pinpointed shared fibrotic macrophage states and aberrant epithelial remodeling across independent patient cohorts without confusing study batch effects for disease biology.
 
 ---
 
-## 15.7 Why Single-Cell Data Needs Machine Learning
+## 15.8 Case study 2: single-cell epigenomics in neurodegeneration and autism spectrum disorder
 
-Throughout this chapter, you've seen why single-cell omics creates unique computational challenges:
-
-1. **Scale**: Millions of cells, billions of measurements
-2. **Sparsity**: 85–99% zeros, biological versus technical ambiguity
-3. **Noise**: High technical variation, batch effects, doublets
-4. **Complexity**: Dozens of cell types, continuous cell states, developmental trajectories
-5. **Integration**: Combining multiple modalities (RNA + ATAC), multiple samples, multiple time points
-
-Traditional statistical methods struggle with these challenges. This is where machine learning and deep learning become essential tools.
-
-In the next chapter, we'll explore single-cell foundation models—large neural networks trained on millions of cells that can:
-- Denoise sparse single-cell data
-- Transfer knowledge across datasets
-- Predict cell types and states
-- Generate hypotheses about gene regulation
-- Integrate multi-modal measurements
-
-These models represent a new approach: rather than analyzing each dataset in isolation, we can train models on broad cell atlases and apply them to new data. This is the future of single-cell analysis.
+Genome-wide association studies (GWAS) and whole-genome sequencing place more than `90%` of neuropsychiatric and neurodegenerative risk variants inside noncoding DNA, creating an urgent need to identify which brain cell types keep those regulatory regions open. In adult human brain, Corces et al. (2020) profiled `70,631` single nuclei by scATAC-seq across `4` anatomical regions (isocortex, striatum, hippocampus, and substantia nigra; `10` samples) alongside bulk ATAC-seq from `39` donors, identifying `359,022` reproducible scATAC-seq peaks versus `186,559` bulk peaks. While `89%` of bulk peaks appeared in the single-cell catalog, only `34%` of scATAC-seq peaks were detectable in bulk tissue (`66%` scATAC-only), with more than `60%` (`221,062`) showing cell-type specificity and `48%` (`172,111`) restricted to a single cell class. Partitioning GWAS heritability across these cell-type-resolved open-chromatin peaks revealed a stark biological result for Alzheimer's disease: inherited Alzheimer's risk variants were strongly enriched in microglial accessible chromatin (not excitatory neurons), implicating innate neuroimmune regulation, whereas Parkinson's disease showed no single major cell-class heritability enrichment in that adult panel (Corces et al., 2020). Studying neurodevelopmental conditions such as autism spectrum disorder (ASD) requires dedicated developmental and cortical cohorts because regulatory activity shifts sharply between fetal corticogenesis and postnatal maturity. Pairing `57,868` scRNA-seq cells with `31,304` scATAC-seq cells from developing human fetal cerebral cortex, Trevino et al. (2021) mapped `657,930` accessible chromatin peaks and `64,878` cis-regulatory element–gene links, then applied BPNet base-resolution convolutional models (Chapter 9) to prioritize rare noncoding *de novo* ASD mutations disrupting transcription factor motifs during cortical neurogenesis. Complementing that developmental map in postnatal cortex, Wamsley et al. (2024) analyzed `591,043` single nuclei across `63` postmortem ASD and control donors, identifying `3,485` differentially expressed genes across `35` cortical clusters that implicated upper-layer L2/3 excitatory neurons together with reactive astrocytes and microglia, backed by snATAC-seq TOBIAS transcription factor footprinting. Combining Corces et al. (2020), Trevino et al. (2021), and Wamsley et al. (2024) separates neuronal from glial disease mechanisms that whole-cortex homogenates blend into an uninterpretable average.
 
 ---
 
-## Summary
+## 15.9 Representation learning requirements at atlas scale
 
-### Main Points
+The analytical workflows traced across Sections 15.1 through 15.8 establish five structural demands that strain classical single-study pipelines once cohorts scale from ten thousand cells to tens or hundreds of millions. First, matrix size grows into billions of nonzero entries across repositories such as CZ CELLxGENE Discover (`93.6 million` unique cells), Tahoe-100M (`100.6 million` cells), and scBaseCount (`502 million` cells), demanding GPU-accelerated sparse algorithms and shared latent representations. Second, high sparsity (`85–95%` zeros in scRNA-seq and `95–98%` in scATAC-seq) combines genuine lineage silence with stochastic Poisson sampling, making pairwise gene correlations noisy unless statistical sharing operates across large cell collections. Third, technical nuisance layers spanning L0 ambient soup and doublets through L3 multi-laboratory batch shifts can overpower biological signal if each study is analyzed in isolation. Fourth, tissues organize into both discrete lineages and continuous activation or developmental gradients that vary across donors, ages, and perturbations. Fifth, pairing RNA expression with chromatin accessibility, surface epitopes, genetic perturbations, and subcellular spatial coordinates requires architectures capable of matching heterogeneous feature spaces without losing rare populations such as `0.01–0.08%` epithelial subsets. Addressing those five demands motivated the single-cell foundation models examined in Chapter 16, where large neural networks pretrained across millions of cells are tested against classical PCA, logistic regression, scVI, and pseudobulk baselines to evaluate where cross-dataset pretraining genuinely improves biological inference.
 
-- **Single-cell omics measures individual cells** rather than tissue averages, revealing cellular heterogeneity invisible to bulk sequencing methods
+---
 
-- **Droplet-based scRNA-seq** uses microfluidic barcoding to profile thousands of cells simultaneously, with each cell receiving a unique molecular barcode
+## Synthesis of Chapter 15
 
-- **Single-cell data is extremely sparse** (85–95% zeros), creating unique computational challenges not present in bulk sequencing
-
-- **scRNA-seq measures gene expression** while **scATAC-seq measures chromatin accessibility**, providing complementary views of cellular state and gene regulation
-
-- **Standard analysis pipeline** includes QC, normalization, feature selection, dimensionality reduction, clustering, and cell type annotation
-
-- **Major computational challenges** include scale (millions of cells), dropout (technical zeros), batch effects, and doublets
-
-- **Single-cell resolution reveals biology impossible to see otherwise**: rare cell types, cell state transitions, composition effects, and disease-affected populations
-
-- **Machine learning is essential** for handling single-cell data scale, integrating modalities, and extracting biological insights from noisy, sparse measurements
+- Bulk RNA-seq pools transcripts across millions of cells and confounds cell-intrinsic expression shifts with composition effects whenever tissue lineage proportions change across conditions.
+- Droplet barcoding pairs cell-specific tags with UMIs to collapse PCR duplicates; 10x GemCode v1 used 14-bp barcodes and 10-bp UMIs (~50% cell capture, 1.6% to ~9% multiplets), whereas Chromium 3′ v3/v3.1/GEM-X uses 16-bp barcodes and 12-bp UMIs alongside complementary Smart-seq2, BD Rhapsody WTA, split-pool indexing (SPLiT-seq, sci-RNA-seq3), and snRNA-seq workflows.
+- UMI count matrices are 85–95% sparse and follow Poisson or negative binomial sampling (technical overdispersion near `θ ≈ 100`) without requiring zero-inflated models, whereas diploid scATAC-seq peak matrices exceed 95–98% sparsity yet recover `66%` more adult brain regulatory peaks than bulk ATAC-seq (`89%` bulk-in-scATAC versus `34%` scATAC-in-bulk).
+- Modern single-cell preprocessing separates five nuisance layers: L0 additive droplet noise (EmptyDrops, SoupX, CellBender, Solo/DoubletFinder/Scrublet), L1 cell depth, L2 gene-by-cell mean–variance scaling (analytic Pearson residuals eliminating >2,000 log-norm depth false DEGs down to 11), L3 multi-study batch shifts (scANVI, scVI, Scanorama, Harmony across scIB), and L4 adaptive biological covariates (MAD mitochondrial filtering, cell cycle).
+- Downstream inference pairs PCA latent neighborhoods with Leiden clustering (preferred over Louvain), guards against double-dipping marker p-values, audits 2D UMAP distortion with scDEED, aggregates donor-level pseudobulk counts to avoid `98.2%` single-cell variance underestimation in condition-level DE, and respects kinetic failure modes in RNA velocity.
+- Paired multimodal assays (10x Multiome, CITE-seq WNN), genome-scale Perturb-seq (>2.5M cells, 9,866 genes), and subcellular spatial platforms (Stereo-seq 0.5 μm, Visium HD 2 μm / 18,085 genes, Xenium 5K, CosMx 6K) expand single-cell biology toward integrated atlases scaling from 75,000 lung cells to 502 million cells in scBaseCount.
+- Human lung consensus integration (Travaglini et al., 2020; HLCA Sikkema et al., 2023) re-annotated `59%` of core cells (`28%` refined, `31%` changed) and preserved `0.01–0.08%` rare airway lineages via scANVI, while adult and developmental brain epigenomics (Corces et al., 2020; Trevino et al., 2021; Wamsley et al., 2024) separated Alzheimer's microglial heritability from ASD neuronal and glial mechanisms.
 
 ---
 
@@ -744,84 +220,79 @@ These models represent a new approach: rather than analyzing each dataset in iso
 
 | Term | Definition |
 |------|-----------|
-| **ATAC-seq** | Technology that maps chromatin accessibility by identifying regions where Tn5 transposase can insert sequencing adapters. |
-| **Batch effects** | Technical variation introduced by processing samples at different times, with different reagents, or in different laboratories, which can obscure biological differences. |
-| **Cell barcoding** | Molecular technique where each cell receives a unique DNA barcode sequence, allowing RNA molecules from thousands of cells to be pooled and sequenced together while maintaining cell identity. |
-| **Composition effect** | A change in bulk measurements caused by altered cell type proportions rather than changes in gene expression within individual cell types. |
-| **Dimensionality reduction** | Computational technique that projects high-dimensional data (20,000 genes) into lower dimensions (20–50 PCs or 2D for visualization) while preserving meaningful variation. |
-| **Doublet** | A droplet containing two cells instead of one, resulting in mixed expression profiles that can be mistaken for novel cell types. |
-| **Dropout** | Technical phenomenon where an expressed gene appears as zero count in single-cell data due to low capture efficiency, creating false sparsity. |
-| **Highly variable genes** | Genes showing more expression variation across cells than expected from technical noise alone, typically including cell type markers and biologically dynamic genes. |
-| **PCA** | Linear dimensionality reduction method that identifies axes of maximum variation in the data, commonly used as first step in single-cell analysis. |
-| **scATAC-seq** | Single-cell version of ATAC-seq that measures chromatin accessibility in individual cells, revealing cell type-specific regulatory landscapes. |
-| **scRNA-seq** | Transcriptomic technology that measures gene expression in individual cells, revealing cellular heterogeneity within tissues. |
-| **Sparsity** | Property of single-cell data where most values are zeros (85–95%), resulting from a combination of low expression, low capture efficiency, and finite sequencing depth. |
-| **UMI** | Random short DNA sequence attached to each RNA molecule before PCR, allowing true biological molecules to be distinguished from PCR duplicates. |
-| **UMAP** | Nonlinear dimensionality reduction technique that preserves local structure, widely used for visualizing single-cell data in 2D. |
+| Ambient RNA | Cell-free cytoplasmic mRNA released from lysed cells into suspension and co-encapsulated across droplets, estimated and subtracted by tools such as SoupX and CellBender. |
+| Analytic Pearson residuals | Closed-form variance-stabilized residuals derived under a negative binomial sampling null that prevent depth-confounded false discoveries without SCTransform's iterative slope overspecification. |
+| Batch effect | Systematic technical variation introduced by processing samples across different donors, chemistries, days, or laboratories that can exceed biological variation without integration. |
+| Cell barcoding | Molecular tagging attaching a cell-specific DNA barcode and per-molecule UMI to transcripts prior to pooling, enabling demultiplexing and PCR deduplication. |
+| CITE-seq / WNN | Multimodal assay pairing scRNA-seq with DNA-barcoded surface antibodies, integrated via Weighted Nearest Neighbors (WNN) that weight RNA and protein modalities per cell. |
+| Composition effect | Apparent fold change in bulk gene expression caused by shifting cell-type proportions when intracellular expression per lineage stays constant. |
+| Doublet (heterotypic / homotypic) | Droplet encapsulating two cells on one bead; transcriptome callers detect heterotypic pairs across distinct lineages but require genetic demultiplexing for same-type homotypic pairs. |
+| Leiden clustering | Graph community detection algorithm over k-nearest-neighbor cell graphs that guarantees well-connected clusters, preferred over Louvain. |
+| Perturb-seq | Pooled CRISPR interference or activation screen paired with scRNA-seq that reads both the perturbation guide and the downstream transcriptome inside each cell. |
+| Pseudobulk differential expression | Condition-level statistical testing that sums single-cell counts per biological donor or replicate before running bulk count models (DESeq2, edgeR, limma) to avoid cell-level pseudoreplication. |
+| RNA velocity | Kinetic inference of short-term transcriptional direction from spliced and unspliced (intronic) mRNA ratios, sensitive to multi-regime kinetics and time-varying splicing or degradation rates. |
+| scATAC-seq | Single-cell transposase-accessible chromatin sequencing mapping open promoters and distal enhancers as near-digital diploid insertion counts across individual nuclei. |
+| scDEED | Permutation-based statistical diagnostic identifying dubious cells in 2D UMAP or t-SNE embeddings by testing neighborhood distance correlations. |
+| Subcellular spatial transcriptomics | Intact-tissue profiling at submicron to few-micron resolution via sequencing-based arrays (sST: Stereo-seq, Visium HD) or cyclic fluorescence imaging (iST: Xenium, CosMx). |
+| UMI (Unique Molecular Identifier) | Random oligonucleotide tag ligated to each individual RNA molecule before amplification so PCR duplicates collapse to a single molecule count. |
 
 </details>
 
 ---
 
-## Conceptual Questions
+## Test your understanding
 
-1. A researcher measures average gene expression from a tumor sample using bulk RNA-seq and finds that Gene X is expressed at 50 copies per cell. After performing single-cell RNA-seq on the same tumor, they discover that 60% of cells express Gene X at 100 copies, while 40% express it at 0 copies. When they analyze an additional tumor from a different patient, bulk shows 30 copies per cell, while single-cell shows 30% of cells expressing Gene X at 100 copies and 70% at 0 copies. What biological interpretation does single-cell resolution provide that bulk measurements miss?
+1. Bulk RNA-seq of a tumor biopsy reports `50` copies per cell of Gene X, while scRNA-seq reveals `60%` of cells expressing `100` copies and `40%` expressing `0` copies. A second patient's biopsy reads `30` copies in bulk, while scRNA-seq reveals `30%` at `100` copies and `70%` at `0` copies. Explain what biological conclusion single-cell resolution supports that bulk averaging conceals.
 
-2. In scRNA-seq, a gene expressed at 50 copies per cell shows counts of 0 in 30% of cells, 1–5 in 50% of cells, and 10+ in 20% of cells. Is this gene actually not expressed in 30% of cells, or is something else happening? What technical factors could cause this pattern?
+2. In a droplet UMI scRNA-seq dataset, a gene expressed at `50` mRNA copies per cell records `0` UMIs in `30%` of cells, `1–5` UMIs in `50%`, and `10` or more UMIs in `20%`. Explain why Poisson and negative binomial sampling accounts for this distribution without requiring a zero-inflated model, and contrast how non-UMI full-length read counts differ.
 
-3. You perform scRNA-seq on brain tissue and identify 15 clusters. One cluster expresses both neuronal markers (MAP2, SYP) and astrocyte markers (GFAP, AQP4). What are three possible explanations for this observation, and how would you investigate which explanation is correct?
+3. In a brain scRNA-seq cohort, one cluster co-expresses canonical neuronal markers (*MAP2*, *SYP*) alongside astrocyte markers (*GFAP*, *AQP4*). Propose three competing technical or biological explanations (including ambient RNA contamination and heterotypic doublets) and outline a diagnostic check for each.
 
-4. A researcher compares unaffected brain tissue to samples from patients with autism spectrum disorder using scRNA-seq. They find that Gene Y shows no change in expression level within any cell type, but the proportion of excitatory neurons increases from 40% to 55% in affected samples. How would this appear in a bulk RNA-seq experiment? Why might this lead to incorrect conclusions?
+4. A multi-donor scRNA-seq case–control study tests differential expression inside microglia by treating `12,000` individual cells from `6` donors as independent observations and reports `3,200` altered genes. Citing Squair et al. (2021), explain why cell-level testing fails statistically and how donor-level pseudobulk testing corrects the false discovery rate.
 
-5. Why is scATAC-seq data (95–98% zeros) even more sparse than scRNA-seq data (85–95% zeros), despite measuring a similar number of features? Consider the molecular biology underlying each technology.
+5. Adult human brain scATAC-seq exhibits `95–98%` matrix sparsity yet captures `89%` of bulk ATAC peaks while `66%` of scATAC peaks remain absent from bulk tissue (Corces et al., 2020). Reconcile this apparent paradox using diploid DNA copy number, peak count, and cell-type specificity.
 
-6. You sequence 10,000 cells at 20,000 UMIs per cell versus 2,000 cells at 100,000 UMIs per cell (same total sequencing cost). What are the trade-offs between these two strategies, and when would you choose each approach?
+6. Compare sequencing `10,000` cells at `20,000` UMIs per cell against `2,000` cells at `100,000` UMIs per cell under a fixed sequencing budget, addressing detection of `0.01–0.08%` rare airway epithelial populations versus sensitivity for low-abundance transcripts.
 
-7. Imagine you're studying immune responses to infection. You profile immune cells at 0, 2, 6, 12, and 24 hours post-infection using scRNA-seq. You discover that some cells present at 6 hours don't cluster with cells from any other time point. What are possible biological interpretations? How could you test these hypotheses?
+7. In the Human Lung Cell Atlas (Sikkema et al., 2023), semi-supervised scANVI preserved pulmonary ionocytes (`0.08%`), neuroendocrine cells (`0.02%`), and tuft cells (`0.01%`), whereas Harmony and Seurat RPCA merged them into neighboring clusters. Explain how integration method choice interacts with rare-cell conservation and why `59%` of HLCA core cells required label refinement or reclassification.
 
-8. A cell shows 50% of its reads mapping to mitochondrial genes. Why is this considered a quality control failure? What biological state might this cell be in, and why don't we want to include such cells in downstream analysis?
-
----
-
-## Further Reading
-
-### Foundational Papers
-
-1. **Klein AM, et al.** "Droplet barcoding for single-cell transcriptomics applied to embryonic stem cells." *Cell* 2015;161(5):1187–1201.
-
-2. **Zheng GXY, et al.** "Massively parallel digital transcriptional profiling of single cells." *Nature Communications* 2017;8:14049.
-
-3. **Buenrostro JD, et al.** "Single-cell chromatin accessibility reveals principles of regulatory variation." *Nature* 2015;523(7561):486–490.
-
-### Recent Reviews
-
-4. **Lähnemann D, et al.** "Eleven grand challenges in single-cell data science." *Genome Biology* 2020;21:31.
-
-5. **Luecken MD & Theis FJ.** "Current best practices in single-cell RNA-seq analysis: a tutorial." *Molecular Systems Biology* 2019;15(6):e8746.
-
-6. **Cusanovich DA, et al.** "The cis-regulatory dynamics of embryonic development at single-cell resolution." *Nature* 2018;555(7697):538–542.
-
-### Online Resources
-
-7. **Scanpy Tutorials**: https://scanpy.readthedocs.io/
-8. **Seurat Tutorials**: https://satijalab.org/seurat/
-9. **Single Cell Portal**: https://singlecell.broadinstitute.org/
+8. Contrast sequencing-based subcellular spatial transcriptomics (Stereo-seq v1.3, Visium HD FFPE) with imaging-based platforms (Xenium 5K, CosMx 6K) across capture mechanism, gene-panel breadth, single-cell boundary precision, and tissue-pathway discovery using findings from Ren et al. (2025) and Wang et al. (2025).
 
 ---
 
-## What's Next?
+## Further reading
 
-In **Chapter 16: Single-Cell Foundation Models**, we'll explore how deep learning models trained on millions of cells can:
-
-- Learn universal representations of cellular state
-- Transfer knowledge across datasets and species
-- Predict gene expression from other modalities
-- Generate hypotheses about gene regulation
-- Enable zero-shot cell type identification
-
-These foundation models represent a major shift: rather than analyzing each dataset independently, we can build upon broad cell atlases to understand new data.
-
-**Before moving to Chapter 16, make sure you can:**
-- [ ] Explain the key differences between bulk and single-cell measurements
-- [ ] Describe how droplet-based scRNA-seq works technically
-- [ ] Understand why single-cell data is sparse and what this means computationally
+- Bergen, V., Lange, M., Peidli, S., Wolf, F. A., & Theis, F. J. (2020). Generalizing RNA velocity to transient cell states through dynamical modeling. *Nature Biotechnology*, 38, 1408–1414.
+- Bergen, V., Soldatov, R. A., Kharchenko, P. V., & Theis, F. J. (2021). RNA velocity—current challenges and future perspectives. *Molecular Systems Biology*, 17(8), e10282. https://doi.org/10.15252/msb.202110282
+- Buenrostro, J. D., et al. (2015). Single-cell chromatin accessibility reveals principles of regulatory variation. *Nature*, 523(7561), 486–490. https://doi.org/10.1038/nature14590
+- Cao, J., et al. (2019). The single-cell transcriptional landscape of mammalian organogenesis. *Nature*, 566, 496–502.
+- Corces, M. R., et al. (2020). Single-cell epigenomic analyses implicate candidate causal variants at inherited risk loci for Alzheimer's and Parkinson's diseases. *Nature Genetics*, 52(11), 1158–1168. https://doi.org/10.1038/s41588-020-00721-x
+- CZI Cell Science Program. (2025). CZ CELLxGENE Discover: a single-cell data platform for scalable exploration, analysis and modeling of aggregated data. *Nucleic Acids Research*.
+- Dixit, A., et al. (2016). Perturb-Seq: dissecting molecular circuits with scalable single-cell RNA profiling of pooled genetic screens. *Cell*, 167(7), 1853–1866.
+- Fleming, S. J., et al. (2023). Unsupervised removal of systematic background noise from droplet-based single-cell experiments using CellBender. *Nature Methods*, 20, 1323–1335. https://doi.org/10.1038/s41592-023-01943-7
+- Hafemeister, C., & Satija, R. (2019). Normalization and variance stabilization of single-cell RNA-seq data using regularized negative binomial regression. *Genome Biology*, 20, 296. https://doi.org/10.1186/s13059-019-1874-1
+- Hao, Y., et al. (2021). Integrated analysis of multimodal single-cell data. *Cell*, 184(13), 3573–3587. https://doi.org/10.1016/j.cell.2021.04.048
+- Heumos, L., et al. (2023). Best practices for single-cell analysis across modalities. *Nature Reviews Genetics*, 24, 550–572. https://doi.org/10.1038/s41576-023-00586-w
+- Korsunsky, I., et al. (2019). Fast, sensitive and accurate integration of single-cell data with Harmony. *Nature Methods*, 16, 1289–1296. https://doi.org/10.1038/s41592-019-0619-0
+- La Manno, G., et al. (2018). RNA velocity of single cells. *Nature*, 560, 494–498.
+- Lause, J., Berens, P., & Kobak, D. (2021). Analytic Pearson residuals for normalization of single-cell RNA-seq UMI data. *Genome Biology*, 22, 258. https://doi.org/10.1186/s13059-021-02451-7
+- Liu, X., et al. (2025). Multitask benchmarking of single-cell multimodal omics integration methods. *Nature Methods*. https://doi.org/10.1038/s41592-025-02856-3
+- Lopez, R., Regier, J., Cole, M. B., Jordan, M. I., & Yosef, N. (2018). Deep generative modeling for single-cell transcriptomics. *Nature Methods*, 15, 1053–1058. https://doi.org/10.1038/s41592-018-0229-2
+- Luecken, M. D., et al. (2022). Benchmarking atlas-level data integration in single-cell genomics. *Nature Methods*, 19, 41–50. https://doi.org/10.1038/s41592-021-01336-8
+- Lun, A. T. L., et al. (2019). EmptyDrops: distinguishing cells from empty droplets in droplet-based single-cell RNA sequencing data. *Genome Biology*, 20, 63.
+- Picelli, S., et al. (2014). Full-length RNA-seq from single cells using Smart-seq2. *Nature Protocols*, 9, 171–181.
+- Ren, Y., et al. (2025). Systematic benchmarking of high-throughput subcellular spatial transcriptomics platforms. *Nature Communications*. https://doi.org/10.1038/s41467-025-64292-3
+- Replogle, J. M., et al. (2022). Mapping information-rich genotype-phenotype landscapes with genome-scale Perturb-seq. *Cell*, 185(14), 2559–2575. https://doi.org/10.1016/j.cell.2022.05.013
+- Rosenberg, A. B., et al. (2018). Single-cell profiling of the developing mouse brain and spinal cord with split-pool barcoding. *Science*, 360(6385), 176–182.
+- Sikkema, L., et al. (2023). An integrated cell atlas of the lung in health and disease. *Nature Medicine*, 29, 1563–1577. https://doi.org/10.1038/s41591-023-02327-2
+- Squair, J. W., et al. (2021). Confronting false discoveries in single-cell differential expression. *Nature Communications*, 12, 5692. https://doi.org/10.1038/s41467-021-25960-2
+- Tabula Sapiens Consortium. (2026). Tabula Sapiens 2.0: a single-cell multi-tissue reference atlas of human biology. *Cell*.
+- Travaglini, K. J., et al. (2020). A molecular cell atlas of the human lung from single-cell RNA sequencing. *Nature*, 587, 619–625. https://doi.org/10.1038/s41586-020-2922-4
+- Trevino, A. E., et al. (2021). Chromatin and gene-regulatory dynamics of the developing human cerebral cortex at single-cell resolution. *Cell*, 184(19), 5053–5069. https://doi.org/10.1016/j.cell.2021.07.039
+- Wamsley, B., et al. (2024). Molecular cascades and cell type-specific signatures in ASD revealed by single-cell genomics. *Science*, 384(6698), eadh2602. https://doi.org/10.1126/science.adh2602
+- Wang, H., et al. (2025). Systematic benchmarking of imaging spatial transcriptomics platforms. *Nature Communications*. https://doi.org/10.1038/s41467-025-64990-y
+- Xi, N. M., & Li, J. J. (2020). Benchmarking computational doublet-detection methods for single-cell RNA sequencing data. *Cell Systems*. https://doi.org/10.1016/j.cels.2020.11.008
+- Xia, L., Lee, C., & Li, J. J. (2024). Statistical method scDEED for detecting dubious 2D single-cell embeddings and optimizing t-SNE and UMAP hyperparameters. *Nature Communications*, 15, 1753. https://doi.org/10.1038/s41467-024-45891-y
+- Young, M. D., & Behjati, S. (2020). SoupX removes ambient RNA contamination from droplet-based single-cell RNA sequencing data. *GigaScience*, 9(12), giaa151. https://doi.org/10.1093/gigascience/giaa151
+- Youngblut, N. D., et al. (2026). scBaseCount: an AI agent-curated, uniformly processed, and continually expanding single-cell data repository. *Cell*. https://doi.org/10.1016/j.cell.2026.08.025
+- Zheng, G. X. Y., et al. (2017). Massively parallel digital transcriptional profiling of single cells. *Nature Communications*, 8, 14049. https://doi.org/10.1038/ncomms14049
