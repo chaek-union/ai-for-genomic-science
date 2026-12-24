@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enformer Hybrid CNN–Transformer Architecture</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .ef-steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ef-step {
+    appearance: none;
+    border: 1.5px solid var(--cw-border-strong);
+    border-radius: var(--cw-radius-sm);
+    background: var(--cw-bg);
+    color: var(--cw-ink);
+    padding: 7px 7px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .ef-step:hover { border-color: var(--cw-primary); }
+  .ef-step.is-active {
+    background: var(--cw-primary);
+    border-color: var(--cw-primary);
+    color: #ffffff;
+  }
+  .ef-step-k { font-size: 10px; font-weight: 700; opacity: 0.85; }
+  .ef-step-t { font-size: 11.5px; font-weight: 700; line-height: 1.25; }
+  .ef-step-m { font-family: var(--cw-mono); font-size: 10.5px; opacity: 0.88; }
+  .ef-track-row {
+    display: grid;
+    grid-template-columns: 120px 1fr 56px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .ef-bar-bg { height: 12px; border-radius: 4px; background: var(--cw-surface); overflow: hidden; }
+  .ef-bar-fg { height: 100%; border-radius: 4px; }
+  .ef-num { font-family: var(--cw-mono); font-weight: 700; text-align: right; font-size: 12px; }
+  @media (max-width: 560px) {
+    .ef-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ef-track-row { grid-template-columns: 95px 1fr 48px; }
+  }
+  html.cw-narrow .ef-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.cw-narrow .ef-track-row { grid-template-columns: 95px 1fr 48px; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title"
+          data-ko="Enformer 하이브리드 CNN–트랜스포머 아키텍처"
+          data-en="Enformer Hybrid CNN–Transformer Architecture">Enformer Hybrid CNN–Transformer Architecture</h3>
+      <p class="cw-subtitle"
+         data-ko="196,608 bp 입력이 128× 다운샘플링과 11개 트랜스포머 블록, 중앙 자르기를 거쳐 인간과 마우스 트랙을 예측하는 흐름을 탐색하세요."
+         data-en="Click each stage to inspect 128× downsampling, O(L²) attention compression, 320-bin edge cropping, and dual human/mouse output heads."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="196,608 bp 입력" data-en="196,608 bp input">196,608 bp input</span>
+    </div>
+  </div>
+
+  <div class="ef-steps" id="ef-steps" role="tablist"></div>
+
+  <div class="cw-stage">
+    <canvas id="ef-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-metrics" id="ef-metrics"></div>
+
+  <div class="cw-panel">
+    <div class="cw-control-head" style="margin-bottom:8px">
+      <span class="cw-label" data-ko="종별 출력 헤드 구성 (공동 학습)" data-en="Species-Specific Output Heads (Joint Training)">Species-Specific Output Heads (Joint Training)</span>
+      <div class="cw-btn-group" id="species-btns">
+        <button type="button" class="cw-chip is-active" data-sp="human" data-ko="인간 (5,313 트랙)" data-en="Human (5,313 tracks)">Human (5,313 tracks)</button>
+        <button type="button" class="cw-chip" data-sp="mouse" data-ko="마우스 (1,643 트랙)" data-en="Mouse (1,643 tracks)">Mouse (1,643 tracks)</button>
+      </div>
+    </div>
+    <div id="track-bars" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+
+  <div class="cw-note" id="ef-note"></div>
+  <div class="cw-footer"
+       data-ko="출처: Avsec et al. (2021, Nature Methods). 평균 유전자 CAGE 상관관계 r = 0.85 (Basenji2 0.81 대비 향상)."
+       data-en="Specs: Avsec et al. (2021, Nature Methods). Held-out human CAGE gene-expression correlation r = 0.85 (up from 0.81 in Basenji2)."></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const STAGES = [
+    {
+      kKo: '1단계', kEn: 'Stage 1',
+      tKo: 'DNA 입력', tEn: 'DNA Input',
+      mKo: '4 × 196,608', mEn: '4 × 196,608',
+      tensor: '4 × 196,608', res: '1 bp', pairs: '3.87 × 10¹⁰',
+      noteKo: '196,608 bp 원-핫 DNA 행렬이 입력됩니다. 1 bp 해상도에서 모든 쌍 셀프 어텐션을 바로 계산하면 3.87 × 10¹⁰ 쌍이 필요해 GPU 메모리를 초과합니다.',
+      noteEn: 'A 196,608-bp one-hot DNA tensor enters the model. Direct nucleotide-level self-attention would require 3.87 × 10¹⁰ pairwise scores per layer, exceeding GPU memory.',
+    },
+    {
+      kKo: '2단계', kEn: 'Stage 2',
+      tKo: '합성곱 스템', tEn: 'Conv Stem',
+      mKo: '7블록, 128× 축소', mEn: '7 blocks, 128×',
+      tensor: '1,536 × 1,536', res: '128 bp/bin', pairs: '2.36 × 10⁶',
+      noteKo: '어텐션 풀링이 결합된 7개 합성곱 블록이 국소 전사인자 모티프를 추출하면서 길이를 128배 줄여 1,536개 공간 빈(각 128 bp, 1,536채널)으로 압축합니다. 어텐션 쌍 수가 16,384배 감소합니다.',
+      noteEn: 'Seven convolutional blocks with attention pooling extract local motifs while downsampling 128× into 1,536 bins × 1,536 channels (128 bp/bin), cutting attention pairs by 16,384×.',
+    },
+    {
+      kKo: '3단계', kEn: 'Stage 3',
+      tKo: '트랜스포머 타워', tEn: 'Transformer Tower',
+      mKo: '11블록 × 8헤드', mEn: '11 blocks × 8 heads',
+      tensor: '1,536 × 1,536', res: '128 bp/bin', pairs: '2.36 × 10⁶',
+      noteKo: '11개 트랜스포머 블록(층당 8개 어텐션 헤드)이 Transformer-XL 상대 위치 인코딩(지수 감쇠, 중앙 마스크, 감마 기저 함수 192개)을 사용해 최대 ~100 kb 떨어진 인핸서와 프로모터를 직접 연결합니다.',
+      noteEn: 'Eleven transformer blocks (8 heads/layer) use Transformer-XL relative positional encodings (192 exponential, central-mask, and gamma basis functions) for direct all-pairs communication across ~197 kb.',
+    },
+    {
+      kKo: '4단계', kEn: 'Stage 4',
+      tKo: '중앙 자르기', tEn: 'Center Crop',
+      mKo: '896 중앙 빈', mEn: '896 center bins',
+      tensor: '896 × 3,072', res: '128 bp/bin', pairs: '114,688 bp span',
+      noteKo: '경계 효과를 없애기 위해 양쪽 끝에서 320개 빈(각 40,960 bp)을 잘라내고 중앙 896개 128-bp 빈(114,688 bp)만 점별 투영층(3,072채널)으로 전달합니다.',
+      noteEn: 'To eliminate boundary edge artifacts, 320 bins (40,960 bp) are cropped from each flank, retaining the central 896 bins (114,688 bp) projected pointwise before the output heads.',
+    },
+    {
+      kKo: '5단계', kEn: 'Stage 5',
+      tKo: '종별 출력 헤드', tEn: 'Species Heads',
+      mKo: '5,313 H | 1,643 M', mEn: '5,313 H | 1,643 M',
+      tensor: '896 × 5,313 (H)', res: '128 bp/bin', pairs: 'Poisson loss',
+      noteKo: '인간(5,313 트랙)과 마우스(1,643 트랙) 전용 푸아송 출력 헤드를 공동 학습해 조절 서열 다양성을 두 배로 늘렸습니다. 변이 평가 시 참조와 변이 196,608-bp 창의 예측 차이를 비교합니다.',
+      noteEn: 'Separate softplus/Poisson heads predict 5,313 human and 1,643 mouse tracks jointly, doubling evolutionary training diversity for enhancer and eQTL generalization.',
+    },
+  ]
+
+  const TRACKS = {
+    human: [
+      { ko: 'TF ChIP-seq', en: 'TF ChIP-seq', n: 2131, total: 5313, color: ChaekWidget.COLORS.primary },
+      { ko: '히스톤 ChIP-seq', en: 'Histone ChIP-seq', n: 1860, total: 5313, color: ChaekWidget.COLORS.blue },
+      { ko: 'DNase / ATAC-seq', en: 'DNase / ATAC-seq', n: 684, total: 5313, color: ChaekWidget.COLORS.amber },
+      { ko: 'CAGE (5′ TSS 발현)', en: 'CAGE (5′ TSS)', n: 638, total: 5313, color: ChaekWidget.COLORS.coral },
+    ],
+    mouse: [
+      { ko: '마우스 크로마틴 및 CAGE 합계', en: 'Mouse ChIP / DNase / CAGE', n: 1643, total: 5313, color: ChaekWidget.COLORS.purple },
+    ],
+  }
+
+  let activeIdx = 2 // Default ?still=1: Transformer Tower (the key conceptual innovation)
+  let species = 'human'
+
+  const stepsEl = document.getElementById('ef-steps')
+  const canvas = document.getElementById('ef-canvas')
+  const metricsEl = document.getElementById('ef-metrics')
+  const trackBarsEl = document.getElementById('track-bars')
+  const noteEl = document.getElementById('ef-note')
+  const spBtns = Array.from(document.querySelectorAll('#species-btns button'))
+
+  function drawCanvas(ctx) {
+    const C = ChaekWidget.COLORS
+    const L = ctx.L
+    const narrow = ctx.narrow
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, narrow ? 195 : 175)
+    pen.clearRect(0, 0, width, height)
+
+    const pad = narrow ? 10 : 18
+    const innerW = width - pad * 2
+
+    // Row 1: 196,608 bp full window bar with 320-bin flank crops & 896-bin center prediction zone
+    const barY = 26
+    const barH = 26
+    const flankFrac = 320 / 1536 // 20.83% per side
+    const leftFlankW = innerW * flankFrac
+    const centerW = innerW * (896 / 1536)
+
+    // Title
+    pen.fillStyle = C.ink
+    pen.font = `700 ${narrow ? 10.5 : 11.5}px -apple-system, sans-serif`
+    pen.textAlign = 'left'
+    pen.textBaseline = 'top'
+    pen.fillText(
+      narrow
+        ? L('196.6 kb 입력과 중앙 114.7 kb 출력', '196.6-kb input & 114.7-kb center crop')
+        : L('196,608 bp 입력 창과 중앙 114,688 bp 예측 구간', '196,608-bp input window & 114,688-bp center crop'),
+      pad,
+      6
+    )
+
+    // Flanks
+    const cropHighlight = activeIdx >= 3
+    pen.fillStyle = cropHighlight ? 'rgba(214,106,84,0.16)' : '#e9eeee'
+    pen.strokeStyle = cropHighlight ? C.coral : C.borderStrong
+    pen.lineWidth = 1.2
+    pen.fillRect(pad, barY, leftFlankW, barH)
+    pen.strokeRect(pad, barY, leftFlankW, barH)
+    pen.fillRect(pad + leftFlankW + centerW, barY, leftFlankW, barH)
+    pen.strokeRect(pad + leftFlankW + centerW, barY, leftFlankW, barH)
+
+    // Center 896 bins
+    pen.fillStyle = activeIdx >= 3 ? 'rgba(45,106,106,0.18)' : 'rgba(92,126,178,0.15)'
+    pen.strokeStyle = C.primary
+    pen.lineWidth = 1.6
+    pen.fillRect(pad + leftFlankW, barY, centerW, barH)
+    pen.strokeRect(pad + leftFlankW, barY, centerW, barH)
+
+    // Labels inside bar
+    pen.font = `600 ${narrow ? 9 : 10.5}px ui-monospace, monospace`
+    pen.textAlign = 'center'
+    pen.textBaseline = 'middle'
+    pen.fillStyle = cropHighlight ? C.coral : C.muted
+    pen.fillText(narrow ? '320' : '320 bins (crop)', pad + leftFlankW / 2, barY + barH / 2)
+    pen.fillText(narrow ? '320' : '320 bins (crop)', pad + leftFlankW + centerW + leftFlankW / 2, barY + barH / 2)
+    pen.fillStyle = C.primary
+    pen.fillText(
+      narrow ? '896 bins (114.7 kb)' : '896 central bins × 128 bp = 114,688 bp output',
+      pad + leftFlankW + centerW / 2,
+      barY + barH / 2
+    )
+
+    // Row 2: All-pairs attention arcs when stage 2 (Transformer) or later is active
+    const arcY = barY + barH + 14
+    const arcH = 44
+    const nDots = narrow ? 15 : 25
+    const dotY = arcY + arcH - 6
+    const xs = Array.from({ length: nDots }, (_, i) => pad + (innerW * (i + 0.5)) / nDots)
+    const promIdx = Math.floor(nDots * 0.62)
+    const enhIndices = [Math.floor(nDots * 0.22), Math.floor(nDots * 0.36), Math.floor(nDots * 0.80)]
+
+    if (activeIdx === 2) {
+      // Vivid all-pairs self-attention arcs to promoter bin
+      enhIndices.forEach((ei, k) => {
+        const x1 = xs[ei]
+        const x2 = xs[promIdx]
+        const span = Math.abs(x2 - x1)
+        pen.strokeStyle = k === 0 ? C.coral : k === 1 ? C.amber : C.purple
+        pen.lineWidth = k === 0 ? 2.2 : 1.5
+        pen.beginPath()
+        pen.moveTo(x1, dotY)
+        pen.quadraticCurveTo((x1 + x2) / 2, dotY - Math.min(arcH - 2, span * 0.28 + 14), x2, dotY)
+        pen.stroke()
+      })
+    } else if (activeIdx === 1) {
+      // Local conv receptive field brackets
+      for (let i = 0; i < nDots; i += 2) {
+        pen.strokeStyle = C.blue
+        pen.lineWidth = 1.4
+        const x = xs[i]
+        pen.beginPath()
+        pen.moveTo(x - 10, dotY - 12)
+        pen.lineTo(x, dotY)
+        pen.lineTo(x + 10, dotY - 12)
+        pen.stroke()
+      }
+    } else {
+      // Subtle attention links
+      enhIndices.forEach((ei) => {
+        const x1 = xs[ei]
+        const x2 = xs[promIdx]
+        pen.strokeStyle = 'rgba(45,106,106,0.28)'
+        pen.lineWidth = 1.2
+        pen.beginPath()
+        pen.moveTo(x1, dotY)
+        pen.quadraticCurveTo((x1 + x2) / 2, dotY - 26, x2, dotY)
+        pen.stroke()
+      })
+    }
+
+    // Draw bin nodes
+    xs.forEach((x, i) => {
+      const isProm = i === promIdx
+      const isEnh = enhIndices.includes(i)
+      pen.fillStyle = isProm ? C.primary : isEnh ? C.coral : C.borderStrong
+      pen.beginPath()
+      pen.arc(x, dotY, isProm ? 5 : isEnh ? 4 : 2.5, 0, Math.PI * 2)
+      pen.fill()
+    })
+
+    pen.font = `600 ${narrow ? 9.5 : 10.5}px -apple-system, sans-serif`
+    pen.textAlign = 'center'
+    pen.textBaseline = 'top'
+    pen.fillStyle = C.coral
+    pen.fillText(narrow ? L('인핸서 (~80k)', 'Enhancer (~80k)') : L('원거리 인핸서 (~80 kb)', 'Distal enhancer (~80 kb)'), xs[enhIndices[0]], dotY + 7)
+    pen.fillStyle = C.primary
+    pen.fillText(narrow ? L('프로모터 (TSS)', 'Promoter (TSS)') : L('표적 프로모터 (TSS)', 'Target promoter (TSS)'), xs[promIdx], dotY + 7)
+
+    // Row 3: Context evolution micro-bar (Enformer -> Borzoi -> AlphaGenome)
+    const evoY = height - 28
+    pen.fillStyle = C.muted
+    pen.font = `600 ${narrow ? 8.8 : 10.5}px ui-monospace, monospace`
+    pen.textAlign = narrow ? 'center' : 'left'
+    pen.textBaseline = 'middle'
+    pen.fillText(
+      narrow
+        ? L('확장: Enformer 197k → Borzoi 524k → AlphaGenome 1M', 'Scale: Enformer 197k → Borzoi 524k → AlphaGenome 1M')
+        : L('맥락 확장: Enformer 196.6 kb (128 bp) → Borzoi 524 kb (32 bp) → AlphaGenome 1 Mb (1 bp)',
+            'Scaling: Enformer 196.6 kb (128 bp) → Borzoi 524 kb (32 bp) → AlphaGenome 1 Mb (1 bp)'),
+      narrow ? pad + innerW / 2 : pad,
+      evoY + 12
+    )
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const st = STAGES[activeIdx]
+
+    stepsEl.innerHTML = ''
+    STAGES.forEach((s, i) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'ef-step' + (i === activeIdx ? ' is-active' : '')
+      b.setAttribute('role', 'tab')
+      b.setAttribute('aria-selected', String(i === activeIdx))
+      b.innerHTML = `<span class="ef-step-k">${L(s.kKo, s.kEn)}</span><span class="ef-step-t">${L(s.tKo, s.tEn)}</span><span class="ef-step-m">${L(s.mKo, s.mEn)}</span>`
+      b.addEventListener('click', () => { activeIdx = i; render(ctx) })
+      stepsEl.appendChild(b)
+    })
+
+    drawCanvas(ctx)
+
+    metricsEl.innerHTML = [
+      { l: L('텐서 형태', 'Tensor shape'), v: st.tensor, cls: 'is-teal' },
+      { l: L('공간 해상도', 'Spatial bin size'), v: st.res, cls: 'is-blue' },
+      { l: L('어텐션 / 출력 규모', 'Attention / Output'), v: st.pairs, cls: 'is-purple' },
+    ].map((m) =>
+      `<div class="cw-metric"><span class="cw-metric-label">${m.l}</span><span class="cw-metric-value ${m.cls}">${m.v}</span></div>`
+    ).join('')
+
+    spBtns.forEach((b) => {
+      const on = b.dataset.sp === species
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    const list = TRACKS[species]
+    trackBarsEl.innerHTML = list.map((tr) => {
+      const pct = Math.max(4, Math.round((tr.n / tr.total) * 100))
+      return `<div class="ef-track-row">` +
+        `<span style="font-weight:600">${L(tr.ko, tr.en)}</span>` +
+        `<div class="ef-bar-bg"><div class="ef-bar-fg" style="width:${pct}%;background:${tr.color}"></div></div>` +
+        `<span class="ef-num">${tr.n.toLocaleString()}</span></div>`
+    }).join('')
+
+    noteEl.textContent = L(st.noteKo, st.noteEn)
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  spBtns.forEach((b) => b.addEventListener('click', () => { species = b.dataset.sp; render(cw) }))
+})()
+</script>
+</body>
+</html>

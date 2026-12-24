@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sequence-to-Chromatin 1,000-bp CNN Pipeline &amp; Regulatory Signatures</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .sc-pipe {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .sc-stage {
+    appearance: none;
+    border: 1.5px solid var(--cw-border-strong);
+    border-radius: var(--cw-radius-sm);
+    background: var(--cw-bg);
+    color: var(--cw-ink);
+    padding: 6px 5px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .sc-stage:hover { border-color: var(--cw-primary); }
+  .sc-stage.is-active {
+    background: var(--cw-primary);
+    border-color: var(--cw-primary);
+    color: #ffffff;
+  }
+  .sc-k { font-size: 9.5px; font-weight: 700; opacity: 0.82; }
+  .sc-t { font-size: 11px; font-weight: 700; line-height: 1.2; }
+  .sc-m { font-family: var(--cw-mono); font-size: 9.8px; opacity: 0.88; }
+  .sc-bar-row {
+    display: grid;
+    grid-template-columns: 145px 1fr 44px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .sc-track { height: 13px; border-radius: 4px; background: var(--cw-surface); overflow: hidden; }
+  .sc-fill { height: 100%; border-radius: 4px; transition: width 0.18s ease; }
+  .sc-num { font-family: var(--cw-mono); font-weight: 700; text-align: right; font-size: 12px; }
+  .sc-panel-head { flex-wrap: wrap; gap: 4px 8px; }
+  #ratio-badge { white-space: normal; text-align: left; }
+  @media (max-width: 560px) {
+    .sc-pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sc-bar-row { grid-template-columns: 110px 1fr 40px; }
+  }
+  html.cw-narrow .sc-pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.cw-narrow .sc-bar-row { grid-template-columns: 110px 1fr 40px; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title"
+          data-ko="1,000 bp 서열에서 다중 크로마틴 트랙으로 이어지는 CNN 파이프라인"
+          data-en="1,000-bp Sequence-to-Chromatin CNN Pipeline &amp; Regulatory Marks">1,000-bp Sequence-to-Chromatin CNN Pipeline &amp; Regulatory Marks</h3>
+      <p class="cw-subtitle"
+         data-ko="파이프라인 각 단계를 클릭해 연산 역할을 확인하고, 조절 요소 유형에 따라 동시에 예측되는 크로마틴 신호 조합을 비교하세요."
+         data-en="Click any layer stage to inspect its role and switch regulatory element classes to compare predicted multi-track chromatin profiles."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="예시 신호 프로필" data-en="Illustrative profiles">Illustrative profiles</span>
+    </div>
+  </div>
+
+  <div class="sc-pipe" id="sc-pipe" role="tablist"></div>
+
+  <div class="cw-metrics" id="sc-metrics"></div>
+
+  <div class="cw-controls">
+    <div class="cw-control">
+      <span class="cw-label" data-ko="입력 1,000 bp 조절 요소 유형" data-en="Input 1,000-bp Regulatory Element Class">Input 1,000-bp Regulatory Element Class</span>
+      <div class="cw-btn-row" id="locus-btns">
+        <button type="button" class="cw-chip is-active" data-loc="enhancer" data-ko="활성 인핸서" data-en="Active Enhancer">Active Enhancer</button>
+        <button type="button" class="cw-chip" data-loc="promoter" data-ko="활성 프로모터" data-en="Active Promoter">Active Promoter</button>
+        <button type="button" class="cw-chip" data-loc="insulator" data-ko="CTCF 절연자" data-en="CTCF Insulator">CTCF Insulator</button>
+        <button type="button" class="cw-chip" data-loc="repressed" data-ko="폴리콤 억제 영역" data-en="Polycomb Repressed">Polycomb Repressed</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="cw-control-head sc-panel-head" style="margin-bottom:8px">
+      <span class="cw-label" data-ko="동시 예측된 크로마틴 확률 출력 (Sigmoid)" data-en="Simultaneously Predicted Chromatin Probabilities (Sigmoid)">Simultaneously Predicted Chromatin Probabilities (Sigmoid)</span>
+      <span class="cw-value" id="ratio-badge">H3K4me1 / H3K4me3: High</span>
+    </div>
+    <div id="mark-bars" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+
+  <div class="cw-note" id="sc-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const STAGES = [
+    {
+      kKo: '1. 입력', kEn: '1. Input', tKo: 'DNA 서열', tEn: 'DNA Sequence', mKo: '1,000 bp', mEn: '1,000 bp',
+      shape: '1,000 nt', opKo: '참조 염기 문자열 추출', opEn: 'Extract 1,000-bp window',
+      bioKo: '원시 조절 서열 창', bioEn: 'Raw cis-regulatory locus',
+      noteKo: '입력 단계: 1,000 bp 길이의 DNA 서열 창을 참조 유전체에서 추출합니다. 중심 조절 요소와 주변 문맥 염기가 함께 들어갑니다.',
+      noteEn: 'Input: A 1,000-bp DNA window enters the network, capturing both the core regulatory element and flanking sequence context.',
+    },
+    {
+      kKo: '2. 인코딩', kEn: '2. Encode', tKo: '원-핫 행렬', tEn: 'One-Hot Matrix', mKo: '4 × 1,000', mEn: '4 × 1,000',
+      shape: '4 × 1,000', opKo: '4차원 이진 직교 벡터', opEn: 'Orthogonal 4-base binary tensor',
+      bioKo: '편향 없는 염기 수치화', bioEn: 'Unbiased base representation',
+      noteKo: '원-핫 인코딩: 각 염기를 [1,0,0,0] 형태의 직교 벡터로 변환해 4 × 1,000 수치 행렬을 만듭니다.',
+      noteEn: 'One-hot encoding converts nucleotides into an orthogonal 4 × 1,000 binary matrix ready for linear filter dot products.',
+    },
+    {
+      kKo: '3. 합성곱', kEn: '3. Conv', tKo: '합성곱 층', tEn: 'Conv Layers', mKo: '4–20 bp 필터', mEn: '4–20 bp filters',
+      shape: 'C × L′', opKo: '학습 가능한 1D 슬라이딩 필터', opEn: 'Learnable 1D motif filters',
+      bioKo: '전사인자 모티프 탐지 (PWM)', bioEn: 'TF binding motif detection',
+      noteKo: '합성곱 층: 너비 4–20 bp의 학습 필터가 원-핫 행렬을 훑으며 전사인자 결합 모티프(PWM과 수학적으로 동치)를 자동 발견합니다.',
+      noteEn: 'Convolutional layers slide 4–20 bp filters across the one-hot matrix, acting as learned position weight matrices for TF motifs.',
+    },
+    {
+      kKo: '4. 풀링', kEn: '4. Pool', tKo: '풀링 층', tEn: 'Pooling Layers', mKo: 'Max / Avg', mEn: 'Max / Avg',
+      shape: 'C × (L′/s)', opKo: '국소 최댓값 요약', opEn: 'Local spatial downsampling',
+      bioKo: '모티프 위치 미세 이동 허용', bioEn: 'Positional jitter tolerance',
+      noteKo: '풀링 층: 국소 구간에서 가장 강한 활성값만 남겨 연산량을 줄이고 모티프 위치의 미세한 이동에도 안정적으로 반응합니다.',
+      noteEn: 'Pooling summarizes local activations, lowering compute cost and granting tolerance to small shifts in motif spacing.',
+    },
+    {
+      kKo: '5. 통합', kEn: '5. Dense', tKo: '완전 연결 층', tEn: 'Fully Connected', mKo: '조합 논리', mEn: 'Combinatorial',
+      shape: 'Dense units', opKo: '전역 특징 선형 결합 + ReLU', opEn: 'Global feature integration',
+      bioKo: '다중 모티프 협동 조절 논리', bioEn: 'Combinatorial cis-regulatory logic',
+      noteKo: '완전 연결 층: 1,000 bp 전역에 흩어진 풀링 특징을 조합해 활성 인핸서, 활성 프로모터, 절연자, 억제 영역을 구분합니다.',
+      noteEn: 'Fully connected layers integrate pooled motif maps across the window, learning combinatorial rules distinguishing enhancers, promoters, insulators, and repressed chromatin.',
+    },
+    {
+      kKo: '6. 출력', kEn: '6. Output', tKo: '다중 트랙 출력', tEn: 'Chromatin Output', mKo: 'Sigmoid (0–1)', mEn: 'Sigmoid (0–1)',
+      shape: 'K assays', opKo: '다중 과제 시그모이드 확률', opEn: 'Multi-task sigmoid probabilities',
+      bioKo: 'DNase, TF, 히스톤 동시 예측', bioEn: 'Joint DNase, TF & histone calls',
+      noteKo: '출력 층: 시그모이드 활성화로 수백에서 수천 개 크로마틴 트랙의 존재 확률을 한 번의 순전파로 동시에 예측합니다.',
+      noteEn: 'Output layer applies sigmoid activations (or Poisson heads for counts) to predict hundreds to thousands of chromatin tracks in one pass.',
+    },
+  ]
+
+  const MARKS = [
+    { key: 'H3K4me1', ko: 'H3K4me1 (인핸서)', en: 'H3K4me1 (enhancer)', color: ChaekWidget.COLORS.green },
+    { key: 'H3K4me3', ko: 'H3K4me3 (프로모터)', en: 'H3K4me3 (promoter)', color: ChaekWidget.COLORS.blue },
+    { key: 'H3K27ac', ko: 'H3K27ac (활성 인핸서/프로모터)', en: 'H3K27ac (active enh/prom)', color: ChaekWidget.COLORS.amber },
+    { key: 'DNase', ko: 'DNase (열린 염색질)', en: 'DNase (open chromatin)', color: ChaekWidget.COLORS.primary },
+    { key: 'CTCF', ko: 'CTCF (경계 절연자)', en: 'CTCF (insulator)', color: ChaekWidget.COLORS.purple },
+    { key: 'H3K27me3', ko: 'H3K27me3 (폴리콤 억제)', en: 'H3K27me3 (Polycomb)', color: ChaekWidget.COLORS.coral },
+  ]
+
+  const LOCI = {
+    enhancer: {
+      ratioKo: 'H3K4me1/H3K4me3 높음 → 활성 인핸서',
+      ratioEn: 'High H3K4me1/H3K4me3 → Active Enhancer',
+      vals: { H3K4me1: 0.89, H3K4me3: 0.14, H3K27ac: 0.91, DNase: 0.87, CTCF: 0.08, H3K27me3: 0.06 },
+      noteKo: 'H3K27ac는 활성 인핸서와 활성 프로모터 모두에 나타나므로, 높은 H3K4me1 대 H3K4me3 비율과 함께 보아야 활성 인핸서로 구분할 수 있습니다.',
+      noteEn: 'Because H3K27ac marks both active enhancers and active promoters, pairing H3K27ac with a high H3K4me1-to-H3K4me3 ratio distinguishes an active enhancer from a promoter.',
+    },
+    promoter: {
+      ratioKo: 'H3K4me3 우세 + H3K27ac → 활성 프로모터',
+      ratioEn: 'High H3K4me3 + H3K27ac → Active Promoter',
+      vals: { H3K4me1: 0.24, H3K4me3: 0.94, H3K27ac: 0.84, DNase: 0.90, CTCF: 0.12, H3K27me3: 0.05 },
+      noteKo: '활성 프로모터는 CpG 섬과 코어 프로모터 모티프 덕분에 H3K4me3 신호가 가장 강하고 서열만으로도 높은 예측 성능을 보입니다.',
+      noteEn: 'Active promoters carry strong sequence cues (CpG islands and core motifs), driving high H3K4me3, H3K27ac, and DNase signals.',
+    },
+    insulator: {
+      ratioKo: '날카로운 CTCF + DNase 피크 → 절연자',
+      ratioEn: 'Sharp CTCF + DNase → Insulator',
+      vals: { H3K4me1: 0.12, H3K4me3: 0.07, H3K27ac: 0.10, DNase: 0.72, CTCF: 0.95, H3K27me3: 0.28 },
+      noteKo: 'CTCF 절연자는 뚜렷한 CTCF 결합 모티프와 국소 열린 염색질 피크를 보이지만 활성 프로모터나 인핸서 표지(H3K4me3, H3K27ac)는 낮습니다.',
+      noteEn: 'CTCF insulators exhibit a sharp CTCF peak and local DNase accessibility with low H3K4me3 and H3K27ac.',
+    },
+    repressed: {
+      ratioKo: 'H3K27me3 우세, 접근성 낮음 → 억제 영역',
+      ratioEn: 'High H3K27me3, Closed → Repressed',
+      vals: { H3K4me1: 0.15, H3K4me3: 0.09, H3K27ac: 0.05, DNase: 0.11, CTCF: 0.07, H3K27me3: 0.82 },
+      noteKo: '폴리콤 억제 표지(H3K27me3)는 발생 계통과 광역 염색질 확산의 영향을 크게 받기 때문에 국소 1,000 bp 서열만으로는 H3K4me3보다 예측 정확도가 낮습니다.',
+      noteEn: 'Polycomb-repressed chromatin (H3K27me3) shows closed accessibility and depends more on broader lineage context, lowering sequence-only predictability relative to H3K4me3.',
+    },
+  }
+
+  let stageIdx = 2 // Default ?still=1: Conv Layers
+  let locKey = 'enhancer'
+
+  const pipeEl = document.getElementById('sc-pipe')
+  const metricsEl = document.getElementById('sc-metrics')
+  const barsEl = document.getElementById('mark-bars')
+  const ratioEl = document.getElementById('ratio-badge')
+  const noteEl = document.getElementById('sc-note')
+  const locBtns = Array.from(document.querySelectorAll('#locus-btns button'))
+
+  function render(ctx) {
+    const L = ctx.L
+    const st = STAGES[stageIdx]
+    const loc = LOCI[locKey]
+
+    pipeEl.innerHTML = ''
+    STAGES.forEach((s, i) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'sc-stage' + (i === stageIdx ? ' is-active' : '')
+      b.setAttribute('role', 'tab')
+      b.setAttribute('aria-selected', String(i === stageIdx))
+      b.innerHTML = `<span class="sc-k">${L(s.kKo, s.kEn)}</span><span class="sc-t">${L(s.tKo, s.tEn)}</span><span class="sc-m">${L(s.mKo, s.mEn)}</span>`
+      b.addEventListener('click', () => { stageIdx = i; render(ctx) })
+      pipeEl.appendChild(b)
+    })
+
+    metricsEl.innerHTML = [
+      { l: L('단계 표현 형태', 'Stage representation'), v: st.shape, cls: 'is-teal' },
+      { l: L('핵심 연산', 'Layer operation'), v: L(st.opKo, st.opEn), cls: '' },
+      { l: L('생물학적 대응', 'Biological meaning'), v: L(st.bioKo, st.bioEn), cls: 'is-blue' },
+    ].map((m) =>
+      `<div class="cw-metric"><span class="cw-metric-label">${m.l}</span><span class="cw-metric-value ${m.cls}" style="font-size:13px">${m.v}</span></div>`
+    ).join('')
+
+    locBtns.forEach((b) => {
+      const on = b.dataset.loc === locKey
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    ratioEl.textContent = L(loc.ratioKo, loc.ratioEn)
+    barsEl.innerHTML = MARKS.map((mk) => {
+      const v = loc.vals[mk.key]
+      return `<div class="sc-bar-row">` +
+        `<span style="font-weight:600">${L(mk.ko, mk.en)}</span>` +
+        `<div class="sc-track"><div class="sc-fill" style="width:${Math.round(v * 100)}%;background:${mk.color}"></div></div>` +
+        `<span class="sc-num">${v.toFixed(2)}</span></div>`
+    }).join('')
+
+    noteEl.textContent = `${L(st.noteKo, st.noteEn)} ${L(loc.noteKo, loc.noteEn)}`
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  locBtns.forEach((b) => b.addEventListener('click', () => { locKey = b.dataset.loc; render(cw) }))
+})()
+</script>
+</body>
+</html>

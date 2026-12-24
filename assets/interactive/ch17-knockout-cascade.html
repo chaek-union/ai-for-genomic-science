@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signed Regulatory Network Knockout Cascade</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="부호 있는 조절 네트워크 유전자 녹아웃 연쇄 반응" data-en="Signed Regulatory Network Knockout Cascade">Signed Regulatory Network Knockout Cascade</h3>
+      <p class="cw-subtitle" data-ko="허브 유전자를 선택하거나 점선 원 노드를 클릭해 활성(+)과 억제(−) 간선을 따라 직접 표적, 간접 표적, 보상 피드백이 어떻게 전파되는지 확인하세요." data-en="Select a hub gene or click a dashed node to trace how activating (+) and inhibitory (−) links propagate direct loss, disinhibition, indirect shifts, and feedback.">Select a hub gene or click a dashed node to trace how activating (+) and inhibitory (−) links propagate direct loss, disinhibition, indirect shifts, and feedback.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="부호 그래프 전파" data-en="Signed propagation">Signed propagation</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-control" style="flex:1 1 280px">
+      <span class="cw-label" data-ko="녹아웃 대상 허브 (캔버스 노드 클릭 가능)" data-en="Hub knockout (or click dashed node)">Hub knockout (or click dashed node)</span>
+      <div class="cw-btn-group" id="ko-btns">
+        <button type="button" class="cw-chip" data-ko="야생형" data-en="Wild-type" data-hub="NONE">Wild-type</button>
+        <button type="button" class="cw-chip is-active" data-hub="HIF1A" aria-pressed="true">KO HIF1A</button>
+        <button type="button" class="cw-chip" data-hub="TP53">KO TP53</button>
+        <button type="button" class="cw-chip" data-hub="MTOR">KO mTOR</button>
+        <button type="button" class="cw-chip" data-hub="MYC">KO MYC</button>
+        <button type="button" class="cw-chip" data-hub="AMPK">KO AMPK</button>
+      </div>
+    </div>
+
+    <div class="cw-control cw-control-inline">
+      <span class="cw-label" data-ko="전파 단계" data-en="Wave">Wave</span>
+      <div class="cw-btn-group" id="wave-btns">
+        <button type="button" class="cw-btn" data-wave="1" data-ko="1 직접" data-en="1 Direct">1 Direct</button>
+        <button type="button" class="cw-btn" data-wave="2" data-ko="2 간접" data-en="2 Indirect">2 Indirect</button>
+        <button type="button" class="cw-btn is-active" data-wave="3" aria-pressed="true" data-ko="3 피드백" data-en="3 Feedback">3 Feedback</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="net-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="bar-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-legend" id="net-legend"></div>
+
+  <div class="cw-note" id="net-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  'use strict'
+
+  const NODES = [
+    { id: 'MTOR',   ko: 'mTOR',     en: 'mTOR',       hub: true,  x: 0.48, y: 0.14 },
+    { id: 'MYC',    ko: 'MYC',      en: 'MYC',        hub: true,  x: 0.22, y: 0.24 },
+    { id: 'CYCB',   ko: 'Cyclin B', en: 'Cyclin B',   hub: false, x: 0.36, y: 0.32 },
+    { id: 'TP53',   ko: 'TP53',     en: 'TP53',       hub: true,  x: 0.80, y: 0.22 },
+    { id: 'CDKN1A', ko: 'p21',      en: 'p21',        hub: false, x: 0.62, y: 0.36 },
+    { id: 'MDM2',   ko: 'MDM2',     en: 'MDM2',       hub: false, x: 0.92, y: 0.38 },
+    { id: 'HIF1A',  ko: 'HIF1A',    en: 'HIF1A',      hub: true,  x: 0.48, y: 0.46 },
+    { id: 'GLYC',   ko: '해당과정', en: 'Glycolysis', hub: false, x: 0.18, y: 0.56 },
+    { id: 'LDHA',   ko: 'LDHA',     en: 'LDHA',       hub: false, x: 0.09, y: 0.78 },
+    { id: 'LACT',   ko: '젖산',     en: 'Lactate',    hub: false, x: 0.26, y: 0.86 },
+    { id: 'AMPK',   ko: 'AMPK',     en: 'AMPK',       hub: true,  x: 0.38, y: 0.68 },
+    { id: 'ATP',    ko: 'ATP',      en: 'ATP',        hub: false, x: 0.56, y: 0.74 },
+    { id: 'VEGF',   ko: 'VEGF',     en: 'VEGF',       hub: false, x: 0.48, y: 0.88 },
+    { id: 'TCA',    ko: 'TCA 회로', en: 'TCA cycle',  hub: false, x: 0.78, y: 0.60 },
+    { id: 'ROS',    ko: '활성산소', en: 'ROS',        hub: false, x: 0.90, y: 0.78 },
+  ]
+
+  // Signed directed regulatory and metabolic edges: +1 activates, -1 inhibits
+  const EDGES = [
+    { f: 'MTOR',   t: 'MYC',    s: +1 },
+    { f: 'MTOR',   t: 'CYCB',   s: +1 },
+    { f: 'MYC',    t: 'GLYC',   s: +1 },
+    { f: 'MYC',    t: 'CYCB',   s: +1 },
+    { f: 'TP53',   t: 'CDKN1A', s: +1 },
+    { f: 'TP53',   t: 'MDM2',   s: +1 },
+    { f: 'TP53',   t: 'MYC',    s: -1 },
+    { f: 'MDM2',   t: 'TP53',   s: -1 },
+    { f: 'CDKN1A', t: 'CYCB',   s: -1 },
+    { f: 'HIF1A',  t: 'GLYC',   s: +1 },
+    { f: 'HIF1A',  t: 'LDHA',   s: +1 },
+    { f: 'HIF1A',  t: 'VEGF',   s: +1 },
+    { f: 'HIF1A',  t: 'TCA',    s: -1 },
+    { f: 'GLYC',   t: 'ATP',    s: +1 },
+    { f: 'GLYC',   t: 'LACT',   s: +1 },
+    { f: 'LDHA',   t: 'LACT',   s: +1 },
+    { f: 'TCA',    t: 'ATP',    s: +1 },
+    { f: 'TCA',    t: 'ROS',    s: +1 },
+    { f: 'ATP',    t: 'AMPK',   s: -1 },
+    { f: 'AMPK',   t: 'MTOR',   s: -1 },
+    { f: 'AMPK',   t: 'GLYC',   s: +1 },
+    { f: 'ROS',    t: 'TP53',   s: +1 },
+  ]
+
+  // Scientifically signed wave outcomes (% activity relative to 100% baseline)
+  const SCENARIOS = {
+    NONE: {
+      w1: {}, w2: {}, w3: {},
+      note_ko: '야생형 정상 상태에서는 모든 조절 허브와 대사 노드가 기준선(100%)을 유지합니다. 허브 버튼을 누르거나 점선 원 노드를 클릭해 유전자 녹아웃의 부호 전파를 관찰하세요.',
+      note_en: 'In the wild-type steady state, all regulatory hubs and metabolic nodes sit at 100% baseline. Choose a hub button or click any dashed node to observe signed knockout propagation.',
+    },
+    HIF1A: {
+      w1: { HIF1A: 0, GLYC: 45, LDHA: 35, VEGF: 30, TCA: 148 },
+      w2: { LACT: 32, ROS: 138, ATP: 118 },
+      w3: { TP53: 122, AMPK: 84 },
+      note_ko: 'HIF1A 녹아웃: 직접 활성 표적인 해당과정(45%), LDHA(35%), VEGF(30%)는 감소하지만, HIF1A가 PDK1을 통해 억제하던 TCA 회로(148%)는 탈억제되어 반등합니다. 이어 젖산은 줄고 산화적 인산화 유래 ROS(138%)와 ATP가 올라가며 TP53 스트레스 피드백(122%)이 유도됩니다.',
+      note_en: 'HIF1A KO: direct activated targets Glycolysis (45%), LDHA (35%), and VEGF (30%) drop, whereas TCA cycle (148%) rebounds because removing HIF1A lifts PDK1-mediated inhibition. Consequently lactate falls, respiratory ROS (138%) and ATP rise, and ROS triggers TP53 feedback (122%).',
+    },
+    TP53: {
+      w1: { TP53: 0, CDKN1A: 28, MDM2: 32, MYC: 142 },
+      w2: { CYCB: 154, GLYC: 126 },
+      w3: { LACT: 122, ROS: 118 },
+      note_ko: 'TP53 녹아웃: 직접 전사 표적인 p21(28%)과 MDM2(32%)가 급감하는 반면, TP53이 억제하던 MYC(142%)가 탈억제됩니다. 이어 p21 손실과 MYC 상승이 겹쳐 Cyclin B(154%)와 해당과정(126%)이 증가하며 세포주기가 가속됩니다.',
+      note_en: 'TP53 KO: direct targets p21 (28%) and MDM2 (32%) collapse while repressed MYC (142%) is disinhibited. Loss of p21 inhibition combined with higher MYC elevates Cyclin B (154%) and glycolysis (126%), accelerating cell-cycle entry.',
+    },
+    MTOR: {
+      w1: { MTOR: 0, MYC: 44, CYCB: 48 },
+      w2: { GLYC: 58, LACT: 62, ATP: 82 },
+      w3: { AMPK: 138, CDKN1A: 124 },
+      note_ko: 'mTOR 녹아웃: 동화 성장 신호가 끊기며 직접 표적 MYC(44%)와 Cyclin B(48%)가 하락합니다. 간접적으로 해당과정과 ATP가 낮아지면 에너지 센서 AMPK(138%)와 p21(124%)이 보상적으로 활성화됩니다.',
+      note_en: 'mTOR KO: cutting growth signaling lowers direct targets MYC (44%) and Cyclin B (48%). As glycolysis and ATP decline indirectly, energy-sensor AMPK (138%) and p21 (124%) activate compensatorily.',
+    },
+    MYC: {
+      w1: { MYC: 0, GLYC: 48, CYCB: 42 },
+      w2: { LACT: 50, ATP: 78 },
+      w3: { AMPK: 132, CDKN1A: 130, MTOR: 76 },
+      note_ko: 'MYC 녹아웃: 직접 표적인 해당과정(48%)과 Cyclin B(42%)가 억제되고 젖산 및 ATP 공급이 줄어듭니다. 에너지 저하로 AMPK(132%)가 켜져 mTOR(76%)을 추가 억제하고 p21(130%)이 증식 정지를 강화합니다.',
+      note_en: 'MYC KO: direct targets Glycolysis (48%) and Cyclin B (42%) fall, lowering lactate and ATP. Reduced ATP triggers AMPK (132%), which dampens mTOR (76%) while p21 (130%) reinforces growth arrest.',
+    },
+    AMPK: {
+      w1: { AMPK: 0, MTOR: 152, GLYC: 68 },
+      w2: { MYC: 136, CYCB: 140, ATP: 76 },
+      w3: { ROS: 124, TP53: 120 },
+      note_ko: 'AMPK 녹아웃: 에너지 브레이크가 사라져 AMPK가 억제하던 mTOR(152%)가 강하게 탈억제됩니다. 결과적으로 MYC(136%)와 Cyclin B(140%)가 상승해 동화 소모가 커지고 ATP가 고갈되며(76%) 대사 스트레스 피드백(ROS, TP53)이 유발됩니다.',
+      note_en: 'AMPK KO: losing the cellular energy brake strongly disinhibits mTOR (152%), lifting downstream MYC (136%) and Cyclin B (140%). Unchecked anabolic demand drains ATP (76%) and elevates ROS/TP53 stress signaling.',
+    },
+  }
+
+  let hub = 'HIF1A'
+  let wave = 3
+
+  const koBtns = document.querySelectorAll('#ko-btns [data-hub]')
+  const waveBtns = document.querySelectorAll('#wave-btns [data-wave]')
+  const netCanvas = document.getElementById('net-canvas')
+  const barCanvas = document.getElementById('bar-canvas')
+  const legendEl = document.getElementById('net-legend')
+  const noteEl = document.getElementById('net-note')
+
+  function computeLevels() {
+    const levels = {}
+    NODES.forEach((n) => { levels[n.id] = 100 })
+    const sc = SCENARIOS[hub]
+    if (!sc) return levels
+    if (wave >= 1) Object.assign(levels, sc.w1)
+    if (wave >= 2) Object.assign(levels, sc.w2)
+    if (wave >= 3) Object.assign(levels, sc.w3)
+    return levels
+  }
+
+  function colorForLevel(id, val) {
+    if (val === 0) return ChaekWidget.COLORS.coral
+    if (val < 95) return ChaekWidget.COLORS.amber
+    if (val > 105) return ChaekWidget.COLORS.green
+    return ChaekWidget.COLORS.blue
+  }
+
+  let lastLayout = { width: 680, height: 270 }
+
+  function render(ctx) {
+    const L = ctx.L
+    const levels = computeLevels()
+
+    // 1. Signed network graph canvas
+    const H = ctx.narrow ? 260 : 300
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(netCanvas, 0, H)
+    lastLayout = { width, height }
+    pen.clearRect(0, 0, width, height)
+
+    const nodeR = ctx.narrow ? 18 : 24
+    const posOf = (n) => [30 + n.x * (width - 60), 28 + n.y * (height - 56)]
+
+    // Draw signed edges
+    EDGES.forEach((e) => {
+      const nf = NODES.find((n) => n.id === e.f)
+      const nt = NODES.find((n) => n.id === e.t)
+      const [x1, y1] = posOf(nf)
+      const [x2, y2] = posOf(nt)
+      const active = levels[e.f] !== 100 || levels[e.t] !== 100
+      const ang = Math.atan2(y2 - y1, x2 - x1)
+      const sx = x1 + Math.cos(ang) * (nodeR + 3)
+      const sy = y1 + Math.sin(ang) * (nodeR + 3)
+      const ex = x2 - Math.cos(ang) * (nodeR + 5)
+      const ey = y2 - Math.sin(ang) * (nodeR + 5)
+
+      pen.strokeStyle = active
+        ? (e.s > 0 ? ChaekWidget.COLORS.green : ChaekWidget.COLORS.coral)
+        : '#cfdada'
+      pen.lineWidth = active ? 1.9 : 1.1
+      pen.beginPath()
+      pen.moveTo(sx, sy)
+      pen.lineTo(ex, ey)
+      pen.stroke()
+
+      if (e.s > 0) {
+        // Activation arrowhead
+        pen.fillStyle = pen.strokeStyle
+        pen.beginPath()
+        pen.moveTo(ex, ey)
+        pen.lineTo(ex - 7 * Math.cos(ang - 0.42), ey - 7 * Math.sin(ang - 0.42))
+        pen.lineTo(ex - 7 * Math.cos(ang + 0.42), ey - 7 * Math.sin(ang + 0.42))
+        pen.closePath()
+        pen.fill()
+      } else {
+        // Inhibition T-bar
+        const perp = ang + Math.PI / 2
+        pen.beginPath()
+        pen.moveTo(ex - 5 * Math.cos(perp), ey - 5 * Math.sin(perp))
+        pen.lineTo(ex + 5 * Math.cos(perp), ey + 5 * Math.sin(perp))
+        pen.stroke()
+      }
+    })
+
+    // Draw nodes
+    NODES.forEach((n) => {
+      const [x, y] = posOf(n)
+      const val = levels[n.id]
+      const col = colorForLevel(n.id, val)
+
+      if (n.hub) {
+        pen.save()
+        pen.beginPath()
+        pen.arc(x, y, nodeR + 4, 0, Math.PI * 2)
+        pen.strokeStyle = n.id === hub ? ChaekWidget.COLORS.coral : ChaekWidget.COLORS.borderStrong
+        pen.setLineDash([3, 2.5])
+        pen.lineWidth = n.id === hub ? 1.6 : 1
+        pen.stroke()
+        pen.restore()
+      }
+
+      pen.beginPath()
+      pen.arc(x, y, nodeR, 0, Math.PI * 2)
+      pen.fillStyle = val === 0 ? '#fce9e5' : val > 105 ? '#e4f3f0' : val < 95 ? '#fcf3e0' : '#edf4f7'
+      pen.fill()
+      pen.strokeStyle = col
+      pen.lineWidth = val === 100 ? 1.4 : 2.2
+      pen.stroke()
+
+      const lbl = L(n.ko, n.en)
+      const baseFont = ctx.narrow ? (lbl.length > 7 ? 7.5 : 8.5) : (lbl.length > 7 ? 8.8 : 10)
+      pen.fillStyle = ChaekWidget.COLORS.ink
+      pen.font = `700 ${baseFont}px -apple-system, BlinkMacSystemFont, sans-serif`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      pen.fillText(lbl, x, val === 100 ? y : y - 5)
+
+      if (val !== 100) {
+        pen.fillStyle = col
+        pen.font = `700 ${ctx.narrow ? 7.8 : 9}px ui-monospace, SFMono-Regular, monospace`
+        pen.fillText(val === 0 ? 'KO' : `${val}%`, x, y + 7.5)
+      }
+    })
+
+    netCanvas.setAttribute('aria-label', L(
+      `${hub === 'NONE' ? '야생형' : hub + ' 녹아웃'} 상태의 부호 있는 조절 네트워크`,
+      `Signed regulatory network under ${hub === 'NONE' ? 'wild-type' : hub + ' knockout'} condition`
+    ))
+
+    // 2. Diverging bar chart around 100% baseline
+    const bH = ctx.narrow ? 166 : 178
+    const { ctx: bpen, width: bw, height: bh } = ChaekWidget.hiDpiCanvas(barCanvas, 0, bH)
+    bpen.clearRect(0, 0, bw, bh)
+
+    bpen.fillStyle = ChaekWidget.COLORS.ink
+    bpen.font = '700 11px -apple-system, BlinkMacSystemFont, sans-serif'
+    bpen.textAlign = 'left'
+    bpen.textBaseline = 'top'
+    bpen.fillText(L('노드 활성도 (야생형 기준선 = 100%)', 'Node activity (% of wild-type baseline = 100%)'), 4, 2)
+
+    const pad = { l: 36, r: 10, t: 22, b: 58 }
+    const pw = bw - pad.l - pad.r
+    const ph = bh - pad.t - pad.b
+    const maxY = 170
+    const yOf = (v) => pad.t + ph - (ChaekWidget.clamp(v, 0, maxY) / maxY) * ph
+
+    // 100% baseline dashed line
+    const y100 = yOf(100)
+    bpen.save()
+    bpen.strokeStyle = ChaekWidget.COLORS.borderStrong
+    bpen.setLineDash([4, 3])
+    bpen.lineWidth = 1.2
+    bpen.beginPath()
+    bpen.moveTo(pad.l, y100)
+    bpen.lineTo(pad.l + pw, y100)
+    bpen.stroke()
+    bpen.restore()
+
+    // Y ticks
+    bpen.fillStyle = ChaekWidget.COLORS.muted
+    bpen.font = '500 9px ui-monospace, SFMono-Regular, monospace'
+    bpen.textAlign = 'right'
+    bpen.textBaseline = 'middle'
+    ;[0, 50, 100, 150].forEach((v) => {
+      bpen.fillText(`${v}%`, pad.l - 5, yOf(v))
+    })
+
+    const colW = pw / NODES.length
+    NODES.forEach((n, idx) => {
+      const val = levels[n.id]
+      const x = pad.l + idx * colW + colW * 0.16
+      const w = Math.max(4, colW * 0.68)
+      const y = yOf(val)
+      bpen.fillStyle = colorForLevel(n.id, val)
+      bpen.globalAlpha = val === 100 ? 0.35 : 0.9
+      bpen.fillRect(x, y, w, Math.max(2, pad.t + ph - y))
+      bpen.globalAlpha = 1
+
+      bpen.save()
+      bpen.translate(x + w / 2, pad.t + ph + 5)
+      bpen.rotate(-Math.PI / 3)
+      bpen.fillStyle = val === 100 ? ChaekWidget.COLORS.muted : ChaekWidget.COLORS.ink
+      bpen.font = `${val === 100 ? 500 : 700} ${ctx.narrow ? 8 : 9.5}px -apple-system, BlinkMacSystemFont, sans-serif`
+      bpen.textAlign = 'right'
+      bpen.textBaseline = 'middle'
+      bpen.fillText(L(n.ko, n.en), 0, 0)
+      bpen.restore()
+    })
+
+    bpen.strokeStyle = ChaekWidget.COLORS.border
+    bpen.strokeRect(pad.l, pad.t, pw, ph)
+    barCanvas.setAttribute('aria-label', L('노드별 활성도 막대그래프', 'Node activity bar chart relative to 100% baseline'))
+
+    // Legend
+    const leg = [
+      { col: ChaekWidget.COLORS.coral, lbl: L('녹아웃 (0%) 또는 억제 간선(−)', 'Knockout (0%) / inhibition (−)') },
+      { col: ChaekWidget.COLORS.amber, lbl: L('감소 (<100%)', 'Decreased (<100%)') },
+      { col: ChaekWidget.COLORS.green, lbl: L('탈억제 또는 보상 상승 (>100%) / 활성(+)', 'Disinhibited or rebound (>100%) / activation (+)') },
+      { col: ChaekWidget.COLORS.blue,  lbl: L('기준선 유지 (100%)', 'Baseline (100%)') },
+    ]
+    legendEl.innerHTML = leg.map((it) =>
+      `<span class="cw-legend-item"><span class="cw-swatch" style="background:${it.col}"></span>${it.lbl}</span>`
+    ).join('')
+
+    noteEl.textContent = L(SCENARIOS[hub].note_ko, SCENARIOS[hub].note_en)
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  function selectHub(next) {
+    hub = next
+    koBtns.forEach((b) => {
+      const active = b.dataset.hub === hub
+      b.classList.toggle('is-active', active)
+      b.setAttribute('aria-pressed', String(active))
+    })
+    render(cw)
+  }
+
+  koBtns.forEach((btn) => btn.addEventListener('click', () => selectHub(btn.dataset.hub)))
+
+  waveBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      wave = Number(btn.dataset.wave)
+      waveBtns.forEach((b) => {
+        const active = Number(b.dataset.wave) === wave
+        b.classList.toggle('is-active', active)
+        b.setAttribute('aria-pressed', String(active))
+      })
+      render(cw)
+    })
+  })
+
+  // Direct canvas click on dashed hub nodes
+  function hitHub(evt) {
+    const rect = netCanvas.getBoundingClientRect()
+    const mx = evt.clientX - rect.left
+    const my = evt.clientY - rect.top
+    const w = lastLayout.width, h = lastLayout.height
+    for (const n of NODES) {
+      if (!n.hub) continue
+      const nx = 30 + n.x * (w - 60)
+      const ny = 28 + n.y * (h - 56)
+      if (Math.hypot(mx - nx, my - ny) <= 28) return n
+    }
+    return null
+  }
+
+  netCanvas.addEventListener('mousemove', (evt) => {
+    netCanvas.style.cursor = hitHub(evt) ? 'pointer' : 'default'
+  })
+  netCanvas.addEventListener('click', (evt) => {
+    const hit = hitHub(evt)
+    if (hit) selectHub(hub === hit.id ? 'NONE' : hit.id)
+  })
+})()
+</script>
+</body>
+</html>

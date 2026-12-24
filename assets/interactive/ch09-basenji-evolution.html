@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basenji (2018) vs Basenji2 (2020) Dilated CNN Evolution</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .bj-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .bj-col {
+    background: var(--cw-panel);
+    border: 1.5px solid var(--cw-border);
+    border-radius: var(--cw-radius-sm);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bj-col.is-hi {
+    border-color: var(--cw-primary);
+    background: #ffffff;
+  }
+  .bj-col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .bj-col-title { font-size: 13px; font-weight: 700; color: var(--cw-ink); }
+  .bj-col-yr { font-family: var(--cw-mono); font-size: 11px; font-weight: 700; color: var(--cw-primary); }
+  .bj-step {
+    font-size: 11.5px;
+    padding: 5px 7px;
+    border-radius: 5px;
+    background: var(--cw-bg);
+    border: 1px solid var(--cw-border);
+    line-height: 1.35;
+  }
+  .bj-col.is-hi .bj-step { background: var(--cw-panel); }
+  .bj-step strong { color: var(--cw-primary); }
+  @media (max-width: 560px) {
+    .bj-compare { grid-template-columns: 1fr; }
+  }
+  html.cw-narrow .bj-compare { grid-template-columns: 1fr; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title"
+          data-ko="Basenji (2018) 대 Basenji2 (2020) 팽창 CNN 아키텍처 비교"
+          data-en="Basenji (2018) vs Basenji2 (2020) Dilated CNN Stack">Basenji (2018) vs Basenji2 (2020) Dilated CNN Stack</h3>
+      <p class="cw-subtitle"
+         data-ko="팽창 층 깊이를 조절하며 131,072 bp 창에서 수용 영역이 ~32–40 kb로 확장되는 과정과 Basenji2의 중앙 자르기 및 교차 종 헤드를 비교하세요."
+         data-en="Slide through dilated layers across the 131,072-bp locus to compare receptive-field growth, center cropping (896 vs 1,024 bins), and species heads."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="131,072 bp, 128 bp 빈" data-en="131,072 bp · 128-bp bins">131,072 bp · 128-bp bins</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-control">
+      <span class="cw-label" data-ko="강조 모델 선택" data-en="Highlight Model">Highlight Model</span>
+      <div class="cw-btn-group" id="bj-mode">
+        <button type="button" class="cw-chip" data-m="b1">Basenji (2018)</button>
+        <button type="button" class="cw-chip is-active" data-m="b2">Basenji2 (2020)</button>
+        <button type="button" class="cw-chip" data-m="both" data-ko="나란히 비교" data-en="Compare Both">Compare Both</button>
+      </div>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" id="sl-label">Dilated block depth</span>
+        <span class="cw-value" id="sl-val">11 / 11</span>
+      </span>
+      <input type="range" id="bj-depth" min="1" max="11" step="1" value="11">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="bj-canvas" role="img"></canvas>
+  </div>
+
+  <div class="bj-compare" id="bj-compare"></div>
+
+  <div class="cw-note" id="bj-note"></div>
+  <div class="cw-footer"
+       data-ko="출처: Kelley et al. (2018, Genome Research); Kelley (2020, PLOS Computational Biology). 인간 유전체(3.1 Gb / ~20,000 유전자)에서 131 kb 창은 평균 단백질 암호화 유전자 약 1개를 포함합니다."
+       data-en="Specs: Kelley et al. (2018, Genome Research); Kelley (2020, PLOS Computational Biology). A 131-kb window contains roughly one human protein-coding gene on average."></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  let mode = 'b2'
+  let depth = 11
+
+  const modeBtns = Array.from(document.querySelectorAll('#bj-mode button'))
+  const slider = document.getElementById('bj-depth')
+  const slLabel = document.getElementById('sl-label')
+  const slVal = document.getElementById('sl-val')
+  const canvas = document.getElementById('bj-canvas')
+  const compareEl = document.getElementById('bj-compare')
+  const noteEl = document.getElementById('bj-note')
+
+  // Compute receptive field in bp at 128-bp bin grid after d dilated layers
+  function rfBasenji1(d) {
+    // 7 densely connected dilated layers (width 3, dilation 1, 2, 4, 8, 16, 32, 64 -> ~32 kb)
+    const layers = Math.min(7, d)
+    let binSpan = 1
+    for (let i = 0; i < layers; i++) {
+      const dil = Math.pow(2, i)
+      binSpan += 2 * dil // width 3 adds 2*dilation bins per layer
+    }
+    return binSpan * 128 // at d=7: (1 + 2*127)*128 = 255*128 = 32,640 bp (~32.6 kb)
+  }
+
+  function rfBasenji2(d) {
+    // 11 dilated residual blocks (width 3, dilation ×1.5 per block; effective RF ~32–40 kb)
+    const layers = Math.min(11, d)
+    let binSpan = 1
+    let dil = 1
+    for (let i = 0; i < layers; i++) {
+      binSpan += 2 * Math.floor(dil)
+      dil *= 1.5
+    }
+    return binSpan * 128 // at d=11: ~39.3 kb (matches ~32-40 kb effective receptive field)
+  }
+
+  function drawCanvas(ctx) {
+    const C = ChaekWidget.COLORS
+    const L = ctx.L
+    const narrow = ctx.narrow
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, narrow ? 165 : 150)
+    pen.clearRect(0, 0, width, height)
+
+    const pad = narrow ? 10 : 18
+    const innerW = width - pad * 2
+    const cx = pad + innerW / 2
+    const totalBp = 131072
+    const pxPerBp = innerW / totalBp
+
+    // Row 1: Full 131,072 bp input + 896-bin center crop for Basenji2
+    const barY = 24
+    const barH = 24
+    pen.fillStyle = C.ink
+    pen.font = `700 ${narrow ? 10 : 11}px -apple-system, sans-serif`
+    pen.textAlign = 'left'
+    pen.textBaseline = 'top'
+    pen.fillText(
+      narrow
+        ? L('131 kb 창 (1,024빈) 및 유효 수용 영역', '131-kb window (1,024 bins) & effective RF')
+        : L('131,072 bp 유전체 창 (1,024 × 128 bp 빈) 및 유효 수용 영역', '131,072-bp input window (1,024 × 128-bp bins) & effective receptive field'),
+      pad,
+      5
+    )
+
+    // Full window bar
+    pen.fillStyle = '#e9eeee'
+    pen.strokeStyle = C.borderStrong
+    pen.lineWidth = 1.2
+    pen.fillRect(pad, barY, innerW, barH)
+    pen.strokeRect(pad, barY, innerW, barH)
+
+    // Basenji2 center 896 bins (114,688 bp; 64 bins = 8,192 bp cropped on each edge)
+    const cropPx = 8192 * pxPerBp
+    if (mode === 'b2' || mode === 'both') {
+      pen.fillStyle = 'rgba(214,106,84,0.22)'
+      pen.fillRect(pad, barY, cropPx, barH)
+      pen.fillRect(pad + innerW - cropPx, barY, cropPx, barH)
+      pen.fillStyle = 'rgba(45,106,106,0.14)'
+      pen.fillRect(pad + cropPx, barY, innerW - 2 * cropPx, barH)
+      pen.strokeStyle = C.primary
+      pen.strokeRect(pad + cropPx, barY, innerW - 2 * cropPx, barH)
+    }
+
+    pen.font = `600 ${narrow ? 9 : 10}px ui-monospace, monospace`
+    pen.textAlign = 'center'
+    pen.textBaseline = 'middle'
+    pen.fillStyle = C.ink
+    pen.fillText(
+      mode === 'b1'
+        ? (narrow ? L('전체 1,024빈 (131 kb)', 'All 1,024 bins (131 kb)') : L('전체 1,024 빈 출력 (131,072 bp)', 'All 1,024 bins output (131,072 bp)'))
+        : (narrow ? L('중앙 896빈 (114.7 kb)', '896 center bins (114.7 kb)') : L('Basenji2 중앙 896 빈 출력 (114,688 bp; 양끝 64빈 제거)', 'Basenji2 central 896 bins (114,688 bp; 64 edge bins cropped/side)')),
+      cx,
+      barY + barH / 2
+    )
+
+    // Row 2: Receptive field bands for Basenji1 and Basenji2
+    const rf1 = rfBasenji1(depth)
+    const rf2 = rfBasenji2(depth)
+    const y1 = barY + barH + 22
+    const y2 = y1 + 36
+
+    const drawRF = (y, bp, color, label, active) => {
+      const w = Math.max(8, Math.min(innerW, bp * pxPerBp))
+      pen.fillStyle = active ? `${color}30` : `${color}14`
+      pen.strokeStyle = color
+      pen.lineWidth = active ? 2 : 1
+      pen.beginPath()
+      pen.roundRect(cx - w / 2, y, w, 20, 4)
+      pen.fill()
+      pen.stroke()
+
+      // Center TSS dot
+      pen.fillStyle = C.ink
+      pen.beginPath()
+      pen.arc(cx, y + 10, 3, 0, Math.PI * 2)
+      pen.fill()
+
+      pen.fillStyle = active ? color : C.muted
+      pen.font = `700 ${narrow ? 9.5 : 10.5}px ui-monospace, monospace`
+      pen.textAlign = 'left'
+      pen.textBaseline = 'bottom'
+      pen.fillText(`${label}: ~${(bp / 1000).toFixed(1)} kb`, pad, y - 3)
+    }
+
+    drawRF(y1, rf1, C.blue, L(`Basenji (층 ${Math.min(7, depth)}/7)`, `Basenji (layer ${Math.min(7, depth)}/7)`), mode !== 'b2')
+    drawRF(y2, rf2, C.primary, L(`Basenji2 (블록 ${depth}/11)`, `Basenji2 (block ${depth}/11)`), mode !== 'b1')
+
+    // Footer distance reference
+    pen.fillStyle = C.muted
+    pen.font = `600 ${narrow ? 9 : 10}px -apple-system, sans-serif`
+    pen.textAlign = 'center'
+    pen.textBaseline = 'bottom'
+    pen.fillText(
+      narrow
+        ? L('~32–40 kb 밖 원거리 인핸서 → 10장 트랜스포머 (197 kb)', 'Beyond ~32–40 kb → Ch. 10 Transformers (197 kb)')
+        : L('유효 수용 영역(~32–40 kb) 바깥의 원거리 인핸서는 10장 트랜스포머(Enformer 197 kb)가 해결합니다.',
+            'Enhancers beyond this ~32–40 kb dilated reach motivate Chapter 10 transformers (Enformer 197 kb).'),
+      cx,
+      height - 3
+    )
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const maxD = mode === 'b1' ? 7 : 11
+    slider.max = String(maxD)
+    if (depth > maxD) depth = maxD
+    slider.value = String(depth)
+
+    slLabel.textContent = mode === 'b1'
+      ? L('Basenji 팽창 합성곱 층', 'Basenji dilated conv layer')
+      : L('Basenji2 팽창 잔차 블록', 'Basenji2 dilated residual block')
+    slVal.textContent = `${depth} / ${maxD}`
+
+    modeBtns.forEach((b) => {
+      const on = b.dataset.m === mode
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    drawCanvas(ctx)
+
+    const b1Steps = [
+      L('<strong>입력</strong>: 131,072 bp 인간 DNA 서열', '<strong>Input</strong>: 131,072 bp human DNA'),
+      L('<strong>합성곱 스템</strong>: 표준 4블록 (풀링 스트라이드 2, 4, 4, 4 → 128× 축소)', '<strong>Conv stem</strong>: 4 blocks (pool strides 2, 4, 4, 4 → 128×)'),
+      L('<strong>팽창 스택</strong>: 7층 밀집 연결 팽창 합성곱 (~32 kb 수용 영역)', '<strong>Dilated stack</strong>: 7 densely connected dilated layers (~32 kb RF)'),
+      L('<strong>출력 헤드</strong>: 폭-1 푸아송 회귀 → 4,229 인간 트랙 × 1,024 빈', '<strong>Head</strong>: width-1 Poisson → 4,229 human tracks × 1,024 bins'),
+    ]
+    const b2Steps = [
+      L('<strong>입력</strong>: 131,072 bp 인간 또는 마우스 DNA 서열', '<strong>Input</strong>: 131,072 bp human or mouse DNA'),
+      L('<strong>합성곱 스템</strong>: 7블록 (L1 폭 15, L2–L7 폭 5; BN, GELU, 풀링 2)', '<strong>Conv stem</strong>: 7 blocks (w=15 L1, w=5 L2–L7; BN, GELU, pool 2)'),
+      L('<strong>팽창 스택</strong>: 11개 팽창 잔차 블록 (폭 3, 블록마다 팽창 ×1.5, 잔차 합산)', '<strong>Dilated stack</strong>: 11 dilated residual blocks (w=3, dilation ×1.5/block)'),
+      L('<strong>중앙 자르기 + 종별 헤드</strong>: 중앙 896빈 (114.7 kb) → 인간 5,313 | 마우스 1,643', '<strong>Crop + heads</strong>: 896 center bins (114.7 kb) → 5,313 human | 1,643 mouse'),
+    ]
+
+    compareEl.innerHTML =
+      `<div class="bj-col${mode !== 'b2' ? ' is-hi' : ''}"><div class="bj-col-head"><span class="bj-col-title">Original Basenji</span><span class="bj-col-yr">2018</span></div>` +
+      b1Steps.map((s) => `<div class="bj-step">${s}</div>`).join('') + `</div>` +
+      `<div class="bj-col${mode !== 'b1' ? ' is-hi' : ''}"><div class="bj-col-head"><span class="bj-col-title">Basenji2 (Cross-Species)</span><span class="bj-col-yr">2020</span></div>` +
+      b2Steps.map((s) => `<div class="bj-step">${s}</div>`).join('') + `</div>`
+
+    noteEl.textContent = mode === 'b1'
+      ? L('원래 Basenji(2018)는 인간 4,229개 트랙(DNase, 히스톤 ChIP, 5′ 캡 CAGE 973개)을 128 bp 해상도의 정량 푸아송 회귀로 예측해 전체 유전자 CAGE 상관관계 r = 0.85를 달성했습니다.',
+          'Original Basenji (2018) trained on 4,229 human tracks (including 973 FANTOM5 CAGE tracks) via Poisson regression across 1,024 128-bp bins, reaching mean gene CAGE r = 0.85.')
+      : L('Basenji2(2020)는 경계 효과를 줄이기 위해 중앙 896개 빈(114,688 bp)으로 자르고, 인간(5,313)과 마우스(1,643) 유전체를 공동 학습해 추가 인간 실험 없이 eQTL 일반화 성능을 높였습니다.',
+          'Basenji2 (2020) crops edge artifacts to 896 central bins (114,688 bp) and trains jointly on human (5,313) and mouse (1,643) tracks, doubling regulatory sequence diversity.')
+
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  modeBtns.forEach((b) => b.addEventListener('click', () => { mode = b.dataset.m; render(cw) }))
+  slider.addEventListener('input', () => { depth = Number(slider.value); render(cw) })
+})()
+</script>
+</body>
+</html>

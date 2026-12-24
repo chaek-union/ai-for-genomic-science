@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTCF Motif Attention Shift Under Single-Base Variants</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.cw-base.is-ctcf { box-shadow: 0 0 0 2px var(--cw-amber); }
+.cw-base.is-mut {
+  outline: 2px solid var(--cw-ink);
+  outline-offset: 1px;
+  transform: translateY(-2px);
+}
+.attn-canvas { cursor: crosshair; }
+.hover-bar { font-family: var(--cw-mono); font-size: 11.5px; color: var(--cw-muted); min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="CTCF 모티프 변이에 따른 어텐션 가중치 변화" data-en="How a Variant Shifts Self-Attention Over a CTCF Motif">How a Variant Shifts Self-Attention Over a CTCF Motif</h3>
+      <p class="cw-subtitle" data-ko="20 bp 서열에서 염기를 클릭해 변이(A↔T, C↔G)를 도입하세요. 노란 테두리의 CTCF 핵심 모티프(위치 5–12, CCGCGAGG) 변이가 어텐션 집중을 흩뜨리는지 비교합니다." data-en="Click any base in the 20-bp window to introduce a mutation (A↔T, C↔G) and compare how mutations inside versus outside the CTCF core motif (positions 5–12) shift attention weights."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="예시 히트맵" data-en="Illustrative heatmap">Illustrative heatmap</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" role="group" aria-label="Mutation presets">
+      <button type="button" class="cw-btn is-active" id="pre-ref" data-ko="참조 서열" data-en="Reference">Reference</button>
+      <button type="button" class="cw-btn" id="pre-core" data-ko="CTCF 핵심 변이 (위치 8)" data-en="Mutate CTCF core (pos 8)">Mutate CTCF core (pos 8)</button>
+      <button type="button" class="cw-btn" id="pre-flank" data-ko="비필수 주변 변이 (위치 2)" data-en="Mutate flanking (pos 2)">Mutate flanking (pos 2)</button>
+    </div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="cw-seq" id="seq-row" role="group" aria-label="20-bp DNA sequence"></div>
+    <div class="hover-bar" id="hover-bar" style="margin-top:6px"></div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="attn-canvas" class="attn-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="모티프 내 평균 어텐션" data-en="Mean intra-motif attention">Mean intra-motif attention</span>
+      <span class="cw-metric-value is-teal" id="m-intra">0.53</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="CTCF 핵심 변이 수" data-en="CTCF core mutations">CTCF core mutations</span>
+      <span class="cw-metric-value" id="m-core">0</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="주변 변이 수" data-en="Flanking mutations">Flanking mutations</span>
+      <span class="cw-metric-value" id="m-flank">0</span>
+    </div>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+  <div class="cw-footer" data-ko="참고: Ji et al. (2021) DNABERT CTCF 어텐션 시각화 기반 예시입니다. 어텐션 가중치는 가설 생성용 진단 도구이며 물리적 결합의 인과 증명이 아닙니다(Pruthi et al. 2020)." data-en="Illustrative model grounded in Ji et al. (2021) DNABERT CTCF attention visualizations. Attention weights are hypothesis-generating diagnostics rather than causal proof of physical binding (Pruthi et al. 2020)."></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const REF = 'ATCGCCGCGAGGCAGTTCAG'.split('')
+  const CTCF = [4, 5, 6, 7, 8, 9, 10, 11] // 0-indexed -> 1-indexed positions 5-12
+  const COMP = { A: 'T', T: 'A', C: 'G', G: 'C' }
+
+  let mutated = new Set()
+  let hoverCell = null
+  let gridRect = { x: 0, y: 0, cell: 1 }
+
+  const seqRow = document.getElementById('seq-row')
+  const hoverBar = document.getElementById('hover-bar')
+  const canvas = document.getElementById('attn-canvas')
+  const mIntra = document.getElementById('m-intra')
+  const mCore = document.getElementById('m-core')
+  const mFlank = document.getElementById('m-flank')
+  const insightEl = document.getElementById('insight')
+  const btnRef = document.getElementById('pre-ref')
+  const btnCore = document.getElementById('pre-core')
+  const btnFlank = document.getElementById('pre-flank')
+
+  function currentSeq() {
+    return REF.map((c, i) => (mutated.has(i) ? COMP[c] : c))
+  }
+
+  function computeMatrix() {
+    const n = REF.length
+    const mat = Array.from({ length: n }, () => Array(n).fill(0))
+    const disrupted = CTCF.filter((i) => mutated.has(i)).length
+    const intact = disrupted === 0
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        if (i === j) { mat[i][j] = 0.80; continue }
+        const d = Math.abs(i - j)
+        let w = 0.05 * Math.exp(-d / 6)
+        if (CTCF.includes(i) && CTCF.includes(j)) {
+          w += intact ? 0.45 : 0.05 * (1 - disrupted / CTCF.length)
+        }
+        if (disrupted > 0 && mutated.has(i)) {
+          w += 0.10 * (1 - d / n)
+        }
+        mat[i][j] = ChaekWidget.clamp(w, 0, 1)
+      }
+    }
+    return mat
+  }
+
+  function heatColor(w) {
+    // Light textbook ramp: #f4f7f7 -> #7cb2b0 -> #2d6a6a -> #d69614
+    if (w < 0.35) {
+      const t = w / 0.35
+      return `rgb(${Math.round(244 - 120 * t)},${Math.round(247 - 69 * t)},${Math.round(247 - 71 * t)})`
+    }
+    if (w < 0.72) {
+      const t = (w - 0.35) / 0.37
+      return `rgb(${Math.round(124 - 79 * t)},${Math.round(178 - 72 * t)},${Math.round(176 - 70 * t)})`
+    }
+    const t = (w - 0.72) / 0.28
+    return `rgb(${Math.round(45 + 169 * t)},${Math.round(106 + 44 * t)},${Math.round(106 - 86 * t)})`
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const seq = currentSeq()
+    const mat = computeMatrix()
+
+    btnRef.classList.toggle('is-active', mutated.size === 0)
+    btnCore.classList.toggle('is-active', mutated.size === 1 && mutated.has(7))
+    btnFlank.classList.toggle('is-active', mutated.size === 1 && mutated.has(1))
+
+    seqRow.innerHTML = ''
+    seq.forEach((base, i) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      const isCore = CTCF.includes(i)
+      const isMut = mutated.has(i)
+      b.className = `cw-base cw-base-${base} is-clickable${isCore && !isMut ? ' is-ctcf' : ''}${isMut ? ' is-mut' : ''}`
+      b.textContent = base
+      b.title = L(`위치 ${i + 1}: ${REF[i]}→${base}`, `Pos ${i + 1}: ${REF[i]}→${base}`)
+      b.addEventListener('click', () => {
+        if (mutated.has(i)) mutated.delete(i)
+        else mutated.add(i)
+        render(cw)
+      })
+      seqRow.append(b)
+    })
+
+    const canvasH = ctx.narrow ? 280 : 320
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, canvasH)
+    pen.clearRect(0, 0, width, height)
+
+    const n = seq.length
+    const padL = ctx.narrow ? 24 : 42
+    const padT = 26
+    const padR = ctx.narrow ? 46 : 58
+    const padB = 18
+    const size = Math.min(width - padL - padR, height - padT - padB)
+    const cell = size / n
+    const x0 = Math.round(padL + (width - padL - padR - size) / 2)
+    const y0 = padT
+    gridRect = { x: x0, y: y0, cell }
+
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        pen.fillStyle = heatColor(mat[i][j])
+        pen.fillRect(x0 + j * cell, y0 + i * cell, cell - 0.5, cell - 0.5)
+      }
+    }
+
+    // Highlight CTCF 8x8 block outline
+    pen.strokeStyle = C.amber
+    pen.lineWidth = 2
+    pen.strokeRect(x0 + 4 * cell, y0 + 4 * cell, 8 * cell, 8 * cell)
+
+    // Hover outline
+    if (hoverCell) {
+      pen.strokeStyle = C.ink
+      pen.lineWidth = 1.6
+      pen.strokeRect(x0 + hoverCell.j * cell, y0 + hoverCell.i * cell, cell, cell)
+    }
+
+    // Labels along top and left
+    pen.font = `700 ${ctx.narrow ? 8.5 : 10}px ui-monospace, Menlo, monospace`
+    for (let i = 0; i < n; i++) {
+      pen.fillStyle = mutated.has(i) ? C.coral : CTCF.includes(i) ? C.primary : C.muted
+      pen.textAlign = 'center'
+      pen.textBaseline = 'bottom'
+      pen.fillText(seq[i], x0 + (i + 0.5) * cell, y0 - 5)
+      pen.textAlign = 'right'
+      pen.textBaseline = 'middle'
+      pen.fillText(seq[i], x0 - 6, y0 + (i + 0.5) * cell)
+    }
+
+    // Compact vertical colorbar
+    const cbX = x0 + size + 10
+    const cbW = 10
+    for (let k = 0; k < size; k++) {
+      const w = 1 - k / size
+      pen.fillStyle = heatColor(w)
+      pen.fillRect(cbX, y0 + k, cbW, 1.5)
+    }
+    pen.strokeStyle = C.borderStrong
+    pen.lineWidth = 1
+    pen.strokeRect(cbX, y0, cbW, size)
+    pen.fillStyle = C.muted
+    pen.font = '600 9.5px ui-monospace, Menlo, monospace'
+    pen.textAlign = 'left'
+    pen.textBaseline = 'top'
+    pen.fillText('1.0', cbX + cbW + 4, y0)
+    pen.textBaseline = 'bottom'
+    pen.fillText('0.0', cbX + cbW + 4, y0 + size)
+
+    // Intra-motif off-diagonal average
+    let sum = 0
+    let cnt = 0
+    for (const i of CTCF) for (const j of CTCF) {
+      if (i !== j) { sum += mat[i][j]; cnt++ }
+    }
+    const intra = sum / cnt
+    const coreCnt = CTCF.filter((i) => mutated.has(i)).length
+    const flankCnt = [...mutated].filter((i) => !CTCF.includes(i)).length
+
+    mIntra.textContent = intra.toFixed(2)
+    mIntra.className = `cw-metric-value ${coreCnt > 0 ? 'is-coral' : 'is-teal'}`
+    mCore.textContent = String(coreCnt)
+    mCore.className = `cw-metric-value ${coreCnt > 0 ? 'is-coral' : ''}`
+    mFlank.textContent = String(flankCnt)
+
+    if (hoverCell) {
+      const { i, j } = hoverCell
+      hoverBar.textContent = L(
+        `어텐션: 위치 ${i + 1}(${seq[i]}) → 위치 ${j + 1}(${seq[j]}) = ${mat[i][j].toFixed(2)}`,
+        `Attention: pos ${i + 1} (${seq[i]}) → pos ${j + 1} (${seq[j]}) = ${mat[i][j].toFixed(2)}`
+      )
+    } else {
+      hoverBar.textContent = L(
+        'CTCF 핵심 모티프(노란 사각형): 위치 5–12 (CCGCGAGG). 염기를 클릭해 변이를 켜고 끌 수 있습니다.',
+        'CTCF core motif (gold box): positions 5–12 (CCGCGAGG). Click any nucleotide above to toggle mutations.'
+      )
+    }
+
+    if (mutated.size === 0) {
+      insightEl.className = 'cw-note'
+      insightEl.textContent = L(
+        `참조 서열에서는 CTCF 핵심 모티프(위치 5–12) 내부 위치 쌍에 어텐션 가중치가 강하게 집중됩니다(모티프 내부 평균 ${intra.toFixed(2)}).`,
+        `In the intact reference sequence, self-attention concentrates strongly across the CTCF core motif block (positions 5–12, mean off-diagonal weight ${intra.toFixed(2)}).`
+      )
+    } else if (coreCnt > 0) {
+      insightEl.className = 'cw-note is-coral'
+      insightEl.textContent = L(
+        `CTCF 핵심 모티프 내 ${coreCnt}개 위치가 변이되자 모티프 내부 평균 어텐션이 ${intra.toFixed(2)}로 급락하며 집중 패턴이 흩어집니다.`,
+        `Mutating ${coreCnt} position(s) inside the CTCF core collapses mean intra-motif attention to ${intra.toFixed(2)}, dispersing focus across the window.`
+      )
+    } else {
+      insightEl.className = 'cw-note'
+      insightEl.textContent = L(
+        `CTCF 모티프 밖 주변 위치 ${flankCnt}개 변이는 모티프 내부 어텐션(${intra.toFixed(2)})을 거의 바꾸지 않아 기능적으로 중립에 가까운 반응을 보입니다.`,
+        `Mutating ${flankCnt} flanking position(s) outside the CTCF core leaves intra-motif attention unchanged (${intra.toFixed(2)}), reflecting a neutral flanking change.`
+      )
+    }
+
+    canvas.setAttribute(
+      'aria-label',
+      L(`20 bp DNA 서열의 20×20 어텐션 히트맵. 모티프 내 평균 어텐션 ${intra.toFixed(2)}.`, `20×20 self-attention heatmap across a 20-bp DNA window. Mean intra-CTCF attention ${intra.toFixed(2)}.`)
+    )
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  btnRef.addEventListener('click', () => { mutated = new Set(); render(cw) })
+  btnCore.addEventListener('click', () => { mutated = new Set([7]); render(cw) })
+  btnFlank.addEventListener('click', () => { mutated = new Set([1]); render(cw) })
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect()
+    const j = Math.floor((e.clientX - rect.left - gridRect.x) / gridRect.cell)
+    const i = Math.floor((e.clientY - rect.top - gridRect.y) / gridRect.cell)
+    if (i >= 0 && i < REF.length && j >= 0 && j < REF.length) {
+      if (!hoverCell || hoverCell.i !== i || hoverCell.j !== j) {
+        hoverCell = { i, j }
+        render(cw)
+      }
+    } else if (hoverCell) {
+      hoverCell = null
+      render(cw)
+    }
+  })
+  canvas.addEventListener('pointerleave', () => {
+    if (hoverCell) { hoverCell = null; render(cw) }
+  })
+})()
+</script>
+</body>
+</html>

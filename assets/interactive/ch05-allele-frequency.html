@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Population Allele Frequency Spectrum and Rare-Variant Filtering</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="인구 집단 대립유전자 빈도 스펙트럼과 희귀 변이 필터" data-en="Population Allele Frequency Spectrum and Rare-Variant Filtering">Population Allele Frequency Spectrum and Rare-Variant Filtering</h3>
+      <p class="cw-subtitle" data-ko="인구 집단을 겹쳐 비교하고 MAF 필터 임계값을 움직여 정제 선택이 대부분의 변이를 희귀 구간에 가두는 양상을 확인하세요." data-en="Overlay ancestral populations and slide the minor allele frequency (MAF) filter to see why purifying selection concentrates variants in rare bins.">Overlay ancestral populations and slide the minor allele frequency (MAF) filter to see why purifying selection concentrates variants in rare bins.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="예시 SFS 모형" data-en="Illustrative SFS">Illustrative SFS</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-row" id="pop-btns">
+      <button type="button" class="cw-chip is-active" data-pop="AFR">African (AFR)</button>
+      <button type="button" class="cw-chip is-active" data-pop="EUR">European (EUR)</button>
+      <button type="button" class="cw-chip" data-pop="EAS">East Asian (EAS)</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="MAF 필터 임계값" data-en="MAF Filter Cutoff">MAF Filter Cutoff</span>
+        <span class="cw-value" id="maf-val">1.0%</span>
+      </span>
+      <input type="range" id="maf-slider" min="0" max="5" step="1" value="4">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="plot" role="img" aria-label="Log-scale minor allele frequency spectrum across AFR, EUR, and EAS populations"></canvas>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const btns = [...document.querySelectorAll('#pop-btns .cw-chip')]
+  const slider = document.getElementById('maf-slider')
+  const mafVal = document.getElementById('maf-val')
+  const canvas = document.getElementById('plot')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  const CUTS = [
+    { v: 0.0001, lbl: '0.01%' },
+    { v: 0.0005, lbl: '0.05%' },
+    { v: 0.001, lbl: '0.1%' },
+    { v: 0.005, lbl: '0.5%' },
+    { v: 0.01, lbl: '1.0%' },
+    { v: 0.05, lbl: '5.0%' },
+  ]
+
+  // Illustrative Wright-Fisher + recent-growth site-frequency spectra calibrated to 1KGP relative diversity
+  // (AFR ~4.9M variants/genome vs EUR/EAS ~4.1M, 1000 Genomes Phase 3, Auton et al. 2015; high-coverage 30× cohort mean 4.95M in Byrska-Bishop et al. 2022)
+  const POPS = {
+    AFR: { col: C.primary, totalM: 4.9, alpha: 0.86, boost: 1.32, nameKo: '아프리카 (AFR)', nameEn: 'African (AFR)' },
+    EUR: { col: C.blue, totalM: 4.1, alpha: 0.78, boost: 1.00, nameKo: '유럽 (EUR)', nameEn: 'European (EUR)' },
+    EAS: { col: C.purple, totalM: 4.1, alpha: 0.76, boost: 0.94, nameKo: '동아시아 (EAS)', nameEn: 'East Asian (EAS)' },
+  }
+
+  const activePops = new Set(['AFR', 'EUR'])
+
+  // 80 log-spaced MAF bins from 0.00005 (0.005%) to 0.5 (50%)
+  const LOG_MIN = Math.log10(0.00005)
+  const LOG_MAX = Math.log10(0.5)
+  const BINS = 80
+  const xs = Array.from({ length: BINS }, (_, i) => Math.pow(10, LOG_MIN + (i / (BINS - 1)) * (LOG_MAX - LOG_MIN)))
+
+  function sfsCurve(popKey) {
+    const p = POPS[popKey]
+    // Density per log10 MAF bin (normalized so area reflects relative per-cohort rare burden)
+    const raw = xs.map((maf) => p.boost * (Math.pow(0.0001 / maf, p.alpha) + 0.055 * Math.pow(0.01 / maf, 0.25)))
+    const sum = raw.reduce((a, b) => a + b, 0)
+    return { raw, sum }
+  }
+
+  const CURVES = { AFR: sfsCurve('AFR'), EUR: sfsCurve('EUR'), EAS: sfsCurve('EAS') }
+
+  function draw(cw) {
+    const L = cw.L
+    const cut = CUTS[Number(slider.value)]
+    mafVal.textContent = `< ${cut.lbl}`
+    btns.forEach((b) => {
+      const on = activePops.has(b.dataset.pop)
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, cw.narrow ? 215 : 245)
+    pen.clearRect(0, 0, W, H)
+
+    const padL = 44, padR = 16, padT = 24, padB = 34
+    const pw = W - padL - padR, ph = H - padT - padB
+    const sx = (maf) => padL + ((Math.log10(maf) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * pw
+
+    let maxY = 0.01
+    activePops.forEach((k) => {
+      CURVES[k].raw.forEach((v) => { if (v > maxY) maxY = v })
+    })
+    const yCap = maxY * 1.12
+    const sy = (v) => padT + ph - (v / yCap) * ph
+
+    // Regime bands: ultra-rare (<0.01%), rare (0.01–1%), common (>1%)
+    const xUR = sx(0.0001), xRare = sx(0.01)
+    pen.fillStyle = 'rgba(214,106,84,0.08)'; pen.fillRect(padL, padT, xUR - padL, ph)
+    pen.fillStyle = 'rgba(214,150,20,0.07)'; pen.fillRect(xUR, padT, xRare - xUR, ph)
+    pen.fillStyle = 'rgba(58,142,128,0.06)'; pen.fillRect(xRare, padT, padL + pw - xRare, ph)
+
+    pen.font = cw.narrow ? '600 9.5px -apple-system, BlinkMacSystemFont, sans-serif' : '600 10px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'left'
+    pen.fillStyle = C.coral; pen.fillText(cw.narrow ? L('초희귀', '<0.01%') : L('초희귀', 'Ultra-rare'), padL + 4, padT + 13)
+    pen.textAlign = 'center'
+    pen.fillStyle = '#9b6b08'; pen.fillText(cw.narrow ? L('희귀 (0.01–1%)', 'Rare (0.01–1%)') : L('희귀 (0.01–1%)', 'Rare (0.01–1%)'), (xUR + xRare) / 2 + (cw.narrow ? 8 : 0), padT + 13)
+    pen.fillStyle = C.green; pen.fillText(cw.narrow ? L('흔함 (>1%)', 'Common (>1%)') : L('흔한 변이 (>1%)', 'Common (>1%)'), (xRare + padL + pw) / 2, padT + 13)
+
+    // Filter cutoff vertical line
+    const xCut = sx(cut.v)
+    pen.save(); pen.setLineDash([5, 4]); pen.strokeStyle = C.coral; pen.lineWidth = 1.8
+    pen.beginPath(); pen.moveTo(xCut, padT); pen.lineTo(xCut, padT + ph); pen.stroke()
+    pen.restore()
+
+    // Draw selected population curves
+    ;['AFR', 'EUR', 'EAS'].forEach((k) => {
+      if (!activePops.has(k)) return
+      const col = POPS[k].col
+      const arr = CURVES[k].raw
+      pen.beginPath()
+      pen.moveTo(sx(xs[0]), sy(0))
+      arr.forEach((v, i) => pen.lineTo(sx(xs[i]), sy(v)))
+      pen.lineTo(sx(xs[BINS - 1]), sy(0))
+      pen.closePath()
+      pen.fillStyle = col + '1f'
+      pen.fill()
+
+      pen.strokeStyle = col; pen.lineWidth = 2.3
+      pen.beginPath()
+      arr.forEach((v, i) => {
+        if (i === 0) pen.moveTo(sx(xs[i]), sy(v))
+        else pen.lineTo(sx(xs[i]), sy(v))
+      })
+      pen.stroke()
+    })
+
+    // Axes
+    pen.strokeStyle = C.borderStrong; pen.lineWidth = 1.2
+    pen.beginPath(); pen.moveTo(padL, padT); pen.lineTo(padL, padT + ph); pen.lineTo(W - padR, padT + ph); pen.stroke()
+    pen.fillStyle = C.muted; pen.font = '10px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    ;[
+      [0.0001, '0.01%'],
+      [0.001, '0.1%'],
+      [0.01, '1%'],
+      [0.05, '5%'],
+      [0.5, '50%'],
+    ].forEach(([v, t]) => pen.fillText(t, sx(v), padT + ph + 15))
+    pen.fillStyle = C.ink; pen.font = '600 11.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillText(L('소수 대립유전자 빈도 (MAF, 로그 스케일)', 'Minor Allele Frequency (MAF, log scale)'), padL + pw / 2, H - 4)
+
+    pen.save(); pen.translate(13, padT + ph / 2); pen.rotate(-Math.PI / 2)
+    pen.fillText(L('상대 변이 밀도', 'Relative Variant Density'), 0, 0)
+    pen.restore()
+
+    // Compute share passing MAF < cut for primary selected pop
+    const primary = activePops.has('AFR') ? 'AFR' : [...activePops][0]
+    const cObj = CURVES[primary]
+    let kept = 0
+    xs.forEach((m, i) => { if (m < cut.v) kept += cObj.raw[i] })
+    const rarePct = (kept / cObj.sum) * 100
+    const commonPct = 100 - rarePct
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('기준 집단', 'Focus Population')}</span><span class="cw-metric-value is-teal">${primary}</span><span class="cw-metric-sub">~${POPS[primary].totalM}M / genome</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L(`MAF < ${cut.lbl} 비율`, `Sites < ${cut.lbl}`)}</span><span class="cw-metric-value is-coral">${rarePct.toFixed(1)}%</span><span class="cw-metric-sub">${L('임상 후보군에 잔류', 'Retained by filter')}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L(`MAF ≥ ${cut.lbl} 제외`, `Filtered ≥ ${cut.lbl}`)}</span><span class="cw-metric-value is-green">${commonPct.toFixed(1)}%</span><span class="cw-metric-sub">${L('흔한 다형성 제거', 'Common removed')}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('All of Us 신규 대립유전자', 'All of Us Novel Alleles')}</span><span class="cw-metric-value is-blue">&gt;275M</span><span class="cw-metric-sub">51.1% non-EUR</span></div>
+    `
+
+    noteEl.textContent = L(
+      `정제 선택과 최근 인구 팽창으로 대부분의 변이가 희귀 구간에 몰려 있습니다. 아프리카(AFR) 집단은 더 깊은 유전적 다양성(게놈당 약 490만 개)을 지니므로, 유럽인 편향 참조 데이터베이스만 쓰면 비유럽 환자의 양성 희귀 변이가 위양성 후보로 과다 검출됩니다.`,
+      `Purifying selection and recent population expansion pack most genomic variation into rare bins. Because African genomes carry greater diversity (~4.9M variants vs ~4.1M in EUR/EAS), relying on European-skewed references inflates false-positive rare calls in underrepresented ancestries.`
+    )
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  btns.forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.pop
+    if (activePops.has(k) && activePops.size === 1) return
+    if (activePops.has(k)) activePops.delete(k)
+    else activePops.add(k)
+    draw(cw)
+  }))
+  slider.addEventListener('input', () => draw(cw))
+})()
+</script>
+</body>
+</html>

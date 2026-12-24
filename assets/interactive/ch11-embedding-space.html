@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biological Word Embedding Space and Cosine Similarity</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.emb-canvas { cursor: grab; touch-action: none; }
+.emb-canvas:active { cursor: grabbing; }
+.sim-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 560px) { .sim-grid { grid-template-columns: 1fr; } }
+.vec-row { font-family: var(--cw-mono); font-size: 11.5px; color: var(--cw-muted); line-height: 1.5; }
+.vec-row strong { color: var(--cw-ink); }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="생물학 용어 임베딩 공간과 코사인 유사도" data-en="Biological Term Embedding Space and Cosine Similarity">Biological Term Embedding Space and Cosine Similarity</h3>
+      <p class="cw-subtitle" data-ko="3D 투영을 드래그하거나 슬라이더로 회전하고, 두 용어를 선택해 코사인 유사도를 비교하세요." data-en="Drag the 3D projection or adjust rotation angles, then pick any two terms to compute exact cosine similarity."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="개념 투영" data-en="Conceptual projection">Conceptual projection</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" role="group" aria-label="Cluster filter">
+      <button type="button" class="cw-chip is-active" data-cluster="all" data-ko="전체 (20)" data-en="All (20)">All (20)</button>
+      <button type="button" class="cw-chip" data-cluster="reg" data-ko="유전자 조절" data-en="Gene regulation">Gene regulation</button>
+      <button type="button" class="cw-chip" data-cluster="cell" data-ko="세포 주기" data-en="Cell cycle">Cell cycle</button>
+      <button type="button" class="cw-chip" data-cluster="imm" data-ko="면역" data-en="Immune">Immune</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="수평 회전" data-en="Yaw">Yaw</span>
+        <span class="cw-value" id="yaw-val">32°</span>
+      </span>
+      <input type="range" id="yaw" min="-180" max="180" step="2" value="32">
+    </label>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="수직 기울기" data-en="Pitch">Pitch</span>
+        <span class="cw-value" id="pitch-val">22°</span>
+      </span>
+      <input type="range" id="pitch" min="-70" max="70" step="2" value="22">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="emb-canvas" class="emb-canvas" role="img"></canvas>
+    <div class="cw-legend" style="margin-top:8px">
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-green)"></span><span data-ko="유전자 조절" data-en="Gene regulation">Gene regulation</span></span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-blue)"></span><span data-ko="세포 주기" data-en="Cell cycle">Cell cycle</span></span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-purple)"></span><span data-ko="면역" data-en="Immune">Immune</span></span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-amber)"></span><span data-ko="선택된 용어 쌍" data-en="Selected pair">Selected pair</span></span>
+    </div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="sim-grid">
+      <label class="cw-control">
+        <span class="cw-label" data-ko="용어 A" data-en="Term A">Term A</span>
+        <select class="cw-select" id="sel-a"></select>
+      </label>
+      <label class="cw-control">
+        <span class="cw-label" data-ko="용어 B" data-en="Term B">Term B</span>
+        <select class="cw-select" id="sel-b"></select>
+      </label>
+    </div>
+    <div class="cw-metrics" style="margin-top:8px">
+      <div class="cw-metric">
+        <span class="cw-metric-label" data-ko="코사인 유사도" data-en="Cosine similarity">Cosine similarity</span>
+        <span class="cw-metric-value is-teal" id="cos-val">0.98</span>
+      </div>
+      <div class="cw-metric">
+        <span class="cw-metric-label" data-ko="내적 (a ⋅ b)" data-en="Dot product (a ⋅ b)">Dot product (a ⋅ b)</span>
+        <span class="cw-metric-value" id="dot-val">2.84</span>
+      </div>
+      <div class="cw-metric">
+        <span class="cw-metric-label" data-ko="각도 (θ)" data-en="Angle (θ)">Angle (θ)</span>
+        <span class="cw-metric-value" id="ang-val">11.5°</span>
+      </div>
+    </div>
+    <div class="vec-row" id="vec-readout" style="margin-top:6px"></div>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const TERMS = [
+    { id: 'tf',         en: 'transcription factor', ko: '전사인자',   cl: 'reg',  v: [ 1.2,  0.8,  0.5], sz: 8.5 },
+    { id: 'promoter',   en: 'promoter',             ko: '프로모터',   cl: 'reg',  v: [ 1.5,  1.2,  0.2], sz: 8.0 },
+    { id: 'enhancer',   en: 'enhancer',             ko: '인핸서',     cl: 'reg',  v: [ 0.9,  1.4,  0.7], sz: 7.5 },
+    { id: 'silencer',   en: 'silencer',             ko: '사일런서',   cl: 'reg',  v: [ 1.1,  0.5,  1.0], sz: 5.8 },
+    { id: 'ctcf',       en: 'CTCF',                 ko: 'CTCF',       cl: 'reg',  v: [ 0.7,  1.0,  0.3], sz: 6.5 },
+    { id: 'chromatin',  en: 'chromatin',            ko: '크로마틴',   cl: 'reg',  v: [ 1.8,  0.6,  0.9], sz: 7.0 },
+    { id: 'histone',    en: 'histone',              ko: '히스톤',     cl: 'reg',  v: [ 1.4,  1.6,  1.1], sz: 7.5 },
+    { id: 'epigenome',  en: 'epigenome',            ko: '후성유전체', cl: 'reg',  v: [ 0.6,  1.8,  0.8], sz: 6.5 },
+    { id: 'cdk',        en: 'CDK',                  ko: 'CDK',        cl: 'cell', v: [-1.4,  0.5,  0.3], sz: 7.0 },
+    { id: 'cyclin',     en: 'cyclin',               ko: '사이클린',   cl: 'cell', v: [-1.8,  0.2,  0.7], sz: 7.5 },
+    { id: 'p53',        en: 'p53',                  ko: 'p53',        cl: 'cell', v: [-1.1,  0.8,  1.1], sz: 8.0 },
+    { id: 'apoptosis',  en: 'apoptosis',            ko: '세포자살',   cl: 'cell', v: [-1.6,  1.0,  0.4], sz: 7.0 },
+    { id: 'mitosis',    en: 'mitosis',              ko: '유사분열',   cl: 'cell', v: [-1.3, -0.2,  0.8], sz: 6.5 },
+    { id: 'checkpoint', en: 'checkpoint',           ko: '체크포인트', cl: 'cell', v: [-0.9,  0.3,  1.4], sz: 6.5 },
+    { id: 'antibody',   en: 'antibody',             ko: '항체',       cl: 'imm',  v: [ 0.3, -1.6,  0.5], sz: 8.0 },
+    { id: 'tcell',      en: 'T cell',               ko: 'T 세포',     cl: 'imm',  v: [ 0.8, -1.4,  0.2], sz: 7.5 },
+    { id: 'bcell',      en: 'B cell',               ko: 'B 세포',     cl: 'imm',  v: [-0.2, -1.8,  0.7], sz: 7.5 },
+    { id: 'cytokine',   en: 'cytokine',             ko: '사이토카인', cl: 'imm',  v: [ 0.5, -1.1,  1.1], sz: 6.5 },
+    { id: 'antigen',    en: 'antigen',              ko: '항원',       cl: 'imm',  v: [ 1.0, -1.5,  0.9], sz: 7.0 },
+    { id: 'mhc',        en: 'MHC',                  ko: 'MHC',        cl: 'imm',  v: [-0.4, -1.2,  0.3], sz: 6.5 },
+  ]
+  const CL_COLOR = { reg: C.green, cell: C.blue, imm: C.purple }
+
+  const canvas = document.getElementById('emb-canvas')
+  const yawInput = document.getElementById('yaw')
+  const pitchInput = document.getElementById('pitch')
+  const yawVal = document.getElementById('yaw-val')
+  const pitchVal = document.getElementById('pitch-val')
+  const selA = document.getElementById('sel-a')
+  const selB = document.getElementById('sel-b')
+  const cosEl = document.getElementById('cos-val')
+  const dotEl = document.getElementById('dot-val')
+  const angEl = document.getElementById('ang-val')
+  const vecEl = document.getElementById('vec-readout')
+  const insightEl = document.getElementById('insight')
+  const chips = [...document.querySelectorAll('[data-cluster]')]
+
+  let filterCl = 'all'
+  let idA = 'promoter'
+  let idB = 'enhancer'
+  let projected = []
+  let drag = null
+
+  function populateSelects(lang) {
+    const fill = (sel, current) => {
+      sel.innerHTML = ''
+      for (const t of TERMS) {
+        const opt = document.createElement('option')
+        opt.value = t.id
+        opt.textContent = lang === 'ko' ? `${t.ko} (${t.en})` : t.en
+        if (t.id === current) opt.selected = true
+        sel.append(opt)
+      }
+    }
+    fill(selA, idA)
+    fill(selB, idB)
+  }
+
+  function projectPoint([x, y, z], yawDeg, pitchDeg, cx, cy, scale) {
+    const ry = (yawDeg * Math.PI) / 180
+    const rx = (pitchDeg * Math.PI) / 180
+    const x1 = x * Math.cos(ry) - z * Math.sin(ry)
+    const z1 = x * Math.sin(ry) + z * Math.cos(ry)
+    const y2 = y * Math.cos(rx) - z1 * Math.sin(rx)
+    const z2 = y * Math.sin(rx) + z1 * Math.cos(rx)
+    const depth = 6.2 / (6.2 - z2)
+    return { sx: cx + x1 * scale * depth, sy: cy - y2 * scale * depth, z: z2, depth }
+  }
+
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+  function norm(a) { return Math.sqrt(dot(a, a)) }
+
+  function render(ctx) {
+    const L = ctx.L
+    const yaw = Number(yawInput.value)
+    const pitch = Number(pitchInput.value)
+    yawVal.textContent = `${yaw < 0 ? '\u2212' + Math.abs(yaw) : yaw}°`
+    pitchVal.textContent = `${pitch < 0 ? '\u2212' + Math.abs(pitch) : pitch}°`
+
+    const h = ctx.narrow ? 250 : 280
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, h)
+    pen.clearRect(0, 0, width, height)
+    pen.fillStyle = '#f9fbfb'
+    pen.fillRect(0, 0, width, height)
+
+    const cx = width / 2
+    const cy = height / 2 + 2
+    const scale = Math.min(width, height) * (ctx.narrow ? 0.175 : 0.185)
+
+    // Draw subtle 3D coordinate axes
+    const origin = projectPoint([0, 0, 0], yaw, pitch, cx, cy, scale)
+    const axes = [
+      { p: [2.1, 0, 0], label: 'Dim 1' },
+      { p: [0, 2.1, 0], label: 'Dim 2' },
+      { p: [0, 0, 2.1], label: 'Dim 3' },
+    ]
+    pen.lineWidth = 1
+    pen.strokeStyle = '#cad6d6'
+    pen.font = '600 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillStyle = C.muted
+    for (const ax of axes) {
+      const neg = projectPoint(ax.p.map((v) => -v), yaw, pitch, cx, cy, scale)
+      const pos = projectPoint(ax.p, yaw, pitch, cx, cy, scale)
+      pen.beginPath()
+      pen.moveTo(neg.sx, neg.sy)
+      pen.lineTo(pos.sx, pos.sy)
+      pen.stroke()
+      pen.textAlign = 'center'
+      pen.fillText(ax.label, pos.sx, pos.sy - 5)
+    }
+
+    const itemA = TERMS.find((t) => t.id === idA)
+    const itemB = TERMS.find((t) => t.id === idB)
+    const pA = projectPoint(itemA.v, yaw, pitch, cx, cy, scale)
+    const pB = projectPoint(itemB.v, yaw, pitch, cx, cy, scale)
+
+    // Draw angle rays from origin to selected pair
+    pen.save()
+    pen.strokeStyle = C.amber
+    pen.lineWidth = 1.8
+    pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.moveTo(origin.sx, origin.sy)
+    pen.lineTo(pA.sx, pA.sy)
+    pen.moveTo(origin.sx, origin.sy)
+    pen.lineTo(pB.sx, pB.sy)
+    pen.stroke()
+    pen.setLineDash([])
+    pen.restore()
+
+    // Project and depth-sort all points
+    projected = TERMS.map((t) => ({
+      ...t,
+      ...projectPoint(t.v, yaw, pitch, cx, cy, scale),
+      visible: filterCl === 'all' || filterCl === t.cl,
+    })).sort((u, v) => u.z - v.z)
+
+    const labelSize = ctx.narrow ? 9.5 : 10.5
+    const placedBoxes = []
+    const overlaps = (b) => placedBoxes.some((a) => !(b.x2 < a.x1 || b.x1 > a.x2 || b.y2 < a.y1 || b.y1 > a.y2))
+
+    // Draw dots first so labels always sit crisply on top
+    for (const pt of projected) {
+      const isSel = pt.id === idA || pt.id === idB
+      const alpha = pt.visible ? 1 : 0.16
+      pen.save()
+      pen.globalAlpha = alpha
+      const r = pt.sz * (0.68 + 0.22 * pt.depth)
+      pt._r = r
+      if (isSel) {
+        pen.beginPath()
+        pen.arc(pt.sx, pt.sy, r + 4, 0, Math.PI * 2)
+        pen.fillStyle = 'rgba(214, 150, 20, 0.25)'
+        pen.fill()
+        pen.strokeStyle = C.amber
+        pen.lineWidth = 2
+        pen.stroke()
+      }
+      pen.beginPath()
+      pen.arc(pt.sx, pt.sy, r, 0, Math.PI * 2)
+      pen.fillStyle = CL_COLOR[pt.cl]
+      pen.fill()
+      pen.strokeStyle = '#ffffff'
+      pen.lineWidth = 1.2
+      pen.stroke()
+      pen.restore()
+    }
+
+    // Greedy collision-free label placement (selected pair placed first)
+    const labelOrder = [...projected].sort((u, v) => {
+      const su = u.id === idA || u.id === idB ? 1 : 0
+      const sv = v.id === idA || v.id === idB ? 1 : 0
+      return sv - su || v.z - u.z
+    })
+    for (const pt of labelOrder) {
+      const isSel = pt.id === idA || pt.id === idB
+      if (!pt.visible && !isSel) continue
+      const text = ctx.lang === 'ko' ? pt.ko : pt.en
+      pen.font = `${isSel ? 700 : 500} ${labelSize}px -apple-system, BlinkMacSystemFont, sans-serif`
+      const tw = pen.measureText(text).width
+      const th = labelSize + 2
+      const r = pt._r
+      const candidates = [
+        { x: pt.sx, y: pt.sy - r - 4, align: 'center', bx1: pt.sx - tw / 2 - 2, by1: pt.sy - r - 4 - th },
+        { x: pt.sx + r + 5, y: pt.sy + 3, align: 'left', bx1: pt.sx + r + 3, by1: pt.sy - th + 3 },
+        { x: pt.sx - r - 5, y: pt.sy + 3, align: 'right', bx1: pt.sx - r - 5 - tw - 2, by1: pt.sy - th + 3 },
+        { x: pt.sx, y: pt.sy + r + th + 1, align: 'center', bx1: pt.sx - tw / 2 - 2, by1: pt.sy + r + 1 },
+        { x: pt.sx + r + 5, y: pt.sy - r - 2, align: 'left', bx1: pt.sx + r + 3, by1: pt.sy - r - 2 - th },
+        { x: pt.sx - r - 5, y: pt.sy - r - 2, align: 'right', bx1: pt.sx - r - 5 - tw - 2, by1: pt.sy - r - 2 - th },
+      ]
+      let chosen = null
+      for (const cand of candidates) {
+        const box = { x1: cand.bx1, y1: cand.by1, x2: cand.bx1 + tw + 4, y2: cand.by1 + th + 2 }
+        if (box.x1 < 4 || box.x2 > width - 4 || box.y1 < 4 || box.y2 > height - 4) continue
+        if (!overlaps(box)) { chosen = { ...cand, box }; break }
+      }
+      if (!chosen && isSel) {
+        const c0 = candidates[0]
+        chosen = { ...c0, box: { x1: c0.bx1, y1: c0.by1, x2: c0.bx1 + tw + 4, y2: c0.by1 + th + 2 } }
+      }
+      if (!chosen) continue
+      placedBoxes.push(chosen.box)
+      pen.textAlign = chosen.align
+      pen.lineWidth = 3
+      pen.strokeStyle = 'rgba(255,255,255,0.92)'
+      pen.strokeText(text, chosen.x, chosen.y)
+      pen.fillStyle = isSel ? C.ink : '#364b4e'
+      pen.fillText(text, chosen.x, chosen.y)
+    }
+
+    // Cosine similarity math
+    const d = dot(itemA.v, itemB.v)
+    const na = norm(itemA.v)
+    const nb = norm(itemB.v)
+    const cos = ChaekWidget.clamp(d / (na * nb), -1, 1)
+    const ang = (Math.acos(cos) * 180) / Math.PI
+    cosEl.textContent = ChaekWidget.fmt(cos, 3)
+    cosEl.className = `cw-metric-value ${cos >= 0.7 ? 'is-teal' : cos <= 0.1 ? 'is-coral' : 'is-amber'}`
+    dotEl.textContent = ChaekWidget.fmt(d, 2)
+    angEl.textContent = `${ang.toFixed(1)}°`
+
+    const nameA = ctx.lang === 'ko' ? itemA.ko : itemA.en
+    const nameB = ctx.lang === 'ko' ? itemB.ko : itemB.en
+    const fmtVec = (v) => `[${v.map((n) => ChaekWidget.fmt(n, 1)).join(', ')}]`
+    vecEl.innerHTML = `<strong>${nameA}</strong> = ${fmtVec(itemA.v)} (‖a‖ = ${na.toFixed(2)}) &nbsp;|&nbsp; <strong>${nameB}</strong> = ${fmtVec(itemB.v)} (‖b‖ = ${nb.toFixed(2)})`
+
+    const sameCl = itemA.cl === itemB.cl
+    insightEl.textContent = sameCl
+      ? L(
+          `${nameA}와 ${nameB}는 같은 생물학 영역 군집에 놓여 코사인 유사도가 ${ChaekWidget.fmt(cos, 3)}(사잇각 ${ang.toFixed(1)}°)로 높습니다. 분포 가설에 따라 유사한 문맥에 등장하는 용어는 가까운 벡터 방향을 공유합니다.`,
+          `${nameA} and ${nameB} belong to the same biological cluster, giving a high cosine similarity of ${ChaekWidget.fmt(cos, 3)} (angle ${ang.toFixed(1)}°). Under the distributional hypothesis, words sharing surrounding contexts converge to aligned vector directions.`
+        )
+      : L(
+          `${nameA}와 ${nameB}는 서로 다른 생물학 영역에 속해 벡터 사잇각이 ${ang.toFixed(1)}°(코사인 유사도 ${ChaekWidget.fmt(cos, 3)})로 크게 벌어집니다. 점 크기는 학습 말뭉치 내 용어 빈도를 반영합니다.`,
+          `${nameA} and ${nameB} belong to distinct biological domains, separating their vectors by ${ang.toFixed(1)}° (cosine similarity ${ChaekWidget.fmt(cos, 3)}). Marker size reflects term frequency in the training corpus.`
+        )
+
+    canvas.setAttribute(
+      'aria-label',
+      L(
+        `20개 생물학 용어의 3차원 임베딩 투영. 선택된 쌍: ${nameA}와 ${nameB}, 코사인 유사도 ${ChaekWidget.fmt(cos, 3)}.`,
+        `3D conceptual embedding projection of 20 biological terms. Selected pair: ${nameA} and ${nameB}, cosine similarity ${ChaekWidget.fmt(cos, 3)}.`
+      )
+    )
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({
+    onLang: (lang) => populateSelects(lang),
+    render,
+  })
+
+  chips.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filterCl = btn.dataset.cluster
+      chips.forEach((b) => b.classList.toggle('is-active', b === btn))
+      render(cw)
+    })
+  })
+  yawInput.addEventListener('input', () => render(cw))
+  pitchInput.addEventListener('input', () => render(cw))
+  selA.addEventListener('change', () => { idA = selA.value; render(cw) })
+  selB.addEventListener('change', () => { idB = selB.value; render(cw) })
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    drag = { x, y, yaw: Number(yawInput.value), pitch: Number(pitchInput.value), moved: false }
+    canvas.setPointerCapture(e.pointerId)
+  })
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return
+    const rect = canvas.getBoundingClientRect()
+    const dx = e.clientX - rect.left - drag.x
+    const dy = e.clientY - rect.top - drag.y
+    if (Math.hypot(dx, dy) > 4) drag.moved = true
+    const ny = Math.max(-180, Math.min(180, Math.round(drag.yaw + dx * 0.6)))
+    const np = Math.max(-70, Math.min(70, Math.round(drag.pitch + dy * 0.45)))
+    yawInput.value = ny
+    pitchInput.value = np
+    render(cw)
+  })
+  canvas.addEventListener('pointerup', (e) => {
+    if (!drag) return
+    if (!drag.moved) {
+      const rect = canvas.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
+      let hit = null
+      let best = 20
+      for (const pt of projected) {
+        const dist = Math.hypot(pt.sx - x, pt.sy - y)
+        if (dist < best) { best = dist; hit = pt }
+      }
+      if (hit && hit.id !== idA) {
+        idB = hit.id
+        selB.value = idB
+        render(cw)
+      }
+    }
+    drag = null
+  })
+})()
+</script>
+</body>
+</html>

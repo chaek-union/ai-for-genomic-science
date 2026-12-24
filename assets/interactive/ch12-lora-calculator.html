@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRA and IA3 Parameter-Efficiency Calculator</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="LoRA 랭크 및 IA³ 매개변수 효율 계산기" data-en="LoRA Rank and IA³ Parameter-Efficiency Calculator">LoRA Rank and IA³ Parameter-Efficiency Calculator</h3>
+      <p class="cw-subtitle" data-ko="백본 모델과 LoRA 랭크(r)를 조절해 학습 매개변수 비율과 18개 과제 체크포인트 저장 용량을 비교하세요." data-en="Choose a pretrained backbone and vary LoRA rank (r) to compare trainable parameter fraction, matrix shapes, and 18-task checkpoint storage."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="정확한 수식" data-en="Exact formula">Exact formula</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" role="group" aria-label="Backbone presets">
+      <button type="button" class="cw-btn" data-model="dnabert2">DNABERT-2 (117M)</button>
+      <button type="button" class="cw-btn" data-model="nt500m">NT-500M (480M)</button>
+      <button type="button" class="cw-btn is-active" data-model="nt25b">NT-2.5B (2.54B)</button>
+      <button type="button" class="cw-btn" data-model="gpt3">GPT-3 (175B)</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="LoRA 랭크 (r)" data-en="LoRA rank (r)">LoRA rank (r)</span>
+        <span class="cw-value" id="r-val">r = 8</span>
+      </span>
+      <input type="range" id="rank" min="1" max="64" step="1" value="8">
+    </label>
+    <div class="cw-btn-group" role="group" aria-label="Adapted projections">
+      <button type="button" class="cw-chip is-active" data-proj="2" data-ko="Q, V (2행렬/층)" data-en="Q, V (2 / layer)">Q, V (2 / layer)</button>
+      <button type="button" class="cw-chip" data-proj="4" data-ko="Q, K, V, O (4행렬/층)" data-en="Q, K, V, O (4 / layer)">Q, K, V, O (4 / layer)</button>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="lora-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="LoRA 학습 매개변수" data-en="LoRA trainable params">LoRA trainable params</span>
+      <span class="cw-metric-value is-teal" id="m-lora">2.62M</span>
+      <span class="cw-metric-sub" id="m-lora-pct">0.103% of backbone</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="행렬당 압축비 (d² / 2dr)" data-en="Per-matrix reduction">Per-matrix reduction</span>
+      <span class="cw-metric-value is-blue" id="m-ratio">160×</span>
+      <span class="cw-metric-sub" id="m-dim">d = 2,560, L = 32</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="18개 과제 저장 (LoRA)" data-en="18-task storage (LoRA)">18-task storage (LoRA)</span>
+      <span class="cw-metric-value is-green" id="m-store-lora">94.4 MB</span>
+      <span class="cw-metric-sub" id="m-store-full">Full FT: 91.3 GB</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="IA³ 백본 벡터 (헤드 제외)" data-en="IA³ backbone vectors">IA³ backbone vectors</span>
+      <span class="cw-metric-value is-purple" id="m-ia3">491.5K</span>
+      <span class="cw-metric-sub" data-ko="NT-2.5B 전체 ~0.1%, 171 MB" data-en="NT-2.5B ~0.1% incl. head (171 MB)">NT-2.5B ~0.1% incl. head (171 MB)</span>
+    </div>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const MODELS = {
+    dnabert2: { name: 'DNABERT-2', total: 117e6,  d: 768,   layers: 12, ffnMult: 4 },
+    nt500m:   { name: 'NT-500M',   total: 480e6,  d: 1280,  layers: 24, ffnMult: 4 },
+    nt25b:    { name: 'NT-2.5B',   total: 2537e6, d: 2560,  layers: 32, ffnMult: 4 },
+    gpt3:     { name: 'GPT-3',     total: 175e9,  d: 12288, layers: 96, ffnMult: 4 },
+  }
+
+  let modelKey = 'nt25b'
+  let nProj = 2
+  const modelBtns = [...document.querySelectorAll('[data-model]')]
+  const projBtns = [...document.querySelectorAll('[data-proj]')]
+  const rankInput = document.getElementById('rank')
+  const rVal = document.getElementById('r-val')
+  const canvas = document.getElementById('lora-canvas')
+  const mLora = document.getElementById('m-lora')
+  const mLoraPct = document.getElementById('m-lora-pct')
+  const mRatio = document.getElementById('m-ratio')
+  const mDim = document.getElementById('m-dim')
+  const mStoreLora = document.getElementById('m-store-lora')
+  const mStoreFull = document.getElementById('m-store-full')
+  const mIa3 = document.getElementById('m-ia3')
+  const insightEl = document.getElementById('insight')
+
+  function fmtParams(n) {
+    if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`
+    if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`
+    if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`
+    return String(Math.round(n))
+  }
+  function fmtBytes(bytes) {
+    if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`
+    if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`
+    return `${(bytes / 1e3).toFixed(0)} KB`
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const m = MODELS[modelKey]
+    const r = Number(rankInput.value)
+    rVal.textContent = `r = ${r}`
+
+    // Exact parameter counts: LoRA = layers * nProj * 2 * d * r
+    const loraParams = m.layers * nProj * 2 * m.d * r
+    const loraPct = (loraParams / m.total) * 100
+    const matRatio = (m.d * m.d) / (2 * m.d * r)
+    // IA3 rescales K, V (size d each) and FFN intermediate (size ffnMult*d) per layer
+    const ia3Params = m.layers * (2 * m.d + m.ffnMult * m.d)
+    const ia3Pct = (ia3Params / m.total) * 100
+
+    // fp16 (2 bytes/param) storage across 18 downstream tasks
+    const lora18 = loraParams * 2 * 18
+    const full18 = m.total * 2 * 18
+
+    mLora.textContent = fmtParams(loraParams)
+    mLoraPct.textContent = L(`전체의 ${loraPct < 0.01 ? loraPct.toFixed(4) : loraPct.toFixed(3)}%`, `${loraPct < 0.01 ? loraPct.toFixed(4) : loraPct.toFixed(3)}% of backbone`)
+    mRatio.textContent = `${matRatio >= 100 ? Math.round(matRatio).toLocaleString() : matRatio.toFixed(1)}×`
+    mDim.textContent = `d = ${m.d.toLocaleString()}, L = ${m.layers}`
+    mStoreLora.textContent = fmtBytes(lora18)
+    mStoreFull.textContent = L(`전체 파인튜닝(fp16): ${fmtBytes(full18)}`, `Full FT (fp16): ${fmtBytes(full18)}`)
+    mIa3.textContent = `${fmtParams(ia3Params)} (${ia3Pct < 0.01 ? ia3Pct.toFixed(4) : ia3Pct.toFixed(3)}%)`
+
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, ctx.narrow ? 195 : 185)
+    pen.clearRect(0, 0, width, height)
+
+    // Draw W0 (d x d) + B (d x r) * A (r x d) schematic scaled by rank
+    const cy = height / 2 + 6
+    const sq = ctx.narrow ? 72 : 96
+    const thin = Math.max(8, Math.round((r / 64) * (sq * 0.45)))
+    const gap = ctx.narrow ? 18 : 28
+    const totalW = sq + gap + thin + 14 + sq + (ctx.narrow ? 0 : 120)
+    const startX = Math.max(12, (width - totalW) / 2)
+
+    pen.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    pen.fillStyle = C.ink
+    pen.fillText(
+      `h = W₀x + BAx   (${m.name}: d = ${m.d.toLocaleString()}, r = ${r})`,
+      width / 2,
+      16
+    )
+
+    // Frozen W0 box
+    const x0 = startX
+    const y0 = cy - sq / 2
+    pen.fillStyle = '#e6eded'
+    pen.strokeStyle = C.muted
+    pen.lineWidth = 1.5
+    pen.beginPath()
+    pen.roundRect(x0, y0, sq, sq, 6)
+    pen.fill()
+    pen.stroke()
+    pen.fillStyle = C.ink
+    pen.font = '700 12px ui-monospace, Menlo, monospace'
+    pen.fillText('W₀', x0 + sq / 2, cy - 5)
+    pen.font = '500 10px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillStyle = C.muted
+    pen.fillText(L('동결 (d × d)', 'Frozen (d × d)'), x0 + sq / 2, cy + 12)
+
+    // Plus sign
+    const xPlus = x0 + sq + gap / 2
+    pen.fillStyle = C.ink
+    pen.font = '700 18px sans-serif'
+    pen.fillText('+', xPlus, cy + 5)
+
+    // Matrix B (d x r)
+    const xB = x0 + sq + gap
+    pen.fillStyle = 'rgba(45, 106, 106, 0.2)'
+    pen.strokeStyle = C.primary
+    pen.lineWidth = 1.8
+    pen.beginPath()
+    pen.roundRect(xB, y0, thin, sq, 4)
+    pen.fill()
+    pen.stroke()
+    pen.fillStyle = C.primary
+    pen.font = '700 11px ui-monospace, Menlo, monospace'
+    pen.fillText('B', xB + thin / 2, y0 - 6)
+    pen.font = '500 9.5px ui-monospace, Menlo, monospace'
+    pen.fillText(`${m.d}×${r}`, xB + thin / 2, y0 + sq + 12)
+
+    // Multiply dot
+    pen.fillStyle = C.ink
+    pen.font = '700 14px sans-serif'
+    pen.fillText('×', xB + thin + 7, cy + 4)
+
+    // Matrix A (r x d)
+    const xA = xB + thin + 14
+    const yA = cy - thin / 2
+    pen.fillStyle = 'rgba(92, 126, 178, 0.22)'
+    pen.strokeStyle = C.blue
+    pen.lineWidth = 1.8
+    pen.beginPath()
+    pen.roundRect(xA, yA, sq, thin, 4)
+    pen.fill()
+    pen.stroke()
+    pen.fillStyle = C.blue
+    pen.font = '700 11px ui-monospace, Menlo, monospace'
+    pen.fillText('A', xA + sq / 2, yA - 6)
+    pen.font = '500 9.5px ui-monospace, Menlo, monospace'
+    pen.fillText(`${r}×${m.d}`, xA + sq / 2, yA + thin + 12)
+
+    // Side callout on wide screens
+    if (!ctx.narrow) {
+      const rx = xA + sq + 20
+      pen.fillStyle = '#f4f7f7'
+      pen.strokeStyle = C.border
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.roundRect(rx, y0 + 10, 106, sq - 20, 6)
+      pen.fill()
+      pen.stroke()
+      pen.textAlign = 'center'
+      pen.fillStyle = C.primary
+      pen.font = '700 13px ui-monospace, Menlo, monospace'
+      pen.fillText(`${(100 / matRatio).toFixed(2)}%`, rx + 53, cy - 4)
+      pen.fillStyle = C.muted
+      pen.font = '500 10px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.fillText(L('행렬당 가중치', 'of W₀ weights'), rx + 53, cy + 12)
+      pen.fillText(L('추론 지연 0', 'Zero latency'), rx + 53, cy + 25)
+    }
+
+    const fold = Math.round(m.total / loraParams)
+    insightEl.textContent = L(
+      `${m.name}(d = ${m.d.toLocaleString()}, ${m.layers}층)에서 랭크 r = ${r}로 층당 ${nProj}개 투영 행렬에 LoRA를 적용하면 전체 매개변수의 ${loraPct.toFixed(3)}%만 학습해 약 ${fold.toLocaleString()}배 줄입니다. 배포 시 B × A를 동결 가중치 W₀에 합산할 수 있어 추론 지연이 추가되지 않습니다.`,
+      `On ${m.name} (d = ${m.d.toLocaleString()}, ${m.layers} layers), rank r = ${r} across ${nProj} projections per layer trains just ${loraPct.toFixed(3)}% of weights (~${fold.toLocaleString()}× fewer parameters). Merging B × A into W₀ at deployment adds zero inference latency.`
+    )
+    canvas.setAttribute(
+      'aria-label',
+      L(`LoRA 저랭크 행렬 분해 다이어그램: 동결 행렬 W0와 학습 행렬 B, A (r=${r}).`, `LoRA low-rank matrix decomposition diagram showing frozen W0 plus trainable B and A matrices at rank r=${r}.`)
+    )
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  modelBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      modelKey = b.dataset.model
+      modelBtns.forEach((x) => x.classList.toggle('is-active', x === b))
+      render(cw)
+    })
+  })
+  projBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      nProj = Number(b.dataset.proj)
+      projBtns.forEach((x) => x.classList.toggle('is-active', x === b))
+      render(cw)
+    })
+  })
+  rankInput.addEventListener('input', () => render(cw))
+})()
+</script>
+</body>
+</html>

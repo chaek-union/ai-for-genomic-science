@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clinical Variant Consequence Routing Guide</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .rt-svg text { font-family: var(--cw-font); user-select: none; }
+  .rt-node { cursor: pointer; }
+  .rt-detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 560px) { .rt-detail { grid-template-columns: 1fr; } }
+  .rt-box { background: var(--cw-panel); border: 1px solid var(--cw-border); border-radius: 6px; padding: 8px 10px; }
+  .rt-box-h { font-size: 11px; font-weight: 700; color: var(--cw-muted); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 3px; }
+  .rt-box-b { font-size: 12.5px; color: var(--cw-ink); line-height: 1.45; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="임상 변이 결과 유형별 예측 도구 라우팅" data-en="Clinical Variant Consequence Routing Guide">Clinical Variant Consequence Routing Guide</h3>
+      <p class="cw-subtitle" data-ko="변이 유형을 클릭해 적합한 계산 예측기, ACMG/AMP 근거 기준, 주의해야 할 제외 도구를 확인하세요." data-en="Select a variant consequence class to trace the recommended predictor stack, ACMG/AMP evidence criteria, and key clinical pitfalls.">Select a variant consequence class to trace the recommended predictor stack, ACMG/AMP evidence criteria, and key clinical pitfalls.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="ACMG/AMP 라우터" data-en="Clinical Router">Clinical Router</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-row" id="cls-btns"></div>
+  </div>
+
+  <div class="cw-stage">
+    <svg id="rt-svg" class="rt-svg" role="img" aria-label="Variant consequence routing diagram from variant class to clinical tool stack"></svg>
+  </div>
+
+  <div class="rt-detail" id="rt-detail"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const btnWrap = document.getElementById('cls-btns')
+  const svg = document.getElementById('rt-svg')
+  const detailEl = document.getElementById('rt-detail')
+  const noteEl = document.getElementById('note')
+
+  const ROUTES = [
+    {
+      id: 'missense', col: C.primary,
+      ko: '희귀 미스센스', en: 'Rare Missense',
+      toolsKo: '사전 선택한 단일 ClinGen 보정 도구 (REVEL, AlphaMissense 또는 ESM1b)',
+      toolsEn: 'One pre-selected ClinGen-calibrated predictor (REVEL, AlphaMissense, or ESM1b)',
+      acmgKo: 'PP3 / BP4 연속 국소 우도비 (REVEL ≥ 0.932는 PP3_Strong)',
+      acmgEn: 'PP3 / BP4 local lr+ tiers (REVEL ≥ 0.932 reaches PP3_Strong)',
+      caseKo: 'SCN1A p.Met145Thr (chr2:166,056,450 A>G): REVEL 0.956 → PP3_Strong',
+      caseEn: 'SCN1A p.Met145Thr (chr2:166,056,450 A>G): REVEL 0.956 → PP3_Strong',
+      caveatKo: '집단 빈도를 입력에 포함한 MetaLR과 MetaSVM은 이중 계상을 피하기 위해 ClinGen PP3/BP4에서 제외됩니다. 임의 다수결 투표를 피하세요.',
+      caveatEn: 'Exclude allele-frequency-embedding meta-predictors (MetaLR, MetaSVM) from PP3/BP4 to prevent double-counting BA1/BS1/PM2, and avoid ad hoc multi-tool voting.',
+      ch: 'Ch 6–7',
+    },
+    {
+      id: 'lof', col: C.coral,
+      ko: '절단형 (LoF)', en: 'Truncating (LoF)',
+      toolsKo: 'PVS1 NMD 및 엑손 사용 규칙 + 유전자 제약 점수 (LOEUF, GeneBayes s_het)',
+      toolsEn: 'PVS1 NMD / exon-usage rules + gene constraint (LOEUF, GeneBayes s_het)',
+      acmgKo: 'PVS1 (기능 상실이 확립된 질환 기전일 때 Very Strong까지 적용)',
+      acmgEn: 'PVS1 (up to Very Strong where LoF is an established disease mechanism)',
+      caseKo: 'SCN2A 조기 종결 변이 (gnomAD v4 LOEUF 0.154, pLI 1.00) 대 CFTR 이형접합 보인자 (LOEUF 1.193)',
+      caseEn: 'SCN2A stop-gain (gnomAD v4 LOEUF 0.154, pLI 1.00) vs recessive CFTR carrier (LOEUF 1.193)',
+      caveatKo: 'REVEL 같은 미스센스 도구는 절단형 변이에 적용할 수 없으며, 마지막 엑손 변이는 NMD를 회피할 수 있고 열성과 성인 발병 유전자는 높은 LOEUF를 보입니다.',
+      caveatEn: 'Missense predictors (REVEL, SIFT) do not score stop-gains or frameshifts; check last-exon NMD escape and inheritance mode (recessive/adult-onset genes have high LOEUF).',
+      ch: 'Ch 5–6',
+    },
+    {
+      id: 'splice', col: C.purple,
+      ko: '스플라이싱 및 인트론', en: 'Splice / Intronic',
+      toolsKo: 'SpliceAI (10 kb 팽창 CNN) 및 조직 특이 AbSplice',
+      toolsEn: 'SpliceAI (10 kb dilated CNN) and tissue-aware AbSplice',
+      acmgKo: 'PP3 스플라이싱 근거 (정규 GT-AG 부위 외 잠재 스플라이싱 탐지)',
+      acmgEn: 'PP3 splicing evidence (captures cryptic donor/acceptor activation outside GT–AG)',
+      caseKo: '엑손 경계 미스센스가 CADD 32, SpliceAI 0.88이지만 REVEL 0.22일 때 → 스플라이싱 파괴가 주도 기전',
+      caseEn: 'Exon-boundary substitution scoring CADD 32, SpliceAI 0.88, REVEL 0.22 → splice disruption drives pathogenicity',
+      caveatKo: '단백질 아미노산 치환 점수(SIFT, PolyPhen-2, REVEL)는 동의 치환이나 심부 인트론 변이의 스플라이싱 교란을 놓칩니다.',
+      caveatEn: 'Protein-level missense predictors miss synonymous and deep-intronic splice disruptions completely; always run SpliceAI on splice-proximal calls.',
+      ch: 'Ch 10',
+    },
+    {
+      id: 'noncoding', col: C.blue,
+      ko: '비코딩 조절 영역', en: 'Non-Coding Regulatory',
+      toolsKo: 'CADD v1.7 1차 선별 + DeepSEA, BPNet, Enformer, Borzoi, AlphaGenome',
+      toolsEn: 'CADD v1.7 screening + DeepSEA, BPNet, Enformer, Borzoi, AlphaGenome',
+      acmgKo: '연구 우선순위화 + 조직 일치 크로마틴(ATAC/H3K27ac), Hi-C, CRISPR 기능 검증',
+      acmgEn: 'Research prioritization + matched-tissue chromatin (ATAC/H3K27ac), Hi-C, and CRISPR validation',
+      caseKo: 'SOX9 상류 1.1–1.45 Mb 두개안면 인핸서 변이 → 단독 Pierre Robin sequence (Benko et al. 2009)',
+      caseEn: 'Craniofacial enhancer 1.1–1.45 Mb upstream of SOX9 → isolated Pierre Robin sequence (Benko et al. 2009)',
+      caveatKo: '비코딩 조절 변이는 세포 유형과 발생 시기에 강하게 의존하므로 계산 예측만으로 임상 확진을 내리지 않고 실험 검증이 필수입니다.',
+      caveatEn: 'Regulatory effects are cell-type- and stage-specific; sequence-to-function predictions prioritize hypotheses but require functional perturbation for clinical proof.',
+      ch: 'Ch 8–10',
+    },
+    {
+      id: 'sv', col: C.amber,
+      ko: '구조 변이 및 반복 확장', en: 'Structural / Repeat',
+      toolsKo: '롱리드 WGS SV 호출 + LongTR (937,122개 반복) + 유전자 투여량 및 TAD 경계 분석',
+      toolsEn: 'Long-read WGS SV calling + LongTR (937,122 repeats) + dosage & TAD boundary impact',
+      acmgKo: 'ACMG/ClinGen CNV 지침 (결실 및 중복 투여량 민감도, 경계 절단)',
+      acmgEn: 'ACMG/ClinGen CNV dosage-sensitivity rubric and breakpoint/TAD disruption review',
+      caseKo: '22q11.2 2.5–3 Mb 결실(~45개 코딩 유전자), PMP22 중복, HTT/FMR1/RFC1 직렬 반복 확장',
+      caseEn: '22q11.2 2.5–3 Mb deletion (~45 coding genes), PMP22 duplication, HTT/FMR1/RFC1 repeat expansions',
+      caveatKo: '숏리드 WGS는 구조 변이의 절반 이상과 긴 반복 확장을 놓치므로(9.7k–13.1k 대 롱리드 ~24.5k), 의심 시 롱리드 시퀀싱이 필요합니다.',
+      caveatEn: 'Short-read WGS misses roughly half of structural variants (9.7k–13.1k vs ~24.5k long-read SVs) and under-sizes large tandem repeat expansions.',
+      ch: 'Ch 5 & 9',
+    },
+  ]
+
+  let activeId = 'missense'
+
+  function svgEl(tag, attrs = {}, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)))
+    if (text !== undefined) el.textContent = text
+    return el
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    btnWrap.innerHTML = ''
+    ROUTES.forEach((r) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'cw-chip' + (r.id === activeId ? ' is-active' : '')
+      b.setAttribute('aria-pressed', String(r.id === activeId))
+      b.textContent = L(r.ko, r.en)
+      b.addEventListener('click', () => { activeId = r.id; draw(cw) })
+      btnWrap.append(b)
+    })
+
+    const cur = ROUTES.find((r) => r.id === activeId) || ROUTES[0]
+    svg.innerHTML = ''
+
+    if (!cw.narrow) {
+      const W = 680, H = 200
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+      const srcX = 12, srcY = 74, srcW = 128, srcH = 52
+      const midX = 194, midW = 148, rowH = 30, gap = 8, topY = 10
+      const dstX = 398, dstW = 270
+
+      // Source box
+      svg.append(svgEl('rect', { x: srcX, y: srcY, width: srcW, height: srcH, rx: 8, fill: '#f4f7f7', stroke: C.ink, 'stroke-width': 1.8 }))
+      svg.append(svgEl('text', { x: srcX + srcW / 2, y: srcY + 23, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: C.ink }, L('후보 유전 변이', 'Candidate Variant')))
+      svg.append(svgEl('text', { x: srcX + srcW / 2, y: srcY + 40, 'text-anchor': 'middle', 'font-size': 10, fill: C.muted }, L('결과 유형 분류', 'Consequence triage')))
+
+      ROUTES.forEach((r, i) => {
+        const y = topY + i * (rowH + gap)
+        const cy = y + rowH / 2
+        const sel = r.id === activeId
+        // Curve src -> mid
+        svg.append(svgEl('path', {
+          d: `M ${srcX + srcW} ${srcY + srcH / 2} C ${srcX + srcW + 26} ${srcY + srcH / 2}, ${midX - 26} ${cy}, ${midX} ${cy}`,
+          fill: 'none', stroke: sel ? r.col : C.border, 'stroke-width': sel ? 2.4 : 1.1,
+        }))
+        // Curve mid -> dst
+        svg.append(svgEl('line', {
+          x1: midX + midW, y1: cy, x2: dstX, y2: cy,
+          stroke: sel ? r.col : C.border, 'stroke-width': sel ? 2.4 : 1.1,
+        }))
+
+        const g = svgEl('g', { class: 'rt-node' })
+        g.addEventListener('click', () => { activeId = r.id; draw(cw) })
+        g.append(svgEl('rect', { x: midX, y, width: midW, height: rowH, rx: 6, fill: sel ? r.col : '#f4f7f7', stroke: sel ? r.col : C.borderStrong, 'stroke-width': sel ? 1.8 : 1.1 }))
+        g.append(svgEl('text', { x: midX + midW / 2, y: cy + 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: sel ? '#fff' : C.ink }, L(r.ko, r.en)))
+
+        g.append(svgEl('rect', { x: dstX, y, width: dstW, height: rowH, rx: 6, fill: sel ? '#edf6f6' : '#fafafa', stroke: sel ? r.col : C.border, 'stroke-width': sel ? 1.8 : 1 }))
+        const shortTool = r.id === 'missense' ? 'REVEL / AlphaMissense / ESM1b'
+          : r.id === 'lof' ? 'PVS1 + LOEUF / GeneBayes s_het'
+          : r.id === 'splice' ? 'SpliceAI / AbSplice'
+          : r.id === 'noncoding' ? 'CADD v1.7 + Enformer / AlphaGenome'
+          : 'Long-Read SV + LongTR + TAD'
+        g.append(svgEl('text', { x: dstX + 10, y: cy + 4, 'font-size': 10.5, 'font-weight': sel ? 700 : 500, fill: sel ? C.ink : C.muted }, shortTool))
+        g.append(svgEl('text', { x: dstX + dstW - 8, y: cy + 4, 'text-anchor': 'end', 'font-size': 9.8, 'font-weight': 700, fill: sel ? r.col : C.muted }, r.ch))
+        svg.append(g)
+      })
+    } else {
+      const W = 310, H = 92
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+      svg.append(svgEl('rect', { x: 10, y: 8, width: 290, height: 32, rx: 6, fill: cur.col }))
+      svg.append(svgEl('text', { x: 155, y: 28, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#fff' }, `${L(cur.ko, cur.en)} (${cur.ch})`))
+      svg.append(svgEl('text', { x: 155, y: 53, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: cur.col }, '↓'))
+      svg.append(svgEl('rect', { x: 10, y: 58, width: 290, height: 28, rx: 6, fill: '#edf6f6', stroke: cur.col, 'stroke-width': 1.5 }))
+      const shortTool = cur.id === 'missense' ? 'REVEL / AlphaMissense / ESM1b'
+        : cur.id === 'lof' ? 'PVS1 + LOEUF / GeneBayes s_het'
+        : cur.id === 'splice' ? 'SpliceAI / AbSplice'
+        : cur.id === 'noncoding' ? 'CADD v1.7 + Enformer / AlphaGenome'
+        : 'Long-Read SV + LongTR + TAD'
+      svg.append(svgEl('text', { x: 155, y: 76, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: C.ink }, shortTool))
+    }
+
+    detailEl.innerHTML = `
+      <div class="rt-box"><div class="rt-box-h">${L('권장 예측기 스택', 'Recommended Predictors')}</div><div class="rt-box-b">${L(cur.toolsKo, cur.toolsEn)}</div></div>
+      <div class="rt-box"><div class="rt-box-h">${L('ACMG/AMP 적용 기준', 'ACMG/AMP Framework')}</div><div class="rt-box-b">${L(cur.acmgKo, cur.acmgEn)}</div></div>
+      <div class="rt-box" style="grid-column:1/-1"><div class="rt-box-h">${L('교과서 대표 사례', 'Textbook Case Example')}</div><div class="rt-box-b">${L(cur.caseKo, cur.caseEn)}</div></div>
+    `
+    noteEl.textContent = L(cur.caveatKo, cur.caveatEn)
+    cw.fit()
+  }
+
+  ChaekWidget.init({ render: draw })
+})()
+</script>
+</body>
+</html>

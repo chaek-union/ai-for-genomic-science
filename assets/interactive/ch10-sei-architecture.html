@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sei Non-Transformer Dual-Path CNN &amp; 40 Sequence Classes</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .sei-pipe {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sei-stage {
+    appearance: none;
+    border: 1.5px solid var(--cw-border-strong);
+    border-radius: var(--cw-radius-sm);
+    background: var(--cw-bg);
+    color: var(--cw-ink);
+    padding: 7px 6px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .sei-stage:hover { border-color: var(--cw-primary); }
+  .sei-stage.is-active {
+    background: var(--cw-primary);
+    border-color: var(--cw-primary);
+    color: #ffffff;
+  }
+  .sei-k { font-size: 10px; font-weight: 700; opacity: 0.85; }
+  .sei-t { font-size: 11.5px; font-weight: 700; line-height: 1.2; }
+  .sei-m { font-family: var(--cw-mono); font-size: 10px; opacity: 0.88; }
+  .sei-row {
+    display: grid;
+    grid-template-columns: 128px 1fr 56px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .sei-bar-wrap {
+    height: 14px;
+    background: var(--cw-surface);
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+  .sei-zero {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1.5px;
+    background: var(--cw-ink);
+    opacity: 0.45;
+  }
+  .sei-bar {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    border-radius: 3px;
+  }
+  .sei-val { font-family: var(--cw-mono); font-size: 11.5px; font-weight: 700; text-align: right; }
+  .sei-head { flex-wrap: wrap; gap: 4px 8px; }
+  #var-tag { white-space: normal; }
+  @media (max-width: 560px) {
+    .sei-pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sei-row { grid-template-columns: 112px 1fr 44px; font-size: 11px; }
+  }
+  html.cw-narrow .sei-pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.cw-narrow .sei-row { grid-template-columns: 112px 1fr 44px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title"
+          data-ko="Sei 비-트랜스포머 아키텍처와 40개 서열 클래스 투영"
+          data-en="Sei Non-Transformer Architecture &amp; 40 Sequence Classes">Sei Non-Transformer Architecture &amp; 40 Sequence Classes</h3>
+      <p class="cw-subtitle"
+         data-ko="셀프 어텐션 없이 4,096 bp 서열에서 21,907개 크로마틴 트랙과 40개 서열 클래스를 예측하는 B-스플라인 기반 구조를 탐색하세요."
+         data-en="Explore Sei's attention-free dual-path dilated CNN + B-spline architecture and inspect verified disease-variant shifts across sequence-class families."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="셀프 어텐션 0층" data-en="0 self-attention layers">0 self-attention layers</span>
+    </div>
+  </div>
+
+  <div class="sei-pipe" id="sei-pipe" role="tablist"></div>
+
+  <div class="cw-metrics" id="sei-metrics"></div>
+
+  <div class="cw-controls">
+    <div class="cw-control">
+      <label class="cw-label" for="var-select" data-ko="검증된 질환 변이의 서열 클래스 변화 (Chen et al., 2022)" data-en="Verified Disease Variant Class Shift (Chen et al., 2022)">Verified Disease Variant Class Shift (Chen et al., 2022)</label>
+      <select class="cw-select" id="var-select">
+        <option value="shh"></option>
+        <option value="xist"></option>
+        <option value="tert"></option>
+        <option value="hbm"></option>
+      </select>
+    </div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="cw-control-head sei-head" style="margin-bottom:8px">
+      <span class="cw-label" data-ko="8개 서열 클래스 계열별 방향성 변화 (Alt − Ref, 예시 크기)" data-en="Directional Shift Across 8 Sequence-Class Families (Alt − Ref, illustrative)">Directional Shift Across 8 Sequence-Class Families (Alt − Ref, illustrative)</span>
+      <span class="cw-value" id="var-tag">E1 loss</span>
+    </div>
+    <div id="class-bars" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+
+  <div class="cw-note" id="sei-note"></div>
+  <div class="cw-footer"
+       data-ko="출처: Chen et al. (2022, Nature Genetics). 21,907 트랙(9,471 TF + 10,064 히스톤 + 2,372 접근성), 평균 AUROC 0.972, AUPRC 0.409, 인간 유전체 97.4% 이상을 40개 Louvain 서열 클래스로 요약."
+       data-en="Specs: Chen et al. (2022, Nature Genetics). 21,907 chromatin profiles (9,471 TF + 10,064 histone + 2,372 accessibility), mean AUROC 0.972, AUPRC 0.409, 40 Louvain sequence classes covering >97.4% of the human genome."></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const STAGES = [
+    {
+      kKo: '1단계', kEn: 'Stage 1', tKo: '4,096 bp 입력', tEn: '4,096 bp Input', m: '4 × 4,096',
+      noteKo: '4,096 bp(4 kb) 원-핫 DNA 서열을 입력으로 받아 국소 조절 문맥을 포괄하면서도 Enformer(196 kb)보다 훨씬 낮은 연산량으로 추론합니다.',
+      noteEn: 'Takes a 4,096-bp one-hot DNA sequence, balancing local regulatory breadth with far lower inference cost than 196-kb transformers.',
+    },
+    {
+      kKo: '2단계', kEn: 'Stage 2', tKo: '이중 경로 CNN', tEn: 'Dual-Path CNN', m: 'Linear + Nonlin',
+      noteKo: '선형(linear)과 비선형(nonlinear) 잔차 합성곱 경로를 병렬로 결합해 저수준 모티프 신호와 복합 상호작용을 동시에 보존합니다.',
+      noteEn: 'Dual linear and nonlinear residual convolutional pathways preserve fine motif signals alongside combinatorial sequence interactions.',
+    },
+    {
+      kKo: '3단계', kEn: 'Stage 3', tKo: '팽창 잔차 스택', tEn: 'Dilated Stack', m: '0 Attention',
+      noteKo: '트랜스포머나 셀프 어텐션 층 없이 잔차 팽창 합성곱만으로 4,096 bp 전체의 공간 문맥을 통합합니다.',
+      noteEn: 'Residual dilated convolutions integrate context across all 4,096 bp with zero self-attention or transformer layers.',
+    },
+    {
+      kKo: '4단계', kEn: 'Stage 4', tKo: 'B-스플라인 투영', tEn: 'B-Spline Layer', m: '256 × 16 basis',
+      noteKo: '256 × 16 B-스플라인 공간 기저 함수 층이 어텐션 가중치 대신 부드러운 위치 가중 합산으로 공간 차원을 압축한 뒤 완전 연결 헤드로 21,907개 크로마틴 프로필을 예측합니다.',
+      noteEn: 'A 256 × 16 B-spline spatial basis layer smoothly aggregates spatial features without attention weights, feeding an FC head predicting 21,907 chromatin profiles.',
+    },
+    {
+      kKo: '5단계', kEn: 'Stage 5', tKo: '40개 서열 클래스', tEn: '40 Seq Classes', m: 'Louvain clusters',
+      noteKo: '인간 유전체 3,000만 타일의 예측값을 Louvain 군집화해 얻은 40개 서열 클래스(P, E1–E12, CTCF, TF, PC, HET, TN, L)로 투영해 변이의 기능적 방향을 한눈에 해석합니다.',
+      noteEn: 'Projects 21,907 correlated tracks onto 40 Louvain-clustered sequence classes (P, E1–E12, CTCF, TF, PC, HET, TN, L) for compact directional variant summaries.',
+    },
+  ]
+
+  const FAMILIES = [
+    { key: 'P', ko: 'Promoter (P)', en: 'Promoter (P)' },
+    { key: 'E', ko: 'Enhancer (E1–E12)', en: 'Enhancer (E1–E12)' },
+    { key: 'CTCF', ko: 'CTCF 경계', en: 'CTCF insulator' },
+    { key: 'TF', ko: 'TF 결합 (TF)', en: 'TF binding (TF)' },
+    { key: 'PC', ko: 'Polycomb (PC)', en: 'Polycomb (PC)' },
+    { key: 'HET', ko: '이질염색질 (HET)', en: 'Heterochromatin (HET)' },
+    { key: 'TN', ko: '전사 (TN)', en: 'Transcription (TN)' },
+    { key: 'L', ko: '저신호 (L)', en: 'Low-signal (L)' },
+  ]
+
+  // Illustrative directional profiles grounded in Chen et al. (2022) verified directions
+  const VARIANTS = {
+    shh: {
+      optKo: 'SHH 사지 인핸서 (chr7:156,583,949 G>C) — E1 소실',
+      optEn: 'SHH limb enhancer (chr7:156,583,949 G>C) — E1 loss',
+      tagKo: 'E1 인핸서 선택적 소실', tagEn: 'Selective E1 enhancer loss',
+      shifts: { P: -0.05, E: -0.88, CTCF: 0.02, TF: -0.22, PC: 0.14, HET: 0.05, TN: -0.04, L: 0.31 },
+      noteKo: 'SHH 사지 기형 인핸서 변이(chr7:156,583,949 G>C)는 E1 인핸서 클래스에서 선택적인 강한 감소를 보입니다(Chen et al., 2022).',
+      noteEn: 'The limb-malformation SHH enhancer variant (chr7:156,583,949 G>C) triggers a selective drop in the E1 enhancer sequence class (Chen et al., 2022).',
+    },
+    xist: {
+      optKo: 'XIST 조절 변이 (chrX:73,072,592 G>C) — CTCF 획득',
+      optEn: 'XIST regulatory variant (chrX:73,072,592 G>C) — CTCF gain',
+      tagKo: 'CTCF 경계 클래스 획득', tagEn: 'Sharp CTCF class gain',
+      shifts: { P: 0.04, E: 0.08, CTCF: 0.91, TF: 0.18, PC: -0.06, HET: -0.04, TN: 0.02, L: -0.28 },
+      noteKo: 'XIST 조절 변이(chrX:73,072,592 G>C)는 CTCF 서열 클래스에서 날카로운 증가를 보입니다(Chen et al., 2022).',
+      noteEn: 'The XIST regulatory variant (chrX:73,072,592 G>C) produces a sharp gain specifically in the CTCF sequence class (Chen et al., 2022).',
+    },
+    tert: {
+      optKo: 'TERT 체세포 프로모터 변이 (chr5:1,295,161 T>G) — Promoter 획득',
+      optEn: 'TERT somatic promoter (chr5:1,295,161 T>G) — Promoter (P) gain',
+      tagKo: 'Promoter (P) 클래스 강한 획득', tagEn: 'Strong Promoter (P) gain',
+      shifts: { P: 0.89, E: 0.21, CTCF: 0.03, TF: 0.44, PC: -0.18, HET: -0.05, TN: 0.12, L: -0.30 },
+      noteKo: '암에서 텔로머레이스를 재활성화하는 TERT 프로모터 변이(chr5:1,295,161 T>G)는 Promoter(P) 클래스에서 강한 증가를 보입니다(Chen et al., 2022).',
+      noteEn: 'The oncogenic TERT promoter mutation (chr5:1,295,161 T>G) drives a strong gain in the Promoter (P) sequence class (Chen et al., 2022).',
+    },
+    hbm: {
+      optKo: 'HBM 적혈구 변이 (chr16:209,709 T>C) — E12 적혈구 인핸서 획득',
+      optEn: 'HBM erythroid variant (chr16:209,709 T>C) — E12 erythroblast gain',
+      tagKo: 'E12 적혈구 인핸서 획득', tagEn: 'E12 erythroblast enhancer gain',
+      shifts: { P: 0.16, E: 0.85, CTCF: -0.02, TF: 0.36, PC: -0.10, HET: -0.03, TN: 0.15, L: -0.26 },
+      noteKo: '적혈구 조절 변이 HBM(chr16:209,709 T>C)은 적혈구 계통 특이적 E12 인핸서 클래스의 뚜렷한 증가를 유도합니다(Chen et al., 2022).',
+      noteEn: 'The erythroid HBM variant (chr16:209,709 T>C) produces a selective gain in the E12 erythroblast enhancer class (Chen et al., 2022).',
+    },
+  }
+
+  let stageIdx = 3 // Default ?still=1: B-Spline Layer (key contrast with Transformers)
+  let varKey = 'shh'
+
+  const pipeEl = document.getElementById('sei-pipe')
+  const metricsEl = document.getElementById('sei-metrics')
+  const varSelect = document.getElementById('var-select')
+  const barsEl = document.getElementById('class-bars')
+  const tagEl = document.getElementById('var-tag')
+  const noteEl = document.getElementById('sei-note')
+
+  function render(ctx) {
+    const L = ctx.L
+    const C = ChaekWidget.COLORS
+
+    pipeEl.innerHTML = ''
+    STAGES.forEach((s, i) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'sei-stage' + (i === stageIdx ? ' is-active' : '')
+      b.setAttribute('role', 'tab')
+      b.setAttribute('aria-selected', String(i === stageIdx))
+      b.innerHTML = `<span class="sei-k">${L(s.kKo, s.kEn)}</span><span class="sei-t">${L(s.tKo, s.tEn)}</span><span class="sei-m">${s.m}</span>`
+      b.addEventListener('click', () => { stageIdx = i; render(ctx) })
+      pipeEl.appendChild(b)
+    })
+
+    metricsEl.innerHTML = [
+      { l: L('입력 창', 'Input window'), v: '4,096 bp', cls: 'is-teal' },
+      { l: L('크로마틴 트랙', 'Chromatin profiles'), v: '21,907', cls: 'is-blue' },
+      { l: L('서열 클래스', 'Sequence classes'), v: '40', cls: 'is-purple' },
+      { l: L('평균 AUROC / AUPRC', 'Mean AUROC / AUPRC'), v: '0.972 / 0.409', cls: 'is-green' },
+    ].map((m) =>
+      `<div class="cw-metric"><span class="cw-metric-label">${m.l}</span><span class="cw-metric-value ${m.cls}">${m.v}</span></div>`
+    ).join('')
+
+    Array.from(varSelect.options).forEach((opt) => {
+      const v = VARIANTS[opt.value]
+      if (v) opt.textContent = L(v.optKo, v.optEn)
+    })
+    varSelect.value = varKey
+
+    const cur = VARIANTS[varKey]
+    tagEl.textContent = L(cur.tagKo, cur.tagEn)
+    barsEl.innerHTML = FAMILIES.map((f) => {
+      const v = cur.shifts[f.key]
+      const pct = Math.min(48, Math.abs(v) * 48)
+      const left = v >= 0 ? 50 : 50 - pct
+      const color = v >= 0.25 ? C.green : v <= -0.25 ? C.coral : C.muted
+      const txt = (v > 0 ? '+' : '') + ChaekWidget.fmt(v, 2)
+      return `<div class="sei-row">` +
+        `<span style="font-weight:600">${L(f.ko, f.en)}</span>` +
+        `<div class="sei-bar-wrap"><div class="sei-zero"></div><div class="sei-bar" style="left:${left}%;width:${Math.max(1.5, pct)}%;background:${color}"></div></div>` +
+        `<span class="sei-val" style="color:${color}">${txt}</span></div>`
+    }).join('')
+
+    noteEl.textContent = `${L(STAGES[stageIdx].noteKo, STAGES[stageIdx].noteEn)} ${L(cur.noteKo, cur.noteEn)}`
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  varSelect.addEventListener('change', () => { varKey = varSelect.value; render(cw) })
+})()
+</script>
+</body>
+</html>

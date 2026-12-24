@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Globe-Tossing Bayesian Posterior Updating</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="지구본 던지기 베이즈 사후 분포 업데이트" data-en="Globe-Tossing Bayesian Posterior Updating">Globe-Tossing Bayesian Posterior Updating</h3>
+      <p class="cw-subtitle" data-ko="시도 횟수를 조절하거나 물(W)과 육지(L) 관측을 직접 추가해 사후 분포와 95% 신용구간이 좁아지는 과정을 확인하세요." data-en="Adjust toss count or append individual Water (W) and Land (L) observations to watch the Beta posterior and 95% credible interval sharpen.">Adjust toss count or append individual Water (W) and Land (L) observations to watch the Beta posterior and 95% credible interval sharpen.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="정확한 Beta 사후 분포" data-en="Exact Beta Posterior">Exact Beta Posterior</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="관측 횟수 (N)" data-en="Total Tosses (N)">Total Tosses (N)</span>
+        <span class="cw-value" id="n-val">9</span>
+      </span>
+      <input type="range" id="n-slider" min="1" max="100" step="1" value="9">
+    </label>
+    <div class="cw-btn-row">
+      <button type="button" class="cw-btn cw-btn-primary" id="btn-w" data-ko="+ 물 (W)" data-en="+ Water (W)">+ Water (W)</button>
+      <button type="button" class="cw-btn" id="btn-l" data-ko="+ 육지 (L)" data-en="+ Land (L)">+ Land (L)</button>
+      <button type="button" class="cw-btn" id="btn-reset" data-ko="초기화 (6W, 3L)" data-en="Reset (6W, 3L)">Reset (6W, 3L)</button>
+    </div>
+  </div>
+
+  <div class="cw-metrics" id="stats"></div>
+
+  <div class="cw-stage">
+    <canvas id="plot" role="img" aria-label="Beta posterior density curve for Earth water proportion"></canvas>
+  </div>
+
+  <div class="cw-legend">
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-primary)"></span><span data-ko="사후 밀도 Beta(W+1, L+1)" data-en="Posterior Beta(W+1, L+1)">Posterior Beta(W+1, L+1)</span></span>
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:rgba(45,106,106,0.22)"></span><span data-ko="95% 등꼬리 신용구간" data-en="95% Equal-Tailed CI">95% Equal-Tailed CI</span></span>
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-coral)"></span><span data-ko="실제 지구 물 비율 (p = 0.71)" data-en="True Earth Water (p = 0.71)">True Earth Water (p = 0.71)</span></span>
+  </div>
+
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const TRUE_P = 0.71
+  const slider = document.getElementById('n-slider')
+  const nVal = document.getElementById('n-val')
+  const statsEl = document.getElementById('stats')
+  const canvas = document.getElementById('plot')
+  const noteEl = document.getElementById('note')
+
+  // First 9 match Chapter 2 verbatim: W L W W W L W L W (6W, 3L)
+  const state = { w: 6, l: 3 }
+
+  function lgamma(z) {
+    const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.000005395239384953]
+    let x = z, y = z, tmp = x + 5.5
+    tmp -= (x + 0.5) * Math.log(tmp)
+    let ser = 1.000000000190015
+    for (let j = 0; j < 6; j++) ser += c[j] / (++y)
+    return -tmp + Math.log(2.5066282746310005 * ser / x)
+  }
+
+  function betaPDF(x, a, b) {
+    if (x <= 0 || x >= 1) return 0
+    return Math.exp((a - 1) * Math.log(x) + (b - 1) * Math.log(1 - x) - (lgamma(a) + lgamma(b) - lgamma(a + b)))
+  }
+
+  function betaCI95(a, b) {
+    const N = 2000, dx = 1 / N
+    let cdf = 0, lo = 0, hi = 1, gotLo = false, gotHi = false
+    for (let i = 0; i < N; i++) {
+      const x = (i + 0.5) * dx
+      cdf += betaPDF(x, a, b) * dx
+      if (!gotLo && cdf >= 0.025) { lo = x; gotLo = true }
+      if (!gotHi && cdf >= 0.975) { hi = x; gotHi = true; break }
+    }
+    return [lo, hi]
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    const n = state.w + state.l
+    const a = state.w + 1, b = state.l + 1
+    const mode = state.w / n
+    const [ciLo, ciHi] = betaCI95(a, b)
+
+    nVal.textContent = String(n)
+    slider.value = String(Math.min(100, Math.max(1, n)))
+
+    statsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('관측 결과', 'Observations')}</span><span class="cw-metric-value is-teal">${state.w} W / ${state.l} L</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('MAP 추정치 (최빈값)', 'MAP Estimate')}</span><span class="cw-metric-value is-blue">${mode.toFixed(2)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('95% 신용구간', '95% Credible Interval')}</span><span class="cw-metric-value">${ciLo.toFixed(2)}–${ciHi.toFixed(2)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('구간 너비', 'CI Width')}</span><span class="cw-metric-value is-coral">${(ciHi - ciLo).toFixed(2)}</span></div>
+    `
+
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, cw.narrow ? 210 : 250)
+    pen.clearRect(0, 0, W, H)
+
+    const padL = 44, padR = 16, padT = 20, padB = 34
+    const pw = W - padL - padR, ph = H - padT - padB
+
+    const pts = []
+    let maxY = 1.2
+    const steps = 240
+    for (let i = 0; i <= steps; i++) {
+      const x = i / steps
+      const y = i === 0 || i === steps ? 0 : betaPDF(x, a, b)
+      pts.push([x, y])
+      if (y > maxY) maxY = y
+    }
+    const yCap = maxY * 1.14
+    const sx = (x) => padL + x * pw
+    const sy = (y) => padT + ph - (y / yCap) * ph
+
+    // Grid
+    pen.strokeStyle = C.surface
+    pen.lineWidth = 1
+    for (let g = 0; g <= 4; g++) {
+      const gy = padT + (ph * g) / 4
+      pen.beginPath(); pen.moveTo(padL, gy); pen.lineTo(W - padR, gy); pen.stroke()
+    }
+
+    // 95% CI shaded area
+    pen.beginPath()
+    let started = false
+    for (const [x, y] of pts) {
+      if (x >= ciLo && x <= ciHi) {
+        if (!started) { pen.moveTo(sx(x), sy(0)); started = true }
+        pen.lineTo(sx(x), sy(y))
+      }
+    }
+    if (started) {
+      pen.lineTo(sx(ciHi), sy(0))
+      pen.closePath()
+      pen.fillStyle = 'rgba(45, 106, 106, 0.20)'
+      pen.fill()
+    }
+
+    // Uniform prior y = 1
+    pen.save()
+    pen.setLineDash([4, 4])
+    pen.strokeStyle = C.muted
+    pen.lineWidth = 1.3
+    pen.beginPath(); pen.moveTo(sx(0), sy(1)); pen.lineTo(sx(1), sy(1)); pen.stroke()
+    pen.restore()
+
+    // True p = 0.71 line
+    pen.save()
+    pen.setLineDash([5, 4])
+    pen.strokeStyle = C.coral
+    pen.lineWidth = 1.6
+    pen.beginPath(); pen.moveTo(sx(TRUE_P), padT); pen.lineTo(sx(TRUE_P), padT + ph); pen.stroke()
+    pen.restore()
+
+    // Posterior curve
+    pen.strokeStyle = C.primary
+    pen.lineWidth = 2.5
+    pen.beginPath()
+    pts.forEach(([x, y], i) => {
+      if (i === 0) pen.moveTo(sx(x), sy(y))
+      else pen.lineTo(sx(x), sy(y))
+    })
+    pen.stroke()
+
+    // MAP peak dot
+    const peakY = betaPDF(Math.min(0.995, Math.max(0.005, mode)), a, b)
+    pen.fillStyle = C.primary
+    pen.beginPath(); pen.arc(sx(mode), sy(peakY), 4.5, 0, Math.PI * 2); pen.fill()
+    pen.strokeStyle = '#fff'; pen.lineWidth = 1.5; pen.stroke()
+
+    // Axes
+    pen.strokeStyle = C.borderStrong
+    pen.lineWidth = 1.2
+    pen.beginPath()
+    pen.moveTo(padL, padT); pen.lineTo(padL, padT + ph); pen.lineTo(W - padR, padT + ph)
+    pen.stroke()
+
+    // Labels
+    pen.fillStyle = C.muted
+    pen.font = '11px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    for (let t = 0; t <= 10; t += 2) {
+      const v = t / 10
+      pen.fillText(v.toFixed(1), sx(v), padT + ph + 16)
+    }
+    pen.fillStyle = C.ink
+    pen.font = '600 11.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillText(L('물의 비율 p', 'Proportion of Water (p)'), padL + pw / 2, H - 4)
+
+    pen.save()
+    pen.translate(13, padT + ph / 2)
+    pen.rotate(-Math.PI / 2)
+    pen.fillText(L('사후 밀도', 'Posterior Density'), 0, 0)
+    pen.restore()
+
+    // Peak label (placed left when mode > 0.55 so it never crosses the true p = 0.71 line)
+    const goLeft = mode > 0.55
+    const lblX = goLeft ? sx(mode) - 9 : sx(mode) + 9
+    pen.textAlign = goLeft ? 'right' : 'left'
+    pen.fillStyle = C.primary
+    pen.font = '700 11px ui-monospace, SFMono-Regular, monospace'
+    pen.fillText(`MAP = ${mode.toFixed(2)}`, lblX, Math.max(padT + 12, sy(peakY) - 6))
+
+    noteEl.textContent = L(
+      `균등 사전 Beta(1, 1)에서 시작해 ${n}회(${state.w}W, ${state.l}L) 관측 후 사후 분포는 Beta(${a}, ${b})입니다. 표본이 늘어날수록 95% 신용구간 너비(${(ciHi - ciLo).toFixed(2)})가 빠르게 좁아집니다.`,
+      `Starting from a uniform Beta(1, 1) prior, ${n} tosses (${state.w} W, ${state.l} L) yield Beta(${a}, ${b}) with MAP = ${mode.toFixed(2)} and 95% credible interval ${ciLo.toFixed(2)}–${ciHi.toFixed(2)} (width ${(ciHi - ciLo).toFixed(2)}).`
+    )
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+
+  slider.addEventListener('input', () => {
+    const n = Number(slider.value)
+    // At n = 9 use exact chapter sequence 6W/3L
+    state.w = n === 9 ? 6 : Math.round(n * TRUE_P)
+    state.l = n - state.w
+    draw(cw)
+  })
+  document.getElementById('btn-w').addEventListener('click', () => { state.w++; draw(cw) })
+  document.getElementById('btn-l').addEventListener('click', () => { state.l++; draw(cw) })
+  document.getElementById('btn-reset').addEventListener('click', () => { state.w = 6; state.l = 3; draw(cw) })
+})()
+</script>
+</body>
+</html>

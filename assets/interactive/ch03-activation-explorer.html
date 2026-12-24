@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activation Functions, Derivatives, and Vanishing Gradients</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="활성화 함수, 도함수, 기울기 소실 탐색기" data-en="Activation Functions, Derivatives, and Vanishing Gradients">Activation Functions, Derivatives, and Vanishing Gradients</h3>
+      <p class="cw-subtitle" data-ko="입력 z를 움직여 각 활성화 함수의 출력 f(z), 기울기 f′(z), 그리고 5개 층을 거친 역전파 기울기 크기를 비교하세요." data-en="Move input z to inspect f(z), derivative f′(z), and backpropagated gradient magnitude across 5 layers.">Move input z to inspect f(z), derivative f′(z), and backpropagated gradient magnitude across 5 layers.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="비선형성 비교" data-en="Nonlinearity Lab">Nonlinearity Lab</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-row" id="fn-toggles">
+      <button type="button" class="cw-chip is-active" data-fn="sigmoid">Sigmoid</button>
+      <button type="button" class="cw-chip is-active" data-fn="tanh">Tanh</button>
+      <button type="button" class="cw-chip is-active" data-fn="relu">ReLU</button>
+      <button type="button" class="cw-chip is-active" data-fn="lrelu">Leaky ReLU</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="입력값 (z)" data-en="Pre-activation input (z)">Pre-activation input (z)</span>
+        <span class="cw-value" id="z-val">0.0</span>
+      </span>
+      <input type="range" id="z-slider" min="-5" max="5" step="0.1" value="0.0">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="plot" role="img" aria-label="Activation function curves and 5-layer gradient decay bars"></canvas>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const zSlider = document.getElementById('z-slider')
+  const zVal = document.getElementById('z-val')
+  const toggles = [...document.querySelectorAll('#fn-toggles .cw-chip')]
+  const canvas = document.getElementById('plot')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  const FNS = {
+    sigmoid: {
+      name: 'Sigmoid', color: C.coral,
+      f: (z) => 1 / (1 + Math.exp(-z)),
+      df: (z) => { const s = 1 / (1 + Math.exp(-z)); return s * (1 - s) },
+    },
+    tanh: {
+      name: 'Tanh', color: C.purple,
+      f: (z) => Math.tanh(z),
+      df: (z) => { const t = Math.tanh(z); return 1 - t * t },
+    },
+    relu: {
+      name: 'ReLU', color: C.primary,
+      f: (z) => Math.max(0, z),
+      df: (z) => (z >= 0 ? 1 : 0),
+    },
+    lrelu: {
+      name: 'Leaky ReLU', color: C.blue,
+      f: (z) => (z >= 0 ? z : 0.01 * z),
+      df: (z) => (z >= 0 ? 1 : 0.01),
+    },
+  }
+
+  const active = new Set(['sigmoid', 'tanh', 'relu', 'lrelu'])
+
+  function draw(cw) {
+    const L = cw.L
+    const z = Number(zSlider.value)
+    zVal.textContent = ChaekWidget.fmt(z, 1)
+
+    toggles.forEach((b) => {
+      const on = active.has(b.dataset.fn)
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    const narrow = cw.narrow
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, narrow ? 390 : 230)
+    pen.clearRect(0, 0, W, H)
+
+    const leftRect = narrow
+      ? { x: 8, y: 6, w: W - 16, h: 196 }
+      : { x: 6, y: 6, w: Math.round(W * 0.60) - 10, h: H - 12 }
+    const rightRect = narrow
+      ? { x: 8, y: 214, w: W - 16, h: 168 }
+      : { x: Math.round(W * 0.60) + 6, y: 6, w: W - Math.round(W * 0.60) - 12, h: H - 12 }
+
+    // Left: f(z) curves on [-5, 5] x [-1.2, 2.2]
+    const padL = 36, padR = 12, padT = 22, padB = 26
+    const pw = leftRect.w - padL - padR, ph = leftRect.h - padT - padB
+    const sx = (v) => leftRect.x + padL + ((v + 5) / 10) * pw
+    const sy = (v) => leftRect.y + padT + ph - ((v + 1.2) / 3.4) * ph
+
+    pen.fillStyle = C.panel; pen.strokeStyle = C.border; pen.lineWidth = 1
+    pen.beginPath(); pen.roundRect(leftRect.x, leftRect.y, leftRect.w, leftRect.h, 6); pen.fill(); pen.stroke()
+
+    pen.fillStyle = C.ink; pen.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'left'
+    pen.fillText(L('활성화 출력 f(z)', 'Activation Output f(z)'), leftRect.x + padL, leftRect.y + 15)
+
+    // Axes inside left panel
+    pen.strokeStyle = C.borderStrong; pen.lineWidth = 1
+    pen.beginPath(); pen.moveTo(sx(-5), sy(0)); pen.lineTo(sx(5), sy(0)); pen.stroke()
+    pen.beginPath(); pen.moveTo(sx(0), leftRect.y + padT); pen.lineTo(sx(0), leftRect.y + padT + ph); pen.stroke()
+
+    // Probe line at z
+    pen.save(); pen.setLineDash([4, 3]); pen.strokeStyle = C.amber; pen.lineWidth = 1.5
+    pen.beginPath(); pen.moveTo(sx(z), leftRect.y + padT); pen.lineTo(sx(z), leftRect.y + padT + ph); pen.stroke()
+    pen.restore()
+
+    Object.entries(FNS).forEach(([key, fn]) => {
+      if (!active.has(key)) return
+      pen.strokeStyle = fn.color; pen.lineWidth = 2.2
+      pen.beginPath()
+      let first = true
+      for (let i = 0; i <= 160; i++) {
+        const xv = -5 + (10 * i) / 160
+        const yv = Math.min(2.2, Math.max(-1.2, fn.f(xv)))
+        if (first) { pen.moveTo(sx(xv), sy(yv)); first = false }
+        else pen.lineTo(sx(xv), sy(yv))
+      }
+      pen.stroke()
+      const py = Math.min(2.2, Math.max(-1.2, fn.f(z)))
+      pen.fillStyle = fn.color
+      pen.beginPath(); pen.arc(sx(z), sy(py), 4, 0, Math.PI * 2); pen.fill()
+      pen.strokeStyle = '#fff'; pen.lineWidth = 1.2; pen.stroke()
+    })
+
+    // Ticks
+    pen.fillStyle = C.muted; pen.font = '10px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    ;[-4, -2, 0, 2, 4].forEach((v) => pen.fillText(ChaekWidget.fmt(v, 0), sx(v), leftRect.y + leftRect.h - 8))
+    pen.textAlign = 'right'
+    ;[-1, 0, 1, 2].forEach((v) => pen.fillText(ChaekWidget.fmt(v, 0), leftRect.x + padL - 5, sy(v) + 3.5))
+
+    // Right: 5-layer backpropagated gradient |f'(z)|^5 comparison
+    pen.fillStyle = C.panel; pen.strokeStyle = C.border; pen.lineWidth = 1
+    pen.beginPath(); pen.roundRect(rightRect.x, rightRect.y, rightRect.w, rightRect.h, 6); pen.fill(); pen.stroke()
+
+    pen.fillStyle = C.ink; pen.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'left'
+    pen.fillText(L('5층 통과 후 기울기 |f′(z)|⁵', '5-Layer Gradient |f′(z)|⁵'), rightRect.x + 12, rightRect.y + 16)
+
+    const keys = Object.keys(FNS).filter((k) => active.has(k))
+    const barAreaTop = rightRect.y + 30
+    const rowH = Math.min(34, (rightRect.h - 42) / Math.max(1, keys.length))
+    const barX = rightRect.x + 86
+    const barMaxW = Math.max(40, rightRect.w - 154)
+
+    keys.forEach((k, idx) => {
+      const fn = FNS[k]
+      const df = fn.df(z)
+      const g5 = Math.pow(Math.abs(df), 5)
+      const y = barAreaTop + idx * rowH
+      pen.fillStyle = C.ink; pen.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'left'
+      pen.fillText(fn.name, rightRect.x + 10, y + 15)
+      pen.fillStyle = C.surface
+      pen.beginPath(); pen.roundRect(barX, y + 5, barMaxW, 13, 4); pen.fill()
+      const wFill = g5 > 0 ? Math.max(3, barMaxW * Math.min(1, g5)) : 0
+      if (wFill > 0) {
+        pen.fillStyle = fn.color
+        pen.beginPath(); pen.roundRect(barX, y + 5, wFill, 13, 4); pen.fill()
+      }
+      pen.fillStyle = C.ink; pen.font = '600 10.5px ui-monospace, SFMono-Regular, monospace'; pen.textAlign = 'right'
+      const valStr = g5 === 0 ? '0.0000' : g5 < 0.001 ? g5.toExponential(1) : g5.toFixed(4)
+      pen.fillText(valStr, rightRect.x + rightRect.w - 8, y + 15)
+    })
+
+    // KPI row for active functions at probe z
+    const sigDf = FNS.sigmoid.df(z), reluDf = FNS.relu.df(z), tanhDf = FNS.tanh.df(z)
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">Sigmoid f′(z)</span><span class="cw-metric-value is-coral">${sigDf.toFixed(3)}</span><span class="cw-metric-sub">${L('5층: ', '5L: ')}${Math.pow(sigDf, 5).toFixed(5)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">Tanh f′(z)</span><span class="cw-metric-value is-purple">${tanhDf.toFixed(3)}</span><span class="cw-metric-sub">${L('5층: ', '5L: ')}${Math.pow(tanhDf, 5).toFixed(4)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">ReLU f′(z)</span><span class="cw-metric-value is-teal">${reluDf.toFixed(2)}</span><span class="cw-metric-sub">${z < 0 ? L('비활성 구간', 'Dead zone') : L('기울기 유지', 'Unit slope')}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">Leaky ReLU f′(z)</span><span class="cw-metric-value is-blue">${FNS.lrelu.df(z).toFixed(2)}</span><span class="cw-metric-sub">${L('음수 기울기 0.01', 'Neg slope 0.01')}</span></div>
+    `
+
+    if (Math.abs(z) < 0.15) {
+      noteEl.textContent = L(
+        'z = 0에서 Sigmoid 도함수는 최댓값 0.25이지만, 5개 층을 거치면 0.25⁵ = 0.00098로 급감합니다(기울기 소실). 양수 구간의 ReLU는 기울기 1을 그대로 전달합니다.',
+        'At z = 0, Sigmoid reaches its maximum derivative σ′(0) = 0.25, yet across five layers the gradient decays to 0.25⁵ = 0.00098 (vanishing gradient), whereas active ReLU units preserve unit slope.'
+      )
+    } else if (z < 0) {
+      noteEl.textContent = L(
+        `z = ${ChaekWidget.fmt(z, 1)} (음수 구간)에서는 ReLU 출력과 기울기가 모두 0이 되어 죽은 뉴런(dead neuron) 상태가 됩니다. Leaky ReLU는 0.01의 작은 기울기를 남겨 복구 가능성을 유지합니다.`,
+        `At z = ${ChaekWidget.fmt(z, 1)} (negative regime), standard ReLU outputs 0 with zero gradient (dead neuron), while Leaky ReLU retains slope 0.01 so weights can still recover.`
+      )
+    } else {
+      noteEl.textContent = L(
+        `z = ${ChaekWidget.fmt(z, 1)}로 커질수록 Sigmoid와 Tanh는 평탄한 포화 구간에 들어가 기울기가 0에 가까워지는 반면, ReLU는 기울기 1을 유지해 깊은 층까지 오차 신호를 전달합니다.`,
+        `As z = ${ChaekWidget.fmt(z, 1)} grows large, Sigmoid and Tanh saturate with near-zero derivatives, while ReLU maintains unit slope across deep stacks.`
+      )
+    }
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  toggles.forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.fn
+    if (active.has(k) && active.size === 1) return
+    if (active.has(k)) active.delete(k)
+    else active.add(k)
+    draw(cw)
+  }))
+  zSlider.addEventListener('input', () => draw(cw))
+})()
+</script>
+</body>
+</html>

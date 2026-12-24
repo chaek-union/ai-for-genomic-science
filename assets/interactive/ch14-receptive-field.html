@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Genomic Context Window and Dense Attention Memory Explorer</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.ruler-row {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--cw-mono);
+  font-size: 10.5px;
+  color: var(--cw-muted);
+  margin-bottom: 4px;
+}
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="유전체 컨텍스트 창과 밀집 어텐션 메모리 탐색기" data-en="Genomic Context Window and Dense Attention Memory Explorer">Genomic Context Window and Dense Attention Memory Explorer</h3>
+      <p class="cw-subtitle" data-ko="컨텍스트 창을 1 kb에서 1 Mb까지 넓히며 1 Mb 유전자좌 안의 원거리 인핸서와 TAD 경계, 단일 헤드 float32 어텐션 메모리(4L²)를 함께 확인하세요." data-en="Expand the context window from 1 kb to 1 Mb across a 1-Mb locus to see distal enhancers, TAD boundaries, and exact single-head float32 attention memory (4L² bytes)."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge">1 kb – 1 Mb</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="컨텍스트 창 크기 (L)" data-en="Context window (L)">Context window (L)</span>
+        <span class="cw-value" id="ctx-val">50 kb</span>
+      </span>
+      <input type="range" id="ctx-slider" min="0" max="5" step="1" value="3">
+    </label>
+    <div class="cw-btn-group" role="group" aria-label="Context presets">
+      <button type="button" class="cw-chip" data-step="0">1 kb</button>
+      <button type="button" class="cw-chip" data-step="2">10 kb</button>
+      <button type="button" class="cw-chip is-active" data-step="3">50 kb</button>
+      <button type="button" class="cw-chip" data-step="4">200 kb</button>
+      <button type="button" class="cw-chip" data-step="5">1 Mb</button>
+    </div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="ruler-row"><span>0</span><span>250 kb</span><span>500 kb</span><span>750 kb</span><span>1 Mb</span></div>
+    <canvas id="locus-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="어텐션 쌍 (L²)" data-en="Attention pairs (L²)">Attention pairs (L²)</span>
+      <span class="cw-metric-value is-coral" id="m-pairs">2.5 × 10⁹</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="밀집 어텐션 메모리 (1헤드 fp32)" data-en="Dense attention (1 head fp32)">Dense attention (1 head fp32)</span>
+      <span class="cw-metric-value is-coral" id="m-mem">10.0 GB</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="선형 SSM 단계 (O(L))" data-en="Linear SSM steps (O(L))">Linear SSM steps (O(L))</span>
+      <span class="cw-metric-value is-teal" id="m-ssm">50,000</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="창 안의 요소" data-en="Elements in window">Elements in window</span>
+      <span class="cw-metric-value is-blue" id="m-in">2 / 9</span>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="reach-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+  <div class="cw-footer" data-ko="참고: 막대 점수는 거리에 따른 개념적 접근성 예시입니다. 실제 DNALONGBENCH(Cheng et al. 2025)에서는 Enformer, Akita, Puffin-D 같은 지도 모델이 5/5 과제에서 파인튜닝된 장거리 DNA 파운데이션 모델(HyenaDNA, Caduceus)을 앞섭니다." data-en="Note: bar scores show conceptual distance reach. On real DNALONGBENCH tasks (Cheng et al. 2025), supervised experts (Enformer, Akita, Puffin-D, ABC) still outperform fine-tuned long-range DNA foundation models (HyenaDNA, Caduceus) on 5 of 5 benchmarks."></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const STEPS = [
+    { label: '1 kb',   bp: 1000,    kb: 1,    reach: [58, 42, 12,  5,  2] },
+    { label: '5 kb',   bp: 5000,    kb: 5,    reach: [78, 70, 35,  8,  4] },
+    { label: '10 kb',  bp: 10000,   kb: 10,   reach: [88, 82, 55, 15,  7] },
+    { label: '50 kb',  bp: 50000,   kb: 50,   reach: [91, 88, 78, 48, 22] },
+    { label: '200 kb', bp: 200000,  kb: 200,  reach: [92, 90, 88, 75, 58] },
+    { label: '1 Mb',   bp: 1000000, kb: 1000, reach: [93, 91, 91, 88, 85] },
+  ]
+  const FEATURES = [
+    { type: 'ctcf', s: 55,  e: 68,  col: C.purple, lbl: 'CTCF' },
+    { type: 'enh',  s: 140, e: 185, col: C.amber,  lbl: 'Distal Enh' },
+    { type: 'gene', s: 255, e: 325, col: C.blue,   lbl: 'Gene A' },
+    { type: 'enh',  s: 420, e: 455, col: C.amber,  lbl: 'Enh' },
+    { type: 'prom', s: 492, e: 508, col: C.green,  lbl: 'Prom' },
+    { type: 'gene', s: 508, e: 605, col: C.blue,   lbl: 'Gene B' },
+    { type: 'enh',  s: 715, e: 755, col: C.amber,  lbl: 'Enh' },
+    { type: 'gene', s: 805, e: 885, col: C.blue,   lbl: 'Gene C' },
+    { type: 'ctcf', s: 930, e: 943, col: C.purple, lbl: 'CTCF' },
+  ]
+  const INSIGHTS = [
+    { ko: '1 kb 컨텍스트: 개별 모티프와 근접 TF 결합 자리만 창 안에 들어오며, 단일 헤드 어텐션은 약 4 MB로 가볍습니다.', en: '1 kb context: only local motifs and core binding sites fit inside the window; single-head float32 attention takes just 4 MB.' },
+    { ko: '5 kb 컨텍스트: 코어 프로모터와 인근 엑손은 포함되지만 원거리 인핸서는 창 밖에 남습니다(1헤드 fp32 약 100 MB).', en: '5 kb context: core promoters and nearby exons fit while distal enhancers stay outside view (~100 MB per fp32 head).' },
+    { ko: '10 kb 컨텍스트: 근접 인핸서(예: IRF6 −10 kb)는 포착되지만 수백 kb 떨어진 인핸서–프로모터 쌍은 볼 수 없습니다(1헤드 fp32 400 MB).', en: '10 kb context: proximal enhancers (e.g., IRF6 −10 kb) enter view, whereas enhancers hundreds of kb away remain unseen (400 MB per fp32 head).' },
+    { ko: '50 kb 컨텍스트: 중거리 인핸서(예: BCL11A +55/+58 kb)가 사정권에 들어오며, 밀집 어텐션 1헤드만으로 이미 10 GB를 소모합니다.', en: '50 kb context: mid-range enhancers (such as BCL11A +55/+58 kb) approach view, while a single dense fp32 attention head already requires 10 GB.' },
+    { ko: '200 kb 컨텍스트: Enformer(197 kb)와 Caduceus(131 kb) 규모를 포괄하지만, 밀집 단일 염기 어텐션은 1헤드당 160 GB(100 kb 기준 40 GB)로 치솟습니다.', en: '200 kb context: spans Enformer (197 kb) and exceeds Caduceus (131 kb), while single-nucleotide dense attention explodes to 160 GB per head (40 GB at 100 kb).' },
+    { ko: '1 Mb 컨텍스트: HyenaDNA, Evo 2, NTv3, AlphaGenome 규모로 SHH ZRS(~1 Mb)와 전체 TAD를 한 창에 수용합니다. 밀집 어텐션은 1헤드당 4 TB가 필요해 아선형 연산자가 필수적입니다.', en: '1 Mb context: matches HyenaDNA, Evo 2, NTv3, and AlphaGenome span across SHH ZRS (~1 Mb) and full TADs. Dense fp32 attention would demand 4 TB per head, making sub-quadratic operators essential.' },
+  ]
+
+  const slider = document.getElementById('ctx-slider')
+  const ctxVal = document.getElementById('ctx-val')
+  const chips = [...document.querySelectorAll('[data-step]')]
+  const locusCanvas = document.getElementById('locus-canvas')
+  const reachCanvas = document.getElementById('reach-canvas')
+  const mPairs = document.getElementById('m-pairs')
+  const mMem = document.getElementById('m-mem')
+  const mSsm = document.getElementById('m-ssm')
+  const mIn = document.getElementById('m-in')
+  const insightEl = document.getElementById('insight')
+
+  function fmtSci(n) {
+    const exp = Math.floor(Math.log10(n))
+    const mant = n / 10 ** exp
+    const sup = String(exp).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)])
+    return `${mant.toFixed(1).replace(/\.0$/, '')} × 10${sup}`
+  }
+  function fmtMem(bytes) {
+    if (bytes >= 1e12) return `${(bytes / 1e12).toFixed(1)} TB`
+    if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`
+    return `${(bytes / 1e6).toFixed(0)} MB`
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const idx = Number(slider.value)
+    const s = STEPS[idx]
+    ctxVal.textContent = s.label
+    chips.forEach((b) => b.classList.toggle('is-active', Number(b.dataset.step) === idx))
+
+    // Draw 1 Mb genomic locus track
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(locusCanvas, 0, 86)
+    pen.clearRect(0, 0, width, height)
+    const toX = (kb) => (kb / 1000) * width
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 32, width, 34)
+
+    const vpStart = Math.max(0, 500 - s.kb / 2)
+    const vpEnd = Math.min(1000, 500 + s.kb / 2)
+    let inside = 0
+
+    for (const f of FEATURES) {
+      if (f.e >= vpStart && f.s <= vpEnd) inside++
+      const x0 = toX(f.s)
+      const w = Math.max(6, toX(f.e) - x0)
+      const y = f.type === 'gene' ? 34 : 38
+      const h = f.type === 'gene' ? 30 : 22
+      pen.fillStyle = f.col
+      pen.beginPath()
+      pen.roundRect(x0, y, w, h, 3)
+      pen.fill()
+      if (!ctx.narrow) {
+        if (f.type === 'gene' && w > 38) {
+          pen.fillStyle = '#ffffff'
+          pen.font = '700 9.5px ui-monospace, Menlo, monospace'
+          pen.textAlign = 'center'
+          pen.textBaseline = 'middle'
+          pen.fillText(f.lbl, x0 + w / 2, y + h / 2)
+        } else if (f.type !== 'prom') {
+          pen.fillStyle = C.muted
+          pen.font = '600 9px -apple-system, BlinkMacSystemFont, sans-serif'
+          pen.textAlign = 'center'
+          pen.textBaseline = 'top'
+          pen.fillText(f.lbl, x0 + w / 2, 70)
+        }
+      }
+    }
+
+    // Dim outside viewport
+    const vx0 = toX(vpStart)
+    const vx1 = toX(vpEnd)
+    const vw = Math.max(5, vx1 - vx0)
+    pen.fillStyle = 'rgba(244, 247, 247, 0.72)'
+    pen.fillRect(0, 26, vx0, 42)
+    pen.fillRect(vx1, 26, width - vx1, 42)
+
+    pen.strokeStyle = C.primary
+    pen.lineWidth = 2.2
+    pen.strokeRect(vx0, 22, vw, 46)
+    pen.fillStyle = C.primary
+    pen.font = '700 10.5px ui-monospace, Menlo, monospace'
+    pen.textAlign = 'center'
+    pen.textBaseline = 'top'
+    pen.fillText(s.label, Math.min(width - 26, Math.max(26, (vx0 + vx1) / 2)), 5)
+
+    // Exact hardware metrics (single attention head, float32 = 4 bytes)
+    const pairs = s.bp * s.bp
+    const bytes = pairs * 4
+    mPairs.textContent = fmtSci(pairs)
+    mMem.textContent = fmtMem(bytes)
+    mMem.className = `cw-metric-value ${bytes >= 40e9 ? 'is-coral' : bytes >= 1e9 ? 'is-amber' : 'is-teal'}`
+    mSsm.textContent = s.bp.toLocaleString()
+    mIn.textContent = `${inside} / ${FEATURES.length}`
+
+    // Reach bar chart
+    const { ctx: rpen, width: rw, height: rh } = ChaekWidget.hiDpiCanvas(reachCanvas, 0, ctx.narrow ? 168 : 175)
+    rpen.clearRect(0, 0, rw, rh)
+    const padL = 38
+    const padR = 14
+    const padT = 20
+    const padB = 34
+    const plotW = rw - padL - padR
+    const plotH = rh - padT - padB
+    const cats = ctx.lang === 'ko'
+      ? ['모티프', 'TFBS', '인핸서', 'E-P 쌍', 'TAD 경계']
+      : ['Motifs', 'TFBS', 'Enhancer', 'E-P Pair', 'TAD']
+    const cols = [C.blue, C.blue, C.amber, C.amber, C.primary]
+
+    rpen.font = '500 10px -apple-system, BlinkMacSystemFont, sans-serif'
+    rpen.fillStyle = C.muted
+    rpen.textAlign = 'right'
+    rpen.textBaseline = 'middle'
+    for (const v of [0, 50, 100]) {
+      const y = padT + plotH * (1 - v / 100)
+      rpen.strokeStyle = '#e5eded'
+      rpen.beginPath()
+      rpen.moveTo(padL, y)
+      rpen.lineTo(rw - padR, y)
+      rpen.stroke()
+      rpen.fillText(`${v}%`, padL - 6, y)
+    }
+
+    const colW = plotW / cats.length
+    const bw = Math.min(58, colW * 0.58)
+    cats.forEach((cat, i) => {
+      const val = s.reach[i]
+      const cx = padL + (i + 0.5) * colW
+      const bh = (val / 100) * plotH
+      const y = padT + plotH - bh
+      rpen.fillStyle = cols[i]
+      rpen.beginPath()
+      rpen.roundRect(cx - bw / 2, y, bw, bh, [4, 4, 0, 0])
+      rpen.fill()
+
+      rpen.fillStyle = C.ink
+      rpen.font = '700 10.5px ui-monospace, Menlo, monospace'
+      rpen.textAlign = 'center'
+      rpen.textBaseline = 'bottom'
+      rpen.fillText(`${val}%`, cx, y - 3)
+
+      rpen.fillStyle = C.muted
+      rpen.font = `600 ${ctx.narrow ? 9.5 : 11}px -apple-system, BlinkMacSystemFont, sans-serif`
+      rpen.textBaseline = 'top'
+      rpen.fillText(cat, cx, rh - padB + 8)
+    })
+
+    insightEl.textContent = ctx.lang === 'ko' ? INSIGHTS[idx].ko : INSIGHTS[idx].en
+    locusCanvas.setAttribute('aria-label', L(`1 Mb 유전체 트랙 위의 ${s.label} 컨텍스트 창.`, `${s.label} context window centered on a 1-Mb genomic locus track.`))
+    reachCanvas.setAttribute('aria-label', L(`${s.label} 컨텍스트 창에서의 개념적 거리 접근성 막대 그래프.`, `Conceptual distance reach bar chart for a ${s.label} context window.`))
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  slider.addEventListener('input', () => render(cw))
+  chips.forEach((b) => {
+    b.addEventListener('click', () => {
+      slider.value = b.dataset.step
+      render(cw)
+    })
+  })
+})()
+</script>
+</body>
+</html>

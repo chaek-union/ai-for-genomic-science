@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Multiple Sequence Alignment and Clade Conservation Explorer</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .msa-wrap { overflow-x: auto; }
+  .msa-grid { display: grid; grid-template-columns: 78px repeat(13, minmax(22px, 1fr)); gap: 3px; align-items: center; min-width: 380px; }
+  .msa-sp { font-size: 11.5px; font-weight: 600; color: var(--cw-ink); padding-right: 4px; text-align: right; white-space: nowrap; }
+  .msa-colhdr {
+    text-align: center; font-family: var(--cw-mono); font-size: 10.5px; font-weight: 700;
+    color: var(--cw-muted); padding: 3px 0; border-radius: 4px; cursor: pointer; border: 1px solid transparent;
+    background: transparent;
+  }
+  .msa-colhdr:hover { border-color: var(--cw-primary); color: var(--cw-primary); }
+  .msa-colhdr.is-selected { background: var(--cw-primary); color: #fff; }
+  .msa-cell {
+    height: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center;
+    font-family: var(--cw-mono); font-size: 12px; font-weight: 700; color: #fff; cursor: pointer;
+    border: 1.5px solid transparent;
+  }
+  .msa-cell.is-selected { box-shadow: 0 0 0 2px var(--cw-mark); border-color: var(--cw-ink); }
+  .msa-cell.is-diff { opacity: 0.72; outline: 1.5px dashed var(--cw-ink); outline-offset: -2px; }
+  .msa-bar-cell { height: 32px; display: flex; align-items: flex-end; justify-content: center; padding: 0 2px; cursor: pointer; }
+  .msa-bar { width: 100%; border-radius: 3px 3px 0 0; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="다중서열정렬(MSA)과 분류군별 보존 점수 탐색기" data-en="Multiple Sequence Alignment and Clade Conservation Explorer">Multiple Sequence Alignment and Clade Conservation Explorer</h3>
+      <p class="cw-subtitle" data-ko="정렬의 각 열(1–13번 위치)을 클릭해 종간 치환 패턴을 살피고, 비교 종 패널 깊이에 따른 phyloP와 GERP++ 점수 상한을 비교하세요." data-en="Click any column (positions 1–13) to inspect cross-species substitutions, and switch alignment clade panels to compare phylogenetic score ceilings.">Click any column (positions 1–13) to inspect cross-species substitutions, and switch alignment clade panels to compare phylogenetic score ceilings.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="6종 척추동물 정렬" data-en="6-Vertebrate MSA">6-Vertebrate MSA</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-tabs" role="tablist" id="clade-tabs">
+      <button type="button" class="cw-tab is-active" data-clade="vert100" role="tab" aria-selected="true" data-ko="100종 척추동물 (~5억 년)" data-en="100-Way Vertebrate (~500 Myr)">100-Way Vertebrate (~500 Myr)</button>
+      <button type="button" class="cw-tab" data-clade="zoonomia" role="tab" aria-selected="false" data-ko="241종 포유류 (Zoonomia)" data-en="241-Mammal (Zoonomia)">241-Mammal (Zoonomia)</button>
+      <button type="button" class="cw-tab" data-clade="primate" role="tab" aria-selected="false" data-ko="239종 영장류 (441종 통합)" data-en="239-Primate (441-Mammal)">239-Primate (441-Mammal)</button>
+    </div>
+  </div>
+
+  <div class="cw-stage msa-wrap">
+    <div class="msa-grid" id="msa-grid"></div>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const BASES = ChaekWidget.BASES
+  const grid = document.getElementById('msa-grid')
+  const tabs = [...document.querySelectorAll('#clade-tabs .cw-tab')]
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  // Exact 13-bp alignment from Chapter 6 prose
+  const SPECIES = [
+    { ko: '인간', en: 'Human', seq: 'ATGCGATCGAGTC' },
+    { ko: '침팬지', en: 'Chimp', seq: 'ATGCGATCGAGTC' },
+    { ko: '마우스', en: 'Mouse', seq: 'ATGCGCTCGAGTC' },
+    { ko: '개', en: 'Dog', seq: 'ATGCGATCGAGTC' },
+    { ko: '닭', en: 'Chicken', seq: 'ATGCCATCGAGTC' },
+    { ko: '제브라피시', en: 'Zebrafish', seq: 'ATGCCATAGAGTC' },
+  ]
+
+  const CLADES = {
+    vert100: {
+      phyloMax: '+10.0+', gerpMax: '5.83 (34-mammal)', spanKo: '~5억 년', spanEn: '~500 Myr',
+      targetKo: '고대 코딩 엑손과 핵심 발생 인핸서 탐지에 최적화 (예: CFTR p.Gly551Asp phyloP100way = 8.82).',
+      targetEn: 'Ideal for ancient protein-coding exons and deep developmental enhancers (e.g., CFTR p.Gly551Asp phyloP100way = 8.82).',
+    },
+    zoonomia: {
+      phyloMax: '+8.9', gerpMax: '241 placental mammals', spanKo: '~1억 년', spanEn: '~100 Myr',
+      targetKo: '241종 포유류 정렬로 924,641개 cCRE와 1,560만 개 TFBS를 분류했으며, 유전체의 0.8%를 차지하는 약 200만 개 제약 TFBS 가운데 보존된 G1 cCRE 내부 TFBS는 복합 형질 유전력의 18.2배 농축을 보입니다 (Andrews et al. 2023).',
+      targetEn: '241 placental mammals characterize 924,641 cCREs and 15.6M TFBSs; ~2M constrained TFBSs cover 0.8% of the genome, and constrained TFBSs within conserved G1 cCREs show 18.2× complex-trait heritability enrichment (Andrews et al. 2023).',
+    },
+    primate: {
+      phyloMax: 'Narrower primate ceiling', gerpMax: '441-mammal / 239-primate', spanKo: '~6,500만 년', spanEn: '~65 Myr',
+      targetKo: '239종 영장류를 결합한 441종 정렬로 깊은 척추동물 정렬에서 보이지 않던 영장류 특이 열린 크로마틴 111,318개와 엑손 2,178개를 발굴했습니다 (Kuderna et al. 2023).',
+      targetEn: 'Merging 239 primates into a 441-mammal MSA uncovers 111,318 primate-constrained chromatin sites and 2,178 exons invisible to deeper vertebrate trees (Kuderna et al. 2023).',
+    },
+  }
+
+  let selectedCol = 5 // 0-indexed => Column 6 (A in 5 species, C in Mouse — highlighted in Chapter 6 prose!)
+  let clade = 'vert100'
+
+  function colStats(c) {
+    const ref = SPECIES[0].seq[c]
+    const chars = SPECIES.map((s) => s.seq[c])
+    const matches = chars.filter((b) => b === ref).length
+    const mammalsMatch = chars.slice(0, 4).filter((b) => b === ref).length
+    // Illustrative relative conservation height based on match count
+    const relScore = matches === 6 ? 1.0 : matches === 5 ? 0.72 : 0.42
+    return { ref, chars, matches, mammalsMatch, relScore }
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    tabs.forEach((t) => {
+      const on = t.dataset.clade === clade
+      t.classList.toggle('is-active', on)
+      t.setAttribute('aria-selected', String(on))
+    })
+
+    grid.innerHTML = ''
+    // Header row
+    const corner = document.createElement('div')
+    corner.className = 'msa-sp'
+    corner.textContent = L('위치', 'Pos')
+    grid.append(corner)
+    for (let c = 0; c < 13; c++) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'msa-colhdr' + (c === selectedCol ? ' is-selected' : '')
+      btn.textContent = String(c + 1)
+      btn.addEventListener('click', () => { selectedCol = c; draw(cw) })
+      grid.append(btn)
+    }
+
+    // Species rows
+    SPECIES.forEach((sp, r) => {
+      const spLbl = document.createElement('div')
+      spLbl.className = 'msa-sp'
+      spLbl.textContent = L(sp.ko, sp.en)
+      grid.append(spLbl)
+      for (let c = 0; c < 13; c++) {
+        const b = sp.seq[c]
+        const ref = SPECIES[0].seq[c]
+        const cell = document.createElement('div')
+        cell.className = 'msa-cell' + (c === selectedCol ? ' is-selected' : '') + (r > 0 && b !== ref ? ' is-diff' : '')
+        cell.style.background = BASES[b] || C.muted
+        cell.textContent = b
+        cell.addEventListener('click', () => { selectedCol = c; draw(cw) })
+        grid.append(cell)
+      }
+    })
+
+    // Conservation height bar row
+    const barLbl = document.createElement('div')
+    barLbl.className = 'msa-sp'
+    barLbl.textContent = L('보존도', 'Conserv.')
+    grid.append(barLbl)
+    for (let c = 0; c < 13; c++) {
+      const st = colStats(c)
+      const wrap = document.createElement('div')
+      wrap.className = 'msa-bar-cell'
+      wrap.addEventListener('click', () => { selectedCol = c; draw(cw) })
+      const bar = document.createElement('div')
+      bar.className = 'msa-bar'
+      bar.style.height = `${Math.round(st.relScore * 28)}px`
+      bar.style.background = c === selectedCol ? C.coral : st.matches === 6 ? C.primary : st.matches === 5 ? C.blue : C.amber
+      wrap.append(bar)
+      grid.append(wrap)
+    }
+
+    const st = colStats(selectedCol)
+    const cl = CLADES[clade]
+    const patternKo = st.matches === 6
+      ? '6종 완전 보존 (강한 정제 선택)'
+      : st.matches === 5
+        ? `6종 중 5종 일치 (마우스/제브라피시 1종 치환)`
+        : '포유류(G) 대 조류 및 어류(C) 계통 분기'
+    const patternEn = st.matches === 6
+      ? 'Invariant across all 6 vertebrates'
+      : st.matches === 5
+        ? '5 / 6 species identical (single lineage substitution)'
+        : 'Mammals (G) vs Bird & Fish (C) divergence'
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('선택 열', 'Selected Column')}</span><span class="cw-metric-value is-coral">${L(`열 ${selectedCol + 1} (${st.ref})`, `Col ${selectedCol + 1} (${st.ref})`)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('6종 일치 수', 'Species Identical')}</span><span class="cw-metric-value is-teal">${st.matches} / 6</span><span class="cw-metric-sub">${L(`포유류 ${st.mammalsMatch}/4`, `Mammals ${st.mammalsMatch}/4`)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('phyloP 상한', 'phyloP Ceiling')}</span><span class="cw-metric-value is-blue" style="font-size:13.5px">${cl.phyloMax}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('비교 진화 깊이', 'Tree Span')}</span><span class="cw-metric-value" style="font-size:13.5px">${L(cl.spanKo, cl.spanEn)}</span></div>
+    `
+
+    noteEl.textContent = `${L(`열 ${selectedCol + 1}: ${patternKo}. `, `Column ${selectedCol + 1}: ${patternEn}. `)}${L(cl.targetKo, cl.targetEn)}`
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  tabs.forEach((t) => t.addEventListener('click', () => { clade = t.dataset.clade; draw(cw) }))
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeepSEA 1,000-bp Multitask CNN Architecture Explorer</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .ds-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ds-btn {
+    appearance: none;
+    border: 1.5px solid var(--cw-border-strong);
+    border-radius: var(--cw-radius-sm);
+    background: var(--cw-bg);
+    color: var(--cw-ink);
+    padding: 6px 7px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .ds-btn:hover { border-color: var(--cw-primary); }
+  .ds-btn.is-active {
+    background: var(--cw-primary);
+    border-color: var(--cw-primary);
+    color: #ffffff;
+  }
+  .ds-name { font-size: 11.5px; font-weight: 700; }
+  .ds-shape { font-family: var(--cw-mono); font-size: 10.5px; opacity: 0.88; }
+  @media (max-width: 560px) {
+    .ds-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  html.cw-narrow .ds-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title"
+          data-ko="DeepSEA 1,000 bp 다중 과제 CNN 아키텍처 해부"
+          data-en="DeepSEA 1,000-bp Multitask CNN Architecture Anatomy">DeepSEA 1,000-bp Multitask CNN Architecture Anatomy</h3>
+      <p class="cw-subtitle"
+         data-ko="각 층을 클릭해 공간 길이(1,000 → 53)가 줄어드는 동안 채널 깊이(4 → 960)가 어떻게 커지는지 확인하세요."
+         data-en="Click each layer to see how max pooling contracts spatial length (1,000 → 53) while preserving channel depth (4 → 320 → 480 → 960)."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="919 크로마틴 출력" data-en="919 chromatin targets">919 chromatin targets</span>
+    </div>
+  </div>
+
+  <div class="ds-steps" id="ds-steps" role="tablist"></div>
+
+  <div class="cw-stage">
+    <canvas id="ds-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-metrics" id="ds-metrics"></div>
+
+  <div class="cw-panel">
+    <div class="cw-control-head" style="margin-bottom:6px">
+      <span class="cw-label" data-ko="919개 출력 트랙 구성 및 보유 테스트 염색체(chr8, chr9) 중앙 AUROC" data-en="919 Binary Output Targets &amp; Held-Out Test (chr8, chr9) Median AUROC">919 Binary Output Targets &amp; Held-Out Test (chr8, chr9) Median AUROC</span>
+    </div>
+    <div class="cw-legend">
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-primary)"></span><span data-ko="TF 결합 690 트랙 (160 TFs, AUROC 0.958)" data-en="690 TF ChIP (160 TFs, AUROC 0.958)">690 TF ChIP (160 TFs, AUROC 0.958)</span></span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-blue)"></span><span data-ko="DNase 접근성 125 트랙 (AUROC 0.923)" data-en="125 DNase DHS (AUROC 0.923)">125 DNase DHS (AUROC 0.923)</span></span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-amber)"></span><span data-ko="히스톤 변형 104 트랙 (AUROC 0.856)" data-en="104 Histone ChIP (AUROC 0.856)">104 Histone ChIP (AUROC 0.856)</span></span>
+    </div>
+  </div>
+
+  <div class="cw-note" id="ds-note"></div>
+  <div class="cw-footer"
+       data-ko="출처: Zhou &amp; Troyanskaya (2015, Nature Methods). 각 1,000 bp 창은 중앙 200 bp 빈의 실험 피크 라벨과 양옆 400 bp 문맥 서열로 구성됩니다."
+       data-en="Specs: Zhou &amp; Troyanskaya (2015, Nature Methods). Labels reflect peak overlap on the central 200-bp bin surrounded by 400-bp flanking sequence on each side."></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  // Exact DeepSEA layer dimensions (valid convolutions of width 8, max-pool width 4)
+  const LAYERS = [
+    {
+      name: 'Input', ko: '입력 (1,000 bp)', en: 'Input (1,000 bp)',
+      channels: 4, length: 1000, shape: '4 × 1,000',
+      reg: 'One-hot', color: ChaekWidget.COLORS.muted,
+      noteKo: '입력 텐서 (4 × 1,000): 중앙 200 bp 빈에 대한 크로마틴 피크 라벨을 예측하기 위해 양옆 400 bp씩 총 1,000 bp의 원-핫 서열을 받습니다.',
+      noteEn: 'Input tensor (4 × 1,000): One-hot encoded 1,000-bp sequence centered on the 200-bp labeled bin with 400-bp flanking context on both sides.',
+    },
+    {
+      name: 'Conv1', ko: 'Conv1 (w=8)', en: 'Conv1 (w=8)',
+      channels: 320, length: 993, shape: '320 × 993',
+      reg: 'ReLU', color: ChaekWidget.COLORS.blue,
+      noteKo: '합성곱 1층: 너비 8 bp인 320개 필터가 1,000 bp를 훑어 320 × 993 특징 맵을 생성하며, 개별 전사인자 모티프를 자동 학습합니다.',
+      noteEn: 'Conv Layer 1: 320 filters of width 8 scan the 1,000-bp window (valid padding → length 993), learning individual TF binding motifs.',
+    },
+    {
+      name: 'Pool1', ko: 'MaxPool1 (×4)', en: 'MaxPool1 (×4)',
+      channels: 320, length: 248, shape: '320 × 248',
+      reg: 'Dropout 0.2', color: ChaekWidget.COLORS.amber,
+      noteKo: '최대 풀링 1층: 채널 수(320)는 그대로 유지하면서 공간 길이만 4배 줄입니다(993 → 248). 드롭아웃 0.2로 과적합을 억제합니다.',
+      noteEn: 'MaxPool 1: Preserves all 320 channels while downsampling spatial length 4× (993 → 248), followed by dropout (0.2).',
+    },
+    {
+      name: 'Conv2', ko: 'Conv2 (w=8)', en: 'Conv2 (w=8)',
+      channels: 480, length: 241, shape: '480 × 241',
+      reg: 'ReLU', color: ChaekWidget.COLORS.blue,
+      noteKo: '합성곱 2층: 480개 필터(너비 8)가 풀링된 모티프 맵을 결합해 모티프 쌍과 국소 간격 문법을 포착합니다(480 × 241).',
+      noteEn: 'Conv Layer 2: 480 width-8 filters combine pooled first-layer motif detections into motif pairs and local spacing syntax (480 × 241).',
+    },
+    {
+      name: 'Pool2', ko: 'MaxPool2 (×4)', en: 'MaxPool2 (×4)',
+      channels: 480, length: 60, shape: '480 × 60',
+      reg: 'Dropout 0.2', color: ChaekWidget.COLORS.amber,
+      noteKo: '최대 풀링 2층: 480개 채널을 보존한 채 공간 길이를 다시 4배 축소(241 → 60)해 각 위치가 더 넓은 염기 범위를 대표하게 합니다.',
+      noteEn: 'MaxPool 2: Keeps 480 channels intact while contracting spatial length 4× again (241 → 60), plus dropout (0.2).',
+    },
+    {
+      name: 'Conv3', ko: 'Conv3 (w=8)', en: 'Conv3 (w=8)',
+      channels: 960, length: 53, shape: '960 × 53',
+      reg: 'Dropout 0.5', color: ChaekWidget.COLORS.primary,
+      noteKo: '합성곱 3층: 960개 필터(너비 8)가 고차원 조절 모듈 조합을 추출하며(960 × 53 = 50,880 평탄화 특징), 강한 드롭아웃(0.5)을 적용합니다.',
+      noteEn: 'Conv Layer 3: 960 width-8 filters capture higher-order cis-regulatory modules (960 × 53 = 50,880 flattened features) with dropout (0.5).',
+    },
+    {
+      name: 'FC', ko: '완전연결 (925)', en: 'FC (925 units)',
+      channels: 925, length: 1, shape: '925 units',
+      reg: 'ReLU + L1/L2', color: ChaekWidget.COLORS.purple,
+      noteKo: '완전 연결 층: 50,880개 공간 특징을 925개 ReLU 뉴런으로 통합해 1,000 bp 전체의 조합적 조절 상태를 요약합니다.',
+      noteEn: 'Fully Connected Layer: Integrates all 50,880 flattened spatial activations into 925 ReLU units representing window-wide regulatory state.',
+    },
+    {
+      name: 'Output', ko: '출력 (919)', en: 'Output (919)',
+      channels: 919, length: 1, shape: '919 probs',
+      reg: 'Sigmoid', color: ChaekWidget.COLORS.green,
+      noteKo: '출력 층: 시그모이드 활성화로 919개 크로마틴 특성(TF 690, DNase 125, 히스톤 104)의 확률을 동시에 예측해 희소한 TF 트랙도 공유 표현의 이점을 얻습니다.',
+      noteEn: 'Output Layer: 919 sigmoid probabilities (690 TF, 125 DHS, 104 histone) trained jointly so abundant assays regularize sparser TF tracks.',
+    },
+  ]
+
+  let activeIdx = 2 // Default ?still=1: Pool1 (explicitly highlighting spatial contraction vs channel preservation)
+
+  const stepsEl = document.getElementById('ds-steps')
+  const canvas = document.getElementById('ds-canvas')
+  const metricsEl = document.getElementById('ds-metrics')
+  const noteEl = document.getElementById('ds-note')
+
+  function drawCanvas(ctx) {
+    const C = ChaekWidget.COLORS
+    const L = ctx.L
+    const narrow = ctx.narrow
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, narrow ? 205 : 190)
+    pen.clearRect(0, 0, width, height)
+
+    const padL = narrow ? 10 : 18
+    const padR = narrow ? 10 : 18
+    const innerW = width - padL - padR
+    const colW = innerW / LAYERS.length
+
+    // Top chart: Spatial Length (1000 -> 53 -> 1)
+    const topBase = 86
+    const maxBarH = 56
+    pen.fillStyle = C.ink
+    pen.font = `700 ${narrow ? 10 : 11}px -apple-system, sans-serif`
+    pen.textAlign = 'left'
+    pen.textBaseline = 'top'
+    pen.fillText(
+      narrow
+        ? L('공간 길이 축소 (MaxPool이 줄이는 축)', 'Spatial length (reduced by MaxPool)')
+        : L('공간 길이 축소 (bp 또는 빈 수; MaxPool이 줄이는 축)', 'Spatial length contraction (bp / positions — reduced by MaxPool)'),
+      padL,
+      6
+    )
+
+    LAYERS.forEach((ly, i) => {
+      const cx = padL + (i + 0.5) * colW
+      const bw = Math.max(12, colW * 0.56)
+      const h = ly.length <= 1 ? 4 : Math.max(5, (ly.length / 1000) * maxBarH)
+      const isAct = i === activeIdx
+      pen.fillStyle = isAct ? C.coral : '#5c7eb288'
+      pen.strokeStyle = isAct ? C.ink : C.blue
+      pen.lineWidth = isAct ? 1.8 : 1
+      pen.beginPath()
+      pen.roundRect(cx - bw / 2, topBase - h, bw, h, 3)
+      pen.fill()
+      pen.stroke()
+
+      pen.fillStyle = isAct ? C.coral : C.muted
+      pen.font = `700 ${narrow ? 8.5 : 9.5}px ui-monospace, monospace`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'bottom'
+      pen.fillText(ly.length === 1 ? 'flat' : String(ly.length), cx, topBase - h - 2)
+    })
+
+    // Bottom chart: Channel / Unit Depth (4 -> 320 -> 320 -> 480 -> 480 -> 960 -> 925 -> 919)
+    const botTitleY = topBase + 12
+    const botBase = height - 22
+    pen.fillStyle = C.ink
+    pen.font = `700 ${narrow ? 10 : 11}px -apple-system, sans-serif`
+    pen.textAlign = 'left'
+    pen.textBaseline = 'top'
+    pen.fillText(
+      narrow
+        ? L('채널 / 뉴런 깊이 (MaxPool 유지, Conv 증가)', 'Channel depth (kept in Pool, widened at Conv)')
+        : L('채널 / 뉴런 깊이 (MaxPool에서 유지되고 Conv마다 증가)', 'Channel / unit depth (preserved across MaxPool, widened at Conv)'),
+      padL,
+      botTitleY
+    )
+
+    LAYERS.forEach((ly, i) => {
+      const cx = padL + (i + 0.5) * colW
+      const bw = Math.max(12, colW * 0.56)
+      const h = Math.max(4, (ly.channels / 960) * maxBarH)
+      const isAct = i === activeIdx
+      pen.fillStyle = isAct ? C.primary : `${ly.color}99`
+      pen.strokeStyle = isAct ? C.ink : ly.color
+      pen.lineWidth = isAct ? 1.8 : 1
+      pen.beginPath()
+      pen.roundRect(cx - bw / 2, botBase - h, bw, h, 3)
+      pen.fill()
+      pen.stroke()
+
+      pen.fillStyle = isAct ? C.primary : C.ink
+      pen.font = `700 ${narrow ? 8.5 : 9.5}px ui-monospace, monospace`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'bottom'
+      pen.fillText(String(ly.channels), cx, botBase - h - 2)
+
+      pen.fillStyle = isAct ? C.primary : C.muted
+      pen.font = `${isAct ? 700 : 600} ${narrow ? 8.5 : 10}px -apple-system, sans-serif`
+      pen.textBaseline = 'top'
+      pen.fillText(ly.name, cx, botBase + 5)
+    })
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const ly = LAYERS[activeIdx]
+
+    stepsEl.innerHTML = ''
+    LAYERS.forEach((item, i) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'ds-btn' + (i === activeIdx ? ' is-active' : '')
+      b.setAttribute('role', 'tab')
+      b.setAttribute('aria-selected', String(i === activeIdx))
+      b.innerHTML = `<span class="ds-name">${L(item.ko, item.en)}</span><span class="ds-shape">${item.shape}</span>`
+      b.addEventListener('click', () => { activeIdx = i; render(ctx) })
+      stepsEl.appendChild(b)
+    })
+
+    drawCanvas(ctx)
+
+    metricsEl.innerHTML = [
+      { l: L('출력 텐서 크기', 'Output tensor'), v: ly.shape, cls: 'is-teal' },
+      { l: L('채널 / 유닛 수', 'Channels / units'), v: String(ly.channels), cls: 'is-blue' },
+      { l: L('공간 위치 수', 'Spatial length'), v: ly.length === 1 ? L('1 (전역 벡터)', '1 (global vector)') : `${ly.length}`, cls: 'is-coral' },
+      { l: L('활성화 / 정규화', 'Activation / reg'), v: ly.reg, cls: 'is-purple' },
+    ].map((m) =>
+      `<div class="cw-metric"><span class="cw-metric-label">${m.l}</span><span class="cw-metric-value ${m.cls}" style="font-size:13.5px">${m.v}</span></div>`
+    ).join('')
+
+    noteEl.textContent = L(ly.noteKo, ly.noteEn)
+    ctx.fit()
+  }
+
+  ChaekWidget.init({ render })
+})()
+</script>
+</body>
+</html>

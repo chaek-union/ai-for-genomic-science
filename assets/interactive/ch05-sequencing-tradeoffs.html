@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sequencing Technology Trade-Offs Explorer</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .seq-svg text { font-family: var(--cw-font); user-select: none; }
+  .seq-pt { cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="시퀀싱 플랫폼 트레이드오프 탐색기 (숏리드 대 롱리드)" data-en="Sequencing Platform Trade-Offs Explorer (Short-Read vs Long-Read)">Sequencing Platform Trade-Offs Explorer (Short-Read vs Long-Read)</h3>
+      <p class="cw-subtitle" data-ko="연구 목적 필터를 선택하거나 각 플랫폼 버블을 클릭해 리드 길이, 정확도, 처리량, 비용, 직접 5mCpG 메틸화 지원 여부를 비교하세요." data-en="Filter by genomic application or click any platform bubble to compare read length, accuracy, throughput, cost, and native 5mCpG methylation.">Filter by genomic application or click any platform bubble to compare read length, accuracy, throughput, cost, and native 5mCpG methylation.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="플랫폼 비교" data-en="Platform Matrix">Platform Matrix</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-row" id="app-btns">
+      <button type="button" class="cw-chip is-active" data-app="all" data-ko="전체 플랫폼" data-en="All Platforms">All Platforms</button>
+      <button type="button" class="cw-chip" data-app="cohort" data-ko="대규모 코호트 SNV" data-en="Large-Cohort SNVs">Large-Cohort SNVs</button>
+      <button type="button" class="cw-chip" data-app="sv" data-ko="구조 변이 (~24.5k)" data-en="Structural Variants (~24.5k)">Structural Variants (~24.5k)</button>
+      <button type="button" class="cw-chip" data-app="meth" data-ko="직접 5mCpG 메틸화" data-en="Native 5mCpG">Native 5mCpG</button>
+      <button type="button" class="cw-chip" data-app="t2t" data-ko="T2T 완전 조립" data-en="Gapless T2T Assembly">Gapless T2T Assembly</button>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <svg id="seq-svg" class="seq-svg" role="img" aria-label="Bubble chart of read length versus per-base accuracy across five sequencing platforms"></svg>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const appBtns = [...document.querySelectorAll('#app-btns .cw-chip')]
+  const svg = document.getElementById('seq-svg')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  // Verified Chapter 5 specs (Wenger 2019; Ni 2023; Koren 2024; Gustafson 2024; Carss 2025)
+  const PLATFORMS = [
+    {
+      id: 'illumina', label: 'Illumina NovaSeq X', short: 'Illumina', kindKo: '숏리드', kindEn: 'Short-read',
+      len: 150, acc: 99.90, tp: 16000, cost: 'USD 200–300', methKo: '중아황산염 변환 필요', methEn: 'Requires bisulfite/EM-seq',
+      apps: ['all', 'cohort'], col: C.blue, dy: 28, dx: 0,
+      descKo: '초고처리량 숏리드(150 bp, >99.9%)로 수십만 명 규모의 바이오뱅크 WGS(예: UK Biobank 49만 명)와 SNV 발굴에 최저 비용을 제공합니다. 300 bp 이상 반복 서열과 복합 SV에서는 매핑 한계가 있습니다.',
+      descEn: 'Ultra-high-throughput short reads (150 bp, >99.9%) delivering the lowest cost per genome for biobank-scale SNV/indel studies, but struggling across repeats >300 bp.',
+    },
+    {
+      id: 'element', label: 'Element AVITI', short: 'Element', kindKo: '숏리드', kindEn: 'Short-read',
+      len: 300, acc: 99.95, tp: 800, cost: 'USD 300–500', methKo: '변환 라이브러리 필요', methEn: 'Requires conversion library',
+      apps: ['all', 'cohort'], col: C.purple, dy: 22, dx: 0,
+      descKo: '높은 염기 정확도(>Q40 수준)의 300 bp 숏리드를 제공하며 중소 규모 임상 연구에 적합하지만, 역시 장거리 반복 구간과 구조 변이 경계는 직접 넘지 못합니다.',
+      descEn: 'High-accuracy 300-bp short-read sequencing suited for benchtop clinical and mid-scale studies, while still sharing short-read blind spots in long repeats.',
+    },
+    {
+      id: 'hifi', label: 'PacBio HiFi (Revio)', short: 'PacBio HiFi', kindKo: '롱리드', kindEn: 'Long-read',
+      len: 18000, acc: 99.90, tp: 1300, cost: 'USD 600–1,000', methKo: '직접 5mCpG (0.97 AUROC)', methEn: 'Native 5mCpG (0.97 AUROC)',
+      apps: ['all', 'sv', 'meth', 't2t'], col: C.primary, dy: -20, dx: -14,
+      descKo: '10–25 kb 순환 합의 롱리드로 중앙값 Q30(~99.9%) 정확도와 중합효소 동역학 기반 직접 5mCpG 메틸화 검출(0.97 AUROC)을 동시에 달성하며, 게놈당 ~24,500개 SV와 직렬 반복 확장을 정밀 해석합니다.',
+      descEn: '10–25 kb circular consensus long reads combining Q30 (~99.9%) accuracy, ~24.5k SVs/genome, LongTR repeat sizing, and native 5mCpG methylation (0.97 AUROC).',
+    },
+    {
+      id: 'ont_dup', label: 'ONT R10.4.1 Duplex', short: 'ONT Duplex', kindKo: '롱리드', kindEn: 'Long-read',
+      len: 25000, acc: 99.90, tp: 4000, cost: 'USD 500–800', methKo: '직접 5mC 및 5hmC', methEn: 'Native 5mC / 5hmC',
+      apps: ['all', 'sv', 'meth', 't2t'], col: C.green, dy: 24, dx: 12,
+      descKo: '이중가닥 상보 서열을 연속 판독해 중앙값 Q30(~99.9%)에 도달하며, 나노포어 단독으로도 Q50(>99.999%) 이배체 조립과 직접 메틸화 호출이 가능합니다 (Koren et al. 2024).',
+      descEn: 'Reads both complementary strands through R10.4.1 pores to reach median Q30 (~99.9%), supporting ONT-only Q50 diploid assemblies and native methylation calling.',
+    },
+    {
+      id: 'ont_ul', label: 'ONT R10.4.1 Simplex UL', short: 'ONT Simplex UL', kindKo: '초장문 롱리드', kindEn: 'Ultra-long read',
+      len: 60000, acc: 99.20, tp: 12000, cost: 'USD 500–700', methKo: '직접 5mC 및 5hmC', methEn: 'Native 5mC / 5hmC',
+      apps: ['all', 'sv', 'meth', 't2t'], col: C.coral, dy: -22, dx: 0,
+      descKo: 'N50 50–100 kb(최대 >4 Mb)의 초장문 롱리드와 >99%(>Q20) 정확도로 동원체 위성 반복, 분절 중복, T2T-CHM13v2.0 같은 무결점 염색체 조립의 핵심 발판이 됩니다.',
+      descEn: 'Ultra-long reads (N50 50–100 kb, max >4 Mb) at >99% (>Q20) accuracy span centromeric satellites and segmental duplications for gapless T2T assemblies.',
+    },
+  ]
+
+  let appFilter = 'all'
+  let selectedId = 'hifi'
+
+  function svgEl(tag, attrs = {}, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)))
+    if (text !== undefined) el.textContent = text
+    return el
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    appBtns.forEach((b) => {
+      const on = b.dataset.app === appFilter
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    const W = cw.narrow ? 330 : 680
+    const H = cw.narrow ? 236 : 248
+    const padL = 56, padR = 20, padT = 22, padB = 38
+    const pw = W - padL - padR, ph = H - padT - padB
+
+    const logMin = Math.log10(80), logMax = Math.log10(150000)
+    const sx = (bp) => padL + ((Math.log10(bp) - logMin) / (logMax - logMin)) * pw
+    const sy = (acc) => padT + ph - ((acc - 98.9) / (100.12 - 98.9)) * ph
+
+    svg.innerHTML = ''
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+
+    // Short-read vs Long-read background shading
+    const xSplit = sx(1000)
+    svg.append(svgEl('rect', { x: padL, y: padT, width: xSplit - padL, height: ph, fill: 'rgba(92,126,178,0.06)' }))
+    svg.append(svgEl('rect', { x: xSplit, y: padT, width: padL + pw - xSplit, height: ph, fill: 'rgba(45,106,106,0.07)' }))
+    svg.append(svgEl('text', { x: (padL + xSplit) / 2, y: padT + ph - 10, 'text-anchor': 'middle', 'font-size': cw.narrow ? 9.5 : 10.5, 'font-weight': 700, fill: C.blue },
+      cw.narrow ? L('숏리드 (<1 kb)', 'Short-Read') : L('숏리드 영역 (<1 kb)', 'Short-Read Regime (<1 kb)')))
+    svg.append(svgEl('text', { x: (xSplit + padL + pw) / 2, y: padT + ph - 10, 'text-anchor': 'middle', 'font-size': cw.narrow ? 9.5 : 10.5, 'font-weight': 700, fill: C.primary },
+      cw.narrow ? L('롱리드 (10 kb+)', 'Long-Read (10 kb+)') : L('롱리드 영역 (10 kb–>4 Mb)', 'Long-Read Regime (10 kb–>4 Mb)')))
+
+    // Q30 (99.9%) reference line
+    const yQ30 = sy(99.9)
+    svg.append(svgEl('line', { x1: padL, y1: yQ30, x2: padL + pw, y2: yQ30, stroke: C.borderStrong, 'stroke-width': 1.1, 'stroke-dasharray': '4 3' }))
+    svg.append(svgEl('text', { x: xSplit + 6, y: yQ30 - 5, 'text-anchor': 'start', 'font-size': 9.5, fill: C.muted }, 'Q30 (99.9%)'))
+
+    // Axes
+    svg.append(svgEl('rect', { x: padL, y: padT, width: pw, height: ph, fill: 'none', stroke: C.borderStrong, 'stroke-width': 1.2 }))
+    ;[100, 1000, 10000, 100000].forEach((bp, i) => {
+      const x = sx(bp)
+      svg.append(svgEl('line', { x1: x, y1: padT + ph, x2: x, y2: padT + ph + 4, stroke: C.borderStrong }))
+      svg.append(svgEl('text', { x, y: padT + ph + 16, 'text-anchor': 'middle', 'font-size': 10, fill: C.muted }, ['100 bp', '1 kb', '10 kb', '100 kb'][i]))
+    })
+    ;[99.0, 99.5, 100.0].forEach((acc) => {
+      const y = sy(acc)
+      svg.append(svgEl('text', { x: padL - 6, y: y + 3.5, 'text-anchor': 'end', 'font-size': 10, fill: C.muted }, `${acc.toFixed(1)}%`))
+    })
+    svg.append(svgEl('text', { x: padL + pw / 2, y: H - 5, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: C.ink }, L('리드 길이 (bp, 로그 스케일)', 'Read Length (bp, log scale)')))
+    svg.append(svgEl('text', { x: 13, y: padT + ph / 2, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: C.ink, transform: `rotate(-90 13 ${padT + ph / 2})` }, L('염기 정확도 (%)', 'Per-Base Accuracy (%)')))
+
+    // Bubbles (radius encodes log throughput)
+    PLATFORMS.forEach((p) => {
+      const match = p.apps.includes(appFilter)
+      const sel = p.id === selectedId
+      const cx = sx(p.len), cy = sy(p.acc)
+      const r = 8 + Math.log10(p.tp / 400) * 7.5
+      const g = svgEl('g', { class: 'seq-pt', opacity: match ? 1 : 0.24 })
+      g.addEventListener('click', () => { selectedId = p.id; draw(cw) })
+      if (sel) {
+        g.append(svgEl('circle', { cx, cy, r: r + 4, fill: 'none', stroke: C.mark, 'stroke-width': 2.6 }))
+      }
+      g.append(svgEl('circle', { cx, cy, r, fill: p.col, 'fill-opacity': 0.78, stroke: sel ? C.ink : '#fff', 'stroke-width': sel ? 1.8 : 1.3 }))
+      const anchor = p.len > 40000 ? 'end' : 'middle'
+      const lx = (p.len > 40000 ? cx + 4 : cx) + (p.dx || 0)
+      g.append(svgEl('text', { x: lx, y: cy + p.dy, 'text-anchor': anchor, 'font-size': cw.narrow ? 9.5 : 11, 'font-weight': sel ? 700 : 600, fill: C.ink }, p.short))
+      svg.append(g)
+    })
+
+    const cur = PLATFORMS.find((p) => p.id === selectedId) || PLATFORMS[2]
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('선택 플랫폼', 'Selected Platform')}</span><span class="cw-metric-value is-teal" style="font-size:13.5px">${cur.label}</span><span class="cw-metric-sub">${L(cur.kindKo, cur.kindEn)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('대표 리드 길이', 'Typical Read Length')}</span><span class="cw-metric-value is-blue">${cur.len >= 1000 ? (cur.len / 1000) + ' kb' : cur.len + ' bp'}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('정확도 및 비용', 'Accuracy / Cost')}</span><span class="cw-metric-value">${cur.acc.toFixed(2)}%</span><span class="cw-metric-sub">${cur.cost}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('메틸화 검출', 'Methylation')}</span><span class="cw-metric-value is-green" style="font-size:12px">${L(cur.methKo, cur.methEn)}</span></div>
+    `
+    noteEl.textContent = `${cur.label} — ${L(cur.descKo, cur.descEn)}`
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  appBtns.forEach((b) => b.addEventListener('click', () => {
+    appFilter = b.dataset.app
+    const firstMatch = PLATFORMS.find((p) => p.apps.includes(appFilter))
+    if (firstMatch && !PLATFORMS.find((p) => p.id === selectedId).apps.includes(appFilter)) {
+      selectedId = firstMatch.id
+    }
+    draw(cw)
+  }))
+})()
+</script>
+</body>
+</html>

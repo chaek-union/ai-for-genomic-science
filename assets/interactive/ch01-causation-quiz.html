@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept Check: Correlation, Causation, and Leakage</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .qz-q { font-size: 13.5px; font-weight: 700; color: var(--cw-ink); margin: 0 0 10px; line-height: 1.45; }
+  .qz-opts { display: flex; flex-direction: column; gap: 6px; }
+  .qz-opt {
+    display: flex; align-items: flex-start; gap: 9px; width: 100%; text-align: left;
+    padding: 8px 11px; border-radius: 6px; border: 1px solid var(--cw-border-strong);
+    background: var(--cw-bg); color: var(--cw-ink); font-family: var(--cw-font); font-size: 12.5px;
+    line-height: 1.45; cursor: pointer; transition: border-color 0.14s ease, background-color 0.14s ease;
+  }
+  .qz-opt:hover:not(:disabled) { border-color: var(--cw-primary); background: var(--cw-panel); }
+  .qz-opt.is-correct { border-color: var(--cw-green); background: rgba(58, 142, 128, 0.14); }
+  .qz-opt.is-wrong { border-color: var(--cw-coral); background: rgba(214, 106, 84, 0.14); }
+  .qz-letter { font-family: var(--cw-mono); font-weight: 700; color: var(--cw-primary); flex: 0 0 16px; }
+  .qz-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .qz-prog { font-family: var(--cw-mono); font-size: 12px; color: var(--cw-muted); }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="개념 확인: 상관관계, 인과관계, 데이터 누수" data-en="Concept Check: Correlation, Causation, and Data Leakage">Concept Check: Correlation, Causation, and Data Leakage</h3>
+      <p class="cw-subtitle" data-ko="유전체 AI 해석에서 가장 자주 발생하는 세 가지 추론 함정을 점검해 보세요." data-en="Test your judgment on three recurring reasoning traps in genomic AI inference.">Test your judgment on three recurring reasoning traps in genomic AI inference.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" id="score-badge">0 / 3</span>
+    </div>
+  </div>
+
+  <div class="cw-panel" id="quiz-body"></div>
+  <div class="cw-note" id="quiz-fb" style="display:none"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const bodyEl = document.getElementById('quiz-body')
+  const fbEl = document.getElementById('quiz-fb')
+  const scoreBadge = document.getElementById('score-badge')
+
+  const QUESTIONS = [
+    {
+      koQ: '관찰 RNA-seq 연구에서 유전자 X의 발현량과 질병 Y 중증도가 강한 양의 상관관계(r = 0.85, p < 0.001)를 보입니다. 데이터만으로 내릴 수 있는 타당한 결론은 무엇입니까?',
+      enQ: 'An observational RNA-seq cohort shows strong correlation (r = 0.85, p < 0.001) between Gene X expression and Disease Y severity. What conclusion does this data alone support?',
+      optsKo: [
+        '유전자 X가 질병 Y를 직접 유발하므로 억제제를 개발해야 한다',
+        '유전자 X와 질병 Y는 통계적으로 연관되어 있지만, 역인과나 공통 교란 변수(예: 염증)를 배제하려면 교란 실험이 필요하다',
+        '상관계수가 0.8 이상이므로 실험 검증 없이 인과성을 인정할 수 있다',
+        '유전자 X를 과발현시키면 질병 Y가 반드시 악화된다',
+      ],
+      optsEn: [
+        'Gene X directly causes Disease Y and should be targeted therapeutically',
+        'Gene X and Disease Y are statistically associated, but establishing causation requires perturbation to rule out reverse causation or a shared confounder such as inflammation',
+        'A correlation above 0.80 establishes causation without experimental follow-up',
+        'Overexpressing Gene X is guaranteed to worsen Disease Y',
+      ],
+      correct: 1,
+      fbKo: '정답입니다. 관찰 상관관계는 직접 인과, 역인과, 공통 교란 변수(염증이나 환경 노출)를 구분할 수 없습니다. CRISPR 넉아웃 같은 제어된 교란 실험이 필요합니다.',
+      fbEn: 'Correct. Identical observational correlations arise from direct causation, reverse causation, or shared upstream confounders; controlled molecular perturbation is required to separate them.',
+    },
+    {
+      koQ: 'GWAS에서 선도 변이 SNP A가 유방암과 p = 1 × 10⁻⁹의 유의한 연관을 보입니다. SNP A가 암의 직접 원인 변이라고 단정할 수 있습니까?',
+      enQ: 'A GWAS identifies lead SNP A associated with breast cancer at p = 1 × 10⁻⁹. Can we conclude that SNP A itself is the causal variant?',
+      optsKo: [
+        '예, p 값이 5 × 10⁻⁸보다 작으므로 인과 변이로 확정된다',
+        '아니오, 연관 불평형(LD) 때문에 같은 블록 안의 다른 변이가 진짜 원인일 수 있어 정밀 매핑과 기능 검증이 필요하다',
+        '예, GWAS는 항상 단백질 기능을 바꾸는 원인 변이만 검출한다',
+        '아니오, p < 0.05 조건을 충족하지 못하므로 유의하지 않다',
+      ],
+      optsEn: [
+        'Yes, passing genome-wide significance (p < 5 × 10⁻⁸) proves SNP A is causal',
+        'No, linkage disequilibrium (LD) means SNP A may simply tag another causal variant in the same haplotype block; fine-mapping and functional perturbation are needed',
+        'Yes, GWAS index SNPs directly pinpoint coding causal mutations',
+        'No, the association is not statistically significant',
+      ],
+      correct: 1,
+      fbKo: '정답입니다. GWAS 선도 SNP은 연관 불평형(LD) 블록의 표지자일 뿐인 경우가 많으며, 실제 인과 기전을 밝히려면 정밀 매핑, 조절 서열 모델링, CRISPR 기능 검증이 필요합니다.',
+      fbEn: 'Correct. GWAS lead SNPs often tag nearby variants via linkage disequilibrium; statistical fine-mapping, regulatory modeling, and targeted perturbation are required to pinpoint the causal allele.',
+    },
+    {
+      koQ: '병원 전자의무기록이나 유전체 코호트로 학습한 AI 모델이 내부 테스트에서 높은 정확도를 보였습니다. 실제 임상과 연구 적용 전에 가장 먼저 확인해야 할 사항은 무엇입니까?',
+      enQ: 'An AI model trained on hospital EHR or genomic data achieves high internal accuracy. What is the most critical check before claiming generalizable biological signal?',
+      optsKo: [
+        '훈련과 테스트 데이터 사이에 데이터 누수가 없고, 독립된 외부 코호트와 다인종 집단에서도 성능이 유지되는지 확인한다',
+        '모델의 은닉층 수를 두 배로 늘린다',
+        '훈련 에포크 수를 늘려 훈련 정확도를 100%로 맞춘다',
+        'GPU 메모리를 더 큰 장비로 교체한다',
+      ],
+      optsEn: [
+        'Verify strict independence between training and test splits (no data leakage or workflow shortcuts) and evaluate on external cohorts and diverse ancestries',
+        'Double the number of hidden layers in the network',
+        'Train for more epochs until training accuracy reaches 100%',
+        'Switch to a larger GPU',
+      ],
+      correct: 0,
+      fbKo: '정답입니다. 지름길 학습(예: 병원 활력징후 측정 시각), 같은 유전자나 가족의 분할 누수, 유럽인 편향 코호트는 내부 정확도를 부풀리고 외부 일반화를 무너뜨립니다.',
+      fbEn: 'Correct. Workflow shortcuts, train-test split leakage across genes or cohorts, and European ascertainment bias inflate internal accuracy while collapsing on external cohorts.',
+    },
+  ]
+
+  const state = { idx: 0, chosen: [null, null, null] }
+
+  function draw(cw) {
+    const L = cw.L
+    const q = QUESTIONS[state.idx]
+    const pick = state.chosen[state.idx]
+    const answered = pick !== null
+    const correctCount = QUESTIONS.reduce((acc, item, i) => acc + (state.chosen[i] === item.correct ? 1 : 0), 0)
+    scoreBadge.textContent = L(`점수 ${correctCount} / ${QUESTIONS.length}`, `Score ${correctCount} / ${QUESTIONS.length}`)
+
+    const opts = cw.lang === 'ko' ? q.optsKo : q.optsEn
+    bodyEl.innerHTML = ''
+    const qEl = document.createElement('p')
+    qEl.className = 'qz-q'
+    qEl.textContent = `Q${state.idx + 1}. ${L(q.koQ, q.enQ)}`
+    bodyEl.append(qEl)
+
+    const list = document.createElement('div')
+    list.className = 'qz-opts'
+    opts.forEach((txt, i) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'qz-opt'
+      if (answered) {
+        btn.disabled = true
+        if (i === q.correct) btn.classList.add('is-correct')
+        else if (i === pick) btn.classList.add('is-wrong')
+      }
+      btn.innerHTML = `<span class="qz-letter">${String.fromCharCode(65 + i)}</span><span></span>`
+      btn.querySelector('span:last-child').textContent = txt
+      btn.addEventListener('click', () => {
+        if (state.chosen[state.idx] !== null) return
+        state.chosen[state.idx] = i
+        draw(cw)
+      })
+      list.append(btn)
+    })
+    bodyEl.append(list)
+
+    const nav = document.createElement('div')
+    nav.className = 'qz-nav'
+    const prog = document.createElement('span')
+    prog.className = 'qz-prog'
+    prog.textContent = L(`문제 ${state.idx + 1} / ${QUESTIONS.length}`, `Question ${state.idx + 1} of ${QUESTIONS.length}`)
+    const btns = document.createElement('div')
+    btns.className = 'cw-btn-row'
+
+    const prevBtn = document.createElement('button')
+    prevBtn.type = 'button'
+    prevBtn.className = 'cw-btn'
+    prevBtn.textContent = L('← 이전', '← Prev')
+    prevBtn.disabled = state.idx === 0
+    prevBtn.addEventListener('click', () => { state.idx = Math.max(0, state.idx - 1); draw(cw) })
+
+    const nextBtn = document.createElement('button')
+    nextBtn.type = 'button'
+    nextBtn.className = 'cw-btn cw-btn-primary'
+    nextBtn.textContent = state.idx === QUESTIONS.length - 1 ? L('다시 풀기', 'Restart') : L('다음 →', 'Next →')
+    nextBtn.addEventListener('click', () => {
+      if (state.idx === QUESTIONS.length - 1) {
+        state.idx = 0
+        state.chosen = [null, null, null]
+      } else {
+        state.idx++
+      }
+      draw(cw)
+    })
+    btns.append(prevBtn, nextBtn)
+    nav.append(prog, btns)
+    bodyEl.append(nav)
+
+    if (answered) {
+      fbEl.style.display = 'block'
+      fbEl.className = 'cw-note' + (pick === q.correct ? '' : ' is-coral')
+      fbEl.textContent = L(q.fbKo, q.fbEn)
+    } else if (cw.still) {
+      fbEl.style.display = 'block'
+      fbEl.className = 'cw-note'
+      fbEl.textContent = L('보기를 클릭하면 즉시 해설과 인과 추론 요점이 표시됩니다.', 'Select an option to reveal immediate feedback on causal inference and validation.')
+    } else {
+      fbEl.style.display = 'none'
+    }
+    cw.fit()
+  }
+
+  ChaekWidget.init({ render: draw })
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When Should You Use AI in Genomics?</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .dt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 560px) { .dt-grid { grid-template-columns: 1fr; } }
+  .dt-step { background: var(--cw-panel); border: 1px solid var(--cw-border); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .dt-step.is-disabled { opacity: 0.45; }
+  .dt-step.is-active { border-color: var(--cw-primary); background: #eef6f6; }
+  .dt-q { font-size: 12px; font-weight: 600; color: var(--cw-ink); line-height: 1.35; }
+  .dt-result { border-radius: 6px; padding: 9px 11px; border: 1.5px solid var(--cw-primary); background: #e9f4f4; display: flex; flex-direction: column; gap: 2px; }
+  .dt-result-title { font-size: 13px; font-weight: 700; color: var(--cw-primary); }
+  .dt-result-sub { font-size: 11.5px; color: var(--cw-ink); }
+  .q-svg text { font-family: var(--cw-font); user-select: none; }
+  .q-pt { cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="언제 고전 통계, 머신러닝, 딥러닝을 써야 할까?" data-en="When to Use Classical Statistics, Machine Learning, or Deep Learning">When to Use Classical Statistics, Machine Learning, or Deep Learning</h3>
+      <p class="cw-subtitle" data-ko="세 가지 질문에 답하거나 사분면 위의 실제 유전체 과제를 클릭해 적합한 방법론을 확인하세요." data-en="Answer the three decision questions or click any real genomic task in the quadrant map to match the right method.">Answer the three decision questions or click any real genomic task in the quadrant map to match the right method.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="의사결정 도구" data-en="Decision Guide">Decision Guide</span>
+    </div>
+  </div>
+
+  <div class="dt-grid">
+    <div style="display:flex;flex-direction:column;gap:8px" id="tree-col"></div>
+    <div class="cw-stage" style="padding:8px">
+      <svg id="quad-svg" class="q-svg" role="img" aria-label="Dataset size versus pattern complexity quadrant map"></svg>
+    </div>
+  </div>
+
+  <div class="cw-note" id="task-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const treeCol = document.getElementById('tree-col')
+  const quadSvg = document.getElementById('quad-svg')
+  const noteEl = document.getElementById('task-note')
+
+  const Q_COLORS = { stats: C.green, ml: C.blue, dl: C.primary, need: C.coral }
+
+  const TASKS = [
+    { id: 'hwe', q: 'stats', x: 200, y: 12, ko: '하디-바인베르크 검정', en: 'Hardy-Weinberg test', descKo: '소규모 코호트의 단순 대립유전자 빈도 검정으로 고전 통계가 가장 정확하고 투명합니다.', descEn: 'Small cohort, exact allele-frequency hypothesis test—classical statistics suffices directly.' },
+    { id: 'eqtl', q: 'stats', x: 500, y: 24, ko: '표적 eQTL 회귀', en: 'Targeted eQTL test', descKo: '표본 수백 명에서 단일 변이와 발현의 선형 연관을 검정하는 표준 통계 과제입니다.', descEn: 'Targeted variant-expression linear test on hundreds of samples.' },
+    { id: 'linkage', q: 'stats', x: 180, y: 34, ko: '가족 연관 분석', en: 'Pedigree linkage', descKo: '명확한 멘델 유전 가설을 직접 검정하는 소표본 분석입니다.', descEn: 'Family-based segregation testing a well-defined Mendelian hypothesis.' },
+    { id: 'gwas', q: 'ml', x: 500000, y: 18, ko: 'GWAS 선형 모형', en: 'GWAS linear model', descKo: '수십만 표본이지만 단일 변이 가산 효과가 지배적이라 선형과 로지스틱 모형이 잘 작동합니다.', descEn: 'Half a million samples, yet additive single-variant effects are well served by linear/logistic models.' },
+    { id: 'prs', q: 'ml', x: 200000, y: 28, ko: '다유전자 위험 점수', en: 'Polygenic Risk Score', descKo: '변이 효과의 가중 합으로 설계된 선형 정규화 회귀 문제입니다.', descEn: 'Regularized weighted sum of genome-wide variants—linear by design.' },
+    { id: 'naiad', q: 'ml', x: 12000, y: 38, ko: '저데이터 교란 (NAIAD)', en: 'Low-data CRISPR (NAIAD)', descKo: '훈련 데이터가 10% 미만일 때 선형과 트리 모형이 다층 신경망보다 과적합을 피합니다 (Qin et al. 2024).', descEn: 'With <10% training data (~20 obs/gene), linear baselines outperform MLPs (Qin et al. 2024).' },
+    { id: 'alphafold', q: 'dl', x: 200000, y: 92, ko: 'AlphaFold 2 / 3', en: 'AlphaFold 2 / 3', descKo: '20만 개 이상 실험 구조와 수억 서열에서 비선형 3차원 접힘 문법을 학습합니다.', descEn: 'Learns nonlinear 3D biomolecular folding across >200,000 PDB structures and massive MSAs.' },
+    { id: 'enformer', q: 'dl', x: 600000, y: 84, ko: 'Enformer / AlphaGenome', en: 'Enformer / AlphaGenome', descKo: '197 kb에서 1 Mb 원시 DNA에서 수천 개 크로마틴과 발현 트랙을 예측하는 장거리 딥러닝 과제입니다.', descEn: 'Predicts thousands of chromatin and expression tracks from 197 kb–1 Mb raw DNA sequence.' },
+    { id: 'scfm', q: 'dl', x: 1000000, y: 74, ko: 'Geneformer / scGPT', en: 'Geneformer / scGPT', descKo: '3천만 개 이상 단일세포 발현 코퍼스에서 비선형 세포 상태 표현을 사전학습합니다.', descEn: 'Pretrained on 30M+ single cells to learn nonlinear regulatory state representations.' },
+    { id: 'alphamissense', q: 'dl', x: 400000, y: 62, ko: 'AlphaMissense', en: 'AlphaMissense', descKo: '단백질 구조 표현과 다중서열정렬을 결합해 7,100만 미스센스 변이를 점수화합니다.', descEn: 'Combines structural pretraining and MSA language modeling across 71M human missense variants.' },
+    { id: 'rare50', q: 'need', x: 50, y: 82, ko: '희귀질환 코호트 (n=50)', en: 'Rare disease (n = 50)', descKo: '표현형은 복잡하지만 표본이 50명뿐이므로 딥러닝 직접 학습 대신 전이학습이나 직접 실험이 필요합니다.', descEn: 'Complex phenotype with only 50 cases—use pretrained transfer models or direct experiments rather than training DL from scratch.' },
+    { id: 'cancer120', q: 'need', x: 140, y: 66, ko: '신규 암 아형 (n=120)', en: 'Novel cancer subtype (n = 120)', descKo: '고차원 비선형 패턴 대비 표본이 부족해 과적합 위험이 매우 큽니다.', descEn: 'High complexity with a small cohort—high overfitting risk without external cohorts or transfer learning.' },
+  ]
+
+  const state = {
+    many: true,
+    large: true,
+    nonlinear: true,
+    selectedTask: 'enformer',
+  }
+
+  function currentOutcome() {
+    if (!state.many) return { q: 'stats', ko: '직접 실험 검증 또는 고전 통계', en: 'Direct Experimental Testing / Classical Stats', subKo: '후보 수가 적다면 모델 구축보다 표적 실험이나 표준 검정이 빠르고 확실합니다.', subEn: 'When only a few hypotheses exist, run direct assays or exact classical tests.' }
+    if (!state.large) return { q: 'need', ko: '고전 통계, 소형 ML 또는 전이학습', en: 'Classical Stats, Compact ML, or Transfer Learning', subKo: '표본이 ~1,000개 미만이면 대규모 딥러닝은 과적합하므로 단순 기준선이나 사전학습 모델을 쓰세요.', subEn: 'Below ~1,000 labeled examples, start with compact baselines or fine-tune a pretrained foundation model.' }
+    if (!state.nonlinear) return { q: 'ml', ko: '선형 모델 또는 랜덤 포레스트', en: 'Linear Models or Random Forests', subKo: '데이터는 크지만 규칙이 선형적이고 가산적이면 해석 가능한 단순 ML을 먼저 벤치마크하세요.', subEn: 'With large datasets and additive/tabular signal, benchmark linear or tree models first.' }
+    return { q: 'dl', ko: '딥러닝 학습과 미세조정 + 습식 실험 검증', en: 'Train / Fine-Tune Deep Learning + Lab Validation', subKo: '대규모 데이터와 복잡한 비선형 서열 및 구조 문법에서 딥러닝이 가장 강하며, 상위 예측은 반드시 실험으로 검증합니다.', subEn: 'Large data plus complex nonlinear sequence/structural grammar favors DL—always validate top predictions experimentally.' }
+  }
+
+  function svgEl(tag, attrs = {}, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)))
+    if (text !== undefined) el.textContent = text
+    return el
+  }
+
+  function renderTree(cw) {
+    const L = cw.L
+    const out = currentOutcome()
+    const steps = [
+      { key: 'many', active: true, ko: '1. 수많은 후보에서 우선순위를 매겨야 합니까?', en: '1. Need to prioritize across many candidates?' },
+      { key: 'large', active: state.many, ko: '2. 라벨된 훈련 데이터가 ~1,000개 이상입니까?', en: '2. At least ~1,000 labeled training examples?' },
+      { key: 'nonlinear', active: state.many && state.large, ko: '3. 선형과 트리 규칙으로 풀기 어려운 비선형 패턴입니까?', en: '3. Pattern too complex for linear or tree rules?' },
+    ]
+    treeCol.innerHTML = ''
+    steps.forEach((st) => {
+      const box = document.createElement('div')
+      box.className = 'dt-step ' + (st.active ? 'is-active' : 'is-disabled')
+      const q = document.createElement('div')
+      q.className = 'dt-q'
+      q.textContent = L(st.ko, st.en)
+      const row = document.createElement('div')
+      row.className = 'cw-btn-row'
+      ;[true, false].forEach((val) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.disabled = !st.active
+        b.className = 'cw-chip' + (st.active && state[st.key] === val ? ' is-active' : '')
+        b.setAttribute('aria-pressed', String(st.active && state[st.key] === val))
+        b.textContent = val ? L('예 (YES)', 'YES') : L('아니오 (NO)', 'NO')
+        b.addEventListener('click', () => {
+          state[st.key] = val
+          const nextQ = currentOutcome().q
+          const match = TASKS.find((t) => t.q === nextQ)
+          if (match) state.selectedTask = match.id
+          draw(cw)
+        })
+        row.append(b)
+      })
+      box.append(q, row)
+      treeCol.append(box)
+    })
+
+    const res = document.createElement('div')
+    res.className = 'dt-result'
+    res.style.borderColor = Q_COLORS[out.q]
+    res.innerHTML = `<div class="dt-result-title" style="color:${Q_COLORS[out.q]}">${L('권장 접근: ', 'Recommendation: ')}${L(out.ko, out.en)}</div><div class="dt-result-sub">${L(out.subKo, out.subEn)}</div>`
+    treeCol.append(res)
+  }
+
+  function renderQuadrant(cw) {
+    const L = cw.L
+    const out = currentOutcome()
+    const W = 340, H = 266
+    const padL = 40, padR = 14, padT = 16, padB = 38
+    const pw = W - padL - padR, ph = H - padT - padB
+
+    const xScale = (v) => padL + ((Math.log10(v) - 1) / (6.3 - 1)) * pw
+    const yScale = (v) => padT + ph - (v / 100) * ph
+    const xSplit = xScale(1000)
+    const ySplit = yScale(50)
+
+    quadSvg.innerHTML = ''
+    quadSvg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+
+    const quads = [
+      { id: 'stats', x: padL, y: ySplit, w: xSplit - padL, h: padT + ph - ySplit, fill: 'rgba(58,142,128,0.10)', lx: padL + 6, ly: padT + ph - 8, ko: '고전 통계', en: 'Classical Stats', col: C.green },
+      { id: 'ml', x: xSplit, y: ySplit, w: padL + pw - xSplit, h: padT + ph - ySplit, fill: 'rgba(92,126,178,0.10)', lx: xSplit + 6, ly: padT + ph - 8, ko: '단순 ML', en: 'Simple ML', col: C.blue },
+      { id: 'need', x: padL, y: padT, w: xSplit - padL, h: ySplit - padT, fill: 'rgba(214,106,84,0.09)', lx: padL + 6, ly: padT + 14, ko: '데이터 부족', en: 'Need More Data', col: C.coral },
+      { id: 'dl', x: xSplit, y: padT, w: padL + pw - xSplit, h: ySplit - padT, fill: 'rgba(45,106,106,0.12)', lx: xSplit + 6, ly: padT + 14, ko: '딥러닝', en: 'Deep Learning', col: C.primary },
+    ]
+
+    quads.forEach((q) => {
+      const active = out.q === q.id
+      quadSvg.append(svgEl('rect', {
+        x: q.x, y: q.y, width: q.w, height: q.h,
+        fill: q.fill, stroke: active ? q.col : C.border, 'stroke-width': active ? 1.8 : 0.8,
+      }))
+      quadSvg.append(svgEl('text', { x: q.lx, y: q.ly, 'font-size': 10, 'font-weight': 700, fill: q.col }, L(q.ko, q.en)))
+    })
+
+    // Axes ticks
+    ;[10, 100, 1000, 10000, 100000, 1000000].forEach((v, i) => {
+      const tx = xScale(v)
+      const lbl = ['10', '100', '1k', '10k', '100k', '1M'][i]
+      quadSvg.append(svgEl('text', { x: tx, y: padT + ph + 14, 'text-anchor': 'middle', 'font-size': 9.5, fill: C.muted }, lbl))
+    })
+    quadSvg.append(svgEl('text', { x: padL + pw / 2, y: H - 6, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: C.ink }, L('데이터셋 크기 (로그 스케일)', 'Dataset Size (log scale)')))
+    quadSvg.append(svgEl('text', { x: 13, y: padT + ph / 2, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: C.ink, transform: `rotate(-90 13 ${padT + ph / 2})` }, L('패턴 복잡도', 'Pattern Complexity')))
+
+    // Points
+    TASKS.forEach((t) => {
+      const cx = xScale(t.x), cy = yScale(t.y)
+      const sel = t.id === state.selectedTask
+      const g = svgEl('g', { class: 'q-pt' })
+      g.addEventListener('click', () => {
+        state.selectedTask = t.id
+        if (t.q === 'stats') { state.many = false; state.large = false; state.nonlinear = false }
+        else if (t.q === 'need') { state.many = true; state.large = false; state.nonlinear = true }
+        else if (t.q === 'ml') { state.many = true; state.large = true; state.nonlinear = false }
+        else { state.many = true; state.large = true; state.nonlinear = true }
+        draw(cw)
+      })
+      if (sel) {
+        g.append(svgEl('circle', { cx, cy, r: 9.5, fill: 'none', stroke: C.mark, 'stroke-width': 2.5 }))
+      }
+      g.append(svgEl('circle', { cx, cy, r: sel ? 6.2 : 4.8, fill: Q_COLORS[t.q], stroke: '#fff', 'stroke-width': 1.3 }))
+      if (sel) {
+        const lbl = L(t.ko, t.en)
+        const anchor = cx > W - 120 ? 'end' : 'start'
+        const dx = anchor === 'end' ? -11 : 11
+        const ly = cy < padT + 30 ? cy + 16 : cy + 3.5
+        const estW = lbl.length * 5.8 + 10
+        const rx = anchor === 'end' ? cx + dx - estW + 4 : cx + dx - 4
+        g.append(svgEl('rect', { x: rx, y: ly - 10, width: estW, height: 14, rx: 4, fill: 'rgba(255,255,255,0.92)', stroke: Q_COLORS[t.q], 'stroke-width': 0.8 }))
+        g.append(svgEl('text', { x: cx + dx, y: ly, 'text-anchor': anchor, 'font-size': 9.8, 'font-weight': 700, fill: C.ink }, lbl))
+      }
+      quadSvg.append(g)
+    })
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    renderTree(cw)
+    renderQuadrant(cw)
+    const t = TASKS.find((item) => item.id === state.selectedTask) || TASKS[0]
+    noteEl.textContent = `${L(t.ko, t.en)} (n ≈ ${t.x.toLocaleString()}): ${L(t.descKo, t.descEn)}`
+    cw.fit()
+  }
+
+  ChaekWidget.init({ render: draw })
+})()
+</script>
+</body>
+</html>

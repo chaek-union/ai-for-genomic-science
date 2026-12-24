@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prior × Likelihood = Posterior Sensitivity</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="사전 분포 × 우도 = 사후 분포 민감도" data-en="Prior × Likelihood = Posterior Sensitivity">Prior × Likelihood = Posterior Sensitivity</h3>
+      <p class="cw-subtitle" data-ko="사전 분포를 바꾸고 데이터 양을 늘려, 충분한 관측이 잘못된 사전 신념을 어떻게 극복하는지 확인하세요." data-en="Switch prior beliefs and scale sample size N to watch data overwhelm even a strongly misleading prior.">Switch prior beliefs and scale sample size N to watch data overwhelm even a strongly misleading prior.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="켤레 베이즈 갱신" data-en="Conjugate Updating">Conjugate Updating</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-row" id="prior-btns">
+      <button type="button" class="cw-chip" data-prior="uniform" data-ko="균등 사전 Beta(1, 1)" data-en="Uniform Beta(1, 1)">Uniform Beta(1, 1)</button>
+      <button type="button" class="cw-chip" data-prior="informative" data-ko="정보적 사전 (0.70)" data-en="Informative (0.70)">Informative (0.70)</button>
+      <button type="button" class="cw-chip is-active" data-prior="misleading" data-ko="잘못된 사전 (0.30)" data-en="Misleading (0.30)">Misleading (0.30)</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="관측 데이터 수 (N)" data-en="Observations (N)">Observations (N)</span>
+        <span class="cw-value" id="n-val">30</span>
+      </span>
+      <input type="range" id="n-slider" min="5" max="200" step="5" value="30">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="plot" role="img" aria-label="Three-panel comparison of Prior, Likelihood, and Posterior Beta densities"></canvas>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const TRUE_P = 0.71
+  const PRIORS = {
+    uniform: { a: 1, b: 1, ko: '균등 Beta(1, 1)', en: 'Uniform Beta(1, 1)' },
+    informative: { a: 28, b: 12, ko: '정보적 Beta(28, 12)', en: 'Informative Beta(28, 12)' },
+    misleading: { a: 6, b: 14, ko: '잘못된 Beta(6, 14)', en: 'Misleading Beta(6, 14)' },
+  }
+
+  const slider = document.getElementById('n-slider')
+  const nVal = document.getElementById('n-val')
+  const btns = [...document.querySelectorAll('#prior-btns .cw-chip')]
+  const canvas = document.getElementById('plot')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  const state = { prior: 'misleading', n: 30 }
+
+  function lgamma(z) {
+    const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.000005395239384953]
+    let x = z, y = z, tmp = x + 5.5
+    tmp -= (x + 0.5) * Math.log(tmp)
+    let ser = 1.000000000190015
+    for (let j = 0; j < 6; j++) ser += c[j] / (++y)
+    return -tmp + Math.log(2.5066282746310005 * ser / x)
+  }
+
+  function betaPDF(x, a, b) {
+    if (x <= 0 || x >= 1) return 0
+    return Math.exp((a - 1) * Math.log(x) + (b - 1) * Math.log(1 - x) - (lgamma(a) + lgamma(b) - lgamma(a + b)))
+  }
+
+  function drawPanel(pen, rect, a, b, title, color, fill) {
+    const { x: rx, y: ry, w: rw, h: rh } = rect
+    const padL = 12, padR = 12, padT = 26, padB = 24
+    const pw = rw - padL - padR, ph = rh - padT - padB
+    const steps = 120
+    const pts = []
+    let maxY = 1.2
+    for (let i = 0; i <= steps; i++) {
+      const xv = i / steps
+      const yv = (i === 0 || i === steps) ? 0 : betaPDF(xv, a, b)
+      pts.push([xv, yv])
+      if (yv > maxY) maxY = yv
+    }
+    const yCap = maxY * 1.15
+    const sx = (v) => rx + padL + v * pw
+    const sy = (v) => ry + padT + ph - (v / yCap) * ph
+
+    // Panel frame
+    pen.fillStyle = C.panel
+    pen.strokeStyle = C.border
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.roundRect(rx, ry, rw, rh, 6)
+    pen.fill(); pen.stroke()
+
+    // Title
+    pen.fillStyle = color
+    pen.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    pen.fillText(title, rx + rw / 2, ry + 16)
+
+    // True p = 0.71 dashed line
+    pen.save()
+    pen.setLineDash([3, 3])
+    pen.strokeStyle = C.coral
+    pen.lineWidth = 1.2
+    pen.beginPath(); pen.moveTo(sx(TRUE_P), ry + padT); pen.lineTo(sx(TRUE_P), ry + padT + ph); pen.stroke()
+    pen.restore()
+
+    // Fill + Curve
+    pen.beginPath()
+    pen.moveTo(sx(0), sy(0))
+    pts.forEach(([xv, yv]) => pen.lineTo(sx(xv), sy(yv)))
+    pen.lineTo(sx(1), sy(0))
+    pen.closePath()
+    pen.fillStyle = fill
+    pen.fill()
+
+    pen.strokeStyle = color
+    pen.lineWidth = 2.2
+    pen.beginPath()
+    pts.forEach(([xv, yv], i) => {
+      if (i === 0) pen.moveTo(sx(xv), sy(yv))
+      else pen.lineTo(sx(xv), sy(yv))
+    })
+    pen.stroke()
+
+    // Baseline + ticks
+    pen.strokeStyle = C.borderStrong
+    pen.lineWidth = 1
+    pen.beginPath(); pen.moveTo(sx(0), sy(0)); pen.lineTo(sx(1), sy(0)); pen.stroke()
+    pen.fillStyle = C.muted
+    pen.font = '10px -apple-system, BlinkMacSystemFont, sans-serif'
+    ;[0, 0.5, 1].forEach((v) => pen.fillText(v.toFixed(1), sx(v), ry + rh - 7))
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    state.n = Number(slider.value)
+    nVal.textContent = String(state.n)
+    btns.forEach((b) => {
+      const on = b.dataset.prior === state.prior
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    const pr = PRIORS[state.prior]
+    const w = Math.round(state.n * TRUE_P)
+    const l = state.n - w
+    const postA = pr.a + w, postB = pr.b + l
+
+    const priorMean = pr.a / (pr.a + pr.b)
+    const likeMean = w / state.n
+    const postMean = postA / (postA + postB)
+
+    const narrow = cw.narrow
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, narrow ? 420 : 196)
+    pen.clearRect(0, 0, W, H)
+
+    const panels = [
+      { a: pr.a, b: pr.b, title: L('사전 분포 (Prior)', 'Prior'), color: C.purple, fill: 'rgba(150,112,168,0.16)' },
+      { a: w + 1, b: l + 1, title: L(`우도 (${w}W, ${l}L)`, `Likelihood (${w}W, ${l}L)`), color: C.blue, fill: 'rgba(92,126,178,0.16)' },
+      { a: postA, b: postB, title: L('사후 분포 (Posterior)', 'Posterior'), color: C.primary, fill: 'rgba(45,106,106,0.18)' },
+    ]
+
+    if (!narrow) {
+      const gap = 22
+      const pw = (W - gap * 2) / 3
+      panels.forEach((p, i) => {
+        drawPanel(pen, { x: i * (pw + gap), y: 4, w: pw, h: H - 8 }, p.a, p.b, p.title, p.color, p.fill)
+      })
+      pen.fillStyle = C.muted
+      pen.font = '700 18px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.textAlign = 'center'
+      pen.fillText('×', pw + gap / 2, H / 2 + 6)
+      pen.fillText('=', pw * 2 + gap * 1.5, H / 2 + 6)
+    } else {
+      const gap = 14
+      const ph = (H - gap * 2) / 3
+      panels.forEach((p, i) => {
+        drawPanel(pen, { x: 2, y: i * (ph + gap), w: W - 4, h: ph }, p.a, p.b, p.title, p.color, p.fill)
+      })
+    }
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('사전 평균', 'Prior Mean')}</span><span class="cw-metric-value is-purple">${priorMean.toFixed(2)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('관측 비율', 'Observed W / N')}</span><span class="cw-metric-value is-blue">${likeMean.toFixed(2)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('사후 평균', 'Posterior Mean')}</span><span class="cw-metric-value is-teal">${postMean.toFixed(2)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('진실값과의 오차', '|Mean − 0.71|')}</span><span class="cw-metric-value is-coral">${Math.abs(postMean - TRUE_P).toFixed(3)}</span></div>
+    `
+
+    noteEl.textContent = state.prior === 'misleading'
+      ? L(
+          `잘못된 사전(평균 0.30)도 관측 수 N = ${state.n}이 커질수록 우도에 밀려 사후 평균이 ${postMean.toFixed(2)}까지 이동합니다. 딥러닝에서 정규화(사전)와 데이터 손실(우도)의 균형과 동일한 원리입니다.`,
+          `Even a misleading prior (mean 0.30) is pulled toward the data as N grows—at N = ${state.n}, the posterior mean reaches ${postMean.toFixed(2)}. Push N toward 200 to watch data dominate, mirroring regularization versus data loss in deep learning.`
+        )
+      : L(
+          `사전 분포(${L(pr.ko, pr.en)})에 ${w}W와 ${l}L의 우도를 곱해 정규화한 사후 평균은 ${postMean.toFixed(2)}입니다(붉은 점선: 실제 p = 0.71).`,
+          `Multiplying the ${L(pr.ko, pr.en)} prior by the likelihood (${w} W, ${l} L) produces a posterior mean of ${postMean.toFixed(2)} (coral dashed line marks true p = 0.71).`
+        )
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  btns.forEach((b) => b.addEventListener('click', () => { state.prior = b.dataset.prior; draw(cw) }))
+  slider.addEventListener('input', () => draw(cw))
+})()
+</script>
+</body>
+</html>

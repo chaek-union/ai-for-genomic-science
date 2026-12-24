@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIFT vs PolyPhen-2 Concordance and Discordance Explorer</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="SIFT 대 PolyPhen-2 일치와 불일치 탐색기" data-en="SIFT vs PolyPhen-2 Concordance and Discordance Explorer">SIFT vs PolyPhen-2 Concordance and Discordance Explorer</h3>
+      <p class="cw-subtitle" data-ko="SIFT와 PolyPhen-2(HumVar / HumDiv) 기준선을 조정하고 검증된 실제 임상 변이 4개(위양성 SCN2A 변이 포함)를 비교하세요." data-en="Adjust SIFT and PolyPhen-2 (HumVar / HumDiv) cutoffs and inspect four verified clinical variants—including a ClinVar Benign false positive in SCN2A.">Adjust SIFT and PolyPhen-2 (HumVar / HumDiv) cutoffs and inspect four verified clinical variants—including a ClinVar Benign false positive in SCN2A.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="실제 + 모의 변이" data-en="Real + Simulated">Real + Simulated</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-row" id="model-btns">
+      <button type="button" class="cw-chip is-active" data-pp="0.909" data-ko="HumVar (0.909)" data-en="HumVar (0.909)">HumVar (0.909)</button>
+      <button type="button" class="cw-chip" data-pp="0.957" data-ko="HumDiv (0.957)" data-en="HumDiv (0.957)">HumDiv (0.957)</button>
+      <button type="button" class="cw-chip" data-pp="0.447" data-ko="가능성 유해 (0.447)" data-en="Possibly Damaging (0.447)">Possibly Damaging (0.447)</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="SIFT 기준 (&lt; 유해)" data-en="SIFT Cutoff (&lt; Deleterious)">SIFT Cutoff (&lt; Deleterious)</span>
+        <span class="cw-value" id="sift-val">0.05</span>
+      </span>
+      <input type="range" id="sift-slider" min="0.01" max="0.20" step="0.01" value="0.05">
+    </label>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="PolyPhen-2 기준 (&gt; 유해)" data-en="PolyPhen-2 Cutoff (&gt; Damaging)">PolyPhen-2 Cutoff (&gt; Damaging)</span>
+        <span class="cw-value" id="pp-val">0.91</span>
+      </span>
+      <input type="range" id="pp-slider" min="0.40" max="0.98" step="0.01" value="0.91">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="plot" role="img" aria-label="Scatter plot of SIFT versus PolyPhen-2 scores with adjustable quadrant cutoffs"></canvas>
+  </div>
+
+  <div class="cw-legend">
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-coral)"></span><span data-ko="모의 병원성" data-en="Simulated Pathogenic">Simulated Pathogenic</span></span>
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-green)"></span><span data-ko="모의 양성" data-en="Simulated Benign">Simulated Benign</span></span>
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-muted)"></span><span data-ko="모의 VUS" data-en="Simulated VUS">Simulated VUS</span></span>
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-mark);border:1px solid var(--cw-ink)"></span><span data-ko="검증 임상 앵커 4개 (다이아몬드)" data-en="4 Verified Clinical Anchors (Diamonds)">4 Verified Clinical Anchors (Diamonds)</span></span>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const siftSlider = document.getElementById('sift-slider')
+  const ppSlider = document.getElementById('pp-slider')
+  const siftVal = document.getElementById('sift-val')
+  const ppVal = document.getElementById('pp-val')
+  const modelBtns = [...document.querySelectorAll('#model-btns .cw-chip')]
+  const canvas = document.getElementById('plot')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  // Live-verified Chapter 6 clinical anchor variants with exact SIFT & PolyPhen-2 pairs
+  const ANCHORS = [
+    { label: 'BRCA1 p.Cys64Tyr', sift: 0.00, pp: 0.973, cls: 'Pathogenic', col: C.coral },
+    { label: 'TBX5 p.Gly80Arg', sift: 0.00, pp: 0.981, cls: 'Pathogenic', col: C.coral },
+    { label: 'KCNQ2 p.Arg213Gln', sift: 0.00, pp: 0.993, cls: 'Pathogenic', col: C.coral },
+    { label: 'SCN2A p.Ile1014Phe (ClinVar Benign!)', sift: 0.00, pp: 0.750, cls: 'Benign', col: C.green },
+  ]
+
+  // Deterministic synthetic ClinVar-like distribution (160 variants)
+  const SYNTH = (() => {
+    const rng = ChaekWidget.seeded(606)
+    const out = []
+    for (let i = 0; i < 60; i++) {
+      out.push({ cls: 'P', sift: Math.pow(rng(), 2.4) * 0.22, pp: 0.52 + Math.pow(rng(), 0.55) * 0.48 })
+    }
+    for (let i = 0; i < 65; i++) {
+      out.push({ cls: 'B', sift: 0.08 + rng() * 0.90, pp: Math.pow(rng(), 1.8) * 0.65 })
+    }
+    for (let i = 0; i < 35; i++) {
+      out.push({ cls: 'V', sift: rng() * 0.65, pp: 0.15 + rng() * 0.78 })
+    }
+    return out
+  })()
+
+  function draw(cw) {
+    const L = cw.L
+    const siftCut = Number(siftSlider.value)
+    const ppCut = Number(ppSlider.value)
+    siftVal.textContent = siftCut.toFixed(2)
+    ppVal.textContent = ppCut.toFixed(2)
+
+    modelBtns.forEach((b) => {
+      const on = Math.abs(Number(b.dataset.pp) - ppCut) < 0.015
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    let agreeDam = 0, agreeBen = 0, disc = 0
+    SYNTH.forEach((v) => {
+      const sDam = v.sift < siftCut
+      const pDam = v.pp > ppCut
+      if (sDam && pDam) agreeDam++
+      else if (!sDam && !pDam) agreeBen++
+      else disc++
+    })
+    const discPct = (disc / SYNTH.length) * 100
+
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, cw.narrow ? 240 : 272)
+    pen.clearRect(0, 0, W, H)
+
+    const padL = 44, padR = 16, padT = 16, padB = 34
+    const pw = W - padL - padR, ph = H - padT - padB
+    const sx = (v) => padL + v * pw
+    const sy = (v) => padT + ph - v * ph
+
+    const cxCut = sx(siftCut), cyCut = sy(ppCut)
+
+    // Quadrant tinting
+    pen.fillStyle = 'rgba(214,106,84,0.10)'; pen.fillRect(padL, padT, cxCut - padL, cyCut - padT)
+    pen.fillStyle = 'rgba(58,142,128,0.08)'; pen.fillRect(cxCut, cyCut, padL + pw - cxCut, padT + ph - cyCut)
+    pen.fillStyle = 'rgba(214,150,20,0.07)'
+    pen.fillRect(cxCut, padT, padL + pw - cxCut, cyCut - padT)
+    pen.fillRect(padL, cyCut, cxCut - padL, padT + ph - cyCut)
+
+    // Cutoff dashed lines
+    pen.save(); pen.setLineDash([4, 4]); pen.strokeStyle = C.ink; pen.lineWidth = 1.3
+    pen.beginPath(); pen.moveTo(cxCut, padT); pen.lineTo(cxCut, padT + ph); pen.stroke()
+    pen.beginPath(); pen.moveTo(padL, cyCut); pen.lineTo(padL + pw, cyCut); pen.stroke()
+    pen.restore()
+
+    // Synthetic points
+    SYNTH.forEach((v) => {
+      pen.fillStyle = v.cls === 'P' ? C.coral : v.cls === 'B' ? C.green : C.muted
+      pen.globalAlpha = 0.65
+      pen.beginPath(); pen.arc(sx(v.sift), sy(v.pp), 3.6, 0, Math.PI * 2); pen.fill()
+    })
+    pen.globalAlpha = 1
+
+    // Verified clinical anchors as bright gold-filled diamonds
+    ANCHORS.forEach((a, idx) => {
+      const x = sx(a.sift + 0.008) // slight offset from left border so diamond is fully visible
+      const y = sy(a.pp)
+      pen.fillStyle = C.mark
+      pen.strokeStyle = a.col
+      pen.lineWidth = 2
+      pen.beginPath()
+      pen.moveTo(x, y - 6.5); pen.lineTo(x + 6.5, y); pen.lineTo(x, y + 6.5); pen.lineTo(x - 6.5, y); pen.closePath()
+      pen.fill(); pen.stroke()
+
+      if (idx === 2 || idx === 3) {
+        pen.font = cw.narrow ? '700 9.5px -apple-system, BlinkMacSystemFont, sans-serif' : '700 10px -apple-system, BlinkMacSystemFont, sans-serif'
+        pen.textAlign = 'left'
+        const lbl = idx === 2
+          ? (cw.narrow ? 'BRCA1/TBX5/KCNQ2 (0.98)' : 'BRCA1 / TBX5 / KCNQ2 (0.00, 0.97–0.99)')
+          : (cw.narrow ? 'SCN2A p.Ile1014Phe (Benign FP)' : 'SCN2A p.Ile1014Phe (Benign FP: 0.00, 0.75)')
+        const ly = idx === 2 ? y + 8 : y + 3
+        const tw = pen.measureText(lbl).width
+        pen.fillStyle = 'rgba(255,255,255,0.90)'
+        pen.beginPath(); pen.roundRect(x + 8, ly - 10, tw + 8, 14, 4); pen.fill()
+        pen.fillStyle = C.ink
+        pen.fillText(lbl, x + 12, ly)
+      }
+    })
+
+    // Quadrant labels
+    pen.font = '700 10px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillStyle = C.green; pen.textAlign = 'right'
+    pen.fillText(L('일치: 양성', 'Agree: Benign'), padL + pw - 8, padT + ph - 10)
+    pen.fillStyle = '#9b6b08'; pen.textAlign = 'right'
+    pen.fillText(L('불일치 구간', 'Discordant'), padL + pw - 8, Math.max(padT + 14, cyCut - 6))
+
+    // Axes
+    pen.strokeStyle = C.borderStrong; pen.lineWidth = 1.2
+    pen.strokeRect(padL, padT, pw, ph)
+    pen.fillStyle = C.muted; pen.font = '10px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    ;[0, 0.25, 0.5, 0.75, 1].forEach((v) => pen.fillText(v.toFixed(2), sx(v), padT + ph + 15))
+    pen.textAlign = 'right'
+    ;[0, 0.25, 0.5, 0.75, 1].forEach((v) => pen.fillText(v.toFixed(2), padL - 6, sy(v) + 3.5))
+    pen.fillStyle = C.ink; pen.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    pen.fillText(L('SIFT 점수 (0 = 유해, 1 = 허용)', 'SIFT Score (0 = deleterious, 1 = tolerated)'), padL + pw / 2, H - 4)
+    pen.save(); pen.translate(13, padT + ph / 2); pen.rotate(-Math.PI / 2)
+    pen.fillText(L('PolyPhen-2 점수 (1 = 유해)', 'PolyPhen-2 Score (1 = damaging)'), 0, 0)
+    pen.restore()
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('일치 유해', 'Agree Damaging')}</span><span class="cw-metric-value is-coral">${agreeDam}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('일치 양성', 'Agree Benign')}</span><span class="cw-metric-value is-green">${agreeBen}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('두 도구 불일치', 'Discordant Calls')}</span><span class="cw-metric-value is-amber">${disc} (${discPct.toFixed(0)}%)</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('SCN2A 위양성 사례', 'SCN2A Benign Anchor')}</span><span class="cw-metric-value is-teal">${0.75 > ppCut ? L('유해 오분류', 'Flagged FP') : L('불일치 구역', 'Discordant')}</span></div>
+    `
+
+    noteEl.textContent = L(
+      `실제 병원성 변이 3종(BRCA1 p.Cys64Tyr, TBX5 p.Gly80Arg, KCNQ2 p.Arg213Gln)은 좌상단 일치 유해 구역(SIFT 0.00, PP2 0.973–0.993)에 모이지만, ClinVar 양성 변이인 SCN2A p.Ile1014Phe(SIFT 0.00, PP2 0.750)는 단일 도구 기준에서 위양성 경보를 일으킵니다.`,
+      `Verified pathogenic variants (BRCA1 p.Cys64Tyr, TBX5 p.Gly80Arg, KCNQ2 p.Arg213Gln) cluster in the top-left concordant-damaging corner (SIFT 0.00, PP2 0.973–0.993), whereas ClinVar Benign SCN2A p.Ile1014Phe (SIFT 0.00, PP2 0.750) illustrates how single-axis cutoffs generate false-positive or discordant calls.`
+    )
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  modelBtns.forEach((b) => b.addEventListener('click', () => { ppSlider.value = b.dataset.pp; draw(cw) }))
+  ;[siftSlider, ppSlider].forEach((el) => el.addEventListener('input', () => draw(cw)))
+})()
+</script>
+</body>
+</html>

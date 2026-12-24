@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embedding Space Before and After Fine-Tuning</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="파인튜닝에 따른 게놈 임베딩 공간 재조직" data-en="Fine-Tuning Reorganizes the Genomic Embedding Space">Fine-Tuning Reorganizes the Genomic Embedding Space</h3>
+      <p class="cw-subtitle" data-ko="슬라이더로 사전 학습 상태(0%)에서 인핸서 검출 파인튜닝 완료 상태(100%)까지 200개 서열의 이동과 군집 분리를 관찰하세요." data-en="Slide from pretrained representations (0%) to enhancer-detection fine-tuning (100%) to watch 200 genomic sequences separate into functional clusters."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="개념적 UMAP" data-en="Conceptual UMAP">Conceptual UMAP</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" role="group" aria-label="Adaptation stage">
+      <button type="button" class="cw-btn" id="btn-pre" data-ko="사전 학습 (0%)" data-en="Pretrained (0%)">Pretrained (0%)</button>
+      <button type="button" class="cw-btn is-active" id="btn-ft" data-ko="파인튜닝 후 (100%)" data-en="Fine-tuned (100%)">Fine-tuned (100%)</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="파인튜닝 진행도" data-en="Fine-tuning progress">Fine-tuning progress</span>
+        <span class="cw-value" id="prog-val">100%</span>
+      </span>
+      <input type="range" id="prog" min="0" max="100" step="5" value="100">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="umap-canvas" role="img"></canvas>
+    <div class="cw-legend" style="margin-top:8px">
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-amber)"></span><span data-ko="인핸서 (n = 70)" data-en="Enhancer (n = 70)">Enhancer (n = 70)</span></span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-blue)"></span><span data-ko="프로모터 (n = 70)" data-en="Promoter (n = 70)">Promoter (n = 70)</span></span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-muted)"></span><span data-ko="무작위 서열 (n = 60)" data-en="Random sequence (n = 60)">Random sequence (n = 60)</span></span>
+    </div>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="실루엣 분리 지수" data-en="Cluster silhouette">Cluster silhouette</span>
+      <span class="cw-metric-value is-teal" id="m-sil">0.70</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="중심 간 거리 (Enh–Prom)" data-en="Centroid distance (Enh–Prom)">Centroid distance (Enh–Prom)</span>
+      <span class="cw-metric-value" id="m-dist">6.02</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="최근접 중심 정확도" data-en="Nearest-centroid acc.">Nearest-centroid acc.</span>
+      <span class="cw-metric-value is-green" id="m-acc">99.5%</span>
+    </div>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const rand = ChaekWidget.seeded(7777)
+  function gauss() {
+    const u1 = rand() + 1e-9
+    const u2 = rand()
+    const m = Math.sqrt(-2 * Math.log(u1))
+    return [m * Math.cos(2 * Math.PI * u2), m * Math.sin(2 * Math.PI * u2)]
+  }
+
+  const GROUPS = [
+    { key: 'enh',  color: C.amber, n: 70, pre: [ 0.0,  0.0, 2.5], ft: [ 3.0,  2.3, 0.72] },
+    { key: 'prom', color: C.blue,  n: 70, pre: [-1.0,  0.5, 2.5], ft: [-3.0,  2.3, 0.72] },
+    { key: 'rand', color: C.muted, n: 60, pre: [ 0.5, -1.0, 2.8], ft: [ 0.0, -2.8, 0.85] },
+  ]
+
+  const POINTS = []
+  GROUPS.forEach((g, gi) => {
+    for (let i = 0; i < g.n; i++) {
+      const [z0, z1] = gauss()
+      POINTS.push({
+        gi,
+        color: g.color,
+        x0: g.pre[0] + z0 * g.pre[2],
+        y0: g.pre[1] + z1 * g.pre[2],
+        x1: g.ft[0] + z0 * g.ft[2],
+        y1: g.ft[1] + z1 * g.ft[2],
+      })
+    }
+  })
+
+  const progInput = document.getElementById('prog')
+  const progVal = document.getElementById('prog-val')
+  const btnPre = document.getElementById('btn-pre')
+  const btnFt = document.getElementById('btn-ft')
+  const canvas = document.getElementById('umap-canvas')
+  const mSil = document.getElementById('m-sil')
+  const mDist = document.getElementById('m-dist')
+  const mAcc = document.getElementById('m-acc')
+  const insightEl = document.getElementById('insight')
+
+  function computeMetrics(coords) {
+    // Centroids per group
+    const cents = [0, 1, 2].map((g) => {
+      const sub = coords.filter((p) => p.gi === g)
+      const mx = sub.reduce((a, b) => a + b.x, 0) / sub.length
+      const my = sub.reduce((a, b) => a + b.y, 0) / sub.length
+      return { x: mx, y: my }
+    })
+    const distEP = Math.hypot(cents[0].x - cents[1].x, cents[0].y - cents[1].y)
+
+    let correct = 0
+    let silSum = 0
+    for (let i = 0; i < coords.length; i++) {
+      const p = coords[i]
+      let bestG = 0
+      let bestD = Infinity
+      cents.forEach((c, gi) => {
+        const d = Math.hypot(p.x - c.x, p.y - c.y)
+        if (d < bestD) { bestD = d; bestG = gi }
+      })
+      if (bestG === p.gi) correct++
+
+      // Exact mean intra-cluster and nearest-other-cluster distance
+      const sums = [0, 0, 0]
+      const cnts = [0, 0, 0]
+      for (let j = 0; j < coords.length; j++) {
+        if (i === j) continue
+        const q = coords[j]
+        sums[q.gi] += Math.hypot(p.x - q.x, p.y - q.y)
+        cnts[q.gi]++
+      }
+      const a = sums[p.gi] / cnts[p.gi]
+      const b = Math.min(...[0, 1, 2].filter((g) => g !== p.gi).map((g) => sums[g] / cnts[g]))
+      silSum += (b - a) / Math.max(a, b)
+    }
+    return { cents, distEP, acc: (correct / coords.length) * 100, sil: silSum / coords.length }
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const pct = Number(progInput.value)
+    const t = pct / 100
+    progVal.textContent = `${pct}%`
+    btnPre.classList.toggle('is-active', pct === 0)
+    btnFt.classList.toggle('is-active', pct === 100)
+
+    const coords = POINTS.map((p) => ({
+      gi: p.gi,
+      color: p.color,
+      x: p.x0 + (p.x1 - p.x0) * t,
+      y: p.y0 + (p.y1 - p.y0) * t,
+      x0: p.x0,
+      y0: p.y0,
+    }))
+    const { cents, distEP, acc, sil } = computeMetrics(coords)
+
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, ctx.narrow ? 230 : 250)
+    pen.clearRect(0, 0, width, height)
+    pen.fillStyle = '#fafcfc'
+    pen.fillRect(0, 0, width, height)
+
+    const padL = 36
+    const padR = 16
+    const padT = 16
+    const padB = 28
+    const plotW = width - padL - padR
+    const plotH = height - padT - padB
+    const minV = -8.5
+    const maxV = 8.5
+    const toX = (x) => padL + ((x - minV) / (maxV - minV)) * plotW
+    const toY = (y) => padT + ((maxV - y) / (maxV - minV)) * plotH
+
+    // Light grid
+    pen.strokeStyle = '#e6eeee'
+    pen.lineWidth = 1
+    for (let g = -6; g <= 6; g += 3) {
+      pen.beginPath()
+      pen.moveTo(toX(g), padT)
+      pen.lineTo(toX(g), height - padB)
+      pen.moveTo(padL, toY(g))
+      pen.lineTo(width - padR, toY(g))
+      pen.stroke()
+    }
+    pen.strokeStyle = '#d0dddd'
+    pen.strokeRect(padL, padT, plotW, plotH)
+
+    // Subtle motion trails when fine-tuned
+    if (t > 0.15) {
+      pen.lineWidth = 0.8
+      for (const p of coords) {
+        pen.strokeStyle = 'rgba(90, 111, 114, 0.12)'
+        pen.beginPath()
+        pen.moveTo(toX(p.x0), toY(p.y0))
+        pen.lineTo(toX(p.x), toY(p.y))
+        pen.stroke()
+      }
+    }
+
+    // Points
+    for (const p of coords) {
+      pen.beginPath()
+      pen.arc(toX(p.x), toY(p.y), ctx.narrow ? 3.5 : 4.1, 0, Math.PI * 2)
+      pen.fillStyle = p.color
+      pen.globalAlpha = 0.82
+      pen.fill()
+      pen.globalAlpha = 1
+      pen.strokeStyle = '#ffffff'
+      pen.lineWidth = 0.8
+      pen.stroke()
+    }
+
+    // Group centroid labels
+    const names = ctx.lang === 'ko' ? ['인핸서', '프로모터', '무작위'] : ['Enhancer', 'Promoter', 'Random']
+    cents.forEach((c, gi) => {
+      const cx = toX(c.x)
+      const cy = toY(c.y)
+      pen.font = '700 11px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.textAlign = 'center'
+      pen.lineWidth = 3.5
+      pen.strokeStyle = 'rgba(255,255,255,0.92)'
+      pen.strokeText(names[gi], cx, cy - 8)
+      pen.fillStyle = GROUPS[gi].color
+      pen.fillText(names[gi], cx, cy - 8)
+    })
+
+    // Axis titles
+    pen.fillStyle = C.muted
+    pen.font = '600 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    pen.fillText('UMAP 1', padL + plotW / 2, height - 8)
+    pen.save()
+    pen.translate(14, padT + plotH / 2)
+    pen.rotate(-Math.PI / 2)
+    pen.fillText('UMAP 2', 0, 0)
+    pen.restore()
+
+    mSil.textContent = ChaekWidget.fmt(sil, 2)
+    mSil.className = `cw-metric-value ${sil >= 0.45 ? 'is-teal' : sil >= 0.15 ? 'is-amber' : 'is-coral'}`
+    mDist.textContent = distEP.toFixed(2)
+    mAcc.textContent = `${acc.toFixed(1)}%`
+
+    insightEl.textContent = pct < 30
+      ? L(
+          `사전 학습 임베딩은 일반 서열 통계를 인코딩하지만 인핸서, 프로모터, 무작위 서열이 넓게 겹칩니다(실루엣 ${ChaekWidget.fmt(sil, 2)}).`,
+          `Pretrained embeddings capture general sequence statistics, but enhancers, promoters, and random windows still overlap substantially (silhouette ${ChaekWidget.fmt(sil, 2)}).`
+        )
+      : pct < 80
+      ? L(
+          `파인튜닝 진행 중(${pct}%): 과제 손실 기울기가 백본 가중치를 조정하면서 각 기능 군집이 점차 분리됩니다(실루엣 ${ChaekWidget.fmt(sil, 2)}, 정확도 ${acc.toFixed(1)}%).`,
+          `Mid fine-tuning (${pct}%): task-loss gradients pull enhancer, promoter, and random clusters apart (silhouette ${ChaekWidget.fmt(sil, 2)}, accuracy ${acc.toFixed(1)}%).`
+        )
+      : L(
+          `파인튜닝 완료(100%): 인핸서, 프로모터, 무작위 서열이 뚜렷하게 분리됩니다(실루엣 ${ChaekWidget.fmt(sil, 2)}, 최근접 중심 정확도 ${acc.toFixed(1)}%). 옅은 회색 선은 사전 학습 위치에서의 이동 궤적을 나타냅니다.`,
+          `After fine-tuning (100%): enhancers, promoters, and random sequences separate cleanly (silhouette ${ChaekWidget.fmt(sil, 2)}, nearest-centroid accuracy ${acc.toFixed(1)}%). Faint gray trails show each sequence moving from its pretrained coordinate.`
+        )
+
+    canvas.setAttribute(
+      'aria-label',
+      L(`파인튜닝 진행도 ${pct}%에서의 200개 게놈 서열 개념적 UMAP 투영. 실루엣 지수 ${ChaekWidget.fmt(sil, 2)}.`, `Conceptual UMAP projection of 200 genomic sequences at ${pct}% fine-tuning progress. Cluster silhouette ${ChaekWidget.fmt(sil, 2)}.`)
+    )
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  progInput.addEventListener('input', () => render(cw))
+  btnPre.addEventListener('click', () => { progInput.value = 0; render(cw) })
+  btnFt.addEventListener('click', () => { progInput.value = 100; render(cw) })
+})()
+</script>
+</body>
+</html>

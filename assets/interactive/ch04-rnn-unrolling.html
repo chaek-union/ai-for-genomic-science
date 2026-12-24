@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RNN Hidden-State Unrolling and Long-Range Memory Decay</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .rnn-svg text { font-family: var(--cw-font); user-select: none; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="RNN 은닉 상태 펼침과 시계열 기억 감쇠" data-en="RNN Hidden-State Unrolling and Long-Range Memory Decay">RNN Hidden-State Unrolling and Long-Range Memory Decay</h3>
+      <p class="cw-subtitle" data-ko="유전자 발현 시계열(0, 6, 12, 18시간)을 단계별로 진행하며 공유 가중치 업데이트와 RNN 대 LSTM 기억 유지율 차이를 비교하세요." data-en="Step through the 0–18 h gene expression time course to trace shared-weight hidden states and compare vanilla RNN vs LSTM memory retention.">Step through the 0–18 h gene expression time course to trace shared-weight hidden states and compare vanilla RNN vs LSTM memory retention.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="공유 순환 가중치" data-en="Shared Recurrent Weights">Shared Recurrent Weights</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="현재 시점 (t)" data-en="Current Time Step (t)">Current Time Step (t)</span>
+        <span class="cw-value" id="t-val">t = 4 (18 h → 24 h)</span>
+      </span>
+      <input type="range" id="t-slider" min="1" max="4" step="1" value="4">
+    </label>
+    <div class="cw-tabs" role="tablist" id="cell-tabs">
+      <button type="button" class="cw-tab is-active" data-cell="rnn" role="tab" aria-selected="true" data-ko="기본 RNN (감쇠 0.8/단계)" data-en="Vanilla RNN (0.8/step)">Vanilla RNN (0.8/step)</button>
+      <button type="button" class="cw-tab" data-cell="lstm" role="tab" aria-selected="false" data-ko="LSTM 게이트 (망각 0.999)" data-en="LSTM Cell (forget 0.999)">LSTM Cell (forget 0.999)</button>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <svg id="rnn-svg" class="rnn-svg" role="img" aria-label="Unrolled recurrent neural network across four time points"></svg>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const slider = document.getElementById('t-slider')
+  const tVal = document.getElementById('t-val')
+  const tabs = [...document.querySelectorAll('#cell-tabs .cw-tab')]
+  const svg = document.getElementById('rnn-svg')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  // Chapter 4 exact gene-expression trajectory: [2.3, 4.1, 7.8, 6.2] -> target hour 24 = 5.5
+  const STEPS = [
+    { hr: 0, x: 2.3, pred: 3.1, trendKo: '초기 기저 발현 입력', trendEn: 'Initial baseline recorded' },
+    { hr: 6, x: 4.1, pred: 6.0, trendKo: '상승 추세 감지 (2.3 → 4.1)', trendEn: 'Upward climb detected (2.3 → 4.1)' },
+    { hr: 12, x: 7.8, pred: 7.1, trendKo: '정점 도달 기록 (4.1 → 7.8)', trendEn: 'Peak recorded (4.1 → 7.8)' },
+    { hr: 18, x: 6.2, pred: 5.5, trendKo: '하강 전환 포착 → 24시간 5.5 예측', trendEn: 'Post-peak decline → forecasts 5.5 at 24 h' },
+  ]
+
+  let cellType = 'rnn'
+
+  function svgEl(tag, attrs = {}, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)))
+    if (text !== undefined) el.textContent = text
+    return el
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    const step = Number(slider.value) // 1..4
+    tVal.textContent = step === 4 ? L('t = 4 (18시간 → 24시간 예측)', 't = 4 (18 h → 24 h forecast)') : `t = ${step} (${STEPS[step - 1].hr} h)`
+    tabs.forEach((t) => {
+      const on = t.dataset.cell === cellType
+      t.classList.toggle('is-active', on)
+      t.setAttribute('aria-selected', String(on))
+    })
+
+    // Compute hidden state summary h_t = tanh(0.28*x_t + 0.55*h_{t-1} - 0.8)
+    const hs = [0]
+    for (let i = 0; i < 4; i++) {
+      hs.push(Math.tanh(0.28 * STEPS[i].x + 0.55 * hs[i] - 0.9))
+    }
+
+    const W = cw.narrow ? 330 : 680
+    const H = cw.narrow ? 230 : 210
+    svg.innerHTML = ''
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+
+    const defs = svgEl('defs')
+    const mkArr = (id, col) => {
+      const m = svgEl('marker', { id, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' })
+      m.append(svgEl('path', { d: 'M1 1.5 L8.5 5 L1 8.5 Z', fill: col }))
+      return m
+    }
+    defs.append(mkArr('r-teal', C.primary), mkArr('r-blue', C.blue), mkArr('r-coral', C.coral), mkArr('r-muted', C.borderStrong))
+    svg.append(defs)
+
+    const cellCol = cellType === 'lstm' ? C.primary : C.blue
+    const n = 4
+    const padX = cw.narrow ? 26 : 68
+    const boxW = cw.narrow ? 56 : 102
+    const boxH = 48
+    const gap = (W - padX * 2 - n * boxW) / (n - 1)
+    const yBox = 86
+
+    // Initial h0 badge
+    if (!cw.narrow) {
+      svg.append(svgEl('text', { x: 24, y: yBox + 28, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: C.muted }, 'h₀'))
+      svg.append(svgEl('line', { x1: 38, y1: yBox + 24, x2: padX - 4, y2: yBox + 24, stroke: cellCol, 'stroke-width': 2, 'marker-end': cellType === 'lstm' ? 'url(#r-teal)' : 'url(#r-blue)' }))
+    }
+
+    for (let i = 0; i < n; i++) {
+      const x = padX + i * (boxW + gap)
+      const done = i < step
+      const cur = i === step - 1
+      const st = STEPS[i]
+
+      // Horizontal hidden-state arrow to next step
+      if (i < n - 1) {
+        const activeEdge = i + 1 < step
+        svg.append(svgEl('line', {
+          x1: x + boxW + 2, y1: yBox + 24, x2: x + boxW + gap - 4, y2: yBox + 24,
+          stroke: activeEdge ? cellCol : C.borderStrong, 'stroke-width': activeEdge ? 2.4 : 1.4,
+          'marker-end': activeEdge ? (cellType === 'lstm' ? 'url(#r-teal)' : 'url(#r-blue)') : 'url(#r-muted)',
+        }))
+        if (!cw.narrow) {
+          svg.append(svgEl('text', { x: x + boxW + gap / 2, y: yBox + 14, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: activeEdge ? cellCol : C.muted }, `h${i + 1}`))
+        }
+      }
+
+      // Input arrow from bottom
+      svg.append(svgEl('line', {
+        x1: x + boxW / 2, y1: yBox + boxH + 34, x2: x + boxW / 2, y2: yBox + boxH + 5,
+        stroke: done ? C.ink : C.borderStrong, 'stroke-width': done ? 1.8 : 1.2,
+        'marker-end': done ? 'url(#r-blue)' : 'url(#r-muted)',
+      }))
+      svg.append(svgEl('text', { x: x + boxW / 2, y: yBox + boxH + 50, 'text-anchor': 'middle', 'font-size': cw.narrow ? 10 : 11, 'font-weight': 700, fill: done ? C.ink : C.muted },
+        `${st.hr}h: ${st.x.toFixed(1)}`))
+
+      // Output arrow to top
+      svg.append(svgEl('line', {
+        x1: x + boxW / 2, y1: yBox - 2, x2: x + boxW / 2, y2: yBox - 30,
+        stroke: done ? C.coral : C.borderStrong, 'stroke-width': done ? 1.8 : 1.2,
+        'marker-end': done ? 'url(#r-coral)' : 'url(#r-muted)',
+      }))
+      const outTxt = done ? (i === 3 ? `ŷ₂₄=${st.pred.toFixed(1)}` : `ŷ=${st.pred.toFixed(1)}`) : '—'
+      svg.append(svgEl('text', { x: x + boxW / 2, y: yBox - 38, 'text-anchor': 'middle', 'font-size': cw.narrow ? 10 : 11.5, 'font-weight': 700, fill: cur ? C.coral : done ? C.ink : C.muted }, outTxt))
+
+      // Cell box
+      svg.append(svgEl('rect', {
+        x, y: yBox, width: boxW, height: boxH, rx: 8,
+        fill: cur ? (cellType === 'lstm' ? '#e7f4f4' : '#eaf1fa') : done ? '#f4f7f7' : '#fafafa',
+        stroke: cur ? cellCol : done ? C.borderStrong : C.border,
+        'stroke-width': cur ? 2.4 : 1.3,
+      }))
+      svg.append(svgEl('text', { x: x + boxW / 2, y: yBox + 20, 'text-anchor': 'middle', 'font-size': cw.narrow ? 10.5 : 11.5, 'font-weight': 700, fill: done ? cellCol : C.muted },
+        cellType === 'lstm' ? 'LSTM' : 'RNN'))
+      svg.append(svgEl('text', { x: x + boxW / 2, y: yBox + 37, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'ui-monospace, SFMono-Regular, monospace', fill: done ? C.ink : C.muted },
+        done ? `h=${ChaekWidget.fmt(hs[i + 1], 2)}` : '…'))
+    }
+
+    // Bottom caption inside SVG
+    svg.append(svgEl('text', { x: W / 2, y: H - 6, 'text-anchor': 'middle', 'font-size': cw.narrow ? 9.5 : 10.5, fill: C.muted },
+      cw.narrow
+        ? L('모든 시점이 동일한 가중치 행렬 공유', 'Shared weights (Wₓ, Wₕ, Wₒ) across steps')
+        : L('모든 시점이 동일한 가중치 행렬(Wₓ, Wₕ, Wₒ)을 공유합니다', 'Every time step reuses identical shared weight matrices (Wₓ, Wₕ, Wₒ)')))
+
+    const decay20 = cellType === 'lstm' ? Math.pow(0.999, 20) * 100 : Math.pow(0.8, 20) * 100
+    const decay430 = cellType === 'lstm' ? Math.pow(0.999, 430) * 100 : Math.pow(0.8, 430) * 100
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('현재 관측 발현량', 'Current Input x(t)')}</span><span class="cw-metric-value is-blue">${STEPS[step - 1].x.toFixed(1)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('다음 시점 예측', 'Next-Step Forecast')}</span><span class="cw-metric-value is-coral">${STEPS[step - 1].pred.toFixed(1)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('20단계 후 기억 유지', 'Memory at 20 Steps')}</span><span class="cw-metric-value ${cellType === 'lstm' ? 'is-green' : 'is-amber'}">${decay20.toFixed(1)}%</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('430 nt 인트론 후 유지', 'Across 430-nt Intron')}</span><span class="cw-metric-value ${cellType === 'lstm' ? 'is-teal' : 'is-coral'}">${decay430 < 0.01 ? '~0.0%' : decay430.toFixed(1) + '%'}</span></div>
+    `
+
+    const curSt = STEPS[step - 1]
+    noteEl.textContent = cellType === 'lstm'
+      ? L(
+          `시점 ${curSt.hr}시간: ${curSt.trendKo}. LSTM은 망각 게이트를 f ≈ 0.999로 유지해 430 nt 인트론을 지나도 초기 GT 공여자 신호의 약 65%를 보존합니다.`,
+          `Hour ${curSt.hr}: ${curSt.trendEn}. Keeping its forget gate near f ≈ 0.999 preserves 0.999⁴³⁰ ≈ 65% of an upstream GT donor signal across a 430-nt intron.`
+        )
+      : L(
+          `시점 ${curSt.hr}시간: ${curSt.trendKo}. 기본 RNN은 4단계 시계열은 추적하지만 매 단계 0.8씩 감쇠하면 20단계 만에 1.2%(0.8²⁰)로 신호가 사라집니다.`,
+          `Hour ${curSt.hr}: ${curSt.trendEn}. A vanilla RNN handles short 4-step courses, yet 0.8 per-step decay leaves only 0.8²⁰ ≈ 1.2% after 20 steps and ~0% across a 430-nt intron.`
+        )
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  slider.addEventListener('input', () => draw(cw))
+  tabs.forEach((t) => t.addEventListener('click', () => { cellType = t.dataset.cell; draw(cw) }))
+})()
+</script>
+</body>
+</html>

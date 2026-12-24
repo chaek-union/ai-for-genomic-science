@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClinVar ROC Circularity and ClinGen Score Calibration Lab</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="ClinVar ROC 순환성과 ClinGen 연속 점수 보정 실험실" data-en="ClinVar ROC Circularity and ClinGen Score Calibration Lab">ClinVar ROC Circularity and ClinGen Score Calibration Lab</h3>
+      <p class="cw-subtitle" data-ko="ROC 탭에서 유전자 정체성 귀무 모형(AUC 0.921)과 실제 도구를 비교하고, 보정 탭에서 REVEL과 CADD 점수의 ClinGen 근거 등급을 탐색하세요." data-en="Compare ensemble ROC curves against the variant-blind gene-identity null (0.921), or inspect ClinGen PP3/BP4 local likelihood tiers for REVEL and CADD.">Compare ensemble ROC curves against the variant-blind gene-identity null (0.921), or inspect ClinGen PP3/BP4 local likelihood tiers for REVEL and CADD.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="임상 보정" data-en="ClinGen SVI">ClinGen SVI</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-tabs" role="tablist" id="mode-tabs">
+      <button type="button" class="cw-tab is-active" data-mode="cal" role="tab" aria-selected="true" data-ko="ClinGen 점수 보정 (REVEL / CADD)" data-en="ClinGen Calibration (REVEL / CADD)">ClinGen Calibration (REVEL / CADD)</button>
+      <button type="button" class="cw-tab" data-mode="roc" role="tab" aria-selected="false" data-ko="ClinVar ROC와 제2종 순환성" data-en="ClinVar ROC & Circularity">ClinVar ROC & Circularity</button>
+    </div>
+    <div class="cw-btn-row" id="sub-btns"></div>
+    <label class="cw-control" id="slider-wrap">
+      <span class="cw-control-head">
+        <span class="cw-label" id="sl-label">REVEL Score</span>
+        <span class="cw-value" id="sl-val">0.956</span>
+      </span>
+      <input type="range" id="main-slider" min="0" max="1" step="0.005" value="0.956">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="plot" role="img" aria-label="ClinGen score calibration track or ClinVar ROC comparison chart"></canvas>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const modeTabs = [...document.querySelectorAll('#mode-tabs .cw-tab')]
+  const subBtns = document.getElementById('sub-btns')
+  const slLabel = document.getElementById('sl-label')
+  const slVal = document.getElementById('sl-val')
+  const slider = document.getElementById('main-slider')
+  const canvas = document.getElementById('plot')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  // Default to ClinGen REVEL calibration on SCN1A p.Met145Thr (0.956 -> PP3_Strong)
+  const state = {
+    mode: 'cal',
+    calTool: 'revel',
+    revel: 0.956,
+    cadd: 27.2,
+    fpr: 0.11, // ~10.9% FPR => REVEL 0.50 operating point (89.1% specificity)
+    showNull: true,
+  }
+
+  // Exact Pejaver et al. (2022) REVEL calibration bands
+  const REVEL_BANDS = [
+    { lo: 0.000, hi: 0.290, id: 'BP4', col: C.green, ko: 'BP4 (양성 근거)', en: 'BP4 (Benign)' },
+    { lo: 0.290, hi: 0.644, id: 'Indet', col: C.muted, ko: '미결정 (Indeterminate)', en: 'Indeterminate' },
+    { lo: 0.644, hi: 0.773, id: 'PP3_Supp', col: C.amber, ko: 'PP3_Supporting', en: 'PP3_Supporting' },
+    { lo: 0.773, hi: 0.932, id: 'PP3_Mod', col: C.coral, ko: 'PP3_Moderate', en: 'PP3_Moderate' },
+    { lo: 0.932, hi: 1.000, id: 'PP3_Strong', col: '#a83324', ko: 'PP3_Strong', en: 'PP3_Strong' },
+  ]
+
+  // Ioannidis et al. (2016) ClinVar Test Set 2 AUCs + Harrizi et al. (2026) Gene-Identity Null
+  const ROC_TOOLS = [
+    { name: 'REVEL', auc: 0.957, col: C.primary, dash: false },
+    { name: 'MetaSVM', auc: 0.933, col: C.amber, dash: false },
+    { name: 'Gene-Identity Null', auc: 0.921, col: C.coral, dash: true },
+    { name: 'CADD v1.3', auc: 0.902, col: C.blue, dash: false },
+    { name: 'DANN', auc: 0.833, col: C.purple, dash: false },
+  ]
+
+  function rocTpr(fpr, auc) {
+    if (fpr <= 0) return 0
+    if (fpr >= 1) return 1
+    const k = (1 - auc) / auc
+    return Math.min(1, Math.pow(fpr, k))
+  }
+
+  function normPdf(x, mu, sd) {
+    return Math.exp(-0.5 * Math.pow((x - mu) / sd, 2)) / (sd * Math.sqrt(2 * Math.PI))
+  }
+
+  function syncControls(cw) {
+    const L = cw.L
+    modeTabs.forEach((t) => {
+      const on = t.dataset.mode === state.mode
+      t.classList.toggle('is-active', on)
+      t.setAttribute('aria-selected', String(on))
+    })
+    subBtns.innerHTML = ''
+    if (state.mode === 'cal') {
+      ;[
+        { id: 'revel', label: 'REVEL (0–1)' },
+        { id: 'cadd', label: 'CADD Phred (0–40)' },
+      ].forEach((opt) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'cw-chip' + (state.calTool === opt.id ? ' is-active' : '')
+        b.setAttribute('aria-pressed', String(state.calTool === opt.id))
+        b.textContent = opt.label
+        b.addEventListener('click', () => { state.calTool = opt.id; draw(cw) })
+        subBtns.append(b)
+      })
+      if (state.calTool === 'revel') {
+        slLabel.textContent = L('REVEL 점수', 'REVEL Score')
+        slider.min = '0'; slider.max = '1'; slider.step = '0.005'; slider.value = String(state.revel)
+        slVal.textContent = state.revel.toFixed(3)
+      } else {
+        slLabel.textContent = L('CADD Phred 점수', 'CADD Phred Score')
+        slider.min = '0'; slider.max = '40'; slider.step = '0.2'; slider.value = String(state.cadd)
+        slVal.textContent = state.cadd.toFixed(1)
+      }
+    } else {
+      ;[
+        { on: true, ko: '귀무 모형 표시 (0.921)', en: 'Show Null (0.921)' },
+        { on: false, ko: '도구 곡선만 보기', en: 'Tools Only' },
+      ].forEach((opt) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'cw-chip' + (state.showNull === opt.on ? ' is-active' : '')
+        b.setAttribute('aria-pressed', String(state.showNull === opt.on))
+        b.textContent = L(opt.ko, opt.en)
+        b.addEventListener('click', () => { state.showNull = opt.on; draw(cw) })
+        subBtns.append(b)
+      })
+      slLabel.textContent = L('허용 위양성률 (FPR)', 'Operating Point FPR')
+      slider.min = '0.01'; slider.max = '0.50'; slider.step = '0.01'; slider.value = String(state.fpr)
+      slVal.textContent = `${(state.fpr * 100).toFixed(0)}% (Spec ${((1 - state.fpr) * 100).toFixed(0)}%)`
+    }
+  }
+
+  function drawCalibration(cw) {
+    const L = cw.L
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, cw.narrow ? 220 : 240)
+    pen.clearRect(0, 0, W, H)
+
+    const padL = 36, padR = 16, padT = 24, padB = 40
+    const pw = W - padL - padR, ph = H - padT - padB
+
+    if (state.calTool === 'revel') {
+      const s = state.revel
+      const sx = (v) => padL + v * pw
+      const stripTop = padT + ph - 42, stripH = 28
+
+      // Illustrative score densities above calibration strip
+      const curveBot = stripTop - 10, curveH = curveBot - padT - 12
+      const drawDensity = (mu, sd, col, fill) => {
+        const peak = normPdf(mu, mu, sd)
+        pen.beginPath()
+        pen.moveTo(sx(0), curveBot)
+        for (let i = 0; i <= 120; i++) {
+          const x = i / 120
+          const y = curveBot - (normPdf(x, mu, sd) / peak) * curveH
+          pen.lineTo(sx(x), y)
+        }
+        pen.lineTo(sx(1), curveBot); pen.closePath()
+        pen.fillStyle = fill; pen.fill()
+        pen.strokeStyle = col; pen.lineWidth = 2; pen.stroke()
+      }
+      drawDensity(0.18, 0.14, C.green, 'rgba(58,142,128,0.16)')
+      drawDensity(0.84, 0.13, C.coral, 'rgba(214,106,84,0.16)')
+
+      // ClinGen calibration strip
+      REVEL_BANDS.forEach((b) => {
+        const x1 = sx(b.lo), x2 = sx(b.hi)
+        pen.fillStyle = b.col
+        pen.globalAlpha = 0.85
+        pen.fillRect(x1, stripTop, x2 - x1, stripH)
+        pen.globalAlpha = 1
+        if (x2 - x1 > 46) {
+          pen.fillStyle = '#fff'; pen.font = '700 9.5px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+          pen.fillText(b.id, (x1 + x2) / 2, stripTop + 17)
+        }
+      })
+
+      // Legacy 0.50 tick & SCN1A 0.956 anchor
+      pen.save(); pen.setLineDash([3, 3]); pen.strokeStyle = C.ink; pen.lineWidth = 1.2
+      pen.beginPath(); pen.moveTo(sx(0.50), padT + 14); pen.lineTo(sx(0.50), stripTop + stripH); pen.stroke()
+      pen.restore()
+      pen.fillStyle = C.muted; pen.font = '600 9.5px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+      pen.fillText(L('구 기준 0.50 (미결정)', 'Legacy 0.50 (Indet.)'), sx(0.50), padT + 8)
+      pen.fillStyle = '#a83324'; pen.font = '700 9.5px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'right'
+      pen.fillText('PP3_Strong', sx(1.0), padT + 8)
+
+      // Selected score marker
+      const xm = sx(s)
+      pen.strokeStyle = C.ink; pen.lineWidth = 2.4
+      pen.beginPath(); pen.moveTo(xm, padT + 14); pen.lineTo(xm, stripTop + stripH + 6); pen.stroke()
+      pen.fillStyle = C.mark; pen.strokeStyle = C.ink; pen.lineWidth = 1.8
+      pen.beginPath(); pen.arc(xm, stripTop + stripH / 2, 6, 0, Math.PI * 2); pen.fill(); pen.stroke()
+
+      // Axis ticks
+      pen.fillStyle = C.muted; pen.font = '10px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+      const ticks = cw.narrow ? [0, 0.29, 0.50, 0.644, 0.773, 1.0] : [0, 0.29, 0.50, 0.644, 0.773, 0.932, 1.0]
+      ticks.forEach((v) => {
+        pen.fillText(v === 0 || v === 1 ? v.toFixed(1) : v.toFixed(2), sx(v), stripTop + stripH + 16)
+      })
+      pen.fillStyle = C.ink; pen.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.fillText(
+        cw.narrow
+          ? L('REVEL 점수 (ClinGen 보정 구간)', 'REVEL Score (ClinGen Tiers)')
+          : L('REVEL 점수 (Pejaver et al. 2022 ClinGen 보정 구간)', 'REVEL Score (Pejaver et al. 2022 ClinGen Calibration Tiers)'),
+        padL + pw / 2, H - 5)
+
+      const band = REVEL_BANDS.find((b) => s >= b.lo && s <= b.hi) || REVEL_BANDS[4]
+      const lrTxt = band.id === 'PP3_Strong' ? '≥ 33.53' : band.id === 'PP3_Mod' ? '≥ 5.79' : band.id === 'PP3_Supp' ? '≥ 2.41' : band.id === 'BP4' ? '≤ 0.416' : '0.42–2.40'
+      metricsEl.innerHTML = `
+        <div class="cw-metric"><span class="cw-metric-label">${L('REVEL 점수', 'REVEL Score')}</span><span class="cw-metric-value is-teal">${s.toFixed(3)}</span></div>
+        <div class="cw-metric"><span class="cw-metric-label">${L('ClinGen 등급', 'ClinGen Evidence')}</span><span class="cw-metric-value" style="color:${band.col};font-size:13.5px">${L(band.ko, band.en)}</span></div>
+        <div class="cw-metric"><span class="cw-metric-label">${L('국소 우도비 (lr+)', 'Local lr+ Range')}</span><span class="cw-metric-value is-blue">${lrTxt}</span></div>
+        <div class="cw-metric"><span class="cw-metric-label">SCN1A p.Met145Thr</span><span class="cw-metric-value is-coral">0.956</span><span class="cw-metric-sub">PP3_Strong</span></div>
+      `
+      noteEl.textContent = L(
+        `ClinGen은 4.41% 사전 병원성 확률에서 국소 우도비로 연속 점수를 보정합니다. 과거 관행 기준 REVEL 0.50은 미결정(Indeterminate) 구간에 놓이며, SCN1A p.Met145Thr(0.956)는 PP3_Strong(≥ 0.932)에 해당합니다.`,
+        `ClinGen maps continuous scores to ACMG/AMP strength via local likelihood ratios (4.41% prior). Notice that legacy cutoff 0.50 sits inside the Indeterminate band (0.291–0.643), whereas SCN1A p.Met145Thr (0.956) cleanly clears PP3_Strong (≥ 0.932).`
+      )
+    } else {
+      // CADD Phred 0..40
+      const c = state.cadd
+      const sx = (v) => padL + (v / 40) * pw
+      const baseLine = padT + ph - 10, curveH = baseLine - padT - 14
+
+      const drawDensity = (mu, sd, col, fill) => {
+        const peak = normPdf(mu, mu, sd)
+        pen.beginPath(); pen.moveTo(sx(0), baseLine)
+        for (let i = 0; i <= 120; i++) {
+          const x = (i / 120) * 40
+          const y = baseLine - (normPdf(x, mu, sd) / peak) * curveH
+          pen.lineTo(sx(x), y)
+        }
+        pen.lineTo(sx(40), baseLine); pen.closePath()
+        pen.fillStyle = fill; pen.fill()
+        pen.strokeStyle = col; pen.lineWidth = 2; pen.stroke()
+      }
+      drawDensity(8.5, 5.2, C.green, 'rgba(58,142,128,0.16)')
+      drawDensity(26.0, 6.8, C.coral, 'rgba(214,106,84,0.16)')
+
+      // CADD = 20 reference dashed line
+      pen.save(); pen.setLineDash([4, 4]); pen.strokeStyle = C.amber; pen.lineWidth = 1.6
+      pen.beginPath(); pen.moveTo(sx(20), padT); pen.lineTo(sx(20), baseLine); pen.stroke()
+      pen.restore()
+      pen.fillStyle = '#9b6b08'; pen.font = '700 10px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+      pen.fillText(L('CADD 20 (상위 1%, lr+ = 0.157)', 'CADD 20 (top 1%, lr+ = 0.157)'), sx(20), padT + 10)
+
+      // Selected CADD vertical line
+      pen.strokeStyle = C.primary; pen.lineWidth = 2.4
+      pen.beginPath(); pen.moveTo(sx(c), padT + 16); pen.lineTo(sx(c), baseLine + 4); pen.stroke()
+      pen.fillStyle = C.mark; pen.strokeStyle = C.primary; pen.lineWidth = 2
+      pen.beginPath(); pen.arc(sx(c), baseLine - curveH * 0.45, 5.5, 0, Math.PI * 2); pen.fill(); pen.stroke()
+
+      pen.strokeStyle = C.borderStrong; pen.lineWidth = 1.2
+      pen.beginPath(); pen.moveTo(padL, baseLine); pen.lineTo(padL + pw, baseLine); pen.stroke()
+      pen.fillStyle = C.muted; pen.font = '10px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+      ;[0, 10, 20, 30, 40].forEach((v) => pen.fillText(String(v), sx(v), baseLine + 16))
+      pen.fillStyle = C.ink; pen.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.fillText(
+        cw.narrow
+          ? L('CADD Phred = −10 log₁₀(순위 / 90억)', 'CADD Phred = −10 log₁₀(rank / 9B)')
+          : L('CADD Phred 점수 = −10 × log₁₀(순위 / 전체 90억 SNV)', 'CADD Phred = −10 × log₁₀(rank / 9B possible SNVs)'),
+        padL + pw / 2, H - 5)
+
+      const topPct = Math.pow(10, -c / 10) * 100
+      const pctStr = topPct >= 1 ? `${topPct.toFixed(1)}%` : topPct >= 0.01 ? `${topPct.toFixed(2)}%` : `${topPct.toExponential(1)}%`
+      metricsEl.innerHTML = `
+        <div class="cw-metric"><span class="cw-metric-label">CADD Phred</span><span class="cw-metric-value is-teal">${c.toFixed(1)}</span></div>
+        <div class="cw-metric"><span class="cw-metric-label">${L('전장 유전체 상위 순위', 'Genome-Wide Top %')}</span><span class="cw-metric-value is-blue">${pctStr}</span></div>
+        <div class="cw-metric"><span class="cw-metric-label">SCN1A p.Met145Thr</span><span class="cw-metric-value is-coral">27.2</span><span class="cw-metric-sub">${L('상위 0.19%', 'Top 0.19%')}</span></div>
+        <div class="cw-metric"><span class="cw-metric-label">${L('구 기준 CADD ≥ 20', 'Legacy CADD ≥ 20')}</span><span class="cw-metric-value is-amber">lr+ 0.157</span><span class="cw-metric-sub">${L('PP3 미달', 'Fails PP3_Supp')}</span></div>
+      `
+      noteEl.textContent = L(
+        `CADD Phred ${c.toFixed(1)}은 가능한 약 90억 인간 SNV 중 상위 ${pctStr} 순위입니다. CADD = 20은 상위 1% 참조선일 뿐 절대적 병원성 경계가 아니며(ClinGen 보정 시 CADD ≥ 20의 국소 lr+는 0.157), 유전자 제약과 보정 미스센스 도구를 병행해야 합니다.`,
+        `CADD Phred ${c.toFixed(1)} places a variant in the top ${pctStr} of all ~9 billion possible human SNVs. CADD = 20 is a rank index—not a hard clinical cutoff (Pejaver et al. 2022 measured local lr+ = 0.157 for CADD ≥ 20, failing PP3_Supporting).`
+      )
+    }
+  }
+
+  function drawROC(cw) {
+    const L = cw.L
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, cw.narrow ? 235 : 260)
+    pen.clearRect(0, 0, W, H)
+
+    const padL = 44, padR = 16, padT = 16, padB = 34
+    const pw = W - padL - padR, ph = H - padT - padB
+    const sx = (v) => padL + v * pw
+    const sy = (v) => padT + ph - v * ph
+
+    // Grid
+    pen.strokeStyle = C.surface; pen.lineWidth = 1
+    for (let g = 1; g <= 4; g++) {
+      const f = g * 0.25
+      pen.beginPath(); pen.moveTo(sx(f), padT); pen.lineTo(sx(f), padT + ph); pen.stroke()
+      pen.beginPath(); pen.moveTo(padL, sy(f)); pen.lineTo(padL + pw, sy(f)); pen.stroke()
+    }
+
+    // Diagonal chance
+    pen.save(); pen.setLineDash([4, 4]); pen.strokeStyle = C.borderStrong; pen.lineWidth = 1.2
+    pen.beginPath(); pen.moveTo(sx(0), sy(0)); pen.lineTo(sx(1), sy(1)); pen.stroke()
+    pen.restore()
+
+    // Operating FPR vertical guide
+    pen.save(); pen.setLineDash([4, 3]); pen.strokeStyle = C.ink; pen.lineWidth = 1.3
+    pen.beginPath(); pen.moveTo(sx(state.fpr), padT); pen.lineTo(sx(state.fpr), padT + ph); pen.stroke()
+    pen.restore()
+
+    ROC_TOOLS.forEach((t) => {
+      if (t.dash && !state.showNull) return
+      pen.save()
+      if (t.dash) pen.setLineDash([6, 4])
+      pen.strokeStyle = t.col; pen.lineWidth = t.dash ? 2.2 : 2.3
+      pen.beginPath()
+      for (let i = 0; i <= 100; i++) {
+        const f = i / 100
+        const y = rocTpr(f, t.auc)
+        if (i === 0) pen.moveTo(sx(f), sy(y))
+        else pen.lineTo(sx(f), sy(y))
+      }
+      pen.stroke()
+      pen.restore()
+
+      const yAt = rocTpr(state.fpr, t.auc)
+      pen.fillStyle = t.col
+      pen.beginPath(); pen.arc(sx(state.fpr), sy(yAt), 4, 0, Math.PI * 2); pen.fill()
+      pen.strokeStyle = '#fff'; pen.lineWidth = 1.2; pen.stroke()
+    })
+
+    // In-plot compact legend bottom-right
+    const vis = ROC_TOOLS.filter((t) => !t.dash || state.showNull)
+    const legW = cw.narrow ? 148 : 176, legH = vis.length * 16 + 10
+    const legX = padL + pw - legW - 8, legY = padT + ph - legH - 8
+    pen.fillStyle = 'rgba(255,255,255,0.92)'; pen.strokeStyle = C.border; pen.lineWidth = 1
+    pen.beginPath(); pen.roundRect(legX, legY, legW, legH, 5); pen.fill(); pen.stroke()
+    vis.forEach((t, i) => {
+      const ly = legY + 14 + i * 16
+      pen.strokeStyle = t.col; pen.lineWidth = 2.2
+      pen.beginPath(); pen.moveTo(legX + 8, ly - 3); pen.lineTo(legX + 22, ly - 3); pen.stroke()
+      pen.fillStyle = C.ink; pen.font = '600 10px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'left'
+      pen.fillText(`${t.name} (${t.auc.toFixed(3)})`, legX + 27, ly)
+    })
+
+    // Axes
+    pen.strokeStyle = C.borderStrong; pen.lineWidth = 1.2
+    pen.strokeRect(padL, padT, pw, ph)
+    pen.fillStyle = C.muted; pen.font = '10px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    ;[0, 0.25, 0.5, 0.75, 1].forEach((v) => pen.fillText(v.toFixed(2), sx(v), padT + ph + 15))
+    pen.textAlign = 'right'
+    ;[0, 0.25, 0.5, 0.75, 1].forEach((v) => pen.fillText(v.toFixed(2), padL - 6, sy(v) + 3.5))
+    pen.fillStyle = C.ink; pen.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    pen.fillText(L('위양성률 (FPR = 1 − 특이도)', 'False Positive Rate (FPR = 1 − Specificity)'), padL + pw / 2, H - 4)
+    pen.save(); pen.translate(13, padT + ph / 2); pen.rotate(-Math.PI / 2)
+    pen.fillText(L('진양성률 (민감도)', 'True Positive Rate (Sensitivity)'), 0, 0)
+    pen.restore()
+
+    const revTpr = rocTpr(state.fpr, 0.957) * 100
+    const nullTpr = rocTpr(state.fpr, 0.921) * 100
+    const caddTpr = rocTpr(state.fpr, 0.902) * 100
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">REVEL (0.957)</span><span class="cw-metric-value is-teal">${revTpr.toFixed(1)}% TPR</span><span class="cw-metric-sub">${L('0.50: 75.4% / 89.1%', '0.50: 75.4% / 89.1%')}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('귀무 모형 (0.921)', 'Gene-ID Null (0.921)')}</span><span class="cw-metric-value is-coral">${nullTpr.toFixed(1)}% TPR</span><span class="cw-metric-sub">Harrizi et al. 2026</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">CADD v1.3 (0.902)</span><span class="cw-metric-value is-blue">${caddTpr.toFixed(1)}% TPR</span><span class="cw-metric-sub">v1.7 global: 0.982</span></div>
+    `
+    noteEl.textContent = L(
+      `Ioannidis et al. (2016) ClinVar Test Set 2 순위는 REVEL(0.957) > MetaSVM(0.933) > CADD(0.902) > DANN(0.833)이지만, 변이를 전혀 보지 않는 유전자 정체성 귀무 모형만으로도 전체 ClinVar AUROC가 0.921에 달합니다(제2종 순환성). 유전자 내 평가와 MAVE/DMS 검증이 필수입니다.`,
+      `On Ioannidis et al. (2016) ClinVar Test Set 2, AUROC runs REVEL (0.957) > MetaSVM (0.933) > CADD (0.902) > DANN (0.833)—yet a variant-blind gene-identity null alone reaches 0.921 on pooled ClinVar (Harrizi et al. 2026), making within-gene and MAVE/DMS benchmarks essential.`
+    )
+  }
+
+  function draw(cw) {
+    syncControls(cw)
+    if (state.mode === 'cal') drawCalibration(cw)
+    else drawROC(cw)
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  modeTabs.forEach((t) => t.addEventListener('click', () => { state.mode = t.dataset.mode; draw(cw) }))
+  slider.addEventListener('input', () => {
+    const v = Number(slider.value)
+    if (state.mode === 'cal') {
+      if (state.calTool === 'revel') state.revel = v
+      else state.cadd = v
+    } else {
+      state.fpr = v
+    }
+    draw(cw)
+  })
+})()
+</script>
+</body>
+</html>

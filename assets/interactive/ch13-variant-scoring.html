@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNA Language Model Variant Effect Scoring Pipeline</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.allele-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--cw-panel);
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius-sm);
+  padding: 9px 10px;
+}
+.allele-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.allele-tag {
+  font-family: var(--cw-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cw-muted);
+  min-width: 30px;
+}
+.a-nuc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 22px;
+  border-radius: 3px;
+  font-family: var(--cw-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.a-nuc.is-diff {
+  outline: 2px solid var(--cw-ink);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--cw-mark);
+}
+.step-list { display: flex; flex-direction: column; gap: 6px; }
+.step-item {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: var(--cw-bg);
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius-sm);
+  padding: 7px 9px;
+}
+.step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--cw-primary);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+.step-text { font-size: 12px; line-height: 1.45; color: var(--cw-ink); }
+.step-text strong { color: var(--cw-primary); }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="DNA 언어 모델 변이 효과 점수화 파이프라인" data-en="DNA Language Model Variant Scoring Pipeline (SNV vs Indel)">DNA Language Model Variant Scoring Pipeline (SNV vs Indel)</h3>
+      <p class="cw-subtitle" data-ko="세 변이 유형을 전환해 단일 위치 [MASK] LLR(MLM)과 전체 서열 인과 우도 차이(CLM)의 차이를 단계별로 확인하세요." data-en="Switch across three variant classes to compare single-position [MASK] MLM log-likelihood ratios (SNVs) against full-sequence causal CLM scoring (indels)."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" id="regime-badge">Causal CLM</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" role="group" aria-label="Variant selection">
+      <button type="button" class="cw-btn is-active" data-var="0">BRCA1 c.5266dupC (indel)</button>
+      <button type="button" class="cw-btn" data-var="1" data-ko="양성 동의어 SNV (예시)" data-en="Benign synonymous SNV">Benign synonymous SNV</button>
+      <button type="button" class="cw-btn" data-var="2" data-ko="경계 미스센스 VUS (예시)" data-en="Borderline missense VUS">Borderline missense VUS</button>
+    </div>
+  </div>
+
+  <div class="allele-box" id="allele-box"></div>
+
+  <div class="cw-grid cw-grid-2">
+    <div class="step-list" id="step-list"></div>
+    <div class="cw-stage" style="display:flex;flex-direction:column;justify-content:center">
+      <canvas id="vep-canvas" role="img"></canvas>
+    </div>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+  <div class="cw-footer" data-ko="근거: Benegas et al. (2025, Nature Biotechnology) GPN-MSA SNV LLR 및 Brixi et al. (2026, Nature) Evo 2 BRCA1/indel 점수화. 막대 값은 교육용 예시 점수입니다." data-en="Grounded in Benegas et al. (2025, Nature Biotechnology; GPN-MSA SNV LLR) and Brixi et al. (2026, Nature; Evo 2 BRCA1 and indel scoring). Bar values are illustrative pedagogical scores."></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const B = ChaekWidget.BASES
+  const C = ChaekWidget.COLORS
+  const VARIANTS = [
+    {
+      badgeEn: 'Causal CLM (Indel)',
+      badgeKo: '인과 CLM (삽입/결실)',
+      ref: 'ATCGGCGACCCCAGCAG',
+      alt: 'ATCGGCGACCCCCAGCAG',
+      diff: [12],
+      refScore: -0.10,
+      altScore: -0.89,
+      tone: 'coral',
+      stepsEn: [
+        ['Input alleles', '1-bp cytosine duplication (BRCA1 c.5266dupC, p.Gln1756ProfsTer74; illustrative window).'],
+        ['Tokenization', 'Single-nucleotide tokens: alt is 1 token longer without k-mer frame-boundary artifacts.'],
+        ['Likelihood pass', 'Single-position [MASK] LLR fails on length-changing indels; run 2 full-sequence passes in a causal model (Evo 2).'],
+        ['Delta readout', 'score = ln P(alt seq) − ln P(ref seq) = (−0.89) − (−0.10) = −0.79 (strong negative shift flags frameshift disruption).'],
+      ],
+      stepsKo: [
+        ['대립유전자 입력', '시토신 1 bp 중복(BRCA1 c.5266dupC, p.Gln1756ProfsTer74, 교육용 예시 창).'],
+        ['토크나이제이션', '단일 염기 토큰 사용으로 k-mer 경계 이동 없이 alt 서열이 정확히 1토큰 길어집니다.'],
+        ['우도 계산', '길이가 변하는 indel에는 단일 [MASK] LLR이 불가하므로 Evo 2 같은 인과 모델로 전체 ref와 alt 서열을 각각 평가합니다.'],
+        ['델타 스코어', 'score = ln P(alt 서열) − ln P(ref 서열) = (−0.89) − (−0.10) = −0.79로 강한 음수 이동이 프레임시프트 손상을 시사합니다.'],
+      ],
+      noteEn: 'Pathogenic frameshift insertion (ClinVar: VCV000017677, BRCA1 c.5266dupC). Full-sequence causal scoring handles insertions and deletions where single-mask bidirectional encoders break down.',
+      noteKo: '병원성 프레임시프트 삽입(ClinVar: VCV000017677, BRCA1 c.5266dupC). 단일 마스크 양방향 모델이 처리하지 못하는 삽입과 결실에는 전체 서열 인과 우도 비교가 필요합니다.',
+    },
+    {
+      badgeEn: 'Bidirectional MLM (SNV)',
+      badgeKo: '양방향 MLM (SNV)',
+      ref: 'GCTATGCGATCGACGTT',
+      alt: 'GCTATGCGGTCGACGTT',
+      diff: [8],
+      refScore: -0.14,
+      altScore: -0.16,
+      tone: 'teal',
+      stepsEn: [
+        ['Input alleles', 'Illustrative benign synonymous SNV (c.1234A>G) preserving amino acid and splice consensus.'],
+        ['Tokenization', 'Single-nucleotide tokens: ref and alt have identical sequence length.'],
+        ['Likelihood pass', 'Mask the SNV site once with [MASK] in GPN-MSA; read ln P(alt | context) ≈ −0.16 (P≈0.85) and ln P(ref | context) ≈ −0.14 (P≈0.87) in 1 pass.'],
+        ['Delta readout', 'LLR = ln P(alt) − ln P(ref) = (−0.16) − (−0.14) = −0.02 (near zero, consistent with neutrality).'],
+      ],
+      stepsKo: [
+        ['대립유전자 입력', '아미노산과 스플라이스 신호를 유지하는 양성 동의어 SNV 예시(c.1234A>G).'],
+        ['토크나이제이션', '단일 염기 치환이므로 ref와 alt의 토큰 길이가 같습니다.'],
+        ['우도 계산', '변이 위치를 [MASK]로 가린 뒤 GPN-MSA의 1회 순전파에서 ln P(alt) ≈ −0.16(P≈0.85)과 ln P(ref) ≈ −0.14(P≈0.87)을 읽습니다.'],
+        ['델타 스코어', 'LLR = ln P(alt) − ln P(ref) = (−0.16) − (−0.14) = −0.02로 0에 가까워 기능적 중립 가능성을 시사합니다.'],
+      ],
+      noteEn: 'Illustrative benign synonymous SNV. Single-position masked log-likelihood ratio runs in a single forward pass for SNVs and scores neutral changes near zero.',
+      noteKo: '예시 양성 동의어 SNV. 단일 위치 [MASK] 로그 우도비는 SNV를 1회 순전파로 평가하며 중립 변이에서는 0에 가까운 값을 보입니다.',
+    },
+    {
+      badgeEn: 'Bidirectional MLM (SNV)',
+      badgeKo: '양방향 MLM (SNV)',
+      ref: 'GCGATCGAATGCGATCG',
+      alt: 'GCGATCGAATGCTATCG',
+      diff: [12],
+      refScore: -0.25,
+      altScore: -0.49,
+      tone: 'amber',
+      stepsEn: [
+        ['Input alleles', 'Synthetic illustrative borderline missense VUS (non-clinical sequence window).'],
+        ['Tokenization', 'Single-nucleotide tokens: identical length for ref and alt alleles.'],
+        ['Likelihood pass', 'Compute masked bidirectional log-probabilities: ln P(ref) ≈ −0.25 (P≈0.78) and ln P(alt) ≈ −0.49 (P≈0.61).'],
+        ['Delta readout', 'Intermediate negative LLR = (−0.49) − (−0.25) = −0.24 falls between benign and pathogenic thresholds; requires segregation and functional data.'],
+      ],
+      stepsKo: [
+        ['대립유전자 입력', '임상 경계 영역을 보여주는 합성 예시 미스센스 VUS 서열 창.'],
+        ['토크나이제이션', '단일 염기 치환이므로 ref와 alt의 토큰 수가 같습니다.'],
+        ['우도 계산', '변이 위치를 마스킹해 MLM에서 ln P(ref) ≈ −0.25(P≈0.78)와 ln P(alt) ≈ −0.49(P≈0.61)을 계산합니다.'],
+        ['델타 스코어', '중간 음수 LLR = (−0.49) − (−0.25) = −0.24는 경계 구간이므로 집단 빈도(gnomAD), 가계 분리, 기능 분석으로 추가 검증해야 합니다.'],
+      ],
+      noteEn: 'Synthetic borderline VUS example. Sequence LLR alone cannot resolve intermediate variants (note: Korean founder BRCA2 c.7480C>T [p.Arg2494Ter] is an established pathogenic nonsense variant, not a missense VUS).',
+      noteKo: '합성 경계 VUS 예시입니다. 중간 크기 서열 점수만으로 병원성을 확정할 수 없으며, 참고로 한국인 BRCA2 창시자 변이 c.7480C>T(p.Arg2494Ter)는 VUS가 아닌 확립된 병원성 넌센스 변이입니다.',
+    },
+  ]
+
+  let vIdx = 0
+  const vBtns = [...document.querySelectorAll('[data-var]')]
+  const badgeEl = document.getElementById('regime-badge')
+  const alleleBox = document.getElementById('allele-box')
+  const stepList = document.getElementById('step-list')
+  const canvas = document.getElementById('vep-canvas')
+  const insightEl = document.getElementById('insight')
+
+  function renderAlleleChips(seq, diffIdx) {
+    return seq.split('').map((ch, i) => {
+      const cls = `a-nuc${diffIdx.includes(i) ? ' is-diff' : ''}`
+      return `<span class="${cls}" style="background:${B[ch] || C.muted}">${ch}</span>`
+    }).join('')
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const v = VARIANTS[vIdx]
+    badgeEl.textContent = ctx.lang === 'ko' ? v.badgeKo : v.badgeEn
+
+    alleleBox.innerHTML = `
+      <div class="allele-row"><span class="allele-tag">REF</span>${renderAlleleChips(v.ref, [])}</div>
+      <div class="allele-row"><span class="allele-tag">ALT</span>${renderAlleleChips(v.alt, v.diff)}</div>`
+
+    const steps = ctx.lang === 'ko' ? v.stepsKo : v.stepsEn
+    stepList.innerHTML = steps.map(([title, desc], i) => `
+      <div class="step-item">
+        <span class="step-num">${i + 1}</span>
+        <div class="step-text"><strong>${title}:</strong> ${desc}</div>
+      </div>`).join('')
+
+    const delta = +(v.altScore - v.refScore).toFixed(2)
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, ctx.narrow ? 205 : 225)
+    pen.clearRect(0, 0, width, height)
+
+    const padL = 46
+    const padR = 14
+    const padT = 26
+    const padB = 34
+    const plotW = width - padL - padR
+    const plotH = height - padT - padB
+    const minY = -1.12
+    const maxY = 0.08
+    const toY = (val) => padT + ((maxY - val) / (maxY - minY)) * plotH
+    const zeroY = toY(0)
+
+    // Chart title noting ln P <= 0
+    pen.fillStyle = C.muted
+    pen.font = '600 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    pen.textBaseline = 'top'
+    pen.fillText(L('예시 로그 우도 (0 < P ≤ 1 이므로 ln P ≤ 0)', 'Illustrative log-likelihoods (ln P ≤ 0 since 0 < P ≤ 1)'), padL + plotW / 2, 4)
+
+    // Gridlines
+    pen.font = '500 10px ui-monospace, Menlo, monospace'
+    pen.fillStyle = C.muted
+    pen.textAlign = 'right'
+    pen.textBaseline = 'middle'
+    for (const tick of [-1.0, -0.75, -0.5, -0.25, 0]) {
+      const y = toY(tick)
+      pen.strokeStyle = tick === 0 ? C.ink : '#e4ecec'
+      pen.lineWidth = tick === 0 ? 1.4 : 1
+      pen.beginPath()
+      pen.moveTo(padL, y)
+      pen.lineTo(width - padR, y)
+      pen.stroke()
+      pen.fillText(ChaekWidget.fmt(tick, 2), padL - 6, y)
+    }
+
+    const items = [
+      { lbl: L('ln P(Ref)', 'ln P(Ref)'), val: v.refScore, col: C.blue },
+      { lbl: L('ln P(Alt)', 'ln P(Alt)'), val: v.altScore, col: C.purple },
+      { lbl: L('Δ (Alt−Ref)', 'Δ (Alt−Ref)'), val: delta, col: delta < -0.3 ? C.coral : delta < -0.05 ? C.amber : C.green },
+    ]
+    const colW = plotW / 3
+    const bw = Math.min(54, colW * 0.55)
+    items.forEach((it, i) => {
+      const cx = padL + (i + 0.5) * colW
+      const yTop = it.val >= 0 ? toY(it.val) : zeroY
+      const bh = Math.max(4, Math.abs(toY(it.val) - zeroY))
+      pen.fillStyle = it.col
+      pen.beginPath()
+      pen.roundRect(cx - bw / 2, yTop, bw, bh, [0, 0, 4, 4])
+      pen.fill()
+
+      pen.fillStyle = C.ink
+      pen.font = '700 11px ui-monospace, Menlo, monospace'
+      pen.textAlign = 'center'
+      pen.textBaseline = 'top'
+      pen.fillText(ChaekWidget.fmt(it.val, 2), cx, yTop + bh + 4)
+
+      pen.fillStyle = C.muted
+      pen.font = '600 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.textBaseline = 'top'
+      pen.fillText(it.lbl, cx, height - padB + 10)
+    })
+
+    insightEl.className = v.tone === 'coral' ? 'cw-note is-coral' : 'cw-note'
+    insightEl.textContent = ctx.lang === 'ko' ? v.noteKo : v.noteEn
+    canvas.setAttribute(
+      'aria-label',
+      L(`예시 로그 우도 막대 그래프: ln P(Ref) ${ChaekWidget.fmt(v.refScore, 2)}, ln P(Alt) ${ChaekWidget.fmt(v.altScore, 2)}, 델타 ${ChaekWidget.fmt(delta, 2)}.`, `Bar chart of illustrative non-positive log-likelihoods: ln P(Ref) ${ChaekWidget.fmt(v.refScore, 2)}, ln P(Alt) ${ChaekWidget.fmt(v.altScore, 2)}, Delta ${ChaekWidget.fmt(delta, 2)}.`)
+    )
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  vBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      vIdx = Number(b.dataset.var)
+      vBtns.forEach((x) => x.classList.toggle('is-active', x === b))
+      render(cw)
+    })
+  })
+})()
+</script>
+</body>
+</html>

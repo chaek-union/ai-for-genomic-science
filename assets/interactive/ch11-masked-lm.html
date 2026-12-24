@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biomedical Masked Language Modeling and Domain Tokenization</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.sent-box {
+  background: var(--cw-panel);
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius-sm);
+  padding: 10px 12px;
+  font-family: var(--cw-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--cw-ink);
+}
+.mask-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--cw-purple-soft);
+  color: var(--cw-purple);
+  border: 1px solid var(--cw-purple);
+  font-weight: 700;
+}
+.tok-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+@media (max-width: 560px) { .tok-compare { grid-template-columns: 1fr; } }
+.tok-box {
+  background: var(--cw-panel);
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius-sm);
+  padding: 8px 10px;
+}
+.tok-head { font-size: 11.5px; font-weight: 700; margin-bottom: 5px; color: var(--cw-ink); }
+.tok-pieces { display: flex; flex-wrap: wrap; gap: 4px; }
+.tok-piece {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--cw-mono);
+  font-size: 11.5px;
+  background: var(--cw-bg);
+  border: 1px solid var(--cw-border-strong);
+  color: var(--cw-ink);
+}
+.tok-piece.is-whole {
+  background: var(--cw-primary-soft);
+  border-color: var(--cw-primary);
+  color: var(--cw-primary);
+  font-weight: 700;
+}
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="의생명 마스크드 언어 모델 예측과 도메인 토크나이저" data-en="Biomedical [MASK] Token Prediction and Domain Tokenization">Biomedical [MASK] Token Prediction and Domain Tokenization</h3>
+      <p class="cw-subtitle" data-ko="의생명 문장을 선택해 양방향 문맥이 예측 확률과 손실을 어떻게 바꾸는지 확인하고, 일반 BERT와 PubMedBERT의 서브워드 분할을 비교하세요." data-en="Select a biomedical sentence to inspect contextual softmax probabilities and cross-entropy loss, and compare general BERT versus PubMedBERT WordPiece splitting."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="예시 분포" data-en="Illustrative">Illustrative</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" role="group" aria-label="Biomedical sentences">
+      <button type="button" class="cw-btn is-active" data-sent="tf" data-ko="프로모터 결합" data-en="Promoter binding">Promoter binding</button>
+      <button type="button" class="cw-btn" data-sent="dna" data-ko="CRISPR 표적" data-en="CRISPR target">CRISPR target</button>
+      <button type="button" class="cw-btn" data-sent="cell" data-ko="히스톤 아세틸화" data-en="Histone acetylation">Histone acetylation</button>
+      <button type="button" class="cw-btn" data-sent="disease" data-ko="BRCA1 변이" data-en="BRCA1 variant">BRCA1 variant</button>
+    </div>
+  </div>
+
+  <div class="sent-box" id="sent-box"></div>
+
+  <div class="cw-stage">
+    <canvas id="bar-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="최상위 예측 토큰" data-en="Top-1 prediction">Top-1 prediction</span>
+      <span class="cw-metric-value is-teal" id="m-top">transcription factor</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="최상위 확률 P(top-1)" data-en="Top-1 probability">Top-1 probability</span>
+      <span class="cw-metric-value" id="m-prob">34%</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="교차 엔트로피 (−ln P)" data-en="Cross-entropy (−ln P)">Cross-entropy (−ln P)</span>
+      <span class="cw-metric-value is-purple" id="m-loss">1.08</span>
+    </div>
+  </div>
+
+  <div class="tok-compare" id="tok-compare"></div>
+
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const DATA = {
+    tf: {
+      sentEn: 'The [MASK] binds to the promoter and activates transcription.',
+      sentKo: 'The [MASK] binds to the promoter and activates transcription. (프로모터에 결합해 전사를 활성화)',
+      predsEn: ['transcription factor', 'protein', 'enzyme', 'repressor', 'activator', 'Other tokens (~30k vocab)'],
+      predsKo: ['transcription factor (전사인자)', 'protein (단백질)', 'enzyme (효소)', 'repressor (억제인자)', 'activator (활성화인자)', '기타 어휘 잔여 (~3만 토큰)'],
+      probs: [0.34, 0.20, 0.14, 0.10, 0.07, 0.15],
+      term: 'acetyltransferase',
+      generalPieces: ['ace', '##ty', '##lt', '##ran', '##sf', '##era', '##se'],
+      domainPieces: ['acetyltransferase'],
+      noteEn: '"transcription factor" ranks first (34%, −ln P = 1.08) because "binds to the promoter" constrains the slot semantically; 15% residual mass remains distributed across the rest of the vocabulary.',
+      noteKo: '"binds to the promoter" 문맥이 전사인자를 강하게 제약해 transcription factor가 34%(교차 엔트로피 1.08)로 1위이며, 나머지 15% 확률 질량은 기타 어휘 토큰에 분산됩니다.',
+    },
+    dna: {
+      sentEn: 'The CRISPR-Cas9 system uses guide RNA to target [MASK] sequences.',
+      sentKo: 'The CRISPR-Cas9 system uses guide RNA to target [MASK] sequences. (가이드 RNA로 표적 서열을 인식)',
+      predsEn: ['DNA', 'genomic', 'specific', 'complementary', 'target', 'Other tokens (~30k vocab)'],
+      predsKo: ['DNA', 'genomic (유전체)', 'specific (특이적)', 'complementary (상보적)', 'target (표적)', '기타 어휘 잔여 (~3만 토큰)'],
+      probs: [0.40, 0.24, 0.11, 0.06, 0.04, 0.15],
+      term: 'naloxone',
+      generalPieces: ['na', '##lo', '##x', '##one'],
+      domainPieces: ['naloxone'],
+      noteEn: '"DNA" receives the highest probability (40%, −ln P = 0.92) from the CRISPR-Cas9 and guide RNA context, with 15% probability mass spread over remaining vocabulary tokens.',
+      noteKo: 'CRISPR-Cas9과 guide RNA 문맥 덕분에 DNA가 40%(교차 엔트로피 0.92)로 가장 높은 확률을 받으며, 잔여 15%는 기타 어휘 토큰에 분포합니다.',
+    },
+    cell: {
+      sentEn: 'Histone acetylation is associated with [MASK] gene expression.',
+      sentKo: 'Histone acetylation is associated with [MASK] gene expression. (히스톤 아세틸화와 유전자 발현의 연관)',
+      predsEn: ['activated', 'increased', 'elevated', 'enhanced', 'promoted', 'Other tokens (~30k vocab)'],
+      predsKo: ['activated (활성화된)', 'increased (증가된)', 'elevated (높아진)', 'enhanced (강화된)', 'promoted (촉진된)', '기타 어휘 잔여 (~3만 토큰)'],
+      probs: [0.36, 0.24, 0.15, 0.07, 0.04, 0.14],
+      term: 'acetyltransferase',
+      generalPieces: ['ace', '##ty', '##lt', '##ran', '##sf', '##era', '##se'],
+      domainPieces: ['acetyltransferase'],
+      noteEn: '"activated" (36%) and near-synonyms ("increased", "elevated", "enhanced") capture 86% of total mass, illustrating how biomedical pretraining encodes synonymy and chromatin-expression links.',
+      noteKo: 'activated(36%)와 유사어(increased, elevated, enhanced)가 전체 확률의 86%를 차지해 사전학습 모델이 히스톤 아세틸화와 전사 활성화의 유의어 관계를 포착함을 보여줍니다.',
+    },
+    disease: {
+      sentEn: 'A missense variant in BRCA1 [MASK] its tumor suppressor function.',
+      sentKo: 'A missense variant in BRCA1 [MASK] its tumor suppressor function. (BRCA1 미스센스 변이와 종양억제 기능)',
+      predsEn: ['disrupts', 'impairs', 'abolishes', 'reduces', 'alters', 'Other tokens (~30k vocab)'],
+      predsKo: ['disrupts (손상시킨다)', 'impairs (저해한다)', 'abolishes (소실시킨다)', 'reduces (감소시킨다)', 'alters (변경한다)', '기타 어휘 잔여 (~3만 토큰)'],
+      probs: [0.32, 0.22, 0.16, 0.09, 0.06, 0.15],
+      term: 'naloxone',
+      generalPieces: ['na', '##lo', '##x', '##one'],
+      domainPieces: ['naloxone'],
+      noteEn: '"disrupts" (32%) leads the loss-of-function verb distribution around BRCA1 tumor suppressor context, with 15% residual mass across other tokens.',
+      noteKo: 'BRCA1 종양억제 문맥에서 기능 상실 동사인 disrupts가 32%로 1위이며, 나머지 15% 확률 질량은 어휘 내 다른 토큰에 분산됩니다.',
+    },
+  }
+
+  let current = 'tf'
+  const btns = [...document.querySelectorAll('[data-sent]')]
+  const sentBox = document.getElementById('sent-box')
+  const canvas = document.getElementById('bar-canvas')
+  const topEl = document.getElementById('m-top')
+  const probEl = document.getElementById('m-prob')
+  const lossEl = document.getElementById('m-loss')
+  const tokEl = document.getElementById('tok-compare')
+  const insightEl = document.getElementById('insight')
+
+  function render(ctx) {
+    const L = ctx.L
+    const d = DATA[current]
+    const rawSent = ctx.lang === 'ko' ? d.sentKo : d.sentEn
+    sentBox.innerHTML = rawSent.replace('[MASK]', '<span class="mask-pill">[MASK]</span>')
+
+    const labels = ctx.lang === 'ko' ? d.predsKo : d.predsEn
+    const h = ctx.narrow ? 210 : 216
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, h)
+    pen.clearRect(0, 0, width, height)
+
+    const padL = ctx.narrow ? 128 : 190
+    const padR = 46
+    const padT = 14
+    const padB = 26
+    const plotW = Math.max(80, width - padL - padR)
+    const rowH = (height - padT - padB) / labels.length
+    const maxP = 0.50
+
+    // Grid lines
+    pen.strokeStyle = '#e3ebeb'
+    pen.lineWidth = 1
+    pen.font = '500 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillStyle = C.muted
+    pen.textAlign = 'center'
+    const ticks = ctx.narrow ? [0, 0.25, 0.50] : [0, 0.10, 0.20, 0.30, 0.40, 0.50]
+    for (const p of ticks) {
+      const x = padL + (p / maxP) * plotW
+      pen.beginPath()
+      pen.moveTo(x, padT)
+      pen.lineTo(x, height - padB)
+      pen.stroke()
+      pen.fillText(`${Math.round(p * 100)}%`, x, height - 8)
+    }
+
+    labels.forEach((lbl, i) => {
+      const prob = d.probs[i]
+      const y = padT + i * rowH + 4
+      const bh = Math.max(14, rowH - 9)
+      const bw = (prob / maxP) * plotW
+      const isTop = i === 0
+      const isOther = i === labels.length - 1
+      pen.fillStyle = isTop ? C.primary : isOther ? '#9fb0b2' : C.blue
+      pen.beginPath()
+      pen.roundRect(padL, y, bw, bh, 4)
+      pen.fill()
+
+      pen.fillStyle = isTop ? C.ink : '#45595c'
+      pen.font = `${isTop ? 700 : 500} ${ctx.narrow ? 10.5 : 11.5}px -apple-system, BlinkMacSystemFont, sans-serif`
+      pen.textAlign = 'right'
+      pen.textBaseline = 'middle'
+      const trimmed = ctx.narrow && lbl.length > 20 ? `${lbl.slice(0, 19)}…` : lbl
+      pen.fillText(trimmed, padL - 8, y + bh / 2)
+
+      pen.textAlign = 'left'
+      pen.fillStyle = C.ink
+      pen.font = `700 11px ui-monospace, Menlo, monospace`
+      pen.fillText(`${Math.round(prob * 100)}%`, padL + bw + 6, y + bh / 2)
+    })
+
+    topEl.textContent = d.predsEn[0]
+    probEl.textContent = `${Math.round(d.probs[0] * 100)}%`
+    lossEl.textContent = ChaekWidget.fmt(-Math.log(d.probs[0]), 2)
+
+    const genHtml = d.generalPieces.map((p) => `<span class="tok-piece">${p}</span>`).join('')
+    const domHtml = d.domainPieces.map((p) => `<span class="tok-piece is-whole">${p}</span>`).join('')
+    tokEl.innerHTML = `
+      <div class="tok-box">
+        <div class="tok-head">${L(`일반 BERT WordPiece (${d.generalPieces.length}조각)`, `General BERT WordPiece (${d.generalPieces.length} pieces)`)}</div>
+        <div class="tok-pieces">${genHtml}</div>
+      </div>
+      <div class="tok-box">
+        <div class="tok-head">${L(`PubMedBERT 도메인 어휘 (${d.domainPieces.length}토큰, Gu et al. 2021)`, `PubMedBERT domain vocab (${d.domainPieces.length} token, Gu et al. 2021)`)}</div>
+        <div class="tok-pieces">${domHtml}</div>
+      </div>`
+
+    insightEl.textContent = ctx.lang === 'ko' ? d.noteKo : d.noteEn
+    canvas.setAttribute(
+      'aria-label',
+      L(`마스크 토큰 상위 5개 예측 확률 막대 그래프. 1위 ${d.predsEn[0]} ${Math.round(d.probs[0] * 100)}%.`, `Horizontal bar chart of top-5 predicted tokens for the masked slot. Top prediction: ${d.predsEn[0]} at ${Math.round(d.probs[0] * 100)}%.`)
+    )
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  btns.forEach((b) => {
+    b.addEventListener('click', () => {
+      current = b.dataset.sent
+      btns.forEach((x) => x.classList.toggle('is-active', x === b))
+      render(cw)
+    })
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Single Neuron Linear Decision Boundary Playground</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="단일 뉴런의 선형 결정 경계 실험실" data-en="Single Neuron Linear Decision Boundary Playground">Single Neuron Linear Decision Boundary Playground</h3>
+      <p class="cw-subtitle" data-ko="가중치(w₁, w₂)와 편향(b)을 움직여 직선 경계로 병원성 변이를 분리해 보고, 비선형 대각선 띠 데이터에서 단일 뉴런의 한계를 확인하세요." data-en="Adjust weights (w₁, w₂) and bias (b) to separate pathogenic variants, then switch to the diagonal-band dataset to test linear limits.">Adjust weights (w₁, w₂) and bias (b) to separate pathogenic variants, then switch to the diagonal-band dataset to test linear limits.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="모의 변이 80개" data-en="80 Simulated Variants">80 Simulated Variants</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-tabs" role="tablist" id="ds-tabs">
+      <button type="button" class="cw-tab is-active" data-ds="diagonal" role="tab" aria-selected="true" data-ko="대각선 띠 (비선형)" data-en="Diagonal Band (Nonlinear)">Diagonal Band (Nonlinear)</button>
+      <button type="button" class="cw-tab" data-ds="linear" role="tab" aria-selected="false" data-ko="선형 분리 가능" data-en="Linearly Separable">Linearly Separable</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="w₁ (진화적 보존도)" data-en="w₁ (Conservation)">w₁ (Conservation)</span>
+        <span class="cw-value" id="w1-val">2.4</span>
+      </span>
+      <input type="range" id="w1" min="-5" max="5" step="0.2" value="2.4">
+    </label>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="w₂ (구조적 영향)" data-en="w₂ (Structural Impact)">w₂ (Structural Impact)</span>
+        <span class="cw-value" id="w2-val">2.0</span>
+      </span>
+      <input type="range" id="w2" min="-5" max="5" step="0.2" value="2.0">
+    </label>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="b (편향)" data-en="b (Bias)">b (Bias)</span>
+        <span class="cw-value" id="b-val">−2.2</span>
+      </span>
+      <input type="range" id="b" min="-6" max="4" step="0.2" value="-2.2">
+    </label>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+
+  <div class="cw-stage">
+    <canvas id="plot" role="img" aria-label="2D scatter plot of pathogenic and benign variants with linear decision boundary"></canvas>
+  </div>
+
+  <div class="cw-legend">
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-coral)"></span><span data-ko="병원성 변이 (실제 P)" data-en="Pathogenic (True P)">Pathogenic (True P)</span></span>
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-blue)"></span><span data-ko="양성 변이 (실제 B)" data-en="Benign (True B)">Benign (True B)</span></span>
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-primary)"></span><span data-ko="결정 경계 w₁x₁ + w₂x₂ + b = 0" data-en="Boundary w₁x₁ + w₂x₂ + b = 0">Boundary w₁x₁ + w₂x₂ + b = 0</span></span>
+  </div>
+
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const w1El = document.getElementById('w1')
+  const w2El = document.getElementById('w2')
+  const bEl = document.getElementById('b')
+  const w1Val = document.getElementById('w1-val')
+  const w2Val = document.getElementById('w2-val')
+  const bVal = document.getElementById('b-val')
+  const tabs = [...document.querySelectorAll('#ds-tabs .cw-tab')]
+  const canvas = document.getElementById('plot')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  function buildDatasets() {
+    const rng1 = ChaekWidget.seeded(301)
+    const lin = []
+    for (let i = 0; i < 40; i++) {
+      const x = 0.45 + rng1() * 0.50
+      const y = 0.42 + rng1() * 0.52
+      lin.push({ x, y, p: 1 })
+    }
+    for (let i = 0; i < 40; i++) {
+      const x = 0.05 + rng1() * 0.58
+      const y = 0.05 + rng1() * 0.56
+      if (x + y < 0.96) lin.push({ x, y, p: 0 })
+      else lin.push({ x: x * 0.55, y: y * 0.55, p: 0 })
+    }
+
+    // Diagonal band matching Chapter 3's nonlinear variant space
+    const rng2 = ChaekWidget.seeded(302)
+    const diag = []
+    for (let i = 0; i < 40; i++) {
+      const x = 0.12 + rng2() * 0.76
+      const y = ChaekWidget.clamp(x + (rng2() - 0.5) * 0.28, 0.06, 0.94)
+      diag.push({ x, y, p: 1 })
+    }
+    for (let i = 0; i < 20; i++) {
+      const x = 0.06 + rng2() * 0.46
+      const y = ChaekWidget.clamp(x + 0.34 + rng2() * 0.32, 0.45, 0.95)
+      diag.push({ x, y, p: 0 })
+    }
+    for (let i = 0; i < 20; i++) {
+      const x = 0.46 + rng2() * 0.48
+      const y = ChaekWidget.clamp(x - 0.34 - rng2() * 0.30, 0.05, 0.52)
+      diag.push({ x, y, p: 0 })
+    }
+    return { linear: lin, diagonal: diag }
+  }
+
+  const DATASETS = buildDatasets()
+  const state = { ds: 'diagonal' }
+
+  function draw(cw) {
+    const L = cw.L
+    const w1 = Number(w1El.value), w2 = Number(w2El.value), b = Number(bEl.value)
+    w1Val.textContent = ChaekWidget.fmt(w1, 1)
+    w2Val.textContent = ChaekWidget.fmt(w2, 1)
+    bVal.textContent = ChaekWidget.fmt(b, 1)
+
+    tabs.forEach((t) => {
+      const on = t.dataset.ds === state.ds
+      t.classList.toggle('is-active', on)
+      t.setAttribute('aria-selected', String(on))
+    })
+
+    const pts = DATASETS[state.ds]
+    let tp = 0, fp = 0, tn = 0, fn = 0
+    pts.forEach((pt) => {
+      const pred = w1 * pt.x + w2 * pt.y + b > 0 ? 1 : 0
+      if (pred === 1 && pt.p === 1) tp++
+      else if (pred === 1 && pt.p === 0) fp++
+      else if (pred === 0 && pt.p === 0) tn++
+      else fn++
+    })
+    const acc = ((tp + tn) / pts.length) * 100
+    const sens = tp + fn ? (tp / (tp + fn)) * 100 : 0
+    const spec = tn + fp ? (tn / (tn + fp)) * 100 : 0
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('정확도', 'Accuracy')}</span><span class="cw-metric-value ${acc >= 90 ? 'is-green' : 'is-coral'}">${acc.toFixed(1)}%</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('민감도 (TPR)', 'Sensitivity')}</span><span class="cw-metric-value is-teal">${sens.toFixed(0)}%</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('특이도 (TNR)', 'Specificity')}</span><span class="cw-metric-value is-blue">${spec.toFixed(0)}%</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('오분류 변이', 'Misclassified')}</span><span class="cw-metric-value is-amber">${fp + fn} / ${pts.length}</span></div>
+    `
+
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, cw.narrow ? 230 : 260)
+    pen.clearRect(0, 0, W, H)
+
+    const padL = 44, padR = 16, padT = 16, padB = 34
+    const pw = W - padL - padR, ph = H - padT - padB
+    const sx = (x) => padL + x * pw
+    const sy = (y) => padT + ph - y * ph
+
+    // Shaded half-planes via grid cells inside plot area
+    const cols = 48, rows = 36
+    const cwCell = pw / cols, chCell = ph / rows
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const xv = (i + 0.5) / cols
+        const yv = 1 - (j + 0.5) / rows
+        const z = w1 * xv + w2 * yv + b
+        pen.fillStyle = z > 0 ? 'rgba(214,106,84,0.10)' : 'rgba(92,126,178,0.09)'
+        pen.fillRect(padL + i * cwCell, padT + j * chCell, cwCell + 0.5, chCell + 0.5)
+      }
+    }
+
+    // Clip to plot rect for decision line
+    pen.save()
+    pen.beginPath(); pen.rect(padL, padT, pw, ph); pen.clip()
+    if (Math.abs(w2) > 0.05) {
+      const y0 = (-w1 * 0 - b) / w2
+      const y1 = (-w1 * 1 - b) / w2
+      pen.strokeStyle = C.primary; pen.lineWidth = 2.4
+      pen.beginPath(); pen.moveTo(sx(0), sy(y0)); pen.lineTo(sx(1), sy(y1)); pen.stroke()
+    } else if (Math.abs(w1) > 0.05) {
+      const x0 = -b / w1
+      pen.strokeStyle = C.primary; pen.lineWidth = 2.4
+      pen.beginPath(); pen.moveTo(sx(x0), sy(0)); pen.lineTo(sx(x0), sy(1)); pen.stroke()
+    }
+    pen.restore()
+
+    // Points
+    pts.forEach((pt) => {
+      const pred = w1 * pt.x + w2 * pt.y + b > 0 ? 1 : 0
+      const wrong = pred !== pt.p
+      const cx = sx(pt.x), cy = sy(pt.y)
+      pen.fillStyle = pt.p === 1 ? C.coral : C.blue
+      pen.beginPath(); pen.arc(cx, cy, 4.8, 0, Math.PI * 2); pen.fill()
+      pen.strokeStyle = wrong ? C.ink : '#fff'
+      pen.lineWidth = wrong ? 1.8 : 1.1
+      pen.stroke()
+    })
+
+    // Axes frame
+    pen.strokeStyle = C.borderStrong; pen.lineWidth = 1.2
+    pen.strokeRect(padL, padT, pw, ph)
+    pen.fillStyle = C.muted; pen.font = '10.5px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    ;[0, 0.25, 0.5, 0.75, 1.0].forEach((v) => pen.fillText(v.toFixed(2), sx(v), padT + ph + 15))
+    pen.textAlign = 'right'
+    ;[0, 0.5, 1.0].forEach((v) => pen.fillText(v.toFixed(1), padL - 6, sy(v) + 3.5))
+
+    pen.fillStyle = C.ink; pen.font = '600 11.5px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    pen.fillText(L('진화적 보존도 (x₁)', 'Evolutionary Conservation (x₁)'), padL + pw / 2, H - 4)
+    pen.save(); pen.translate(13, padT + ph / 2); pen.rotate(-Math.PI / 2)
+    pen.fillText(L('구조적 영향 (x₂)', 'Structural Impact (x₂)'), 0, 0)
+    pen.restore()
+
+    noteEl.textContent = state.ds === 'diagonal'
+      ? L(
+          `대각선 띠 데이터에서는 병원성 변이가 양쪽 양성 군집 사이에 끼어 있어 어떤 직선 경계도 모두 분리하지 못합니다(현재 오분류 ${fp + fn}개, 굵은 테두리). 이를 해결하려면 비선형 은닉층이 필요합니다.`,
+          `In the diagonal-band regime, pathogenic variants sit between two benign flanks, so no straight line can cleanly separate them (${fp + fn} misclassified points outlined in ink)—motivating hidden layers.`
+        )
+      : L(
+          `선형 분리 가능 데이터에서는 단일 직선 경계(w₁x₁ + w₂x₂ + b = 0)만으로 높은 정확도(${acc.toFixed(1)}%)에 도달합니다.`,
+          `On linearly separable variants, tuning w₁, w₂, and b places a single straight boundary achieving high accuracy (${acc.toFixed(1)}%).`
+        )
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  tabs.forEach((t) => t.addEventListener('click', () => {
+    state.ds = t.dataset.ds
+    if (state.ds === 'linear') { w1El.value = '3.0'; w2El.value = '3.0'; bEl.value = '-2.8' }
+    else { w1El.value = '2.4'; w2El.value = '2.0'; bEl.value = '-2.2' }
+    draw(cw)
+  }))
+  ;[w1El, w2El, bEl].forEach((el) => el.addEventListener('input', () => draw(cw)))
+})()
+</script>
+</body>
+</html>

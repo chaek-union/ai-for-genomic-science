@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Genomic Self-Attention Explorer</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .at-layout {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 12px;
+    align-items: start;
+  }
+  .at-top-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .at-bar-row {
+    display: grid;
+    grid-template-columns: 62px 1fr 44px;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .at-bar-bg { height: 12px; border-radius: 3px; background: var(--cw-surface); overflow: hidden; }
+  .at-bar-fg { height: 100%; border-radius: 3px; background: var(--cw-primary); }
+  .at-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .at-toggle input { accent-color: var(--cw-primary); width: 14px; height: 14px; }
+  @media (max-width: 560px) {
+    .at-layout { grid-template-columns: 1fr; }
+  }
+  html.cw-narrow .at-layout { grid-template-columns: 1fr; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title"
+          data-ko-html="유전체 셀프 어텐션 행렬 탐색기 (QKᵀ / √d<sub>k</sub> → Softmax)"
+          data-en-html="Genomic Self-Attention Matrix Explorer (QKᵀ / √d<sub>k</sub> → Softmax)">Genomic Self-Attention Matrix Explorer (QKᵀ / √d<sub>k</sub> → Softmax)</h3>
+      <p class="cw-subtitle"
+         data-ko="조절 문맥을 선택하고 염기 위치(Query)를 클릭해 모든 키(Key) 위치로 분배되는 소프트맥스 어텐션 가중치(합 = 1.00)를 확인하세요."
+         data-en="Select a regulatory context and click any Query position to inspect its normalized softmax attention weights (row sum = 1.00) across all Key positions."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="모의 가중치" data-en="Illustrative weights">Illustrative weights</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-control">
+      <label class="cw-label" for="ctx-select" data-ko="조절 문맥 프리셋" data-en="Regulatory Context Preset">Regulatory Context Preset</label>
+      <select class="cw-select" id="ctx-select">
+        <option value="enhancer"></option>
+        <option value="promoter"></option>
+        <option value="ctcf"></option>
+      </select>
+    </div>
+    <label class="at-toggle">
+      <input type="checkbox" id="chk-dist" checked>
+      <span data-ko="상대 거리 감쇠 적용 (Transformer-XL)" data-en="Relative distance decay (Transformer-XL)">Relative distance decay (Transformer-XL)</span>
+    </label>
+  </div>
+
+  <!-- Clickable 20-nt sequence strip (Query selector) -->
+  <div>
+    <div class="cw-control-head" style="margin-bottom:5px">
+      <span class="cw-label" data-ko="쿼리 위치 선택 (염기 클릭)" data-en="Select Query Position (click any base)">Select Query Position (click any base)</span>
+      <span class="cw-value" id="q-indicator">Q2 (A)</span>
+    </div>
+    <div class="cw-seq" id="seq-strip"></div>
+  </div>
+
+  <div class="at-layout">
+    <div class="cw-stage" style="padding:8px">
+      <canvas id="attn-canvas" role="img" style="cursor:pointer"></canvas>
+    </div>
+    <div class="cw-panel">
+      <div class="cw-control-head" style="margin-bottom:8px">
+        <span class="cw-label" id="top-title">Top attended keys</span>
+        <span class="cw-value" id="row-sum">Σw = 1.00</span>
+      </div>
+      <div class="at-top-bars" id="top-bars"></div>
+      <div class="cw-footer" style="margin-top:10px"
+           data-ko="주의: 높은 어텐션 가중치는 모델이 정보를 라우팅했음을 뜻할 뿐, 물리적 염색질 고리나 인과 효과를 단독으로 입증하지 않습니다."
+           data-en="Caveat: High attention weights indicate feature routing inside a layer, not proof of physical chromatin looping or causal regulation."></div>
+    </div>
+  </div>
+
+  <div class="cw-note" id="attn-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  // Valid 20-nt DNA sequences (pure A/C/G/T, zero invalid characters!)
+  const PRESETS = {
+    enhancer: {
+      optKo: '활성 인핸서 — GATA ↔ AP-1 협동 결합',
+      optEn: 'Active Enhancer — GATA ↔ AP-1 cooperativity',
+      seq: 'CGATAAGCCATATGACTCAG',
+      motifs: [
+        { name: 'GATA', start: 1, end: 6, color: ChaekWidget.COLORS.green },
+        { name: 'AP-1', start: 12, end: 18, color: ChaekWidget.COLORS.coral },
+      ],
+      defaultQ: 2,
+      noteKo: '활성 인핸서 문맥에서는 GATA 모티프(P2–P7)와 AP-1 모티프(P13–P19)가 서로 높은 교차 어텐션을 주고받아 조합적 전사인자 결합 문법을 포착합니다.',
+      noteEn: 'In the enhancer context, GATA (P2–P7) and AP-1 (P13–P19) exchange strong cross-attention, capturing cooperative transcription-factor motif syntax.',
+    },
+    promoter: {
+      optKo: '코어 프로모터 — TATA 박스 (P3–P8) ↔ Inr (P14–P18)',
+      optEn: 'Core Promoter — TATA box (P3–P8) ↔ Inr element (P14–P18)',
+      seq: 'GCTATAAAGCCTGTCAGTCG',
+      motifs: [
+        { name: 'TATA', start: 2, end: 7, color: ChaekWidget.COLORS.amber },
+        { name: 'Inr', start: 13, end: 17, color: ChaekWidget.COLORS.blue },
+      ],
+      defaultQ: 4,
+      noteKo: '코어 프로모터에서는 TATA 박스(P3–P8)와 전사 개시 요소 Inr(P14–P18) 사이의 상대 간격이 핵심 프로모터 조립을 지배하므로 상호 어텐션이 집중됩니다.',
+      noteEn: 'At a core promoter, attention links the TATA box (P3–P8) to the initiator element Inr (P14–P18), reflecting spacing-dependent initiation assembly.',
+    },
+    ctcf: {
+      optKo: 'CTCF 경계 요소 — 중앙 CTCF 코어 (P5–P16) 절연',
+      optEn: 'CTCF TAD Boundary — central CTCF core (P5–P16) insulation',
+      seq: 'AGATCCGCGAGGCGCAGCTT',
+      motifs: [
+        { name: 'CTCF core', start: 4, end: 15, color: ChaekWidget.COLORS.purple },
+      ],
+      defaultQ: 8,
+      noteKo: 'CTCF 경계 요소(P5–P16)에서는 코어 모티프가 강한 자기 어텐션을 형성하는 반면, 경계 양쪽(P1–P4 대 P17–P20) 사이의 교차 어텐션은 억제되어 TAD 절연 패턴을 모사합니다.',
+      noteEn: 'Across a CTCF boundary (P5–P16), positions inside the core attend sharply to each other while cross-boundary flow between flanking ends (P1–P4 vs P17–P20) is attenuated.',
+    },
+  }
+
+  let presetKey = 'enhancer'
+  let queryIdx = PRESETS.enhancer.defaultQ
+  let useDistDecay = true
+  let cachedMatrix = null
+  let hitGeom = null
+
+  const ctxSelect = document.getElementById('ctx-select')
+  const chkDist = document.getElementById('chk-dist')
+  const stripEl = document.getElementById('seq-strip')
+  const canvas = document.getElementById('attn-canvas')
+  const qIndEl = document.getElementById('q-indicator')
+  const topTitleEl = document.getElementById('top-title')
+  const topBarsEl = document.getElementById('top-bars')
+  const rowSumEl = document.getElementById('row-sum')
+  const noteEl = document.getElementById('attn-note')
+
+  function computeMatrix(key, distDecay) {
+    const n = 20
+    const pr = PRESETS[key]
+    const logits = Array.from({ length: n }, () => new Array(n).fill(0))
+
+    const inMotif = (i, m) => i >= m.start && i <= m.end
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        let s = i === j ? 0.45 : 0.0
+        if (key === 'enhancer' || key === 'promoter') {
+          const [m1, m2] = pr.motifs
+          const i1 = inMotif(i, m1), j1 = inMotif(j, m1)
+          const i2 = inMotif(i, m2), j2 = inMotif(j, m2)
+          if ((i1 && j1) || (i2 && j2)) s += 2.15
+          if ((i1 && j2) || (i2 && j1)) s += 2.35
+        } else {
+          // CTCF insulation: high within core, suppressed across boundary
+          const m = pr.motifs[0]
+          const ic = inMotif(i, m), jc = inMotif(j, m)
+          if (ic && jc) s += 2.4
+          else if ((i < m.start && j > m.end) || (i > m.end && j < m.start)) s -= 1.8
+          else if ((i < m.start && j < m.start) || (i > m.end && j > m.end)) s += 1.4
+          else if (ic || jc) s += 0.5
+        }
+        if (distDecay) {
+          s -= 0.025 * Math.abs(i - j)
+        }
+        logits[i][j] = s
+      }
+    }
+
+    // Exact row-wise softmax so every row sums to 1.00
+    return logits.map((row) => {
+      const mx = Math.max(...row)
+      const exps = row.map((v) => Math.exp(v - mx))
+      const sum = exps.reduce((a, b) => a + b, 0)
+      return exps.map((e) => e / sum)
+    })
+  }
+
+  function lerpColor(t) {
+    // Light textbook ramp: #f4f7f7 -> #5c7eb2 -> #2d6a6a -> #d66a54
+    const stops = [
+      [244, 247, 247],
+      [152, 186, 206],
+      [45, 106, 106],
+      [214, 106, 84],
+    ]
+    const x = ChaekWidget.clamp(t) * (stops.length - 1)
+    const i = Math.min(stops.length - 2, Math.floor(x))
+    const f = x - i
+    const r = Math.round(stops[i][0] + (stops[i + 1][0] - stops[i][0]) * f)
+    const g = Math.round(stops[i][1] + (stops[i + 1][1] - stops[i][1]) * f)
+    const b = Math.round(stops[i][2] + (stops[i + 1][2] - stops[i][2]) * f)
+    return `rgb(${r},${g},${b})`
+  }
+
+  function drawHeatmap(ctx, mat) {
+    const C = ChaekWidget.COLORS
+    const L = ctx.L
+    const pr = PRESETS[presetKey]
+    const n = 20
+    const parentW = canvas.parentElement.clientWidth || 360
+    const padL = 32
+    const padT = 28
+    const padR = 10
+    const padB = 36
+    const cell = Math.max(10, Math.floor((Math.min(parentW - 16, 360) - padL - padR) / n))
+    const gridW = cell * n
+    const totalW = padL + gridW + padR
+    const totalH = padT + gridW + padB
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, totalW, totalH)
+    pen.clearRect(0, 0, width, height)
+
+    const ox = Math.max(padL, Math.floor((width - gridW) / 2))
+    const oy = padT
+    hitGeom = { ox, oy, cell, n }
+
+    // Find max weight to scale heatmap cleanly
+    let maxW = 0.01
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (mat[i][j] > maxW) maxW = mat[i][j]
+
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        pen.fillStyle = lerpColor(mat[i][j] / maxW)
+        pen.fillRect(ox + j * cell, oy + i * cell, cell - 0.6, cell - 0.6)
+      }
+    }
+
+    // Highlight active query row
+    pen.strokeStyle = C.mark
+    pen.lineWidth = 2
+    pen.strokeRect(ox - 1, oy + queryIdx * cell - 0.5, gridW + 2, cell + 1)
+
+    // Motif brackets along top
+    pr.motifs.forEach((m) => {
+      const x1 = ox + m.start * cell
+      const x2 = ox + (m.end + 1) * cell
+      pen.strokeStyle = m.color
+      pen.lineWidth = 2.2
+      pen.beginPath()
+      pen.moveTo(x1 + 1, oy - 4)
+      pen.lineTo(x2 - 1, oy - 4)
+      pen.stroke()
+      pen.fillStyle = m.color
+      pen.font = '700 10px -apple-system, sans-serif'
+      pen.textAlign = 'center'
+      pen.textBaseline = 'bottom'
+      pen.fillText(m.name, (x1 + x2) / 2, oy - 7)
+    })
+
+    // Axis ticks (every 5 positions)
+    pen.fillStyle = C.muted
+    pen.font = '600 9.5px ui-monospace, monospace'
+    for (let i = 0; i < n; i += 5) {
+      pen.textAlign = 'center'
+      pen.textBaseline = 'top'
+      pen.fillText(`P${i + 1}`, ox + (i + 0.5) * cell, oy + gridW + 4)
+      pen.textAlign = 'right'
+      pen.textBaseline = 'middle'
+      pen.fillText(`P${i + 1}`, ox - 5, oy + (i + 0.5) * cell)
+    }
+
+    pen.fillStyle = C.ink
+    pen.font = '600 10px -apple-system, sans-serif'
+    pen.textAlign = 'center'
+    pen.textBaseline = 'bottom'
+    pen.fillText(L('키 위치 (Key)', 'Key position'), ox + gridW / 2, height - 1)
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    Array.from(ctxSelect.options).forEach((opt) => {
+      const p = PRESETS[opt.value]
+      if (p) opt.textContent = L(p.optKo, p.optEn)
+    })
+    ctxSelect.value = presetKey
+
+    const pr = PRESETS[presetKey]
+    cachedMatrix = computeMatrix(presetKey, useDistDecay)
+
+    // Build clickable base strip
+    stripEl.innerHTML = ''
+    for (let i = 0; i < pr.seq.length; i++) {
+      const b = pr.seq[i]
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = `cw-base cw-base-${b} is-clickable` + (i === queryIdx ? ' is-selected' : '')
+      btn.textContent = b
+      btn.title = `P${i + 1}: ${b}`
+      btn.addEventListener('click', () => { queryIdx = i; render(ctx) })
+      stripEl.appendChild(btn)
+    }
+
+    qIndEl.textContent = `Q = P${queryIdx + 1} (${pr.seq[queryIdx]})`
+    drawHeatmap(ctx, cachedMatrix)
+
+    // Top-6 attended keys for current query
+    const row = cachedMatrix[queryIdx]
+    const sum = row.reduce((a, b) => a + b, 0)
+    rowSumEl.textContent = `Σw = ${sum.toFixed(2)}`
+    topTitleEl.textContent = L(`P${queryIdx + 1}의 상위 어텐션 키`, `Top Keys Attended by P${queryIdx + 1}`)
+
+    const ranked = row.map((w, j) => ({ j, w, base: pr.seq[j] })).sort((a, b) => b.w - a.w).slice(0, 6)
+    const maxV = ranked[0].w || 1
+    topBarsEl.innerHTML = ranked.map((r) => {
+      const motif = pr.motifs.find((m) => r.j >= m.start && r.j <= m.end)
+      const tag = motif ? motif.name : ''
+      const color = motif ? motif.color : ChaekWidget.COLORS.primary
+      const pct = Math.max(4, Math.round((r.w / maxV) * 100))
+      return `<div class="at-bar-row">` +
+        `<span style="font-family:var(--cw-mono);font-weight:700">P${r.j + 1} (${r.base})</span>` +
+        `<div class="at-bar-bg"><div class="at-bar-fg" style="width:${pct}%;background:${color}"></div></div>` +
+        `<span style="font-family:var(--cw-mono);font-weight:700;text-align:right">${r.w.toFixed(2)}</span>` +
+        `</div>` + (tag ? `<div style="font-size:10px;color:var(--cw-muted);margin:-4px 0 2px 68px">${tag}</div>` : '')
+    }).join('')
+
+    noteEl.textContent = L(pr.noteKo, pr.noteEn)
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  ctxSelect.addEventListener('change', () => {
+    presetKey = ctxSelect.value
+    queryIdx = PRESETS[presetKey].defaultQ
+    render(cw)
+  })
+  chkDist.addEventListener('change', () => {
+    useDistDecay = chkDist.checked
+    render(cw)
+  })
+  canvas.addEventListener('click', (ev) => {
+    if (!hitGeom) return
+    const rect = canvas.getBoundingClientRect()
+    const scaleY = (hitGeom.oy + hitGeom.cell * hitGeom.n + 36) / rect.height
+    const y = (ev.clientY - rect.top) * scaleY
+    const r = Math.floor((y - hitGeom.oy) / hitGeom.cell)
+    if (r >= 0 && r < hitGeom.n) {
+      queryIdx = r
+      render(cw)
+    }
+  })
+})()
+</script>
+</body>
+</html>

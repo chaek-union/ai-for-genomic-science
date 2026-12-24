@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab-in-the-Loop Active Perturbation Screening</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="실험 연계 능동 학습 섭동 스크리닝 시뮬레이터" data-en="Lab-in-the-Loop Active Perturbation Screening">Lab-in-the-Loop Active Perturbation Screening</h3>
+      <p class="cw-subtitle" data-ko="60개 후보 유전자(5개 기능 모듈, 실제 히트 14개)에서 무작위 탐색, 불확실성 탐색, 다중모달 능동 학습(IterPert 방식)의 라운드별 발견 속도를 비교하세요." data-en="Compare random screening, uncertainty sampling, and multimodal prior-guided active learning (IterPert-style) across five wet-lab rounds over 60 candidate knockouts (14 true hits).">Compare random screening, uncertainty sampling, and multimodal prior-guided active learning (IterPert-style) across five wet-lab rounds over 60 candidate knockouts (14 true hits).</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="IterPert 개념 모의" data-en="Active-loop simulation">Active-loop simulation</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-control" style="flex:1 1 260px">
+      <span class="cw-label" data-ko="획득 전략" data-en="Acquisition strategy">Acquisition strategy</span>
+      <div class="cw-btn-group" id="strat-btns">
+        <button type="button" class="cw-chip is-active" data-strat="active" aria-pressed="true" data-ko="다중모달 능동 학습" data-en="Multimodal active">Multimodal active</button>
+        <button type="button" class="cw-chip" data-strat="uncert" data-ko="불확실성 탐색" data-en="Uncertainty only">Uncertainty only</button>
+        <button type="button" class="cw-chip" data-strat="random" data-ko="무작위 스크리닝" data-en="Random screen">Random screen</button>
+      </div>
+    </div>
+
+    <label class="cw-control" style="flex:1 1 170px">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="실험 라운드 (라운드당 6개)" data-en="Lab round (6 genes / round)">Lab round (6 genes / round)</span>
+        <span class="cw-value" id="round-val">Round 3 / 5</span>
+      </span>
+      <input type="range" id="round-slider" min="1" max="5" step="1" value="3">
+    </label>
+
+    <div class="cw-control cw-control-inline">
+      <button type="button" class="cw-btn cw-btn-primary" id="btn-next" data-ko="다음 라운드" data-en="Next round">Next round</button>
+      <button type="button" class="cw-btn" id="btn-reset" data-ko="초기화" data-en="Reset">Reset</button>
+    </div>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="스크리닝 완료 유전자" data-en="Genes screened">Genes screened</span>
+      <span class="cw-metric-value" id="k-screened">18 / 60</span>
+      <span class="cw-metric-sub" id="k-budget">30% budget</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="발견한 실제 히트" data-en="True hits discovered">True hits discovered</span>
+      <span class="cw-metric-value is-green" id="k-hits">0 / 14</span>
+      <span class="cw-metric-sub" id="k-recall">0% recall</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="동일 라운드 무작위 대비" data-en="Gain vs random (same round)">Gain vs random (same round)</span>
+      <span class="cw-metric-value is-teal" id="k-gain">1.0×</span>
+      <span class="cw-metric-sub" id="k-gain-sub"></span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="히트 모듈 집중도" data-en="Hit-rate precision">Hit-rate precision</span>
+      <span class="cw-metric-value is-blue" id="k-prec">0%</span>
+      <span class="cw-metric-sub" data-ko="실험 대비 히트 비율" data-en="Hits per tested gene">Hits per tested gene</span>
+    </div>
+  </div>
+
+  <div class="cw-grid cw-grid-2">
+    <div class="cw-stage">
+      <canvas id="space-canvas" role="img"></canvas>
+    </div>
+    <div class="cw-stage">
+      <canvas id="curve-canvas" role="img"></canvas>
+    </div>
+  </div>
+
+  <div class="cw-legend" id="al-legend"></div>
+
+  <div class="cw-note" id="al-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  'use strict'
+
+  // 5 functional gene modules (12 genes each = 60 candidates); Modules 1 & 3 are enriched for true hits (14 hits total)
+  const MODULES = [
+    { id: 0, ko: 'DNA 복구', en: 'DNA repair', cx: 0.22, cy: 0.26, hitCount: 8 },
+    { id: 1, ko: '대사 경로', en: 'Metabolism', cx: 0.76, cy: 0.24, hitCount: 1 },
+    { id: 2, ko: 'RNA 스플라이싱', en: 'Splicing', cx: 0.50, cy: 0.52, hitCount: 0 },
+    { id: 3, ko: '염색질 리모델링', en: 'Chromatin', cx: 0.24, cy: 0.76, hitCount: 5 },
+    { id: 4, ko: '세포골격', en: 'Cytoskeleton', cx: 0.76, cy: 0.76, hitCount: 0 },
+  ]
+
+  const rng = ChaekWidget.seeded(1752024)
+  const GENES = []
+  MODULES.forEach((m) => {
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2 + (rng() - 0.5) * 0.45
+      const rad = 0.045 + rng() * 0.095
+      const isHit = k < m.hitCount
+      // Prior score is noisy but mildly enriched near hit modules (simulating protein/GO/expression priors)
+      const prior = ChaekWidget.clamp((isHit ? 0.62 : 0.34) + (rng() - 0.5) * 0.38, 0.05, 0.98)
+      GENES.push({
+        id: GENES.length,
+        mod: m.id,
+        x: ChaekWidget.clamp(m.cx + Math.cos(ang) * rad, 0.06, 0.94),
+        y: ChaekWidget.clamp(m.cy + Math.sin(ang) * rad, 0.08, 0.92),
+        isHit,
+        prior,
+      })
+    }
+  })
+
+  const TOTAL_HITS = GENES.filter((g) => g.isHit).length // 14
+  const BATCH = 6
+  const MAX_ROUNDS = 5
+
+  // Precompute deterministic 5-round screening histories for all 3 strategies
+  function simulateStrategy(kind) {
+    const sRng = ChaekWidget.seeded(kind === 'random' ? 881 : kind === 'uncert' ? 882 : 883)
+    const screened = new Set()
+    const rounds = [] // array of arrays of gene indices screened in round r (1..5)
+    const cumHits = [0]
+
+    for (let r = 1; r <= MAX_ROUNDS; r++) {
+      const pool = GENES.filter((g) => !screened.has(g.id))
+      let picks = []
+      if (kind === 'random') {
+        const shuffled = [...pool].sort((a, b) => (sRng() - 0.5))
+        picks = shuffled.slice(0, BATCH)
+      } else if (kind === 'uncert') {
+        // Maximize minimum distance to already screened points (space-filling epistemic exploration)
+        const chosen = []
+        for (let b = 0; b < BATCH; b++) {
+          let best = null, bestScore = -1
+          for (const cand of pool) {
+            if (chosen.includes(cand)) continue
+            let minDist = 1.0
+            for (const sid of screened) {
+              const s = GENES[sid]
+              minDist = Math.min(minDist, Math.hypot(cand.x - s.x, cand.y - s.y))
+            }
+            for (const s of chosen) {
+              minDist = Math.min(minDist, Math.hypot(cand.x - s.x, cand.y - s.y))
+            }
+            const score = minDist + sRng() * 0.03
+            if (score > bestScore) { bestScore = score; best = cand }
+          }
+          if (best) chosen.push(best)
+        }
+        picks = chosen
+      } else {
+        // Multimodal active learning (IterPert-style): prior + kernel-propagated observed hit posterior + uncertainty
+        const chosen = []
+        for (let b = 0; b < BATCH; b++) {
+          let best = null, bestScore = -1
+          for (const cand of pool) {
+            if (chosen.includes(cand)) continue
+            // Kernel mean & uncertainty from screened neighbors
+            let wSum = 0.25, hSum = 0.25 * cand.prior
+            let nearWeight = 0
+            for (const sid of screened) {
+              const s = GENES[sid]
+              const d2 = (cand.x - s.x) ** 2 + (cand.y - s.y) ** 2
+              const w = Math.exp(-d2 / 0.018)
+              wSum += w
+              hSum += w * (s.isHit ? 1.0 : 0.0)
+              nearWeight += w
+            }
+            // Diversity repulsion within the same batch
+            let batchPen = 0
+            for (const s of chosen) {
+              const d2 = (cand.x - s.x) ** 2 + (cand.y - s.y) ** 2
+              batchPen += Math.exp(-d2 / 0.008) * 0.22
+            }
+            const postMean = hSum / wSum
+            const uncert = 1 / Math.sqrt(1 + nearWeight * 1.4)
+            const acq = postMean + 0.45 * uncert - batchPen + sRng() * 0.01
+            if (acq > bestScore) { bestScore = acq; best = cand }
+          }
+          if (best) chosen.push(best)
+        }
+        picks = chosen
+      }
+
+      picks.forEach((p) => screened.add(p.id))
+      rounds.push(picks.map((p) => p.id))
+      const hitsNow = [...screened].filter((id) => GENES[id].isHit).length
+      cumHits.push(hitsNow)
+    }
+    return { rounds, cumHits }
+  }
+
+  const HIST = {
+    active: simulateStrategy('active'),
+    uncert: simulateStrategy('uncert'),
+    random: simulateStrategy('random'),
+  }
+
+  let strat = 'active'
+  let round = 3
+
+  const stratBtns = document.querySelectorAll('#strat-btns [data-strat]')
+  const roundSlider = document.getElementById('round-slider')
+  const roundVal = document.getElementById('round-val')
+  const btnNext = document.getElementById('btn-next')
+  const btnReset = document.getElementById('btn-reset')
+  const spaceCanvas = document.getElementById('space-canvas')
+  const curveCanvas = document.getElementById('curve-canvas')
+  const legendEl = document.getElementById('al-legend')
+  const noteEl = document.getElementById('al-note')
+
+  function render(ctx) {
+    const L = ctx.L
+    roundSlider.value = String(round)
+    roundVal.textContent = L(`라운드 ${round} / ${MAX_ROUNDS}`, `Round ${round} / ${MAX_ROUNDS}`)
+
+    const cur = HIST[strat]
+    const testedSet = new Set()
+    const latestSet = new Set(cur.rounds[round - 1] || [])
+    for (let r = 0; r < round; r++) {
+      cur.rounds[r].forEach((id) => testedSet.add(id))
+    }
+
+    const hits = cur.cumHits[round]
+    const randHits = HIST.random.cumHits[round]
+    const testedN = testedSet.size
+    const recall = (hits / TOTAL_HITS) * 100
+    const prec = testedN > 0 ? (hits / testedN) * 100 : 0
+    const gain = randHits > 0 ? hits / randHits : hits
+
+    document.getElementById('k-screened').textContent = `${testedN} / ${GENES.length}`
+    document.getElementById('k-budget').textContent = L(`전체 후보의 ${Math.round((testedN / GENES.length) * 100)}%`, `${Math.round((testedN / GENES.length) * 100)}% of library`)
+    document.getElementById('k-hits').textContent = `${hits} / ${TOTAL_HITS}`
+    document.getElementById('k-recall').textContent = L(`재현율 ${recall.toFixed(0)}%`, `${recall.toFixed(0)}% hit recall`)
+    document.getElementById('k-gain').textContent = `${gain.toFixed(1)}×`
+    document.getElementById('k-gain-sub').textContent = L(`무작위 ${randHits}개 대비`, `vs ${randHits} random hits`)
+    document.getElementById('k-prec').textContent = `${prec.toFixed(0)}%`
+
+    // Left canvas: 2D gene module perturbation space
+    const H = ctx.narrow ? 235 : 250
+    const { ctx: pen, width: sw, height: sh } = ChaekWidget.hiDpiCanvas(spaceCanvas, 0, H)
+    pen.clearRect(0, 0, sw, sh)
+
+    pen.fillStyle = ChaekWidget.COLORS.ink
+    pen.font = '700 11px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'left'
+    pen.textBaseline = 'top'
+    pen.fillText(L('후보 유전자 모듈 공간 (60개 유전자)', 'Perturbation prior space (60 candidate genes)'), 4, 2)
+
+    const sp = { l: 10, r: 10, t: 22, b: 16 }
+    const pw = sw - sp.l - sp.r
+    const ph = sh - sp.t - sp.b
+    const xOf = (x) => sp.l + x * pw
+    const yOf = (y) => sp.t + (0.04 + y * 0.88) * ph
+
+    pen.fillStyle = '#fafcfc'
+    pen.fillRect(sp.l, sp.t, pw, ph)
+    pen.strokeStyle = ChaekWidget.COLORS.border
+    pen.strokeRect(sp.l, sp.t, pw, ph)
+
+    // Module subtle ellipses and labels
+    MODULES.forEach((m) => {
+      pen.beginPath()
+      pen.arc(xOf(m.cx), yOf(m.cy), Math.min(pw, ph) * 0.16, 0, Math.PI * 2)
+      pen.fillStyle = m.hitCount >= 4 ? 'rgba(58, 142, 128, 0.07)' : 'rgba(90, 111, 114, 0.04)'
+      pen.fill()
+      pen.strokeStyle = '#dde6e6'
+      pen.lineWidth = 1
+      pen.stroke()
+
+      pen.fillStyle = ChaekWidget.COLORS.muted
+      pen.font = '600 9.5px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.textAlign = 'center'
+      pen.textBaseline = 'top'
+      pen.fillText(L(m.ko, m.en), xOf(m.cx), Math.min(sp.t + ph - 14, yOf(m.cy) + Math.min(pw, ph) * 0.165))
+    })
+
+    // Genes
+    GENES.forEach((g) => {
+      const x = xOf(g.x), y = yOf(g.y)
+      const tested = testedSet.has(g.id)
+      const isLatest = latestSet.has(g.id)
+
+      if (!tested) {
+        pen.beginPath()
+        pen.arc(x, y, 3.3, 0, Math.PI * 2)
+        pen.fillStyle = '#d3dfdf'
+        pen.fill()
+        if (g.isHit) {
+          // Subtle dashed hint for ground-truth unscreened hit
+          pen.strokeStyle = 'rgba(45, 106, 106, 0.45)'
+          pen.lineWidth = 0.9
+          pen.stroke()
+        }
+      } else if (g.isHit) {
+        if (isLatest) {
+          pen.beginPath()
+          pen.arc(x, y, 8.5, 0, Math.PI * 2)
+          pen.fillStyle = 'rgba(255, 205, 72, 0.45)'
+          pen.fill()
+        }
+        pen.beginPath()
+        pen.arc(x, y, 5.2, 0, Math.PI * 2)
+        pen.fillStyle = ChaekWidget.COLORS.green
+        pen.fill()
+        pen.strokeStyle = '#ffffff'
+        pen.lineWidth = 1.4
+        pen.stroke()
+      } else {
+        if (isLatest) {
+          pen.beginPath()
+          pen.arc(x, y, 6.8, 0, Math.PI * 2)
+          pen.fillStyle = 'rgba(214, 106, 84, 0.22)'
+          pen.fill()
+        }
+        pen.beginPath()
+        pen.arc(x, y, 3.6, 0, Math.PI * 2)
+        pen.fillStyle = '#8b9c9f'
+        pen.fill()
+      }
+    })
+    spaceCanvas.setAttribute('aria-label', L(`라운드 ${round} 기준 후보 유전자 스크리닝 현황 지도`, `Candidate gene module screening map at round ${round}`))
+
+    // Right canvas: Cumulative discovery curves
+    const { ctx: cpen, width: cwW, height: cwH } = ChaekWidget.hiDpiCanvas(curveCanvas, 0, H)
+    cpen.clearRect(0, 0, cwW, cwH)
+
+    cpen.fillStyle = ChaekWidget.COLORS.ink
+    cpen.font = '700 11px -apple-system, BlinkMacSystemFont, sans-serif'
+    cpen.textAlign = 'left'
+    cpen.textBaseline = 'top'
+    cpen.fillText(L('누적 히트 발견 곡선 (라운드 1–5)', 'Cumulative hits discovered (Rounds 1–5)'), 4, 2)
+
+    const cp = { l: 38, r: 16, t: 24, b: 34 }
+    const cpw = cwW - cp.l - cp.r
+    const cph = cwH - cp.t - cp.b
+    const cxOf = (r) => cp.l + (r / MAX_ROUNDS) * cpw
+    const cyOf = (v) => cp.t + cph - (v / TOTAL_HITS) * cph
+
+    cpen.fillStyle = '#fafcfc'
+    cpen.fillRect(cp.l, cp.t, cpw, cph)
+
+    // Grid
+    cpen.strokeStyle = '#e5ecec'
+    cpen.lineWidth = 1
+    ;[0, 4, 8, 12, 14].forEach((v) => {
+      const y = cyOf(v)
+      cpen.beginPath()
+      cpen.moveTo(cp.l, y)
+      cpen.lineTo(cp.l + cpw, y)
+      cpen.stroke()
+    })
+
+    // Current round vertical guide
+    cpen.save()
+    cpen.strokeStyle = ChaekWidget.COLORS.primary
+    cpen.setLineDash([4, 3])
+    cpen.lineWidth = 1.2
+    cpen.beginPath()
+    cpen.moveTo(cxOf(round), cp.t)
+    cpen.lineTo(cxOf(round), cp.t + cph)
+    cpen.stroke()
+    cpen.restore()
+
+    const series = [
+      { key: 'random', col: '#8b9c9f', dash: [4, 3], lbl: L('무작위', 'Random') },
+      { key: 'uncert', col: ChaekWidget.COLORS.blue, dash: [2, 2], lbl: L('불확실성', 'Uncertainty') },
+      { key: 'active', col: ChaekWidget.COLORS.primary, dash: [], lbl: L('능동 학습', 'Multimodal active') },
+    ]
+
+    series.forEach((s) => {
+      const isCur = s.key === strat
+      const arr = HIST[s.key].cumHits
+      cpen.save()
+      cpen.strokeStyle = s.col
+      cpen.lineWidth = isCur ? 2.8 : 1.5
+      cpen.globalAlpha = isCur ? 1 : 0.6
+      cpen.setLineDash(s.dash)
+      cpen.beginPath()
+      for (let r = 0; r <= MAX_ROUNDS; r++) {
+        const x = cxOf(r), y = cyOf(arr[r])
+        if (r === 0) cpen.moveTo(x, y)
+        else cpen.lineTo(x, y)
+      }
+      cpen.stroke()
+      cpen.restore()
+
+      // Marker at active round
+      cpen.beginPath()
+      cpen.arc(cxOf(round), cyOf(arr[round]), isCur ? 5 : 3.2, 0, Math.PI * 2)
+      cpen.fillStyle = s.col
+      cpen.fill()
+      if (isCur) {
+        cpen.strokeStyle = '#ffffff'
+        cpen.lineWidth = 1.5
+        cpen.stroke()
+      }
+    })
+
+    cpen.strokeStyle = ChaekWidget.COLORS.borderStrong
+    cpen.strokeRect(cp.l, cp.t, cpw, cph)
+
+    // Ticks
+    cpen.fillStyle = ChaekWidget.COLORS.muted
+    cpen.font = '500 9.5px ui-monospace, SFMono-Regular, monospace'
+    cpen.textAlign = 'right'
+    cpen.textBaseline = 'middle'
+    ;[0, 4, 8, 12, 14].forEach((v) => cpen.fillText(String(v), cp.l - 5, cyOf(v)))
+
+    cpen.textAlign = 'center'
+    cpen.textBaseline = 'top'
+    for (let r = 0; r <= MAX_ROUNDS; r++) {
+      cpen.fillText(`R${r}`, cxOf(r), cp.t + cph + 5)
+    }
+
+    cpen.fillStyle = ChaekWidget.COLORS.ink
+    cpen.font = '600 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    cpen.fillText(L('실험 라운드', 'Experimental round'), cp.l + cpw / 2, cwH - 12)
+    curveCanvas.setAttribute('aria-label', L('전략별 누적 히트 발견 곡선', 'Cumulative true hits discovered per lab round across acquisition strategies'))
+
+    // Legend
+    legendEl.innerHTML = [
+      { col: ChaekWidget.COLORS.green, lbl: L('발견한 실제 히트 (노란 테두리 = 현재 라운드)', 'Discovered hit (gold halo = latest round)'), shape: 'dot' },
+      { col: '#8b9c9f', lbl: L('실험 완료 비히트', 'Screened non-hit'), shape: 'dot' },
+      { col: '#d3dfdf', lbl: L('미실험 후보', 'Unscreened candidate'), shape: 'dot' },
+      { col: ChaekWidget.COLORS.primary, lbl: L('다중모달 능동 학습 곡선', 'Multimodal active curve'), shape: 'line' },
+      { col: ChaekWidget.COLORS.blue, lbl: L('불확실성 곡선', 'Uncertainty curve'), shape: 'line' },
+      { col: '#8b9c9f', lbl: L('무작위 스크리닝 곡선', 'Random screen curve'), shape: 'dash' },
+    ].map((it) => {
+      if (it.shape === 'line') {
+        return `<span class="cw-legend-item"><span class="cw-swatch" style="width:14px;height:3px;background:${it.col};border-radius:2px"></span>${it.label || it.lbl}</span>`
+      }
+      if (it.shape === 'dash') {
+        return `<span class="cw-legend-item"><span class="cw-swatch" style="width:14px;height:0;border-top:2px dashed ${it.col};background:transparent;border-radius:0"></span>${it.lbl}</span>`
+      }
+      return `<span class="cw-legend-item"><span class="cw-swatch" style="background:${it.col};border-radius:50%"></span>${it.lbl}</span>`
+    }).join('')
+
+    // Insight note
+    const actR2 = HIST.active.cumHits[2]
+    const rndR5 = HIST.random.cumHits[5]
+    if (strat === 'active') {
+      noteEl.classList.remove('is-coral')
+      noteEl.textContent = L(
+        `다중모달 능동 학습(IterPert 방식)은 단백질/경로 사전정보와 실험 후 불확실성 갱신을 결합해 2라운드 만에 ${actR2}개 히트를 찾아 무작위 5라운드(${rndR5}개)에 맞먹는 효율을 보입니다. 실제 2,058개 K562 유전자 벤치마크에서도 IterPert는 3배 이상 빠른 발견 속도를 기록했습니다 (Huang et al. 2024).`,
+        `Multimodal active learning (IterPert-style) fuses gene-module priors with updated posterior uncertainty, finding ${actR2} hits by Round 2 versus ${rndR5} hits in 5 random rounds. On the 2,058-gene K562 Perturb-seq benchmark, IterPert achieved >3× faster discovery (Huang et al. 2024).`
+      )
+    } else if (strat === 'uncert') {
+      noteEl.classList.remove('is-coral')
+      noteEl.textContent = L(
+        `불확실성 단독 탐색은 5개 모듈 전체를 고르게 훑어 모델 보정에는 유리하지만, 히트가 없는 모듈(스플라이싱, 세포골격)에도 실험 예산을 계속 투입해 히트 발견 효율이 다중모달 능동 학습보다 낮습니다.`,
+        `Pure uncertainty sampling explores all five modules uniformly to reduce global error, yet keeps spending wet-lab budget on non-hit modules (splicing, cytoskeleton), lowering hit discovery rate relative to prior-guided active learning.`
+      )
+    } else {
+      noteEl.classList.add('is-coral')
+      noteEl.textContent = L(
+        `무작위 스크리닝은 매 라운드 평균 ${((TOTAL_HITS / GENES.length) * BATCH).toFixed(1)}개 히트만 선형적으로 발견합니다. 20,000개 유전자 쌍(~2억 조합) 규모에서는 무작위 탐색이 물리적으로 불가능하므로 보정된 불확실성 기반 능동 설계가 필수입니다 (Rood et al. 2024).`,
+        `Uniform random screening discovers hits slowly and linearly (~${((TOTAL_HITS / GENES.length) * BATCH).toFixed(1)} per round). Across ~200 million human two-gene pairs, brute-force screening is intractable without calibrated active acquisition (Rood et al. 2024).`
+      )
+    }
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  stratBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      strat = btn.dataset.strat
+      stratBtns.forEach((b) => {
+        const active = b.dataset.strat === strat
+        b.classList.toggle('is-active', active)
+        b.setAttribute('aria-pressed', String(active))
+      })
+      render(cw)
+    })
+  })
+
+  roundSlider.addEventListener('input', () => {
+    round = Number(roundSlider.value)
+    render(cw)
+  })
+
+  btnNext.addEventListener('click', () => {
+    round = round < MAX_ROUNDS ? round + 1 : 1
+    render(cw)
+  })
+
+  btnReset.addEventListener('click', () => {
+    round = 1
+    render(cw)
+  })
+})()
+</script>
+</body>
+</html>

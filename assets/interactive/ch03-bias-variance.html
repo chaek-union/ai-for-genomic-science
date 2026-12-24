@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model Capacity, Overfitting, and Regularization</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="모델 용량, 과적합, 정규화 효과" data-en="Model Capacity, Overfitting, and Regularization">Model Capacity, Overfitting, and Regularization</h3>
+      <p class="cw-subtitle" data-ko="은닉 뉴런 수를 2개에서 64개까지 늘리고 L2와 드롭아웃 정규화를 켜고 끄며 훈련 손실과 검증 손실의 분기를 관찰하세요." data-en="Vary hidden layer width from 2 to 64 neurons and toggle L2 + dropout regularization to inspect underfitting, optimal generalization, and overfitting.">Vary hidden layer width from 2 to 64 neurons and toggle L2 + dropout regularization to inspect underfitting, optimal generalization, and overfitting.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" id="regime-badge">Clear Overfitting</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="은닉 뉴런 수" data-en="Hidden Neurons">Hidden Neurons</span>
+        <span class="cw-value" id="n-val">64</span>
+      </span>
+      <input type="range" id="n-slider" min="0" max="5" step="1" value="5">
+    </label>
+    <div class="cw-btn-row">
+      <button type="button" class="cw-chip" id="reg-btn" aria-pressed="false" data-ko="L2 + 드롭아웃 적용: 꺼짐" data-en="L2 + Dropout: Off">L2 + Dropout: Off</button>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="plot" role="img" aria-label="Training loss versus validation loss across 100 epochs"></canvas>
+  </div>
+
+  <div class="cw-legend">
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-blue)"></span><span data-ko="훈련 손실 (Train Loss)" data-en="Training Loss">Training Loss</span></span>
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-coral)"></span><span data-ko="검증 손실 (Val Loss)" data-en="Validation Loss">Validation Loss</span></span>
+    <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-primary)"></span><span data-ko="조기 종료 최적점 (Early Stop)" data-en="Best Early-Stop Epoch">Best Early-Stop Epoch</span></span>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const slider = document.getElementById('n-slider')
+  const nVal = document.getElementById('n-val')
+  const regBtn = document.getElementById('reg-btn')
+  const badge = document.getElementById('regime-badge')
+  const canvas = document.getElementById('plot')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  const CONFIGS = [
+    { n: 2, ko: '과소적합', en: 'Underfitting' },
+    { n: 4, ko: '약한 과소적합', en: 'Mild Underfitting' },
+    { n: 8, ko: '양호한 수렴', en: 'Good Fit' },
+    { n: 16, ko: '최적 일반화', en: 'Optimal Fit' },
+    { n: 32, ko: '약한 과적합', en: 'Mild Overfitting' },
+    { n: 64, ko: '명확한 과적합', en: 'Clear Overfitting' },
+  ]
+  let regularized = false
+
+  function genCurves(idx, reg) {
+    const train = [], val = []
+    for (let e = 1; e <= 100; e++) {
+      const t = e / 100
+      const w1 = Math.sin(e * 1.9) * 0.012
+      const w2 = Math.cos(e * 1.3) * 0.014
+      if (idx <= 1) {
+        const floor = 1.05 - idx * 0.28 + (reg ? 0.06 : 0)
+        train.push(floor + (2.0 - floor) * Math.exp(-2.3 * t) + w1)
+        val.push(floor + 0.09 + (2.1 - floor) * Math.exp(-2.1 * t) + w2)
+      } else if (idx <= 3) {
+        const floor = 0.14 + (3 - idx) * 0.06 + (reg ? 0.03 : 0)
+        train.push(floor + (1.9 - floor) * Math.exp(-4.2 * t) + w1)
+        const drift = reg ? 0 : Math.max(0, (t - 0.65) * 0.12)
+        val.push(floor + 0.07 + (2.0 - floor) * Math.exp(-3.7 * t) + drift + w2)
+      } else {
+        const overStart = idx === 4 ? 0.48 : 0.30
+        const overMag = (idx - 3) * (reg ? 0.14 : 0.68)
+        train.push((reg ? 0.12 : 0.04) + 1.95 * Math.exp(-5.4 * t) + w1)
+        const base = 0.18 + 1.90 * Math.exp(-3.8 * t)
+        val.push(base + Math.max(0, (t - overStart) * overMag) + w2)
+      }
+    }
+    return { train, val }
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    const idx = Number(slider.value)
+    const cfg = CONFIGS[idx]
+    nVal.textContent = String(cfg.n)
+
+    regBtn.classList.toggle('is-active', regularized)
+    regBtn.setAttribute('aria-pressed', String(regularized))
+    regBtn.textContent = regularized ? L('L2 + 드롭아웃 적용: 켜짐', 'L2 + Dropout: On') : L('L2 + 드롭아웃 적용: 꺼짐', 'L2 + Dropout: Off')
+
+    const { train, val } = genCurves(idx, regularized)
+    let bestEpoch = 1, bestVal = Infinity
+    val.forEach((v, i) => { if (v < bestVal) { bestVal = v; bestEpoch = i + 1 } })
+    const finalGap = val[99] - train[99]
+
+    const effectiveRegime = (idx >= 4 && regularized)
+      ? L('정규화로 안정화됨', 'Stabilized by Regularization')
+      : L(cfg.ko, cfg.en)
+    badge.textContent = effectiveRegime
+
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, cw.narrow ? 210 : 240)
+    pen.clearRect(0, 0, W, H)
+
+    const padL = 42, padR = 16, padT = 18, padB = 34
+    const pw = W - padL - padR, ph = H - padT - padB
+    const sx = (e) => padL + ((e - 1) / 99) * pw
+    const sy = (v) => padT + ph - (Math.min(2.2, Math.max(0, v)) / 2.2) * ph
+
+    // Horizontal grid
+    pen.strokeStyle = C.surface; pen.lineWidth = 1
+    for (let g = 0; g <= 4; g++) {
+      const y = padT + (ph * g) / 4
+      pen.beginPath(); pen.moveTo(padL, y); pen.lineTo(W - padR, y); pen.stroke()
+    }
+
+    // Early stopping marker
+    pen.save()
+    pen.setLineDash([4, 4])
+    pen.strokeStyle = C.primary; pen.lineWidth = 1.6
+    pen.beginPath(); pen.moveTo(sx(bestEpoch), padT); pen.lineTo(sx(bestEpoch), padT + ph); pen.stroke()
+    pen.restore()
+
+    // Loss lines
+    const strokeSeries = (arr, color) => {
+      pen.strokeStyle = color; pen.lineWidth = 2.4
+      pen.beginPath()
+      arr.forEach((v, i) => {
+        if (i === 0) pen.moveTo(sx(i + 1), sy(v))
+        else pen.lineTo(sx(i + 1), sy(v))
+      })
+      pen.stroke()
+    }
+    strokeSeries(train, C.blue)
+    strokeSeries(val, C.coral)
+
+    // Best validation dot
+    pen.fillStyle = C.primary
+    pen.beginPath(); pen.arc(sx(bestEpoch), sy(bestVal), 4.5, 0, Math.PI * 2); pen.fill()
+    pen.strokeStyle = '#fff'; pen.lineWidth = 1.4; pen.stroke()
+
+    const lblRight = bestEpoch < 65
+    pen.fillStyle = C.primary; pen.font = '700 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = lblRight ? 'left' : 'right'
+    pen.fillText(L(`최저 검증 손실 (에포크 ${bestEpoch})`, `Best val (epoch ${bestEpoch})`), sx(bestEpoch) + (lblRight ? 6 : -6), padT + 13)
+
+    // Axes
+    pen.strokeStyle = C.borderStrong; pen.lineWidth = 1.2
+    pen.beginPath(); pen.moveTo(padL, padT); pen.lineTo(padL, padT + ph); pen.lineTo(W - padR, padT + ph); pen.stroke()
+    pen.fillStyle = C.muted; pen.font = '10.5px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    ;[1, 25, 50, 75, 100].forEach((e) => pen.fillText(String(e), sx(e), padT + ph + 15))
+    pen.textAlign = 'right'
+    ;[0, 0.5, 1.0, 1.5, 2.0].forEach((v) => pen.fillText(v.toFixed(1), padL - 6, sy(v) + 3.5))
+    pen.fillStyle = C.ink; pen.font = '600 11.5px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    pen.fillText(L('훈련 에포크 (Epoch)', 'Training Epoch'), padL + pw / 2, H - 4)
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('최종 훈련 손실', 'Final Train Loss')}</span><span class="cw-metric-value is-blue">${train[99].toFixed(2)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('최종 검증 손실', 'Final Val Loss')}</span><span class="cw-metric-value is-coral">${val[99].toFixed(2)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('일반화 격차', 'Val − Train Gap')}</span><span class="cw-metric-value ${finalGap > 0.35 ? 'is-coral' : 'is-green'}">${finalGap.toFixed(2)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('조기 종료 시점', 'Early-Stop Epoch')}</span><span class="cw-metric-value is-teal">${bestEpoch}</span></div>
+    `
+
+    if (idx <= 1) {
+      noteEl.textContent = L(
+        `은닉 뉴런 ${cfg.n}개는 용량이 너무 작아 훈련 손실과 검증 손실이 모두 높게 멈춥니다(과소적합).`,
+        `With only ${cfg.n} hidden neurons, both training and validation loss stall high—classic underfitting.`
+      )
+    } else if (idx >= 4 && !regularized) {
+      noteEl.textContent = L(
+        `은닉 뉴런 ${cfg.n}개는 훈련 데이터를 암기해 훈련 손실이 ${train[99].toFixed(2)}까지 떨어지지만, 에포크 ${bestEpoch} 이후 검증 손실이 반등합니다. L2 + 드롭아웃을 켜서 효과를 확인해 보세요.`,
+        `At ${cfg.n} hidden neurons, training loss drops to ${train[99].toFixed(2)} while validation loss rebounds after epoch ${bestEpoch}. Toggle L2 + Dropout on to see regularization suppress memorization.`
+      )
+    } else if (idx >= 4 && regularized) {
+      noteEl.textContent = L(
+        `L2 가중치 감쇠(가우시안 사전)와 드롭아웃을 적용해 64개 은닉 뉴런에서도 일반화 격차가 ${finalGap.toFixed(2)}로 크게 줄어들었습니다.`,
+        `Adding L2 weight decay (Gaussian prior) and dropout keeps the train–validation gap down to ${finalGap.toFixed(2)} even at ${cfg.n} hidden neurons.`
+      )
+    } else {
+      noteEl.textContent = L(
+        `은닉 뉴런 ${cfg.n}개는 표본 크기에 균형이 맞아 검증 손실이 낮고 안정적으로 수렴합니다.`,
+        `${cfg.n} hidden neurons balance capacity against sample size, converging cleanly with a small generalization gap.`
+      )
+    }
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  slider.addEventListener('input', () => draw(cw))
+  regBtn.addEventListener('click', () => { regularized = !regularized; draw(cw) })
+})()
+</script>
+</body>
+</html>

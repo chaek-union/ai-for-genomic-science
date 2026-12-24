@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linear Testing vs AI-Guided Active Learning Loops</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .wf-svg text { font-family: var(--cw-font); user-select: none; }
+  .stage-hit { cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="선형 검증 대 AI 기반 능동 학습 루프" data-en="Linear Testing vs AI-Guided Active Learning Loops">Linear Testing vs AI-Guided Active Learning Loops</h3>
+      <p class="cw-subtitle" data-ko="전통적 순차 실험과 과학자 참여형 AI 능동 학습 루프를 전환하고 라운드를 늘려 효율 변화를 비교하세요." data-en="Compare serial hypothesis testing with a scientist-in-the-loop active learning cycle across experimental rounds.">Compare serial hypothesis testing with a scientist-in-the-loop active learning cycle across experimental rounds.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="발견 워크플로" data-en="Discovery Loop">Discovery Loop</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-tabs" role="tablist" id="wf-tabs">
+      <button type="button" class="cw-tab is-active" data-mode="active" role="tab" aria-selected="true" data-ko="AI 능동 학습 루프" data-en="AI-Guided Active Loop">AI-Guided Active Loop</button>
+      <button type="button" class="cw-tab" data-mode="traditional" role="tab" aria-selected="false" data-ko="전통적 선형 검증" data-en="Traditional Linear">Traditional Linear</button>
+    </div>
+    <label class="cw-control" style="max-width:260px">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="실험 라운드" data-en="Experimental Round">Experimental Round</span>
+        <span class="cw-value" id="round-val">3 / 5</span>
+      </span>
+      <input type="range" id="round-slider" min="1" max="5" step="1" value="3">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <svg id="wf-svg" class="wf-svg" role="img" aria-label="Workflow comparison diagram"></svg>
+  </div>
+
+  <div class="cw-metrics" id="wf-metrics"></div>
+  <div class="cw-note" id="wf-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const svg = document.getElementById('wf-svg')
+  const slider = document.getElementById('round-slider')
+  const roundVal = document.getElementById('round-val')
+  const metricsEl = document.getElementById('wf-metrics')
+  const noteEl = document.getElementById('wf-note')
+  const tabs = [...document.querySelectorAll('#wf-tabs .cw-tab')]
+
+  const state = { mode: 'active', round: 3, selectedStage: 2 }
+
+  const TRAD_STAGES = [
+    { ko: '관찰', en: 'Observe', descKo: '소수 유전자나 표현형 단서를 수동으로 관찰합니다.', descEn: 'Manual inspection of a few candidate genes or clinical phenotypes.' },
+    { ko: '단일 가설', en: 'Hypothesis', descKo: '한 번에 한두 개의 분자 기전 가설만 수립합니다.', descEn: 'Formulate one or two mechanistic hypotheses at a time.' },
+    { ko: '습식 실험', en: 'Experiment', descKo: '후보 하나당 수개월과 수천만 원이 소요되는 검증을 수행합니다.', descEn: 'Bench assays requiring months and thousands of dollars per candidate.' },
+    { ko: '채택 및 기각', en: 'Accept / Reject', descKo: '음성 결과는 대부분 버려지며 대규모 모델 재학습으로 이어지지 않습니다.', descEn: 'Negative outcomes rarely feed back into a quantitative genome-wide scorer.' },
+  ]
+
+  const AI_STAGES = [
+    { ko: '대규모 데이터', en: 'Large-Scale Data', descKo: '유전체, 단일세포, Perturb-seq 코퍼스(수백만 세포와 변이)를 통합합니다.', descEn: 'Aggregate multi-omic, genomic, and Perturb-seq corpora across millions of examples.' },
+    { ko: '모델 학습 및 예측', en: 'Model Simulation', descKo: '수천에서 수억 개 후보를 병렬로 점수화하고 불확실성까지 추정합니다.', descEn: 'Score thousands to millions of candidates in parallel with calibrated uncertainty.' },
+    { ko: '과학자 검토 및 제약', en: 'Scientist Review', descKo: '도메인 전문가가 생물학적 타당성, 실험 아티팩트, 우선순위를 검토합니다.', descEn: 'Domain scientists enforce biological constraints, catch artifacts, and pick informative assays.' },
+    { ko: '표적 습식 교란', en: 'Lab Perturbation', descKo: '상위 후보와 불확실성이 큰 핵심 후보 소수(예: 라운드당 10~20개)만 실험합니다.', descEn: 'Test a compact high-value subset (e.g., 10–20 CRISPR perturbations per round).' },
+    { ko: '재학습 (피드백)', en: 'Model Retraining', descKo: '양성 적중과 음성 실패 결과를 모두 훈련셋에 추가해 다음 라운드 정확도를 끌어올립니다.', descEn: 'Feed both hits and misses back into training to sharpen the next round.' },
+  ]
+
+  // Illustrative hit-yield trajectories aligned to Ch 1 Pershad et al. (2025) & DiscoBAX principles
+  const ACTIVE_PPV = [3.0, 5.4, 7.6, 9.0, 10.2]
+  const TRAD_PPV = [3.0, 3.1, 3.2, 3.3, 3.4]
+  const ACTIVE_AUROC = [0.63, 0.72, 0.79, 0.86, 0.89]
+
+  function svgEl(tag, attrs = {}, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)))
+    if (text !== undefined) el.textContent = text
+    return el
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    const r = Number(slider.value)
+    state.round = r
+    roundVal.textContent = `${r} / 5`
+    tabs.forEach((t) => {
+      const on = t.dataset.mode === state.mode
+      t.classList.toggle('is-active', on)
+      t.setAttribute('aria-selected', String(on))
+    })
+
+    svg.innerHTML = ''
+    const defs = svgEl('defs')
+    const mkArrow = (id, color) => {
+      const m = svgEl('marker', { id, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' })
+      m.append(svgEl('path', { d: 'M1 1.5 L8.5 5 L1 8.5 Z', fill: color }))
+      return m
+    }
+    defs.append(mkArrow('wf-teal', C.primary), mkArrow('wf-coral', C.coral), mkArrow('wf-muted', C.muted))
+    svg.append(defs)
+
+    const stages = state.mode === 'active' ? AI_STAGES : TRAD_STAGES
+    if (state.selectedStage >= stages.length) state.selectedStage = 0
+
+    if (!cw.narrow) {
+      const W = 700, H = state.mode === 'active' ? 188 : 138
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+      const count = stages.length
+      const boxW = state.mode === 'active' ? 116 : 144
+      const gap = (W - 28 - count * boxW) / (count - 1)
+      const y = 32, boxH = 62
+
+      // Forward arrows
+      for (let i = 0; i < count - 1; i++) {
+        const x1 = 14 + i * (boxW + gap) + boxW
+        const x2 = 14 + (i + 1) * (boxW + gap)
+        svg.append(svgEl('line', {
+          x1: x1 + 2, y1: y + boxH / 2, x2: x2 - 4, y2: y + boxH / 2,
+          stroke: state.mode === 'active' ? C.primary : C.muted, 'stroke-width': 2,
+          'marker-end': state.mode === 'active' ? 'url(#wf-teal)' : 'url(#wf-muted)',
+        }))
+      }
+
+      // Closed-loop feedback arc for active learning
+      if (state.mode === 'active') {
+        const xEnd = 14 + (count - 1) * (boxW + gap) + boxW / 2
+        const xStart = 14 + boxW + gap + boxW / 2
+        const yBot = y + boxH + 42
+        svg.append(svgEl('path', {
+          d: `M ${xEnd} ${y + boxH + 2} L ${xEnd} ${yBot} L ${xStart} ${yBot} L ${xStart} ${y + boxH + 6}`,
+          fill: 'none', stroke: C.coral, 'stroke-width': 2.2, 'stroke-dasharray': '5 3',
+          'marker-end': 'url(#wf-coral)',
+        }))
+        svg.append(svgEl('rect', { x: (xStart + xEnd) / 2 - 120, y: yBot - 11, width: 240, height: 22, rx: 11, fill: '#fff', stroke: C.coral, 'stroke-width': 1.2 }))
+        svg.append(svgEl('text', { x: (xStart + xEnd) / 2, y: yBot + 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: C.coral },
+          L(`라운드 ${r}: 양성 및 음성 결과 모두 재학습`, `Round ${r}: Hits + misses retrain model`)))
+      } else {
+        svg.append(svgEl('text', { x: W / 2, y: y + boxH + 28, 'text-anchor': 'middle', 'font-size': 11.5, fill: C.muted },
+          L('선형 절차: 각 가설을 순차 검증하며 음성 데이터로 모델을 갱신하지 못합니다', 'Serial cycle: tests one hypothesis at a time without closed-loop model retraining')))
+      }
+
+      // Stage boxes
+      stages.forEach((st, i) => {
+        const x = 14 + i * (boxW + gap)
+        const sel = i === state.selectedStage
+        const g = svgEl('g', { class: 'stage-hit' })
+        g.addEventListener('click', () => { state.selectedStage = i; draw(cw) })
+        g.append(svgEl('rect', {
+          x, y, width: boxW, height: boxH, rx: 8,
+          fill: sel ? (state.mode === 'active' ? '#e6f2f2' : '#eef1f1') : '#f4f7f7',
+          stroke: sel ? C.primary : C.borderStrong,
+          'stroke-width': sel ? 2.2 : 1.3,
+        }))
+        g.append(svgEl('text', { x: x + boxW / 2, y: y + 23, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 700, fill: C.primary }, `${i + 1}`))
+        g.append(svgEl('text', { x: x + boxW / 2, y: y + 43, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: C.ink }, L(st.ko, st.en)))
+        svg.append(g)
+      })
+    } else {
+      // Narrow vertical layout
+      const W = 310, boxW = 274, boxH = 38, gap = 16, startX = 18, startY = 12
+      const H = startY + stages.length * boxH + (stages.length - 1) * gap + (state.mode === 'active' ? 36 : 16)
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+      for (let i = 0; i < stages.length - 1; i++) {
+        const y1 = startY + i * (boxH + gap) + boxH
+        const y2 = startY + (i + 1) * (boxH + gap)
+        svg.append(svgEl('line', {
+          x1: W / 2, y1: y1 + 1, x2: W / 2, y2: y2 - 3,
+          stroke: state.mode === 'active' ? C.primary : C.muted, 'stroke-width': 1.8,
+          'marker-end': state.mode === 'active' ? 'url(#wf-teal)' : 'url(#wf-muted)',
+        }))
+      }
+      stages.forEach((st, i) => {
+        const y = startY + i * (boxH + gap)
+        const sel = i === state.selectedStage
+        const g = svgEl('g', { class: 'stage-hit' })
+        g.addEventListener('click', () => { state.selectedStage = i; draw(cw) })
+        g.append(svgEl('rect', {
+          x: startX, y, width: boxW, height: boxH, rx: 7,
+          fill: sel ? '#e6f2f2' : '#f4f7f7', stroke: sel ? C.primary : C.borderStrong, 'stroke-width': sel ? 2 : 1.2,
+        }))
+        g.append(svgEl('text', { x: startX + 12, y: y + 24, 'font-size': 12, 'font-weight': 700, fill: C.ink }, `${i + 1}. ${L(st.ko, st.en)}`))
+        svg.append(g)
+      })
+      if (state.mode === 'active') {
+        svg.append(svgEl('text', { x: W / 2, y: H - 10, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: C.coral },
+          L(`↺ 라운드 ${r}: 실험 결과를 모델 재학습에 반영`, `↺ Round ${r}: Lab outcomes retrain model`)))
+      }
+    }
+
+    const ppv = state.mode === 'active' ? ACTIVE_PPV[r - 1] : TRAD_PPV[r - 1]
+    const scored = state.mode === 'active' ? `${(r * 18).toLocaleString()}k` : `${r * 2}`
+    const benchTxt = state.mode === 'active' ? ACTIVE_AUROC[r - 1].toFixed(2) : '—'
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('누적 평가 후보 수', 'Candidates Evaluated')}</span><span class="cw-metric-value is-teal">${scored}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('예시 양성 적중률 (PPV)', 'Illustrative Hit PPV')}</span><span class="cw-metric-value ${state.mode === 'active' ? 'is-green' : 'is-amber'}">${ppv.toFixed(1)}%</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('능동 학습 AUROC 추세', 'Active-Loop AUROC')}</span><span class="cw-metric-value is-blue">${benchTxt}</span></div>
+    `
+
+    const activeSt = stages[state.selectedStage]
+    const refTxt = state.mode === 'active'
+      ? L(' [참고 벤치마크: Geneformer 능동 학습 PPV 3% → 9%, AUROC 0.63 → 0.86 (Pershad et al. 2025); DiscoBAX 재현율 29.3% → 44.1% (Lyle et al. 2023)]',
+          ' [Benchmarks: fine-tuning Geneformer on 10–20 perturbations lifted PPV 3% → 9% and AUROC 0.63 → 0.86 (Pershad et al. 2025); DiscoBAX raised Top-K recall 29.3% → 44.1% (Lyle et al. 2023).]')
+      : L(' [참고: NAIAD 벤치마크는 훈련 데이터가 10% 미만(유전자당 ~20개 관측)일 때는 단순 선형 모델이 신경망보다 유리함도 보여 줍니다 (Qin et al. 2024).]',
+          ' [Note: empirical benchmarks like NAIAD also show simple baselines beat MLPs when fewer than 10% of perturbation data (~20 observations/gene) are available (Qin et al. 2024).]')
+    noteEl.textContent = `${L(activeSt.ko, activeSt.en)} — ${L(activeSt.descKo, activeSt.descEn)}${refTxt}`
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  tabs.forEach((t) => t.addEventListener('click', () => {
+    state.mode = t.dataset.mode
+    state.selectedStage = state.mode === 'active' ? 2 : 0
+    draw(cw)
+  }))
+  slider.addEventListener('input', () => draw(cw))
+})()
+</script>
+</body>
+</html>

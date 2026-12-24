@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tissue-Adaptive Single-Cell Quality Control</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="조직 맞춤형 단일세포 품질 관리 (QC)" data-en="Tissue-Adaptive Single-Cell Quality Control">Tissue-Adaptive Single-Cell Quality Control</h3>
+      <p class="cw-subtitle" data-ko="조직 유형과 최소 UMI, 최대 미토콘드리아 비율 기준을 조절해 일괄 기준(20%)이 실패하는 이유와 MAD 적응형 기준의 효과를 비교하세요." data-en="Switch tissues and adjust minimum UMI and maximum mitochondrial cutoffs to see why a fixed 20% threshold fails across tissues and how adaptive MAD thresholds protect intact cells.">Switch tissues and adjust minimum UMI and maximum mitochondrial cutoffs to see why a fixed 20% threshold fails across tissues and how adaptive MAD thresholds protect intact cells.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="L0/L4 품질 필터" data-en="L0 / L4 QC filter">L0 / L4 QC filter</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-control" style="flex:1 1 100%">
+      <span class="cw-label" data-ko="조직 및 실험 모달리티" data-en="Tissue and assay modality">Tissue and assay modality</span>
+      <div class="cw-btn-group" id="tissue-btns" role="group">
+        <button type="button" class="cw-chip" data-tissue="pbmc" data-ko="PBMC (전세포)" data-en="PBMC (whole-cell)">PBMC (whole-cell)</button>
+        <button type="button" class="cw-chip" data-tissue="brain" data-ko="동결 뇌 (snRNA-seq)" data-en="Frozen brain (snRNA-seq)">Frozen brain (snRNA-seq)</button>
+        <button type="button" class="cw-chip is-active" data-tissue="cardio" aria-pressed="true" data-ko="심근세포 (고미토콘드리아)" data-en="Cardiomyocyte (high mito)">Cardiomyocyte (high mito)</button>
+      </div>
+    </div>
+
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="최소 UMI 수" data-en="Minimum UMIs">Minimum UMIs</span>
+        <span class="cw-value" id="umi-val">500</span>
+      </span>
+      <input type="range" id="umi-slider" min="100" max="2000" step="100" value="500">
+    </label>
+
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="최대 미토콘드리아 비율" data-en="Maximum mito %">Maximum mito %</span>
+        <span class="cw-value" id="mito-val">20%</span>
+      </span>
+      <input type="range" id="mito-slider" min="5" max="60" step="1" value="20">
+    </label>
+
+    <div class="cw-control cw-control-inline" style="flex:1 1 100%">
+      <span class="cw-label" data-ko="기준 프리셋" data-en="Threshold preset">Threshold preset</span>
+      <div class="cw-btn-group">
+        <button type="button" class="cw-btn is-active" id="btn-universal" data-ko="일괄 기준 (500 UMI, 20%)" data-en="Universal cutoff (500 UMI, 20%)">Universal cutoff (500 UMI, 20%)</button>
+        <button type="button" class="cw-btn" id="btn-mad" data-ko="조직 맞춤형 MAD 적용" data-en="Apply tissue-adaptive MAD">Apply tissue-adaptive MAD</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="정상 세포 보존율" data-en="Healthy cells retained">Healthy cells retained</span>
+      <span class="cw-metric-value is-green" id="k-healthy">0%</span>
+      <span class="cw-metric-sub" id="k-healthy-sub"></span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="손상 세포 및 빈 액적 제거" data-en="Damaged / empty removed">Damaged / empty removed</span>
+      <span class="cw-metric-value is-teal" id="k-removed">0%</span>
+      <span class="cw-metric-sub" id="k-removed-sub"></span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="통과한 손상 세포" data-en="Damaged leaking in">Damaged leaking in</span>
+      <span class="cw-metric-value is-coral" id="k-leak">0</span>
+      <span class="cw-metric-sub" data-ko="잔류 저품질 액적" data-en="Unfiltered debris/dying">Unfiltered debris/dying</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="권장 MAD 상한" data-en="Recommended MAD limit">Recommended MAD limit</span>
+      <span class="cw-metric-value is-blue" id="k-mad">0%</span>
+      <span class="cw-metric-sub" id="k-mad-sub"></span>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="qc-plot" role="img"></canvas>
+  </div>
+
+  <div class="cw-legend" id="qc-legend"></div>
+
+  <div class="cw-note" id="qc-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  'use strict'
+
+  function gaussian(rng) {
+    let u = 0, v = 0
+    while (u === 0) u = rng()
+    while (v === 0) v = rng()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+
+  function buildCohort(seed, spec) {
+    const rng = ChaekWidget.seeded(seed)
+    const pts = []
+    // Healthy cells
+    for (let i = 0; i < 160; i++) {
+      const logUmi = spec.hUmiMean + gaussian(rng) * spec.hUmiSd
+      const umi = Math.max(150, Math.min(28000, Math.round(Math.pow(10, logUmi))))
+      const mito = ChaekWidget.clamp(spec.hMitoMean + gaussian(rng) * spec.hMitoSd, 0.2, 62)
+      pts.push({ umi, mito, kind: 'healthy' })
+    }
+    // Dying / cytoplasmic debris
+    for (let i = 0; i < 55; i++) {
+      const logUmi = spec.dUmiMean + gaussian(rng) * 0.24
+      const umi = Math.max(120, Math.min(20000, Math.round(Math.pow(10, logUmi))))
+      const mito = ChaekWidget.clamp(spec.dMitoMean + gaussian(rng) * spec.dMitoSd, 2, 64)
+      pts.push({ umi, mito, kind: 'dying' })
+    }
+    // Empty / ambient soup droplets
+    for (let i = 0; i < 40; i++) {
+      const logUmi = 2.15 + gaussian(rng) * 0.22
+      const umi = Math.max(60, Math.min(900, Math.round(Math.pow(10, logUmi))))
+      const mito = ChaekWidget.clamp(spec.eMitoMean + gaussian(rng) * 3.5, 0.5, 35)
+      pts.push({ umi, mito, kind: 'empty' })
+    }
+    // Heterotypic doublets (high UMI, normal mito — flagged separately, not removed by low-UMI/mito cuts)
+    for (let i = 0; i < 18; i++) {
+      const logUmi = spec.hUmiMean + 0.38 + gaussian(rng) * 0.1
+      const umi = Math.max(3000, Math.min(48000, Math.round(Math.pow(10, logUmi))))
+      const mito = ChaekWidget.clamp(spec.hMitoMean + gaussian(rng) * spec.hMitoSd, 0.5, 50)
+      pts.push({ umi, mito, kind: 'doublet' })
+    }
+    return pts
+  }
+
+  const TISSUES = {
+    pbmc: {
+      madUmi: 600,
+      madMito: 14,
+      pts: buildCohort(15511, { hUmiMean: 3.55, hUmiSd: 0.22, hMitoMean: 5.5, hMitoSd: 2.2, dUmiMean: 3.15, dMitoMean: 30, dMitoSd: 8, eMitoMean: 7 }),
+    },
+    brain: {
+      madUmi: 800,
+      madMito: 6,
+      pts: buildCohort(15512, { hUmiMean: 3.72, hUmiSd: 0.24, hMitoMean: 1.8, hMitoSd: 1.0, dUmiMean: 3.35, dMitoMean: 14, dMitoSd: 4.5, eMitoMean: 4 }),
+    },
+    cardio: {
+      madUmi: 900,
+      madMito: 44,
+      pts: buildCohort(15513, { hUmiMean: 3.85, hUmiSd: 0.22, hMitoMean: 27, hMitoSd: 5.8, dUmiMean: 3.30, dMitoMean: 53, dMitoSd: 5.0, eMitoMean: 18 }),
+    },
+  }
+
+  let tissue = 'cardio'
+  let minUmi = 500
+  let maxMito = 20
+
+  const umiSlider = document.getElementById('umi-slider')
+  const mitoSlider = document.getElementById('mito-slider')
+  const umiVal = document.getElementById('umi-val')
+  const mitoVal = document.getElementById('mito-val')
+  const btnUniversal = document.getElementById('btn-universal')
+  const btnMad = document.getElementById('btn-mad')
+  const tissueBtns = document.querySelectorAll('#tissue-btns [data-tissue]')
+  const canvas = document.getElementById('qc-plot')
+  const legendEl = document.getElementById('qc-legend')
+  const noteEl = document.getElementById('qc-note')
+
+  function syncPresetButtons() {
+    const t = TISSUES[tissue]
+    const isUniv = minUmi === 500 && maxMito === 20
+    const isMad = minUmi === t.madUmi && maxMito === t.madMito
+    btnUniversal.classList.toggle('is-active', isUniv)
+    btnMad.classList.toggle('is-active', isMad)
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const spec = TISSUES[tissue]
+    const pts = spec.pts
+
+    umiVal.textContent = minUmi.toLocaleString()
+    mitoVal.textContent = `${maxMito}%`
+    syncPresetButtons()
+
+    let hTotal = 0, hKept = 0, badTotal = 0, badRemoved = 0, badLeaked = 0, dblPass = 0
+    pts.forEach((p) => {
+      const kept = p.umi >= minUmi && p.mito <= maxMito
+      if (p.kind === 'healthy') {
+        hTotal++
+        if (kept) hKept++
+      } else if (p.kind === 'dying' || p.kind === 'empty') {
+        badTotal++
+        if (kept) badLeaked++
+        else badRemoved++
+      } else if (p.kind === 'doublet' && kept) {
+        dblPass++
+      }
+    })
+
+    const hPct = (hKept / hTotal) * 100
+    const rPct = (badRemoved / badTotal) * 100
+    document.getElementById('k-healthy').textContent = `${hPct.toFixed(0)}%`
+    document.getElementById('k-healthy-sub').textContent = L(`${hKept} / ${hTotal} 정상 세포`, `${hKept} / ${hTotal} intact cells`)
+    document.getElementById('k-healthy').className = `cw-metric-value ${hPct < 75 ? 'is-coral' : 'is-green'}`
+
+    document.getElementById('k-removed').textContent = `${rPct.toFixed(0)}%`
+    document.getElementById('k-removed-sub').textContent = L(`${badRemoved} / ${badTotal} 저품질 제거`, `${badRemoved} / ${badTotal} removed`)
+
+    document.getElementById('k-leak').textContent = String(badLeaked)
+    document.getElementById('k-leak').className = `cw-metric-value ${badLeaked > 12 ? 'is-coral' : 'is-teal'}`
+
+    document.getElementById('k-mad').textContent = `≤ ${spec.madMito}%`
+    document.getElementById('k-mad-sub').textContent = L(`최소 ${spec.madUmi.toLocaleString()} UMI`, `Min ${spec.madUmi.toLocaleString()} UMIs`)
+
+    const H = ctx.narrow ? 230 : 270
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, H)
+    pen.clearRect(0, 0, width, height)
+
+    const pad = { l: ctx.narrow ? 50 : 56, r: 14, t: 18, b: 36 }
+    const pw = width - pad.l - pad.r
+    const ph = height - pad.t - pad.b
+
+    const logMin = 1.7 // 50 UMIs
+    const logMax = 4.8 // ~63,000 UMIs
+    const mitoMax = 65
+
+    const xOf = (umi) => pad.l + ((Math.log10(Math.max(50, umi)) - logMin) / (logMax - logMin)) * pw
+    const yOf = (mito) => pad.t + ph - (ChaekWidget.clamp(mito, 0, mitoMax) / mitoMax) * ph
+
+    // Plot background & keep region highlight
+    pen.fillStyle = '#fafcfc'
+    pen.fillRect(pad.l, pad.t, pw, ph)
+
+    const cutX = xOf(minUmi)
+    const cutY = yOf(maxMito)
+    pen.fillStyle = 'rgba(58, 142, 128, 0.09)'
+    pen.fillRect(cutX, cutY, pad.l + pw - cutX, pad.t + ph - cutY)
+
+    // Gridlines
+    pen.strokeStyle = '#e5ecec'
+    pen.lineWidth = 1
+    ;[0, 10, 20, 30, 40, 50, 60].forEach((m) => {
+      const y = yOf(m)
+      pen.beginPath()
+      pen.moveTo(pad.l, y)
+      pen.lineTo(pad.l + pw, y)
+      pen.stroke()
+    })
+    ;[100, 500, 1000, 5000, 10000, 50000].forEach((u) => {
+      const x = xOf(u)
+      pen.beginPath()
+      pen.moveTo(x, pad.t)
+      pen.lineTo(x, pad.t + ph)
+      pen.stroke()
+    })
+
+    // Points
+    const styles = {
+      healthy: ChaekWidget.COLORS.green,
+      dying: ChaekWidget.COLORS.coral,
+      empty: '#94a5a8',
+      doublet: ChaekWidget.COLORS.purple,
+    }
+    pts.forEach((p) => {
+      const kept = p.umi >= minUmi && p.mito <= maxMito
+      const x = xOf(p.umi)
+      const y = yOf(p.mito)
+      pen.beginPath()
+      pen.arc(x, y, p.kind === 'doublet' ? 4 : 3.2, 0, Math.PI * 2)
+      pen.globalAlpha = kept ? 0.88 : 0.25
+      pen.fillStyle = styles[p.kind]
+      pen.fill()
+      if (p.kind === 'doublet' && kept) {
+        pen.strokeStyle = ChaekWidget.COLORS.ink
+        pen.lineWidth = 0.8
+        pen.stroke()
+      }
+    })
+    pen.globalAlpha = 1
+
+    // Threshold lines
+    pen.save()
+    pen.strokeStyle = ChaekWidget.COLORS.primary
+    pen.lineWidth = 1.8
+    pen.setLineDash([5, 4])
+    pen.beginPath()
+    pen.moveTo(cutX, pad.t)
+    pen.lineTo(cutX, pad.t + ph)
+    pen.moveTo(pad.l, cutY)
+    pen.lineTo(pad.l + pw, cutY)
+    pen.stroke()
+    pen.restore()
+
+    // Threshold badges
+    pen.font = '600 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillStyle = ChaekWidget.COLORS.primary
+    pen.textAlign = 'left'
+    pen.textBaseline = 'bottom'
+    pen.fillText(L(`통과 영역`, `Retained`), Math.min(pad.l + pw - 58, cutX + 6), pad.t + ph - 5)
+
+    // Axes & ticks
+    pen.strokeStyle = ChaekWidget.COLORS.borderStrong
+    pen.lineWidth = 1
+    pen.strokeRect(pad.l, pad.t, pw, ph)
+
+    pen.fillStyle = ChaekWidget.COLORS.muted
+    pen.font = '500 10px ui-monospace, SFMono-Regular, monospace'
+    pen.textAlign = 'right'
+    pen.textBaseline = 'middle'
+    ;[0, 10, 20, 30, 40, 50, 60].forEach((m) => {
+      pen.fillText(`${m}%`, pad.l - 6, yOf(m))
+    })
+    pen.textAlign = 'center'
+    pen.textBaseline = 'top'
+    ;[
+      [100, '100'],
+      [500, '500'],
+      [1000, '1k'],
+      [5000, '5k'],
+      [10000, '10k'],
+      [50000, '50k'],
+    ].forEach(([u, lbl]) => {
+      if (ctx.narrow && u === 500) return
+      pen.fillText(lbl, xOf(u), pad.t + ph + 5)
+    })
+
+    // Axis titles
+    pen.fillStyle = ChaekWidget.COLORS.ink
+    pen.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    pen.fillText(L('총 UMI 수 (로그 스케일)', 'Total UMIs per barcode (log scale)'), pad.l + pw / 2, height - 13)
+
+    pen.save()
+    pen.translate(10, pad.t + ph / 2)
+    pen.rotate(-Math.PI / 2)
+    pen.font = `600 ${ctx.narrow ? 10 : 11}px -apple-system, BlinkMacSystemFont, sans-serif`
+    pen.textAlign = 'center'
+    pen.textBaseline = 'middle'
+    pen.fillText(ctx.narrow ? L('미토콘드리아 (%)', 'Mito reads (%)') : L('미토콘드리아 비율 (%)', 'Mitochondrial reads (%)'), 0, 0)
+    pen.restore()
+
+    canvas.setAttribute('aria-label', L(
+      `QC 산점도: 정상 세포 ${hPct.toFixed(0)}% 보존, 손상 및 빈 액적 ${rPct.toFixed(0)}% 제거.`,
+      `QC scatter plot retaining ${hPct.toFixed(0)}% of healthy cells and removing ${rPct.toFixed(0)}% of damaged or empty droplets.`
+    ))
+
+    // Legend
+    const legItems = [
+      { color: styles.healthy, label: L('정상 세포', 'Intact cells') },
+      { color: styles.dying, label: L('용해 또는 손상 세포', 'Lysed / dying cells') },
+      { color: styles.empty, label: L('빈 액적 (배경 RNA)', 'Empty droplets (ambient)') },
+      { color: styles.doublet, label: L(`이중체 (${dblPass}개 통과, 별도 탐지 필요)`, `Doublets (${dblPass} pass; need doublet caller)`) },
+    ]
+    legendEl.innerHTML = legItems.map((it) =>
+      `<span class="cw-legend-item"><span class="cw-swatch" style="background:${it.color};border-radius:50%"></span>${it.label}</span>`
+    ).join('')
+
+    // Insight message
+    noteEl.classList.toggle('is-coral', hPct < 75 || badLeaked > 15)
+    if (tissue === 'cardio' && maxMito <= 25) {
+      noteEl.textContent = L(
+        `일괄 20% 기준은 대사 활성이 높은 정상 심근세포의 ${(100 - hPct).toFixed(0)}%를 잘못 제거합니다. 조직 맞춤형 MAD 기준(≤ ${spec.madMito}%)을 적용하면 정상 세포를 보존하면서 용해 세포만 걸러냅니다 (Heumos et al. 2023).`,
+        `A fixed 20% cutoff erroneously discards ${(100 - hPct).toFixed(0)}% of metabolically active healthy cardiomyocytes. Switching to tissue-adaptive MAD filtering (≤ ${spec.madMito}%) preserves intact cells while removing lysed outliers (Heumos et al. 2023).`
+      )
+    } else if (tissue === 'brain' && maxMito >= 12) {
+      noteEl.textContent = L(
+        `동결 뇌 snRNA-seq은 세포질 미토콘드리아가 거의 없는 핵만 분리하므로 20% 기준이 너무 느슨해 손상 핵 ${badLeaked}개가 통과합니다. 5–10% 이하의 엄격한 핵 기준이 필요합니다 (Wamsley et al. 2024).`,
+        `Frozen brain snRNA-seq isolates nuclei stripped of cytoplasmic mitochondria, so a 20% ceiling lets ${badLeaked} cytoplasmic-debris droplets pass. Nuclear assays require tighter 5–10% cutoffs (Wamsley et al. 2024).`
+      )
+    } else {
+      noteEl.textContent = L(
+        `현재 기준(${minUmi.toLocaleString()} UMI, ≤ ${maxMito}% mito)은 정상 세포 ${hPct.toFixed(0)}%를 보존하고 손상 및 빈 액적 ${rPct.toFixed(0)}%를 걸러냅니다. 높은 UMI 영역의 이중체 ${dblPass}개는 단순 임계값이 아닌 Solo, DoubletFinder, scDblFinder 같은 이중체 탐지기로 제거해야 합니다.`,
+        `At ${minUmi.toLocaleString()} UMIs and ≤ ${maxMito}% mito, ${hPct.toFixed(0)}% of healthy cells remain while ${rPct.toFixed(0)}% of damaged/empty droplets are filtered. The ${dblPass} high-UMI doublets still require dedicated callers such as Solo, DoubletFinder, or scDblFinder.`
+      )
+    }
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  tissueBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      tissue = btn.dataset.tissue
+      tissueBtns.forEach((b) => {
+        const active = b.dataset.tissue === tissue
+        b.classList.toggle('is-active', active)
+        b.setAttribute('aria-pressed', String(active))
+      })
+      render(cw)
+    })
+  })
+
+  umiSlider.addEventListener('input', () => {
+    minUmi = Number(umiSlider.value)
+    render(cw)
+  })
+
+  mitoSlider.addEventListener('input', () => {
+    maxMito = Number(mitoSlider.value)
+    render(cw)
+  })
+
+  btnUniversal.addEventListener('click', () => {
+    minUmi = 500
+    maxMito = 20
+    umiSlider.value = '500'
+    mitoSlider.value = '20'
+    render(cw)
+  })
+
+  btnMad.addEventListener('click', () => {
+    const spec = TISSUES[tissue]
+    minUmi = spec.madUmi
+    maxMito = spec.madMito
+    umiSlider.value = String(minUmi)
+    mitoSlider.value = String(maxMito)
+    render(cw)
+  })
+})()
+</script>
+</body>
+</html>

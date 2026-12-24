@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNABERT Contiguous Span Masking vs Single-Token Leakage</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.kmer-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.kmer-btn {
+  appearance: none;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-family: var(--cw-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1.5px solid var(--cw-border-strong);
+  background: var(--cw-bg);
+  color: var(--cw-ink);
+  cursor: pointer;
+}
+.kmer-btn.is-masked {
+  background: var(--cw-ink);
+  border-color: var(--cw-ink);
+  color: var(--cw-mark);
+}
+.kmer-btn.is-leak {
+  background: var(--cw-coral-soft);
+  border-color: var(--cw-coral);
+  color: #962f1d;
+}
+.base-strip { display: flex; flex-wrap: wrap; gap: 3px; }
+.b-cell {
+  width: 28px;
+  height: 36px;
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--cw-mono);
+  font-size: 12px;
+  font-weight: 700;
+  border: 1.5px solid transparent;
+}
+.b-cell small { font-size: 8.5px; font-weight: 600; opacity: 0.85; line-height: 1; }
+.b-cell.is-hidden {
+  background: var(--cw-primary-soft);
+  border-color: var(--cw-primary);
+  color: var(--cw-primary);
+}
+.b-cell.is-exposed {
+  background: var(--cw-coral-soft);
+  border-color: var(--cw-coral);
+  color: #962f1d;
+}
+.b-cell.is-context {
+  background: var(--cw-bg);
+  border-color: var(--cw-border);
+  color: var(--cw-muted);
+}
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="DNABERT 연속 스팬 마스킹과 단일 토큰 정보 유출" data-en="DNABERT Contiguous Span Masking vs Single-Token Leakage">DNABERT Contiguous Span Masking vs Single-Token Leakage</h3>
+      <p class="cw-subtitle" data-ko="단일 6-mer 마스킹과 연속 6토큰 스팬 마스킹을 전환하거나 토큰을 클릭해 이웃 6-mer가 가려진 염기를 얼마나 노출하는지 확인하세요." data-en="Switch between masking one overlapping 6-mer and masking a contiguous 6-token span, or click any token to inspect base leakage from neighbors."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge">k = 6</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" role="group" aria-label="Masking mode">
+      <button type="button" class="cw-btn" id="mode-single" data-ko="단일 토큰 마스킹 (유출 발생)" data-en="Single-token mask (leakage!)">Single-token mask (leakage!)</button>
+      <button type="button" class="cw-btn is-active" id="mode-span" data-ko="연속 6토큰 스팬 마스킹 (DNABERT)" data-en="Contiguous 6-token span (DNABERT)">Contiguous 6-token span (DNABERT)</button>
+    </div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="cw-label" style="margin-bottom:6px" data-ko="1. 15 bp DNA 서열과 각 염기의 노출 상태" data-en="1. 15-bp DNA sequence and base visibility status">1. 15-bp DNA sequence and base visibility status</div>
+    <div class="base-strip" id="base-strip"></div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="cw-label" style="margin-bottom:6px" data-ko="2. 중첩 6-mer 토큰 10개 (클릭해 마스크 시작 위치 변경)" data-en="2. Ten overlapping 6-mer tokens (click to move mask position)">2. Ten overlapping 6-mer tokens (click to move mask position)</div>
+    <div class="kmer-row" id="kmer-row"></div>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="마스킹된 토큰 수" data-en="Masked tokens">Masked tokens</span>
+      <span class="cw-metric-value" id="m-masked">6 / 10</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="완전히 가려진 염기" data-en="Truly hidden bases">Truly hidden bases</span>
+      <span class="cw-metric-value is-teal" id="m-hidden">1 bp</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="이웃 토큰에 노출된 표적 염기" data-en="Target bases leaked by neighbors">Target bases leaked by neighbors</span>
+      <span class="cw-metric-value is-coral" id="m-leaked">0 / 1</span>
+    </div>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const SEQ = 'ACGTAACGGTACGTA' // 15 bp -> 10 overlapping 6-mers matching Ch 13 §13.2
+  const K = 6
+  const KMERS = Array.from({ length: SEQ.length - K + 1 }, (_, i) => SEQ.slice(i, i + K))
+
+  let mode = 'span' // 'single' | 'span'
+  let startIdx = 1  // matches ACGTAA [MASK]x6 GGTACG GTACGT TACGTA
+
+  const btnSingle = document.getElementById('mode-single')
+  const btnSpan = document.getElementById('mode-span')
+  const baseStrip = document.getElementById('base-strip')
+  const kmerRow = document.getElementById('kmer-row')
+  const mMasked = document.getElementById('m-masked')
+  const mHidden = document.getElementById('m-hidden')
+  const mLeaked = document.getElementById('m-leaked')
+  const insightEl = document.getElementById('insight')
+
+  function render(ctx) {
+    const L = ctx.L
+    btnSingle.classList.toggle('is-active', mode === 'single')
+    btnSpan.classList.toggle('is-active', mode === 'span')
+
+    const maxStart = mode === 'span' ? KMERS.length - K : KMERS.length - 1
+    if (startIdx > maxStart) startIdx = maxStart
+
+    const maskedSet = new Set()
+    const spanLen = mode === 'span' ? K : 1
+    for (let i = startIdx; i < startIdx + spanLen; i++) maskedSet.add(i)
+
+    // Determine which bases are covered by at least one UNMASKED token
+    const coveredByUnmasked = new Set()
+    const coveredByMasked = new Set()
+    KMERS.forEach((_, ti) => {
+      for (let b = ti; b < ti + K; b++) {
+        if (maskedSet.has(ti)) coveredByMasked.add(b)
+        else coveredByUnmasked.add(b)
+      }
+    })
+
+    const trulyHidden = [...coveredByMasked].filter((b) => !coveredByUnmasked.has(b))
+    const leakedBases = mode === 'single'
+      ? [...coveredByMasked].filter((b) => coveredByUnmasked.has(b))
+      : []
+
+    baseStrip.innerHTML = ''
+    SEQ.split('').forEach((ch, b) => {
+      const div = document.createElement('div')
+      const isHidden = trulyHidden.includes(b)
+      const isLeaked = mode === 'single' && coveredByMasked.has(b) && coveredByUnmasked.has(b)
+      div.className = `b-cell ${isHidden ? 'is-hidden' : isLeaked ? 'is-exposed' : 'is-context'}`
+      const tag = isHidden ? L('은닉', 'HID') : isLeaked ? L('유출', 'LEAK') : `${b + 1}`
+      div.innerHTML = `<span>${isHidden ? '?' : ch}</span><small>${tag}</small>`
+      baseStrip.append(div)
+    })
+
+    kmerRow.innerHTML = ''
+    KMERS.forEach((tok, ti) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      const isMasked = maskedSet.has(ti)
+      const isNeighborLeak = mode === 'single' && !isMasked && (ti === startIdx - 1 || ti === startIdx + 1)
+      btn.className = `kmer-btn${isMasked ? ' is-masked' : isNeighborLeak ? ' is-leak' : ''}`
+      btn.textContent = isMasked ? '[MASK]' : tok
+      btn.title = `${tok} (pos ${ti + 1}–${ti + K})`
+      btn.addEventListener('click', () => {
+        startIdx = Math.min(ti, mode === 'span' ? KMERS.length - K : KMERS.length - 1)
+        render(cw)
+      })
+      kmerRow.append(btn)
+    })
+
+    mMasked.textContent = `${maskedSet.size} / ${KMERS.length}`
+    mHidden.textContent = `${trulyHidden.length} bp`
+    mHidden.className = `cw-metric-value ${trulyHidden.length > 0 ? 'is-teal' : 'is-coral'}`
+    if (mode === 'single') {
+      mLeaked.textContent = `${leakedBases.length} / ${K}`
+      mLeaked.className = 'cw-metric-value is-coral'
+    } else {
+      mLeaked.textContent = '0'
+      mLeaked.className = 'cw-metric-value is-teal'
+    }
+
+    if (mode === 'single') {
+      const tok = KMERS[startIdx]
+      const left = startIdx > 0 ? KMERS[startIdx - 1] : null
+      const right = startIdx + 1 < KMERS.length ? KMERS[startIdx + 1] : null
+      insightEl.className = 'cw-note is-coral'
+      insightEl.textContent = L(
+        `단일 토큰 ${tok}만 가리면 인접 토큰(${[left, right].filter(Boolean).join(', ')})이 겹치는 염기 ${leakedBases.length}/${K}개를 그대로 드러냅니다. 모델은 생물학적 문맥을 배우지 않고 이웃 문자열 복사만으로 답을 맞히게 됩니다.`,
+        `Masking only ${tok} leaves ${leakedBases.length}/${K} of its bases trivially exposed by immediate neighbors (${[left, right].filter(Boolean).join(', ')}). The encoder can reconstruct the token by copying overlaps instead of learning biological grammar.`
+      )
+    } else {
+      const hidPos = trulyHidden[0]
+      insightEl.className = 'cw-note'
+      insightEl.textContent = L(
+        `연속 6개 토큰(토큰 ${startIdx + 1}–${startIdx + K})을 한꺼번에 가리면 중심 염기 위치 ${hidPos + 1}(원래 ${SEQ[hidPos]})를 포함하는 모든 6-mer가 숨겨집니다. DNABERT는 이 연속 스팬 마스킹(초기 15%, 후반 20%)으로 중첩 정보 유출을 차단합니다(Ji et al. 2021).`,
+        `Masking ${K} consecutive overlapping 6-mers (tokens ${startIdx + 1}–${startIdx + K}) hides every token containing central base ${hidPos + 1} (true base ${SEQ[hidPos]}). DNABERT applies this contiguous k-length span masking (15% then 20%) to prevent overlap leakage (Ji et al. 2021).`
+      )
+    }
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  btnSingle.addEventListener('click', () => { mode = 'single'; render(cw) })
+  btnSpan.addEventListener('click', () => { mode = 'span'; render(cw) })
+})()
+</script>
+</body>
+</html>

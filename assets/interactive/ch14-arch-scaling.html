@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNA Sequence Architecture Operators and Compute Scaling</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="CNN, Transformer, SSM 및 HyenaDNA 정보 흐름과 연산 스케일링" data-en="DNA Architecture Information Flow and Asymptotic Compute Scaling">DNA Architecture Information Flow and Asymptotic Compute Scaling</h3>
+      <p class="cw-subtitle" data-ko="아키텍처 계열을 전환해 GATAAG와 TATAA 모티프 위에서 정보가 이동하는 방식과 1 kb 대비 1 Mb 정규화 연산량 곡선을 비교하세요." data-en="Toggle architectural families to inspect how each operator processes GATAAG and TATAA motifs alongside normalized log-log compute scaling from 1 kb to 1 Mb."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge">1 kb = 1.0×</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" role="group" aria-label="Architecture family">
+      <button type="button" class="cw-btn" data-arch="cnn">Dilated CNN — O(L)</button>
+      <button type="button" class="cw-btn" data-arch="transformer">Transformer — O(L²)</button>
+      <button type="button" class="cw-btn is-active" data-arch="ssm" data-ko="Mamba O(L) / HyenaDNA O(L log L) / Evo 2" data-en="Mamba O(L) / HyenaDNA O(L log L) / Evo 2">Mamba O(L) / HyenaDNA O(L log L) / Evo 2</button>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="flow-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="scale-canvas" role="img"></canvas>
+    <div class="cw-legend" style="margin-top:6px">
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-coral)"></span>Transformer O(L²)</span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-purple)"></span>HyenaDNA O(L log L)</span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-primary)"></span>Mamba SSM O(L)</span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-blue)"></span>Dilated CNN O(L)</span>
+    </div>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="1 Mb 연산 배율 (1 kb=1×)" data-en="1 Mb compute (1 kb=1×)">1 Mb compute (1 kb=1×)</span>
+      <span class="cw-metric-value is-teal" id="m-1mb">1,000× / 2,000×</span>
+      <span class="cw-metric-sub" id="m-1mb-sub">SSM O(L) vs Hyena FFT</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="검증된 최대 컨텍스트" data-en="Verified max context">Verified max context</span>
+      <span class="cw-metric-value" id="m-ctx">131 kb – 1 Mb</span>
+      <span class="cw-metric-sub" id="m-ctx-sub">Caduceus vs Hyena / Evo 2</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="정보 라우팅" data-en="Information routing">Information routing</span>
+      <span class="cw-metric-value is-blue" id="m-route">Selective / FFT</span>
+    </div>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const B = ChaekWidget.BASES
+  const C = ChaekWidget.COLORS
+  const SEQ = 'CCGATAAGCGCGTATAA' // GATAAG at 2..7, TATAA at 12..16
+
+  let arch = 'ssm'
+  const btns = [...document.querySelectorAll('[data-arch]')]
+  const flowCanvas = document.getElementById('flow-canvas')
+  const scaleCanvas = document.getElementById('scale-canvas')
+  const m1mb = document.getElementById('m-1mb')
+  const m1mbSub = document.getElementById('m-1mb-sub')
+  const mCtx = document.getElementById('m-ctx')
+  const mCtxSub = document.getElementById('m-ctx-sub')
+  const mRoute = document.getElementById('m-route')
+  const insightEl = document.getElementById('insight')
+
+  const META = {
+    cnn: {
+      c1mb: '1,000×',
+      c1mbSubEn: 'Linear O(L)',
+      c1mbSubKo: '선형 O(L)',
+      ctx: '~32–40 kb',
+      ctxSubEn: 'Dilated Basenji2 ERF',
+      ctxSubKo: '팽창 Basenji2 유효 수용 영역',
+      routeEn: 'Local / dilated',
+      routeKo: '국소 및 팽창 필터',
+      ko: '팽창 합성곱 CNN(Basenji2 등)은 O(L) 연산으로 ~32–40 kb 유효 수용 영역까지 확장하지만, 1 Mb 단일 염기 원거리 상호작용을 직접 연결하기는 어렵습니다.',
+      en: 'Dilated genomic CNNs (such as Basenji2) scale linearly in O(L) and reach ~32–40 kb effective receptive fields, yet cannot directly link 1-Mb regulatory pairs at single-base resolution.',
+    },
+    transformer: {
+      c1mb: '10⁶×',
+      c1mbSubEn: 'Quadratic O(L²)',
+      c1mbSubKo: '이차 O(L²)',
+      ctx: '512 bp – 36 kb',
+      ctxSubEn: 'Dense encoders',
+      ctxSubKo: '밀집 인코더 기준',
+      routeEn: 'All-pairs dense',
+      routeKo: '전역 모든 쌍 비교',
+      ko: '밀집 어텐션 Transformer는 모든 염기 쌍을 직접 연결하지만 연산량이 L²으로 증가해 1 kb 대비 1 Mb에서 10⁶배로 폭증합니다.',
+      en: 'Dense Transformer self-attention links every pair of bases directly, but compute scales as L² — jumping 10⁶-fold from 1 kb to 1 Mb.',
+    },
+    ssm: {
+      c1mb: '1,000× / 2,000×',
+      c1mbSubEn: 'SSM O(L) vs Hyena FFT',
+      c1mbSubKo: 'SSM O(L) vs Hyena FFT',
+      ctx: '131 kb – 1 Mb',
+      ctxSubEn: 'Caduceus vs Hyena / Evo 2',
+      ctxSubKo: 'Caduceus vs Hyena / Evo 2',
+      routeEn: 'Selective / FFT',
+      routeKo: '선택적 상태 / FFT',
+      ko: 'Mamba는 고정 A와 입력 의존 B(t), C(t), Δ(t)로 O(L) 선형 스캔(1 Mb 기준 1,000×)을 수행하고, HyenaDNA는 인과형 FFT 장합성곱 O(L log₂ L)(1 Mb 기준 2,000×)을 사용하며, Evo 2는 StripedHyena 2 하이브리드로 1 Mb를 처리합니다.',
+      en: 'Mamba pairs fixed A with input-dependent B(t), C(t), Δ(t) for O(L) scanning (1,000× at 1 Mb), causal HyenaDNA uses O(L log₂ L) FFT long convolutions (2,000× at 1 Mb), and Evo 2 interleaves multi-scale Hyena operators with rotary attention up to 1 Mb.',
+    },
+  }
+
+  function drawFlow(ctx) {
+    const L = ctx.L
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(flowCanvas, 0, ctx.narrow ? 158 : 152)
+    pen.clearRect(0, 0, width, height)
+    pen.fillStyle = '#fafcfc'
+    pen.fillRect(0, 0, width, height)
+
+    const n = SEQ.length
+    const gap = ctx.narrow ? 2 : 3
+    const boxW = Math.min(28, Math.floor((width - 28 - (n - 1) * gap) / n))
+    const boxH = 22
+    const totalW = n * boxW + (n - 1) * gap
+    const x0 = Math.round((width - totalW) / 2)
+    const seqY = 26
+
+    // Motif labels above sequence
+    pen.font = '700 9.5px ui-monospace, Menlo, monospace'
+    pen.fillStyle = C.primary
+    pen.textAlign = 'center'
+    pen.fillText('GATAAG', x0 + 4.5 * (boxW + gap) + boxW / 2, 14)
+    pen.fillText('TATAA', x0 + 14 * (boxW + gap) + boxW / 2, 14)
+
+    SEQ.split('').forEach((ch, i) => {
+      const x = x0 + i * (boxW + gap)
+      pen.fillStyle = B[ch]
+      pen.beginPath()
+      pen.roundRect(x, seqY, boxW, boxH, 3)
+      pen.fill()
+      pen.fillStyle = '#ffffff'
+      pen.font = `700 ${Math.min(12, boxW - 2)}px ui-monospace, Menlo, monospace`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      pen.fillText(ch, x + boxW / 2, seqY + boxH / 2 + 0.5)
+    })
+
+    if (arch === 'cnn') {
+      const fx = x0 + 2 * (boxW + gap) - 2
+      const fw = 6 * boxW + 5 * gap + 4
+      pen.fillStyle = 'rgba(92, 126, 178, 0.16)'
+      pen.fillRect(fx, seqY - 3, fw, boxH + 6)
+      pen.strokeStyle = C.blue
+      pen.lineWidth = 2.2
+      pen.strokeRect(fx, seqY - 3, fw, boxH + 6)
+
+      // Dim outside filter
+      pen.fillStyle = 'rgba(250, 252, 252, 0.55)'
+      pen.fillRect(x0, seqY - 2, fx - x0, boxH + 4)
+      pen.fillRect(fx + fw, seqY - 2, x0 + totalW - (fx + fw), boxH + 4)
+
+      pen.fillStyle = C.blue
+      pen.font = `700 ${ctx.narrow ? 10 : 11}px -apple-system, BlinkMacSystemFont, sans-serif`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'top'
+      pen.fillText(L('슬라이딩 필터 (폭 6, GATAAG 스캔) →', 'Sliding filter (width 6, GATAAG) →'), width / 2, seqY + boxH + 16)
+      pen.fillStyle = C.muted
+      pen.font = `500 ${ctx.narrow ? 9.5 : 10.5}px -apple-system, BlinkMacSystemFont, sans-serif`
+      pen.fillText(
+        ctx.narrow
+          ? L('팽창 합성곱으로 수십 kb 수용 영역 확보', 'Dilated layers reach tens of kb')
+          : L('팽창 합성곱으로 층을 쌓아 수십 kb 수용 영역 확보', 'Stacked dilated layers expand reach to tens of kb'),
+        width / 2,
+        seqY + boxH + 38
+      )
+    } else if (arch === 'transformer') {
+      const focal = 13
+      const fx = x0 + focal * (boxW + gap) + boxW / 2
+      const ly = seqY + boxH + 4
+      for (let i = 0; i < n; i++) {
+        if (i === focal) continue
+        const ix = x0 + i * (boxW + gap) + boxW / 2
+        const isMotif = (i >= 2 && i <= 7) || (i >= 12 && i <= 16)
+        pen.strokeStyle = isMotif ? 'rgba(214, 106, 84, 0.72)' : 'rgba(90, 111, 114, 0.22)'
+        pen.lineWidth = isMotif ? 1.8 : 0.9
+        pen.beginPath()
+        pen.moveTo(fx, ly)
+        pen.quadraticCurveTo((fx + ix) / 2, ly + 18 + Math.abs(i - focal) * 2.8, ix, ly)
+        pen.stroke()
+      }
+      pen.strokeStyle = C.coral
+      pen.lineWidth = 2.2
+      pen.strokeRect(x0 + focal * (boxW + gap) - 2, seqY - 2, boxW + 4, boxH + 4)
+      pen.fillStyle = C.coral
+      pen.font = '700 11px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.textAlign = 'center'
+      pen.textBaseline = 'bottom'
+      pen.fillText(L('모든 위치 쌍 직접 연결 (L² 어텐션 행렬)', 'All-pairs attention arcs (O(L²) pairwise matrix)'), width / 2, height - 8)
+    } else {
+      const sy = seqY + boxH + 22
+      const sh = 18
+      for (let i = 0; i < n; i++) {
+        const x = x0 + i * (boxW + gap)
+        const isMotif = (i >= 2 && i <= 7) || (i >= 12 && i <= 16)
+        pen.fillStyle = isMotif ? 'rgba(45, 106, 106, 0.78)' : 'rgba(45, 106, 106, 0.14)'
+        pen.beginPath()
+        pen.roundRect(x, sy, boxW, sh, 3)
+        pen.fill()
+      }
+      pen.strokeStyle = C.primary
+      pen.lineWidth = 1.6
+      pen.beginPath()
+      pen.moveTo(x0, sy + sh / 2)
+      pen.lineTo(x0 + totalW + 6, sy + sh / 2)
+      pen.stroke()
+      pen.fillStyle = C.primary
+      pen.font = `700 ${ctx.narrow ? 10 : 10.5}px -apple-system, BlinkMacSystemFont, sans-serif`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'top'
+      if (ctx.narrow) {
+        pen.fillText(
+          L('선택적 상태 스캔: 고정 A + 입력 B(t), C(t), Δ(t)', 'Selective scan: fixed A + input B(t), C(t), Δ(t)'),
+          width / 2,
+          sy + sh + 12
+        )
+        pen.fillStyle = C.muted
+        pen.font = '600 9.5px -apple-system, BlinkMacSystemFont, sans-serif'
+        pen.fillText(
+          L('핵심 GATAAG와 TATAA 모티프 유지', 'Retains GATAAG & TATAA motifs'),
+          width / 2,
+          sy + sh + 28
+        )
+      } else {
+        pen.fillText(
+          L('선택적 상태 스캔: 고정 A + 입력 의존 B(t), C(t), Δ(t) → 모티프 보존', 'Selective scan: fixed A + input-dependent B(t), C(t), Δ(t) retains motifs'),
+          width / 2,
+          sy + sh + 12
+        )
+      }
+    }
+  }
+
+  function drawScale(ctx) {
+    const L = ctx.L
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(scaleCanvas, 0, ctx.narrow ? 195 : 210)
+    pen.clearRect(0, 0, width, height)
+
+    const lens = [1000, 5000, 10000, 50000, 100000, 500000, 1000000]
+    const n0 = 1000
+    const n0Log = n0 * Math.log2(n0)
+    const curves = [
+      { key: 'transformer', col: C.coral,  vals: lens.map((n) => (n / n0) ** 2), endLbl: '10⁶×' },
+      { key: 'ssm',         col: C.purple, vals: lens.map((n) => (n * Math.log2(n)) / n0Log), endLbl: '2,000×' },
+      { key: 'ssm',         col: C.primary,vals: lens.map((n) => n / n0), endLbl: '1,000×' },
+      { key: 'cnn',         col: C.blue,   vals: lens.map((n) => (n / n0) * 0.86), endLbl: '' },
+    ]
+
+    const padL = 48
+    const padR = 54
+    const padT = 16
+    const padB = 34
+    const plotW = width - padL - padR
+    const plotH = height - padT - padB
+
+    const toX = (n) => padL + ((Math.log10(n) - 3) / 3) * plotW
+    const toY = (v) => padT + ((6 - Math.log10(Math.max(0.5, v))) / 6) * plotH
+
+    // Grid
+    pen.font = '500 9.5px ui-monospace, Menlo, monospace'
+    pen.fillStyle = C.muted
+    for (let e = 0; e <= 6; e += 2) {
+      const y = toY(10 ** e)
+      pen.strokeStyle = '#e5eded'
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(padL, y)
+      pen.lineTo(width - padR, y)
+      pen.stroke()
+      pen.textAlign = 'right'
+      pen.textBaseline = 'middle'
+      const sup = e === 0 ? '1×' : `10${'⁰¹²³⁴⁵⁶'[e]}×`
+      pen.fillText(sup, padL - 6, y)
+    }
+    const xTicks = [
+      [1000, '1 kb'],
+      [10000, '10 kb'],
+      [100000, '100 kb'],
+      [1000000, '1 Mb'],
+    ]
+    for (const [val, txt] of xTicks) {
+      const x = toX(val)
+      pen.strokeStyle = '#edf3f3'
+      pen.beginPath()
+      pen.moveTo(x, padT)
+      pen.lineTo(x, height - padB)
+      pen.stroke()
+      pen.textAlign = 'center'
+      pen.textBaseline = 'top'
+      pen.fillText(txt, x, height - padB + 6)
+    }
+
+    curves.forEach((cv) => {
+      const active = cv.key === arch
+      pen.save()
+      pen.strokeStyle = cv.col
+      pen.lineWidth = active ? 2.8 : 1.4
+      pen.globalAlpha = active ? 1 : 0.42
+      if (!active) pen.setLineDash([4, 3])
+      pen.beginPath()
+      lens.forEach((n, i) => {
+        const x = toX(n)
+        const y = toY(cv.vals[i])
+        if (i === 0) pen.moveTo(x, y)
+        else pen.lineTo(x, y)
+      })
+      pen.stroke()
+      pen.setLineDash([])
+      lens.forEach((n, i) => {
+        pen.fillStyle = cv.col
+        pen.beginPath()
+        pen.arc(toX(n), toY(cv.vals[i]), active ? 3.5 : 2.3, 0, Math.PI * 2)
+        pen.fill()
+      })
+      if (cv.endLbl) {
+        pen.fillStyle = cv.col
+        pen.font = `${active ? 700 : 600} 10px ui-monospace, Menlo, monospace`
+        pen.textAlign = 'left'
+        pen.textBaseline = 'middle'
+        pen.fillText(cv.endLbl, toX(1000000) + 6, toY(cv.vals[cv.vals.length - 1]))
+      }
+      pen.restore()
+    })
+
+    pen.fillStyle = C.muted
+    pen.font = '600 10px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    pen.textBaseline = 'bottom'
+    pen.fillText(L('서열 길이 (로그 축)', 'Sequence length (log scale)'), padL + plotW / 2, height - 2)
+  }
+
+  function render(ctx) {
+    const m = META[arch]
+    btns.forEach((b) => b.classList.toggle('is-active', b.dataset.arch === arch))
+    drawFlow(ctx)
+    drawScale(ctx)
+
+    m1mb.textContent = m.c1mb
+    m1mbSub.textContent = ctx.lang === 'ko' ? m.c1mbSubKo : m.c1mbSubEn
+    m1mb.className = `cw-metric-value ${arch === 'transformer' ? 'is-coral' : 'is-teal'}`
+    mCtx.textContent = m.ctx
+    mCtxSub.textContent = ctx.lang === 'ko' ? m.ctxSubKo : m.ctxSubEn
+    mRoute.textContent = ctx.lang === 'ko' ? m.routeKo : m.routeEn
+    insightEl.textContent = ctx.lang === 'ko' ? m.ko : m.en
+
+    flowCanvas.setAttribute('aria-label', ctx.L(`${arch} 아키텍처 정보 흐름 모식도.`, `Information flow diagram for ${arch} architecture.`))
+    scaleCanvas.setAttribute('aria-label', ctx.L('1 kb부터 1 Mb까지 아키텍처별 정규화 연산량 로그-로그 그래프.', 'Log-log plot of normalized compute scaling from 1 kb to 1 Mb across CNN, Mamba SSM, HyenaDNA, and Transformer.'))
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  btns.forEach((b) => {
+    b.addEventListener('click', () => {
+      arch = b.dataset.arch
+      render(cw)
+    })
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpliceAI-10k 4-Stage Dilated Residual Architecture</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .sa-pipeline {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sa-step {
+    appearance: none;
+    border: 1.5px solid var(--cw-border-strong);
+    border-radius: var(--cw-radius-sm);
+    background: var(--cw-bg);
+    color: var(--cw-ink);
+    padding: 7px 6px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+    min-width: 0;
+  }
+  .sa-step:hover {
+    border-color: var(--cw-primary);
+  }
+  .sa-step.is-reached {
+    background: var(--cw-panel);
+    border-color: var(--cw-primary);
+  }
+  .sa-step.is-active {
+    background: var(--cw-primary);
+    border-color: var(--cw-primary);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(45, 106, 106, 0.22);
+  }
+  .sa-step-tag {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    opacity: 0.85;
+  }
+  .sa-step-name {
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .sa-step-meta {
+    font-family: var(--cw-mono);
+    font-size: 10.5px;
+    opacity: 0.88;
+    line-height: 1.25;
+  }
+  .sa-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sa-toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cw-ink);
+    cursor: pointer;
+    user-select: none;
+  }
+  .sa-toggle-label input {
+    accent-color: var(--cw-primary);
+    width: 15px;
+    height: 15px;
+    cursor: pointer;
+  }
+  .sa-formula {
+    font-family: var(--cw-mono);
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: var(--cw-radius-sm);
+    background: var(--cw-panel);
+    border: 1px solid var(--cw-border);
+    color: var(--cw-ink);
+    overflow-x: auto;
+  }
+  .sa-prob-row {
+    display: grid;
+    grid-template-columns: 112px 1fr 48px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .sa-prob-label {
+    font-weight: 600;
+    color: var(--cw-ink);
+  }
+  .sa-bar-track {
+    height: 14px;
+    border-radius: 4px;
+    background: var(--cw-surface);
+    overflow: hidden;
+    position: relative;
+  }
+  .sa-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.2s ease;
+  }
+  .sa-prob-num {
+    font-family: var(--cw-mono);
+    font-weight: 700;
+    font-size: 12px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .sa-softmax-box {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .sa-delta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .sa-delta-cell {
+    background: var(--cw-bg);
+    border: 1px solid var(--cw-border);
+    border-radius: 5px;
+    padding: 5px 6px;
+    text-align: center;
+  }
+  .sa-delta-k {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--cw-muted);
+  }
+  .sa-delta-v {
+    font-family: var(--cw-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--cw-ink);
+  }
+  .sa-delta-cell.is-hi {
+    border-color: var(--cw-coral);
+    background: var(--cw-coral-soft);
+  }
+  .sa-delta-cell.is-hi .sa-delta-v {
+    color: var(--cw-coral);
+  }
+  @media (max-width: 560px) {
+    .sa-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sa-prob-row { grid-template-columns: 92px 1fr 44px; }
+    .sa-delta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  html.cw-narrow .sa-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.cw-narrow .sa-prob-row { grid-template-columns: 92px 1fr 44px; }
+  html.cw-narrow .sa-delta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title"
+          data-ko="SpliceAI-10k 4단계 팽창 잔차 합성곱 아키텍처"
+          data-en="SpliceAI-10k 4-Stage Dilated Residual Architecture">SpliceAI-10k 4-Stage Dilated Residual Architecture</h3>
+      <p class="cw-subtitle"
+         data-ko="단계를 클릭해 수용 영역이 80 nt에서 10,000 nt로 넓어지는 과정과 변이에 따른 3-클래스 소프트맥스 출력을 탐색하세요."
+         data-en="Step through Input to Softmax to watch the receptive field grow from 80 to 10,000 nt and compare reference versus cryptic variant probabilities."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="32층 팽창 CNN (어텐션 없음)" data-en="32-layer dilated CNN (no attention)">32-layer dilated CNN (no attention)</span>
+    </div>
+  </div>
+
+  <!-- Stepper buttons + Skip toggle -->
+  <div class="sa-toolbar">
+    <div class="cw-btn-group">
+      <button type="button" class="cw-btn" id="btn-prev" data-ko="← 이전 단계" data-en="← Prev">← Prev</button>
+      <button type="button" class="cw-btn cw-btn-primary" id="btn-next" data-ko="다음 단계 →" data-en="Next →">Next →</button>
+    </div>
+    <label class="sa-toggle-label">
+      <input type="checkbox" id="chk-skip" checked>
+      <span data-ko="1×1 스킵 연결 표시 (4블록마다 합산)" data-en="Show 1×1 skip connections (every 4th block)">Show 1×1 skip connections (every 4th block)</span>
+    </label>
+  </div>
+
+  <!-- 6 clickable architecture stages -->
+  <div class="sa-pipeline" id="pipeline-steps" role="tablist"></div>
+
+  <!-- Architecture + Receptive Field Canvas -->
+  <div class="cw-stage">
+    <canvas id="arch-canvas" role="img"></canvas>
+  </div>
+
+  <!-- Exact Receptive Field Formula -->
+  <div class="sa-formula" id="rf-formula"></div>
+
+  <!-- Allele & Position Interactive Controls -->
+  <div class="cw-controls">
+    <div class="cw-control">
+      <span class="cw-label" data-ko="대립유전자 상태" data-en="Allele State">Allele State</span>
+      <div class="cw-btn-group" id="allele-group">
+        <button type="button" class="cw-chip" data-allele="ref" data-ko="참조 pre-mRNA (GC)" data-en="Reference pre-mRNA (GC)">Reference pre-mRNA (GC)</button>
+        <button type="button" class="cw-chip is-active" data-allele="alt" data-ko="깊은 인트론 변이 (C>T, 새 GT)" data-en="Cryptic Variant (C>T, new GT)">Cryptic Variant (C>T, new GT)</button>
+      </div>
+    </div>
+    <div class="cw-control">
+      <label class="cw-label" for="pos-select" data-ko="소프트맥스 평가 위치" data-en="Scored Nucleotide Position">Scored Nucleotide Position</label>
+      <select class="cw-select" id="pos-select">
+        <option value="cryptic_donor"></option>
+        <option value="cryptic_acc"></option>
+        <option value="canon_donor"></option>
+        <option value="canon_acc"></option>
+      </select>
+    </div>
+  </div>
+
+  <!-- 3-Class Softmax Output + Delta Scores -->
+  <div class="cw-grid cw-grid-2">
+    <div class="cw-panel sa-softmax-box">
+      <div class="cw-control-head">
+        <span class="cw-label" data-ko="3-클래스 소프트맥스 출력" data-en="3-Class Softmax Output">3-Class Softmax Output</span>
+        <span class="cw-value" id="softmax-sum">ΣP = 1.00</span>
+      </div>
+      <div class="sa-prob-row">
+        <span class="sa-prob-label" data-ko="P(수용 자리)" data-en="P(acceptor)">P(acceptor)</span>
+        <div class="sa-bar-track"><div class="sa-bar-fill" id="bar-acc" style="background:var(--cw-blue)"></div></div>
+        <span class="sa-prob-num is-blue" id="num-acc">0.00</span>
+      </div>
+      <div class="sa-prob-row">
+        <span class="sa-prob-label" data-ko="P(공여 자리)" data-en="P(donor)">P(donor)</span>
+        <div class="sa-bar-track"><div class="sa-bar-fill" id="bar-don" style="background:var(--cw-green)"></div></div>
+        <span class="sa-prob-num is-green" id="num-don">0.00</span>
+      </div>
+      <div class="sa-prob-row">
+        <span class="sa-prob-label" data-ko="P(둘 다 아님)" data-en="P(neither)">P(neither)</span>
+        <div class="sa-bar-track"><div class="sa-bar-fill" id="bar-nei" style="background:var(--cw-muted)"></div></div>
+        <span class="sa-prob-num" id="num-nei">0.00</span>
+      </div>
+    </div>
+
+    <div class="cw-panel sa-softmax-box">
+      <div class="cw-control-head">
+        <span class="cw-label" data-ko="델타 점수 (변이 − 참조, 유전자좌 전체)" data-en="Delta Scores (Alt − Ref, across locus)">Delta Scores (Alt − Ref, across locus)</span>
+        <span class="cw-value is-coral" id="ds-max">DS = 0.89</span>
+      </div>
+      <div class="sa-delta-grid" id="delta-grid"></div>
+      <div class="cw-footer" id="delta-band"></div>
+    </div>
+  </div>
+
+  <div class="cw-note" id="stage-note"></div>
+  <div class="cw-footer"
+       data-ko="아키텍처 매개변수: Jaganathan et al. (2019, Cell) SpliceAI-10k (16 잔차 블록 = 32 팽창 합성곱 층, 블록당 32 필터, 5개 모델 앙상블). 위치별 확률은 유사엑손 활성화를 설명하기 위한 모의 예시값입니다."
+       data-en="Architecture specs: Jaganathan et al. (2019, Cell) SpliceAI-10k (16 residual blocks = 32 dilated conv layers, 32 channels/block, 5-model ensemble). Per-site probabilities are illustrative values demonstrating deep-intronic pseudoexon activation."></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const STAGES = [
+    {
+      id: 'input',
+      tagKo: '입력', tagEn: 'Input',
+      nameKo: 'pre-mRNA 서열', nameEn: 'Pre-mRNA Input',
+      metaKo: '±5,000 nt 문맥', metaEn: '±5,000 nt flank',
+      blocks: 0, W: 0, AR: 0, add: 0, cum: 0,
+      noteKo: '입력 단계: 평가할 뉴클레오타이드 양옆으로 5,000 nt씩 총 10,000 nt의 원-핫 인코딩 pre-mRNA 서열을 받아 초기 1×1 합성곱(32채널)으로 투영합니다. 첫 번째 스킵 경로가 여기서 시작됩니다.',
+      noteEn: 'Input stage: One-hot encoded pre-mRNA with ±5,000 nt flanking context enters a 1×1 stem projection (32 channels), initiating the first skip stream.',
+    },
+    {
+      id: 's1',
+      tagKo: '단계 1', tagEn: 'Stage 1',
+      nameKo: '4 잔차 블록', nameEn: '4 ResBlocks',
+      metaKo: 'W=11, AR=1 (+80)', metaEn: 'W=11, AR=1 (+80)',
+      blocks: 4, W: 11, AR: 1, add: 80, cum: 80,
+      noteKo: '단계 1 (W=11, AR=1): 연속된 8개 팽창 합성곱 층이 80 nt(±40 nt) 범위를 읽어 표준 5′ GT 공여 서열, 3′ AG 수용 서열, 폴리피리미딘 구간 같은 국소 모티프를 포착합니다.',
+      noteEn: 'Stage 1 (W=11, AR=1): Four residual blocks (8 conv layers) span 80 nt (±40 nt), resolving local 5′ GT donor, 3′ AG acceptor, and polypyrimidine-tract motifs.',
+    },
+    {
+      id: 's2',
+      tagKo: '단계 2', tagEn: 'Stage 2',
+      nameKo: '4 잔차 블록', nameEn: '4 ResBlocks',
+      metaKo: 'W=11, AR=4 (+320)', metaEn: 'W=11, AR=4 (+320)',
+      blocks: 4, W: 11, AR: 4, add: 320, cum: 400,
+      noteKo: '단계 2 (W=11, AR=4): 팽창률 4가 320 nt를 더해 누적 400 nt(±200 nt)에 도달합니다. 분기점(branchpoint A), 엑손 스플라이싱 인핸서(ESE), 인접한 잠재 AG/GT 쌍을 함께 봅니다.',
+      noteEn: 'Stage 2 (W=11, AR=4): Dilation AR=4 adds 320 nt (cumulative 400 nt, ±200 nt), capturing branchpoint A, exonic splicing enhancers (ESEs), and nearby latent AG/GT pairs.',
+    },
+    {
+      id: 's3',
+      tagKo: '단계 3', tagEn: 'Stage 3',
+      nameKo: '4 잔차 블록', nameEn: '4 ResBlocks',
+      metaKo: 'W=21, AR=10 (+1.6k)', metaEn: 'W=21, AR=10 (+1.6k)',
+      blocks: 4, W: 21, AR: 10, add: 1600, cum: 2000,
+      noteKo: '단계 3 (W=21, AR=10): 커널 21과 팽창률 10이 1,600 nt를 더해 누적 2,000 nt(±1,000 nt)로 넓어집니다. 전체 엑손 정의와 인트론 스플라이싱 사일런서(ISS) 및 500 nt 밖의 깊은 인트론 변이 문맥을 통합합니다.',
+      noteEn: 'Stage 3 (W=21, AR=10): Kernel W=21 with AR=10 adds 1,600 nt (cumulative 2,000 nt, ±1,000 nt), integrating exon definition, intronic silencers (ISSs), and deep-intronic cryptic splice pairs.',
+    },
+    {
+      id: 's4',
+      tagKo: '단계 4', tagEn: 'Stage 4',
+      nameKo: '4 잔차 블록', nameEn: '4 ResBlocks',
+      metaKo: 'W=41, AR=25 (+8k)', metaEn: 'W=41, AR=25 (+8k)',
+      blocks: 4, W: 41, AR: 25, add: 8000, cum: 10000,
+      noteKo: '단계 4 (W=41, AR=25): 마지막 4개 잔차 블록이 8,000 nt를 더해 정확히 10,000 nt(±5,000 nt) 수용 영역을 완성합니다. 양옆 표준 엑손 경계와 경쟁 스플라이스 자리를 동시에 비교합니다.',
+      noteEn: 'Stage 4 (W=41, AR=25): The final four residual blocks add 8,000 nt for an exact 10,000-nt span (±5,000 nt), weighing competing canonical exon junctions across long introns.',
+    },
+    {
+      id: 'out',
+      tagKo: '출력', tagEn: 'Output',
+      nameKo: '3-클래스 소프트맥스', nameEn: '3-Class Softmax',
+      metaKo: 'Acceptor/Donor/Neither', metaEn: 'Acc / Don / Neither',
+      blocks: 0, W: 0, AR: 0, add: 0, cum: 10000,
+      noteKo: '출력 단계: 4블록마다 모은 1×1 스킵 합산 벡터를 최종 1×1 합성곱과 3-클래스 소프트맥스에 통과시켜 모든 염기 위치에서 P(acceptor), P(donor), P(neither)를 산출합니다.',
+      noteEn: 'Output stage: Summed 1×1 skip features from every 4th residual block pass through a final 1×1 convolution and 3-class softmax, predicting P(acceptor), P(donor), and P(neither) at every base.',
+    },
+  ]
+
+  // Illustrative biologically coherent probabilities (each row strictly sums to 1.00)
+  // For stage < 4, reduced context lowers confidence on deep-intronic cryptic pair
+  const SITES = {
+    cryptic_donor: {
+      labelKo: '깊은 인트론 변이 자리 (+784 nt, GC→GT)',
+      labelEn: 'Deep-intronic variant (+784 nt, GC→GT)',
+      coordNt: 0, // centered at 0 in ±5,000 nt window
+      ref: { acc: 0.01, don: 0.02, nei: 0.97 },
+      altByStage: [
+        { acc: 0.01, don: 0.02, nei: 0.97 }, // input
+        { acc: 0.01, don: 0.24, nei: 0.75 }, // s1: sees GT only
+        { acc: 0.01, don: 0.56, nei: 0.43 }, // s2: sees paired AG 47 nt upstream
+        { acc: 0.01, don: 0.79, nei: 0.20 }, // s3: sees exon-definition context
+        { acc: 0.01, don: 0.91, nei: 0.08 }, // s4: full 10 kb context
+        { acc: 0.01, don: 0.91, nei: 0.08 }, // softmax
+      ],
+    },
+    cryptic_acc: {
+      labelKo: '잠재 상류 AG 자리 (변이 47 nt 앞)',
+      labelEn: 'Latent upstream AG (47 nt upstream of variant)',
+      coordNt: -47,
+      ref: { acc: 0.06, don: 0.01, nei: 0.93 },
+      altByStage: [
+        { acc: 0.06, don: 0.01, nei: 0.93 },
+        { acc: 0.11, don: 0.01, nei: 0.88 }, // 47 nt is outside ±40 nt!
+        { acc: 0.58, don: 0.01, nei: 0.41 }, // now within ±200 nt!
+        { acc: 0.78, don: 0.01, nei: 0.21 },
+        { acc: 0.87, don: 0.01, nei: 0.12 },
+        { acc: 0.87, don: 0.01, nei: 0.12 },
+      ],
+    },
+    canon_donor: {
+      labelKo: '표준 엑손 k 5′ 공여 자리 (−784 nt)',
+      labelEn: 'Canonical Exon k 5′ donor (−784 nt)',
+      coordNt: -784,
+      ref: { acc: 0.01, don: 0.96, nei: 0.03 },
+      altByStage: [
+        { acc: 0.01, don: 0.96, nei: 0.03 },
+        { acc: 0.01, don: 0.96, nei: 0.03 },
+        { acc: 0.01, don: 0.96, nei: 0.03 },
+        { acc: 0.01, don: 0.95, nei: 0.04 },
+        { acc: 0.01, don: 0.94, nei: 0.05 },
+        { acc: 0.01, don: 0.94, nei: 0.05 },
+      ],
+    },
+    canon_acc: {
+      labelKo: '표준 엑손 k+1 3′ 수용 자리 (+1,120 nt)',
+      labelEn: 'Canonical Exon k+1 3′ acceptor (+1,120 nt)',
+      coordNt: 1120,
+      ref: { acc: 0.97, don: 0.01, nei: 0.02 },
+      altByStage: [
+        { acc: 0.97, don: 0.01, nei: 0.02 },
+        { acc: 0.97, don: 0.01, nei: 0.02 },
+        { acc: 0.97, don: 0.01, nei: 0.02 },
+        { acc: 0.96, don: 0.01, nei: 0.03 },
+        { acc: 0.94, don: 0.01, nei: 0.05 },
+        { acc: 0.94, don: 0.01, nei: 0.05 },
+      ],
+    },
+  }
+
+  // Default state (also used by ?still=1): Stage 4 (index 4) or Output (index 5) -> Stage 4 shows full 10,000 nt RF clearly
+  let stageIdx = 4
+  let showSkip = true
+  let allele = 'alt'
+  let siteKey = 'cryptic_donor'
+
+  const stepsEl = document.getElementById('pipeline-steps')
+  const canvas = document.getElementById('arch-canvas')
+  const formulaEl = document.getElementById('rf-formula')
+  const noteEl = document.getElementById('stage-note')
+  const posSelect = document.getElementById('pos-select')
+  const chkSkip = document.getElementById('chk-skip')
+  const btnPrev = document.getElementById('btn-prev')
+  const btnNext = document.getElementById('btn-next')
+  const alleleBtns = Array.from(document.querySelectorAll('#allele-group button'))
+
+  function buildStepButtons(ctx) {
+    stepsEl.innerHTML = ''
+    STAGES.forEach((st, idx) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'sa-step'
+      btn.setAttribute('role', 'tab')
+      btn.setAttribute('aria-selected', String(idx === stageIdx))
+      if (idx === stageIdx) btn.classList.add('is-active')
+      else if (idx < stageIdx) btn.classList.add('is-reached')
+
+      btn.innerHTML =
+        `<span class="sa-step-tag">${ctx.L(st.tagKo, st.tagEn)}</span>` +
+        `<span class="sa-step-name">${ctx.L(st.nameKo, st.nameEn)}</span>` +
+        `<span class="sa-step-meta">${ctx.L(st.metaKo, st.metaEn)}</span>`
+
+      btn.addEventListener('click', () => {
+        stageIdx = idx
+        render(ctx)
+      })
+      stepsEl.appendChild(btn)
+    })
+  }
+
+  function syncSelectOptions(ctx) {
+    Array.from(posSelect.options).forEach((opt) => {
+      const s = SITES[opt.value]
+      if (s) opt.textContent = ctx.L(s.labelKo, s.labelEn)
+    })
+    posSelect.value = siteKey
+  }
+
+  function drawCanvas(ctx) {
+    const C = ChaekWidget.COLORS
+    const L = ctx.L
+    const narrow = ctx.narrow
+    const h = narrow ? 265 : 235
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, h)
+    pen.clearRect(0, 0, width, height)
+
+    const pad = narrow ? 10 : 18
+    const innerW = width - pad * 2
+    const st = STAGES[stageIdx]
+
+    // === TOP HALF: 4-Stage Residual Block Diagram + 1x1 Skip Rails ===
+    const topY = 14
+    const boxH = narrow ? 46 : 52
+    const skipRailY = topY + boxH + (narrow ? 24 : 26)
+    const nodes = [
+      { id: 'input', label: narrow ? L('입력', 'In') : L('입력', 'Input'), sub: narrow ? '32ch' : '1×1 (32ch)', color: C.muted },
+      { id: 's1', label: narrow ? 'S1' : L('단계 1', 'Stage 1'), sub: narrow ? 'W11/1' : '4×(W11,AR1)', color: C.blue },
+      { id: 's2', label: narrow ? 'S2' : L('단계 2', 'Stage 2'), sub: narrow ? 'W11/4' : '4×(W11,AR4)', color: C.green },
+      { id: 's3', label: narrow ? 'S3' : L('단계 3', 'Stage 3'), sub: narrow ? 'W21/10' : '4×(W21,AR10)', color: C.amber },
+      { id: 's4', label: narrow ? 'S4' : L('단계 4', 'Stage 4'), sub: narrow ? 'W41/25' : '4×(W41,AR25)', color: C.coral },
+      { id: 'out', label: narrow ? L('출력', 'Out') : L('소프트맥스', 'Softmax'), sub: narrow ? '3-cls' : '3-class', color: C.purple },
+    ]
+    const gap = narrow ? 4 : 10
+    const boxW = (innerW - gap * (nodes.length - 1)) / nodes.length
+
+    // Draw connecting arrows between boxes
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const x1 = pad + i * (boxW + gap) + boxW
+      const x2 = x1 + gap
+      const midY = topY + boxH / 2
+      const activeArrow = i < stageIdx
+      pen.strokeStyle = activeArrow ? C.primary : C.borderStrong
+      pen.lineWidth = activeArrow ? 2 : 1.3
+      pen.beginPath()
+      pen.moveTo(x1, midY)
+      pen.lineTo(x2, midY)
+      pen.stroke()
+    }
+
+    // Draw 1x1 Skip Connection Bus (every 4th block: from input, s1, s2, s3, s4 -> sum node before Softmax)
+    const sumX = pad + 5 * (boxW + gap) + boxW * 0.5
+    if (showSkip) {
+      pen.save()
+      pen.strokeStyle = C.primary
+      pen.lineWidth = 1.6
+      pen.setLineDash([4, 3])
+      const firstTapX = pad + boxW * 0.5
+      // Horizontal bus
+      pen.beginPath()
+      pen.moveTo(firstTapX, skipRailY)
+      pen.lineTo(sumX, skipRailY)
+      pen.stroke()
+      // Vertical taps from input + stages 1..4
+      for (let i = 0; i <= 4; i++) {
+        const tx = pad + i * (boxW + gap) + boxW * 0.5
+        const reached = i <= stageIdx
+        pen.strokeStyle = reached ? C.primary : C.borderStrong
+        pen.beginPath()
+        pen.moveTo(tx, topY + boxH)
+        pen.lineTo(tx, skipRailY)
+        pen.stroke()
+        // small dot at tap
+        pen.fillStyle = reached ? C.primary : C.borderStrong
+        pen.beginPath()
+        pen.arc(tx, skipRailY, 2.8, 0, Math.PI * 2)
+        pen.fill()
+      }
+      // Arrow up into Softmax
+      pen.setLineDash([])
+      pen.strokeStyle = C.primary
+      pen.beginPath()
+      pen.moveTo(sumX, skipRailY)
+      pen.lineTo(sumX, topY + boxH + 3)
+      pen.stroke()
+      // Sum circle '+'
+      pen.fillStyle = '#ffffff'
+      pen.beginPath()
+      pen.arc(sumX, skipRailY, 7.5, 0, Math.PI * 2)
+      pen.fill()
+      pen.stroke()
+      pen.fillStyle = C.primary
+      pen.font = '700 11px ui-monospace, monospace'
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      pen.fillText('+', sumX, skipRailY + 0.5)
+
+      pen.fillStyle = C.primary
+      pen.font = `600 ${narrow ? 9.5 : 10.5}px -apple-system, sans-serif`
+      pen.textAlign = 'left'
+      pen.textBaseline = 'top'
+      pen.fillText(
+        narrow
+          ? L('1×1 스킵 합산 경로 (4블록마다 결합)', '1×1 skip summation bus (every 4 blocks)')
+          : L('1×1 스킵 합산 경로 (입력 + 4블록마다 다중 스케일 결합)', '1×1 skip summation bus (fuses local + distal features every 4 blocks)'),
+        firstTapX + 6,
+        skipRailY + 4
+      )
+      pen.restore()
+    }
+
+    // Draw stage boxes
+    nodes.forEach((n, idx) => {
+      const x = pad + idx * (boxW + gap)
+      const isActive = idx === stageIdx
+      const isReached = idx <= stageIdx
+
+      pen.fillStyle = isActive ? n.color : isReached ? '#f4f7f7' : '#ffffff'
+      pen.strokeStyle = isActive ? C.ink : isReached ? n.color : C.borderStrong
+      pen.lineWidth = isActive ? 2 : 1.2
+      pen.beginPath()
+      pen.roundRect(x, topY, boxW, boxH, 6)
+      pen.fill()
+      pen.stroke()
+
+      pen.fillStyle = isActive ? '#ffffff' : C.ink
+      pen.font = `700 ${narrow ? 10 : 11.5}px -apple-system, sans-serif`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      pen.fillText(n.label, x + boxW / 2, topY + boxH * 0.36)
+
+      pen.fillStyle = isActive ? 'rgba(255,255,255,0.92)' : C.muted
+      pen.font = `600 ${narrow ? 8 : 9.8}px ui-monospace, monospace`
+      pen.fillText(n.sub, x + boxW / 2, topY + boxH * 0.70)
+    })
+
+    // === BOTTOM HALF: Pre-mRNA Exon-Intron Diagram & Expanding Receptive Field ===
+    const rnaY = height - (narrow ? 66 : 58)
+    const rfTop = skipRailY + (showSkip ? 26 : 10)
+    const centerX = pad + innerW * 0.5
+
+    // Map nt offset [-5000, +5000] with gentle nonlinear compression so ±40 nt, ±200 nt, ±1000 nt, ±5000 nt are ALL visually distinct!
+    // Using signed sqrt scale: s(nt) = sign(nt) * sqrt(|nt| / 5000)
+    const mapX = (nt) => {
+      const sign = nt < 0 ? -1 : 1
+      const frac = Math.sqrt(Math.min(5000, Math.abs(nt)) / 5000)
+      return centerX + sign * frac * (innerW * 0.47)
+    }
+
+    // Draw background scale ticks (±5,000, ±1,000, ±200, ±40, 0)
+    const ticks = [-5000, -1000, -200, 0, 200, 1000, 5000]
+    pen.strokeStyle = C.border
+    pen.lineWidth = 1
+    ticks.forEach((t) => {
+      const tx = mapX(t)
+      pen.beginPath()
+      pen.moveTo(tx, rnaY + 14)
+      pen.lineTo(tx, rnaY + 20)
+      pen.stroke()
+      pen.fillStyle = C.muted
+      pen.font = `600 ${narrow ? 8.5 : 9.5}px ui-monospace, monospace`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'top'
+      const lbl = t === 0 ? '0' : (t > 0 ? '+' : '−') + (Math.abs(t) >= 1000 ? `${Math.abs(t) / 1000}k` : `${Math.abs(t)}`)
+      pen.fillText(lbl, tx, rnaY + 22)
+    })
+
+    // Draw concentric receptive field bands (faint guide for all 4 stages, strong highlight for active cumulative RF)
+    const stageRings = [
+      { idx: 4, half: 5000, color: C.coral, label: '10,000 nt' },
+      { idx: 3, half: 1000, color: C.amber, label: '2,000 nt' },
+      { idx: 2, half: 200, color: C.green, label: '400 nt' },
+      { idx: 1, half: 40, color: C.blue, label: '80 nt' },
+    ]
+    const activeHalf = st.cum > 0 ? st.cum / 2 : 0
+    stageRings.forEach((ring) => {
+      const lx = mapX(-ring.half)
+      const rx = mapX(ring.half)
+      const active = stageIdx >= ring.idx
+      pen.fillStyle = active ? `${ring.color}1e` : 'rgba(216,226,226,0.18)'
+      pen.strokeStyle = active ? ring.color : C.border
+      pen.lineWidth = stageIdx === ring.idx || (stageIdx === 5 && ring.idx === 4) ? 1.8 : 1
+      pen.beginPath()
+      pen.roundRect(lx, rfTop + 14, rx - lx, rnaY - rfTop - 16, 5)
+      pen.fill()
+      pen.stroke()
+    })
+
+    // Active RF Span Header Label
+    if (activeHalf > 0) {
+      const lx = mapX(-activeHalf)
+      const rx = mapX(activeHalf)
+      pen.strokeStyle = C.primary
+      pen.lineWidth = 1.6
+      pen.beginPath()
+      pen.moveTo(lx, rfTop + 8)
+      pen.lineTo(rx, rfTop + 8)
+      pen.moveTo(lx, rfTop + 4)
+      pen.lineTo(lx, rfTop + 12)
+      pen.moveTo(rx, rfTop + 4)
+      pen.lineTo(rx, rfTop + 12)
+      pen.stroke()
+      const rfBadge = narrow
+        ? L(`수용 영역: ${st.cum.toLocaleString()} nt`, `RF: ${st.cum.toLocaleString()} nt (±${activeHalf >= 1000 ? (activeHalf / 1000) + 'k' : activeHalf})`)
+        : L(
+            `수용 영역: ${st.cum.toLocaleString()} nt (±${activeHalf.toLocaleString()} nt)`,
+            `Receptive field: ${st.cum.toLocaleString()} nt (±${activeHalf.toLocaleString()} nt)`
+          )
+      pen.font = `700 ${narrow ? 10 : 11}px -apple-system, sans-serif`
+      const tw = pen.measureText(rfBadge).width + 12
+      pen.fillStyle = '#ffffff'
+      pen.fillRect(centerX - tw / 2, rfTop, tw, 15)
+      pen.fillStyle = C.primary
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      pen.fillText(rfBadge, centerX, rfTop + 7.5)
+    } else {
+      pen.fillStyle = C.muted
+      pen.font = `600 ${narrow ? 10 : 11}px -apple-system, sans-serif`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      pen.fillText(
+        L('입력 pre-mRNA 창: 중심 위치 기준 양옆 5,000 nt (비선형 거리 축)', 'Input pre-mRNA window: ±5,000 nt around scored position (compressed distance scale)'),
+        centerX,
+        rfTop + 7.5
+      )
+    }
+
+    // Draw Intron backbone line
+    pen.strokeStyle = C.ink
+    pen.lineWidth = 2.2
+    pen.beginPath()
+    pen.moveTo(mapX(-5000), rnaY)
+    pen.lineTo(mapX(5000), rnaY)
+    pen.stroke()
+
+    // Exon k (left: -2600 to -784) & Exon k+1 (right: +1120 to +3200)
+    const drawExon = (ntA, ntB, color, label) => {
+      const xA = mapX(ntA)
+      const xB = mapX(ntB)
+      pen.fillStyle = color
+      pen.beginPath()
+      pen.roundRect(xA, rnaY - 11, xB - xA, 22, 4)
+      pen.fill()
+      pen.fillStyle = '#ffffff'
+      pen.font = `700 ${narrow ? 9.5 : 10.5}px -apple-system, sans-serif`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      pen.fillText(label, (xA + xB) / 2, rnaY)
+    }
+    drawExon(-3200, -784, C.teal, L('엑손 k', 'Exon k'))
+    drawExon(1120, 3400, C.purple, L('엑손 k+1', 'Exon k+1'))
+
+    // Pseudoexon highlight if alt allele active
+    if (allele === 'alt') {
+      const pxA = mapX(-47)
+      const pxB = mapX(0)
+      pen.fillStyle = C.coral
+      pen.beginPath()
+      pen.roundRect(pxA, rnaY - 9, Math.max(10, pxB - pxA), 18, 3)
+      pen.fill()
+    }
+
+    // Key splicing feature markers along intron (well-spaced on both 736px and 350px)
+    const markers = narrow
+      ? [
+          { nt: -784, lbl: '5′GT', color: C.green, yOff: -25, align: 'right', dx: -2 },
+          { nt: -47, lbl: allele === 'alt' ? L('유사AG', 'AG*') : 'AG', color: allele === 'alt' ? C.coral : C.muted, yOff: -13, align: 'center', dx: -2 },
+          { nt: 0, lbl: allele === 'alt' ? 'C>T (GT!)' : 'Ref (GC)', color: allele === 'alt' ? C.coral : C.ink, yOff: 16, align: 'center', dx: 0 },
+          { nt: 320, lbl: 'ISE/ISS', color: C.amber, yOff: -25, align: 'center', dx: 0 },
+          { nt: 1120, lbl: '3′AG', color: C.blue, yOff: -13, align: 'left', dx: 2 },
+        ]
+      : [
+          { nt: -784, lbl: '5′ GT', color: C.green, yOff: -15, align: 'left', dx: 4 },
+          { nt: -47, lbl: allele === 'alt' ? L('유사 AG', 'Cryptic AG') : 'AG', color: allele === 'alt' ? C.coral : C.muted, yOff: -15, align: 'center', dx: -4 },
+          { nt: 0, lbl: allele === 'alt' ? 'C>T (GT!)' : 'Ref (GC)', color: allele === 'alt' ? C.coral : C.ink, yOff: 16, align: 'center', dx: 0 },
+          { nt: 320, lbl: L('인트론 조절 (ISE/ISS)', 'ISE/ISS'), color: C.amber, yOff: -15, align: 'center', dx: 0 },
+          { nt: 1120, lbl: '3′ AG', color: C.blue, yOff: -15, align: 'left', dx: 2 },
+        ]
+    markers.forEach((m) => {
+      const mx = mapX(m.nt)
+      pen.fillStyle = m.color
+      pen.beginPath()
+      pen.arc(mx, rnaY, m.nt === 0 ? 4.5 : 3.2, 0, Math.PI * 2)
+      pen.fill()
+      pen.font = `700 ${narrow ? 8.5 : 9.8}px ui-monospace, monospace`
+      pen.textAlign = m.align || 'center'
+      pen.textBaseline = m.yOff < 0 ? 'bottom' : 'top'
+      pen.fillText(m.lbl, mx + (m.dx || 0), rnaY + (m.yOff < 0 ? m.yOff : 35))
+    })
+
+    // Highlight currently scored position
+    const scoredX = mapX(SITES[siteKey].coordNt)
+    pen.strokeStyle = C.ink
+    pen.lineWidth = 1.8
+    pen.beginPath()
+    pen.arc(scoredX, rnaY, 7.5, 0, Math.PI * 2)
+    pen.stroke()
+  }
+
+  function updateFormulaAndScores(ctx) {
+    const L = ctx.L
+    const st = STAGES[stageIdx]
+    const parts = [
+      { idx: 1, txt: '4×2(11−1)×1 = 80' },
+      { idx: 2, txt: '4×2(11−1)×4 = 320' },
+      { idx: 3, txt: '4×2(21−1)×10 = 1,600' },
+      { idx: 4, txt: '4×2(41−1)×25 = 8,000' },
+    ]
+    const activeParts = parts.filter((p) => stageIdx >= p.idx)
+    if (!activeParts.length) {
+      formulaEl.textContent = L(
+        '수용 영역 공식: Σ 2(W − 1)D = 0 nt (아직 팽창 잔차 블록을 통과하지 않음)',
+        'Receptive field formula: Σ 2(W − 1)D = 0 nt (input stem before dilated residual blocks)'
+      )
+    } else {
+      const expr = activeParts.map((p) => p.txt).join('  +  ')
+      formulaEl.textContent = `Σ 2(W − 1)D = ${expr}  =  ${st.cum.toLocaleString()} nt (±${(st.cum / 2).toLocaleString()} nt)`
+    }
+
+    // Softmax probabilities at selected position
+    const site = SITES[siteKey]
+    const probs = allele === 'ref' ? site.ref : site.altByStage[stageIdx]
+    const setBar = (barId, numId, val) => {
+      document.getElementById(barId).style.width = `${Math.round(val * 100)}%`
+      document.getElementById(numId).textContent = val.toFixed(2)
+    }
+    setBar('bar-acc', 'num-acc', probs.acc)
+    setBar('bar-don', 'num-don', probs.don)
+    setBar('bar-nei', 'num-nei', probs.nei)
+    document.getElementById('softmax-sum').textContent = `ΣP = ${(probs.acc + probs.don + probs.nei).toFixed(2)}`
+
+    // Delta scores across the ±500 nt window (cryptic donor + cryptic acceptor + canonical)
+    const refCD = SITES.cryptic_donor.ref
+    const altCD = SITES.cryptic_donor.altByStage[stageIdx]
+    const refCA = SITES.cryptic_acc.ref
+    const altCA = SITES.cryptic_acc.altByStage[stageIdx]
+    const refCanD = SITES.canon_donor.ref
+    const altCanD = SITES.canon_donor.altByStage[stageIdx]
+    const refCanA = SITES.canon_acc.ref
+    const altCanA = SITES.canon_acc.altByStage[stageIdx]
+
+    const dAL = allele === 'ref' ? 0 : Math.max(0, refCanA.acc - altCanA.acc)
+    const dAG = allele === 'ref' ? 0 : Math.max(0, altCA.acc - refCA.acc)
+    const dDL = allele === 'ref' ? 0 : Math.max(0, refCanD.don - altCanD.don)
+    const dDG = allele === 'ref' ? 0 : Math.max(0, altCD.don - refCD.don)
+    const dsMax = Math.max(dAL, dAG, dDL, dDG)
+
+    document.getElementById('ds-max').textContent = `DS = ${dsMax.toFixed(2)}`
+    const deltaGrid = document.getElementById('delta-grid')
+    const items = [
+      { k: 'Δ<sub>AL</sub>', v: dAL },
+      { k: 'Δ<sub>AG</sub>', v: dAG },
+      { k: 'Δ<sub>DL</sub>', v: dDL },
+      { k: 'Δ<sub>DG</sub>', v: dDG },
+    ]
+    deltaGrid.innerHTML = items.map((it) =>
+      `<div class="sa-delta-cell${it.v >= 0.2 ? ' is-hi' : ''}"><div class="sa-delta-k">${it.k}</div><div class="sa-delta-v">${it.v.toFixed(2)}</div></div>`
+    ).join('')
+
+    const bandEl = document.getElementById('delta-band')
+    if (allele === 'ref') {
+      bandEl.textContent = L('참조 서열 기준 상태: 모든 델타 점수는 0.00입니다.', 'Reference baseline: all delta scores equal 0.00.')
+    } else if (dsMax >= 0.8) {
+      bandEl.innerHTML = L(
+        '고정밀 구간 (DS ≥ 0.8): 새 공여 자리(Δ<sub>DG</sub>)와 47 nt 앞 잠재 수용 자리(Δ<sub>AG</sub>)가 함께 활성화됩니다. 깊은 인트론 유사엑손은 ±500 nt 검색 창과 RNA-seq 확인이 필수입니다.',
+        'High-precision band (DS ≥ 0.8): both cryptic donor (Δ<sub>DG</sub>) and upstream AG acceptor (Δ<sub>AG</sub>, 47 nt away) activate. Clinical pseudoexon detection needs ±500 nt windows and RNA-seq.'
+      )
+    } else if (dsMax >= 0.5) {
+      bandEl.textContent = L(
+        '표준 구간 (0.5 ≤ DS < 0.8): 중간 단계 수용 영역으로 부분적인 유사엑손 신호가 포착됩니다.',
+        'Standard band (0.5 ≤ DS < 0.8): intermediate receptive field captures partial cryptic-pair evidence.'
+      )
+    } else if (dsMax >= 0.2) {
+      bandEl.textContent = L(
+        '고재현율 구간 (0.2 ≤ DS < 0.5): 좁은 80 nt 수용 영역은 47 nt 앞의 AG와 원거리 엑손 문맥을 놓칩니다.',
+        'High-recall band (0.2 ≤ DS < 0.5): narrow 80-nt context misses the AG 47 nt upstream and flanking exon cues.'
+      )
+    } else {
+      bandEl.textContent = L(
+        '아직 합성곱 단계를 지나지 않아 변이 점수가 계산되지 않았습니다.',
+        'Advance past the input stem to observe dilated residual scoring.'
+      )
+    }
+
+    noteEl.textContent = L(st.noteKo, st.noteEn)
+    btnPrev.disabled = stageIdx === 0
+    btnNext.disabled = stageIdx === STAGES.length - 1
+    alleleBtns.forEach((b) => {
+      const on = b.dataset.allele === allele
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+  }
+
+  function render(ctx) {
+    buildStepButtons(ctx)
+    syncSelectOptions(ctx)
+    drawCanvas(ctx)
+    updateFormulaAndScores(ctx)
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  btnPrev.addEventListener('click', () => {
+    if (stageIdx > 0) { stageIdx--; render(cw) }
+  })
+  btnNext.addEventListener('click', () => {
+    if (stageIdx < STAGES.length - 1) { stageIdx++; render(cw) }
+  })
+  chkSkip.addEventListener('change', () => {
+    showSkip = chkSkip.checked
+    render(cw)
+  })
+  posSelect.addEventListener('change', () => {
+    siteKey = posSelect.value
+    render(cw)
+  })
+  alleleBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      allele = btn.dataset.allele
+      render(cw)
+    })
+  })
+})()
+</script>
+</body>
+</html>

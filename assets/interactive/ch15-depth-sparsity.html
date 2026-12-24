@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sequencing Depth and Sampling Zeros</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="시퀀싱 깊이와 단일세포 희소성" data-en="Sequencing Depth and Single-Cell Sparsity">Sequencing Depth and Single-Cell Sparsity</h3>
+      <p class="cw-subtitle" data-ko="세포당 UMI 깊이를 바꾸며 발현 유전자의 포아송 샘플링 0이 줄어드는 반면 생물학적 0은 유지되는 과정을 확인하세요." data-en="Adjust UMI depth per cell to watch Poisson sampling zeros decline among expressed genes while true biological zeros stay zero.">Adjust UMI depth per cell to watch Poisson sampling zeros decline among expressed genes while true biological zeros stay zero.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="포아송 모의" data-en="Poisson simulation">Poisson simulation</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="세포당 시퀀싱 깊이 (UMI)" data-en="Sequencing depth per cell (UMIs)">Sequencing depth per cell (UMIs)</span>
+        <span class="cw-value" id="depth-val">5,000 UMIs</span>
+      </span>
+      <input type="range" id="depth-slider" min="0" max="3" step="1" value="1">
+    </label>
+    <div class="cw-control cw-control-inline">
+      <span class="cw-label" data-ko="표시 모드" data-en="Display mode">Display mode</span>
+      <div class="cw-btn-group" role="group">
+        <button type="button" class="cw-btn is-active" id="mode-zeros" aria-pressed="true" data-ko="0 유형 강조" data-en="Highlight zero types">Highlight zero types</button>
+        <button type="button" class="cw-btn" id="mode-counts" aria-pressed="false" data-ko="정규화 발현량" data-en="Normalized counts">Normalized counts</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="전체 행렬 0 비율" data-en="Total matrix zeros">Total matrix zeros</span>
+      <span class="cw-metric-value" id="m-total">0%</span>
+      <span class="cw-metric-sub" data-ko="40 세포 × 22 유전자" data-en="40 cells × 22 genes">40 cells × 22 genes</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="생물학적 0 (고정)" data-en="Biological zeros (fixed)">Biological zeros (fixed)</span>
+      <span class="cw-metric-value is-blue" id="m-bio">0%</span>
+      <span class="cw-metric-sub" data-ko="비발현 계통 유전자" data-en="Unexpressed lineage genes">Unexpressed lineage genes</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="발현 유전자 샘플링 0" data-en="Sampling zeros (expressed)">Sampling zeros (expressed)</span>
+      <span class="cw-metric-value is-coral" id="m-tech">0%</span>
+      <span class="cw-metric-sub" data-ko="깊이 증가 시 감소" data-en="Drops with higher depth">Drops with higher depth</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="이론적 P(0) (m = 100)" data-en="Theory P(0) (m = 100)">Theory P(0) (m = 100)</span>
+      <span class="cw-metric-value is-teal" id="m-p0">0%</span>
+      <span class="cw-metric-sub" data-ko="c = 0.2, L = 200,000" data-en="c = 0.2, L = 200,000">c = 0.2, L = 200,000</span>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="heatmap" role="img"></canvas>
+  </div>
+
+  <div class="cw-legend" id="legend"></div>
+
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  'use strict'
+
+  const DEPTHS = [1000, 5000, 10000, 50000]
+  const N_CELLS = 40
+  const GENES = [
+    { name: 'CD3E',   group: 0, copies: 140 },
+    { name: 'CD3D',   group: 0, copies: 120 },
+    { name: 'CD4',    group: 0, copies: 85, sub: 'a' },
+    { name: 'CD8A',   group: 0, copies: 95, sub: 'b' },
+    { name: 'IL7R',   group: 0, copies: 110 },
+    { name: 'MS4A1',  group: 1, copies: 135 },
+    { name: 'CD79A',  group: 1, copies: 145 },
+    { name: 'CD19',   group: 1, copies: 75 },
+    { name: 'IGHM',   group: 1, copies: 160 },
+    { name: 'HLA-DRA',group: 12, copies: 150 },
+    { name: 'CD14',   group: 2, copies: 130 },
+    { name: 'LYZ',    group: 2, copies: 190 },
+    { name: 'S100A8', group: 2, copies: 180 },
+    { name: 'S100A9', group: 2, copies: 175 },
+    { name: 'CST3',   group: 2, copies: 120 },
+    { name: 'NKG7',   group: 3, copies: 165 },
+    { name: 'GNLY',   group: 3, copies: 150 },
+    { name: 'GZMB',   group: 3, copies: 115 },
+    { name: 'KLRD1',  group: 3, copies: 90 },
+    { name: 'ACTB',   group: 9, copies: 130 },
+    { name: 'GAPDH',  group: 9, copies: 115 },
+    { name: 'RPLP0',  group: 9, copies: 105 },
+  ]
+  const N_GENES = GENES.length
+  const CELL_TYPES = Array.from({ length: N_CELLS }, (_, i) => (i < 12 ? 0 : i < 22 ? 1 : i < 32 ? 2 : 3))
+  const LINEAGE_COLORS = [
+    ChaekWidget.COLORS.blue,
+    ChaekWidget.COLORS.green,
+    ChaekWidget.COLORS.amber,
+    ChaekWidget.COLORS.purple,
+  ]
+
+  // Build deterministic underlying true mRNA copies per cell (0 = genuine biological zero)
+  const baseRng = ChaekWidget.seeded(150321)
+  const trueCopies = Array.from({ length: N_CELLS }, (_, c) => {
+    const ct = CELL_TYPES[c]
+    return GENES.map((g) => {
+      let active = false
+      if (g.group === 9) active = true
+      else if (g.group === 12) active = (ct === 1 || ct === 2)
+      else if (g.group === ct) {
+        if (g.sub === 'a') active = c < 7
+        else if (g.sub === 'b') active = c >= 7 && c < 12
+        else active = true
+      }
+      if (!active) return 0
+      return g.copies * (0.65 + baseRng() * 0.7)
+    })
+  })
+
+  function samplePoisson(lambda, rng) {
+    if (lambda <= 0) return 0
+    if (lambda > 25) {
+      let u = 0, v = 0
+      while (u === 0) u = rng()
+      while (v === 0) v = rng()
+      const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+      return Math.max(0, Math.round(lambda + Math.sqrt(lambda) * z))
+    }
+    const L = Math.exp(-lambda)
+    let k = 0, p = 1
+    do {
+      k++
+      p *= rng()
+    } while (p > L && k < 100)
+    return k - 1
+  }
+
+  function simulateMatrix(depth) {
+    // Capture efficiency c = 0.2, total cellular pool L = 200,000 mRNAs (matches Ch 15 math box)
+    const factor = 0.2 * (depth / 200000)
+    const rng = ChaekWidget.seeded(9100 + depth)
+    const counts = []
+    let totalZeros = 0, bioZeros = 0, expressedEntries = 0, techZeros = 0
+    for (let c = 0; c < N_CELLS; c++) {
+      const col = []
+      for (let g = 0; g < N_GENES; g++) {
+        const m = trueCopies[c][g]
+        if (m === 0) {
+          col.push(0)
+          totalZeros++
+          bioZeros++
+        } else {
+          expressedEntries++
+          const k = samplePoisson(m * factor, rng)
+          col.push(k)
+          if (k === 0) {
+            totalZeros++
+            techZeros++
+          }
+        }
+      }
+      counts.push(col)
+    }
+    return { counts, totalZeros, bioZeros, expressedEntries, techZeros }
+  }
+
+  let depthIdx = 1
+  let mode = 'zeros' // 'zeros' | 'counts'
+
+  const slider = document.getElementById('depth-slider')
+  const depthVal = document.getElementById('depth-val')
+  const btnZeros = document.getElementById('mode-zeros')
+  const btnCounts = document.getElementById('mode-counts')
+  const canvas = document.getElementById('heatmap')
+  const legendEl = document.getElementById('legend')
+  const insightEl = document.getElementById('insight')
+  const mTotal = document.getElementById('m-total')
+  const mBio = document.getElementById('m-bio')
+  const mTech = document.getElementById('m-tech')
+  const mP0 = document.getElementById('m-p0')
+
+  function blendTeal(t) {
+    const u = ChaekWidget.clamp(t, 0, 1)
+    const r = Math.round(220 + (32 - 220) * u)
+    const g = Math.round(238 + (98 - 238) * u)
+    const b = Math.round(237 + (98 - 237) * u)
+    return `rgb(${r},${g},${b})`
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const depth = DEPTHS[depthIdx]
+    depthVal.textContent = L(`${depth.toLocaleString()} UMI`, `${depth.toLocaleString()} UMIs`)
+
+    const sim = simulateMatrix(depth)
+    const totalCells = N_CELLS * N_GENES
+    const totalPct = (sim.totalZeros / totalCells) * 100
+    const bioPct = (sim.bioZeros / totalCells) * 100
+    const techPct = (sim.techZeros / sim.expressedEntries) * 100
+    const theoryLambda = 100 * 0.2 * (depth / 200000)
+    const theoryP0 = Math.exp(-theoryLambda) * 100
+
+    mTotal.textContent = `${totalPct.toFixed(0)}%`
+    mBio.textContent = `${bioPct.toFixed(0)}%`
+    mTech.textContent = `${techPct.toFixed(0)}%`
+    mP0.textContent = theoryP0 < 0.1 ? '<0.1%' : `${theoryP0.toFixed(1)}%`
+
+    const rowH = ctx.narrow ? 12 : 14
+    const topPad = 30
+    const bottomPad = 14
+    const leftPad = ctx.narrow ? 58 : 70
+    const rightPad = 10
+    const totalH = topPad + N_GENES * rowH + bottomPad
+
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, totalH)
+    pen.clearRect(0, 0, width, height)
+
+    const plotW = Math.max(120, width - leftPad - rightPad)
+    const cellW = plotW / N_CELLS
+
+    // Top lineage bars and labels
+    const lineages = [
+      { start: 0, end: 12, label: L('T 세포', 'T cells'), color: LINEAGE_COLORS[0] },
+      { start: 12, end: 22, label: L('B 세포', 'B cells'), color: LINEAGE_COLORS[1] },
+      { start: 22, end: 32, label: L('단핵구', 'Monocytes'), color: LINEAGE_COLORS[2] },
+      { start: 32, end: 40, label: L('NK 세포', 'NK cells'), color: LINEAGE_COLORS[3] },
+    ]
+    pen.font = `600 ${ctx.narrow ? 9.5 : 11}px -apple-system, BlinkMacSystemFont, sans-serif`
+    pen.textAlign = 'center'
+    pen.textBaseline = 'bottom'
+    lineages.forEach((lin) => {
+      const x0 = leftPad + lin.start * cellW
+      const x1 = leftPad + lin.end * cellW
+      pen.fillStyle = lin.color
+      pen.fillRect(x0 + 1, topPad - 8, x1 - x0 - 2, 5)
+      pen.fillStyle = ChaekWidget.COLORS.ink
+      pen.fillText(lin.label, (x0 + x1) / 2, topPad - 11)
+    })
+
+    // Heatmap cells
+    const maxLog = Math.log1p(12)
+    for (let g = 0; g < N_GENES; g++) {
+      const y = topPad + g * rowH
+      for (let c = 0; c < N_CELLS; c++) {
+        const x = leftPad + c * cellW
+        const count = sim.counts[c][g]
+        const isTrueZero = trueCopies[c][g] === 0
+        if (count === 0) {
+          if (mode === 'zeros') {
+            pen.fillStyle = isTrueZero ? '#edf2f2' : '#f4cbc2'
+          } else {
+            pen.fillStyle = '#f2f5f5'
+          }
+        } else {
+          const norm = Math.log1p((count / depth) * 10000) / Math.log1p(60)
+          pen.fillStyle = blendTeal(0.22 + 0.78 * ChaekWidget.clamp(norm, 0, 1))
+        }
+        pen.fillRect(x + 0.4, y + 0.5, Math.max(1, cellW - 0.8), rowH - 1)
+      }
+      // Gene symbol label (italicized HGNC symbol)
+      pen.fillStyle = GENES[g].group === 9 ? ChaekWidget.COLORS.primary : ChaekWidget.COLORS.ink
+      pen.font = `italic ${GENES[g].group === 9 ? 600 : 500} ${ctx.narrow ? 9 : 10.5}px -apple-system, BlinkMacSystemFont, sans-serif`
+      pen.textAlign = 'right'
+      pen.textBaseline = 'middle'
+      pen.fillText(GENES[g].name, leftPad - 6, y + rowH / 2)
+    }
+
+    // Lineage column dividers and housekeeping divider
+    pen.strokeStyle = '#ffffff'
+    pen.lineWidth = 1.5
+    ;[12, 22, 32].forEach((pos) => {
+      const x = leftPad + pos * cellW
+      pen.beginPath()
+      pen.moveTo(x, topPad)
+      pen.lineTo(x, topPad + N_GENES * rowH)
+      pen.stroke()
+    })
+    pen.strokeStyle = ChaekWidget.COLORS.borderStrong
+    pen.lineWidth = 1
+    pen.setLineDash([3, 2])
+    const hkY = topPad + 19 * rowH
+    pen.beginPath()
+    pen.moveTo(leftPad, hkY)
+    pen.lineTo(leftPad + plotW, hkY)
+    pen.stroke()
+    pen.setLineDash([])
+
+    // Outer frame
+    pen.strokeStyle = ChaekWidget.COLORS.border
+    pen.lineWidth = 1
+    pen.strokeRect(leftPad, topPad, plotW, N_GENES * rowH)
+
+    // Bottom axis note
+    pen.fillStyle = ChaekWidget.COLORS.muted
+    pen.font = `500 ${ctx.narrow ? 8.5 : 10}px -apple-system, BlinkMacSystemFont, sans-serif`
+    if (ctx.narrow) {
+      pen.textAlign = 'center'
+      pen.textBaseline = 'top'
+      pen.fillText(L('점선 아래: 하우스키핑 (ACTB, GAPDH, RPLP0)', 'Below dashed: housekeeping (ACTB, GAPDH, RPLP0)'), width / 2, topPad + N_GENES * rowH + 3)
+    } else {
+      pen.textAlign = 'right'
+      pen.textBaseline = 'top'
+      pen.fillText(L('점선 아래: 하우스키핑 유전자 (ACTB, GAPDH, RPLP0)', 'Below dashed line: housekeeping genes (ACTB, GAPDH, RPLP0)'), leftPad + plotW, topPad + N_GENES * rowH + 2)
+    }
+
+    canvas.setAttribute('aria-label', L(
+      `세포당 ${depth.toLocaleString()} UMI 깊이에서의 단일세포 발현 행렬. 생물학적 0 ${bioPct.toFixed(0)}%, 발현 유전자 샘플링 0 ${techPct.toFixed(0)}%.`,
+      `Single-cell UMI count matrix at ${depth.toLocaleString()} UMIs per cell. Biological zeros ${bioPct.toFixed(0)}%, sampling zeros among expressed genes ${techPct.toFixed(0)}%.`
+    ))
+
+    // Legend
+    const items = mode === 'zeros'
+      ? [
+          { color: '#edf2f2', border: '#c9d6d6', label: L('생물학적 0 (계통에서 꺼짐)', 'Biological zero (gene off)') },
+          { color: '#f4cbc2', border: '#d66a54', label: L('샘플링 0 (발현 중이나 미검출)', 'Sampling zero (expressed, missed)') },
+          { color: '#2d6a6a', border: '#2d6a6a', label: L('검출된 UMI 카운트', 'Detected UMI count') },
+        ]
+      : [
+          { color: '#f2f5f5', border: '#c9d6d6', label: L('관측값 0 (원인 미표시)', 'Observed 0 (source unlabeled)') },
+          { color: '#8cbab9', border: '#8cbab9', label: L('낮은 발현', 'Lower count') },
+          { color: '#206262', border: '#206262', label: L('높은 발현', 'Higher count') },
+        ]
+    legendEl.innerHTML = items.map((it) =>
+      `<span class="cw-legend-item"><span class="cw-swatch" style="background:${it.color};border:1px solid ${it.border}"></span>${it.label}</span>`
+    ).join('')
+
+    // Insight text
+    const msgs = {
+      0: L(
+        '1,000 UMI 깊이에서는 발현 중인 마커와 하우스키핑 유전자조차 대부분 포아송 샘플링 0(산호색)으로 누락됩니다. 별도의 영과잉 분포 없이도 낮은 포착률만으로 높은 희소성이 생깁니다.',
+        'At 1,000 UMIs per cell, even active lineage markers and housekeeping genes are mostly missed as Poisson sampling zeros (coral). Low capture efficiency alone produces extreme sparsity without extra zero inflation.'
+      ),
+      1: L(
+        '5,000 UMI 깊이에서는 T, B, 단핵구, NK 세포 블록이 드러나기 시작하지만 발현 유전자의 약 절반가량이 여전히 샘플링 0으로 남습니다. 관측값 0만 보고서는 생물학적 0과 샘플링 0을 구분할 수 없습니다.',
+        'At 5,000 UMIs per cell, T, B, monocyte, and NK blocks emerge, yet a large fraction of expressed transcripts still register as sampling zeros. In raw count mode, an individual zero carries no label separating biological absence from missed capture.'
+      ),
+      2: L(
+        '10,000 UMI 깊이에서는 주요 계통 블록과 하우스키핑 밴드가 선명해지고 샘플링 0 비율이 크게 낮아집니다. 반면 비발현 계통의 생물학적 0 비율은 변하지 않습니다.',
+        'At 10,000 UMIs per cell, lineage blocks and housekeeping bands sharpen as expressed sampling zeros drop, while true biological zeros in off-lineage cells remain completely unchanged.'
+      ),
+      3: L(
+        '50,000 UMI 깊이에서는 발현 유전자의 기술적 샘플링 0이 거의 사라집니다. 그러나 해당 세포에서 전사되지 않는 생물학적 0은 시퀀싱 깊이를 아무리 높여도 0으로 유지됩니다.',
+        'At 50,000 UMIs per cell, technical sampling zeros nearly vanish among expressed genes, whereas true biological zeros remain zero regardless of sequencing depth.'
+      ),
+    }
+    insightEl.textContent = msgs[depthIdx]
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  slider.addEventListener('input', () => {
+    depthIdx = Number(slider.value)
+    render(cw)
+  })
+
+  function setMode(next) {
+    mode = next
+    btnZeros.classList.toggle('is-active', mode === 'zeros')
+    btnZeros.setAttribute('aria-pressed', String(mode === 'zeros'))
+    btnCounts.classList.toggle('is-active', mode === 'counts')
+    btnCounts.setAttribute('aria-pressed', String(mode === 'counts'))
+    render(cw)
+  }
+
+  btnZeros.addEventListener('click', () => setMode('zeros'))
+  btnCounts.addEventListener('click', () => setMode('counts'))
+})()
+</script>
+</body>
+</html>

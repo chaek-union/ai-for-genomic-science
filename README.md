@@ -4,50 +4,54 @@ Welcome to **AI for Genomic Science**
 
 Author: [*Joon-Yong An*, Korea University](https://joonanlab.github.io/team/)
 
-![Front Cover](assets/figures/front-cover.jpg)
+![Front cover of AI for Genomic Science](assets/figures/front-cover.jpg)
 
 ---
 
 ## About This Book
 
-This textbook introduces how artificial intelligence is changing biological research — from analyzing genetic variants to modeling entire cells. It is designed specifically for **3rd-year (junior/senior) biology undergraduates** who want to understand the computational approaches that are transforming genomics, without requiring prior experience in AI or advanced programming.
+This textbook introduces how artificial intelligence is changing biological research—from analyzing genetic variants to modeling entire cells. It is designed specifically for **3rd-year (junior/senior) biology undergraduates** who want to understand the computational approaches that are transforming genomics, without requiring prior experience in AI or advanced programming.
 
 The field of genomics has been rapidly transformed by machine learning, deep learning, and large-scale computational methods. These advances now allow us to analyze massive genomic datasets, predict functional impacts of variants, and model complex biological systems with higher accuracy than ever before. This textbook takes a biology-first approach to cover the essential AI concepts and methods that undergraduate students need to master, integrating computational techniques with genomic applications.
 
 This book is written for **biology majors** who have a solid foundation in molecular biology and genetics, are curious about computational approaches, want to understand the **why** and **how** behind AI methods in genomics, and are comfortable with basic mathematics. Rather than assuming extensive programming background, we start from the basics and build up gradually, emphasizing conceptual understanding alongside practical applications.
 
-All 17 chapters are now available, organized into 5 parts. Each chapter includes an **interactive companion page** with hands-on simulations and visualizations to reinforce key concepts.
+All 17 chapters are organized into 5 parts. Each chapter integrates **inline interactive widgets** and **concept animations** directly within the prose so readers can manipulate parameters, test biological intuition, and inspect model behavior in place without leaving the page.
 
 ---
 
 ## What Makes This Book Different?
 
-### 🧬 Biology-First Approach
-Each chapter starts with a **real biological challenge**—experimental limitations that motivate computational solutions. You'll never wonder "why do I need to learn this?"
+### Biology-First Approach
 
-### 💻 Hands-On Coding Labs
-Every chapter includes **Google Colab-based coding exercises**. No installation needed—just click and start learning! All code is heavily commented and designed for beginners.
+Each chapter starts with a **real biological challenge**—experimental limitations that motivate computational solutions. You will always see why a computational method is needed before inspecting how it works.
 
-### 🎯 Clear Mathematical Explanations
-Math concepts are explained in **Math Boxes** with biological examples. We won't shy away from equations, but we'll make sure you understand what they mean.
+### Inline Interactive Widgets and Concept Animations
 
-### 📚 Real Case Studies
-Learn from actual research papers and real datasets. See how these methods are being used to make biological discoveries right now.
+Every chapter embeds **hands-on interactive widgets** and **step-by-step concept animations** directly alongside the relevant explanations and figures, allowing immediate exploration of Bayesian updating, neural network activations, motif scanning, splicing architectures, DNA language models, single-cell quality control, and perturbation loops.
+
+### Clear Mathematical Explanations
+
+Math concepts are explained in dedicated **Math Boxes** with concrete biological examples. We introduce equations transparently and connect every symbol back to measurable genomic quantities.
+
+### Real Case Studies
+
+Learn from peer-reviewed research papers and real genomic datasets—from rare-disease variant triage and deep-intronic splicing diagnosis to single-cell atlases and virtual-cell benchmarks.
 
 ---
 
-## What You'll Learn
+## What You Will Learn
 
 By the end of this book, you will be able to:
 
-✅ Understand the fundamental concepts of machine learning and deep learning  
-✅ Explain how AI methods predict the effects of genetic variants  
-✅ Use pre-trained models to analyze genomic sequences  
-✅ Interpret results from tools like CADD, DeepSEA, Enformer, and DNABERT  
-✅ Understand how language models are applied to DNA and RNA sequences  
-✅ Analyze single-cell omics data using foundation models  
-✅ Critically evaluate AI-based studies in genomics literature  
-✅ Write basic Python code for bioinformatics analyses  
+- Understand the fundamental concepts of machine learning, Bayesian inference, and deep learning
+- Explain how AI methods predict the functional effects of coding and non-coding genetic variants
+- Use pretrained genomic models to analyze DNA and RNA sequences
+- Interpret results from tools such as CADD, REVEL, DeepSEA, BPNet, Enformer, SpliceAI, and DNABERT
+- Understand how language models and state-space architectures process long genomic sequences
+- Analyze single-cell omics datasets and critically evaluate single-cell foundation models
+- Assess evaluation traps and experimental validation loops in genomic AI literature
+- Write basic Python code for bioinformatics analyses
 
 ---
 
@@ -56,55 +60,49 @@ By the end of this book, you will be able to:
 This textbook is organized into **five parts**:
 
 ### Part 1: Foundations of AI for Biology (Chapters 1–4)
-Learn the essential AI concepts every biologist should know — from Bayesian intuition to neural network architectures.
+
+Learn the essential AI concepts every biologist should know—from causal reasoning and Bayesian intuition to neural network architectures.
 
 ### Part 2: Genomics Foundations and Traditional Methods (Chapters 5–7)
-Understand how traditional and machine learning methods help us characterize genetic variation and interpret variant effects.
+
+Understand how sequencing technologies, evolutionary conservation, population constraint, and machine learning ensembles characterize genetic variation and interpret variant effects.
 
 ### Part 3: Deep Learning for Genomics (Chapters 8–10)
-Explore how CNNs and transformers predict regulatory elements and variant effects directly from DNA sequences.
+
+Explore how convolutional neural networks and transformers predict regulatory elements, 3D chromatin organization, splicing, and variant effects directly from DNA sequences.
 
 ### Part 4: Language Models and Foundation Models (Chapters 11–14)
-Discover how NLP techniques power DNA language models and genomic foundation models, from BERT-style architectures to next-generation long-context models.
+
+Discover how natural language processing techniques power biomedical language models, DNA language models, and next-generation long-context genomic foundation models.
 
 ### Part 5: Single-Cell Genomics and Whole-Cell Modeling (Chapters 15–17)
-See how AI is resolving cell-type heterogeneity at single-cell resolution and driving progress toward whole-cell computational models.
+
+See how AI resolves cellular heterogeneity at single-cell resolution, powers single-cell foundation models, and drives progress toward whole-cell computational models.
 
 ---
 
 ## How to Use This Book
 
-### For Self-Study:
-1. Read each chapter sequentially — concepts build on each other
-2. Open the **Interactive companion page** linked at the top of every chapter for hands-on exploration
-3. Work through the **Coding Labs** in Google Colab
-4. Try the **Discussion Questions** to deepen your understanding
-5. Explore the **Further Reading** for topics that interest you
+### For Self-Study
 
-### For Classroom Use:
-- Each chapter is designed for 1-2 weeks of instruction
-- Coding labs can be used as homework or in-class activities
-- Discussion questions are great for group work
-- Case studies make excellent presentation topics
+1. Read each chapter sequentially—concepts build across parts
+2. Manipulate the **inline interactive widgets** and **concept animations** embedded in each section to build quantitative intuition
+3. Review the **Key Takeaways** and **Key Terms** at the end of every chapter
+4. Work through the **Discussion Questions** to test conceptual mastery
+5. Explore the **Further Reading** list for primary literature on topics that interest you
 
-### Prerequisites:
-- **Biology**: Molecular biology, genetics (sophomore/junior level)
-- **Math**: Algebra, basic statistics (we'll review when needed)
-- **Programming**: None required! We start from scratch
-- **Enthusiasm**: Essential! 🎉
+### For Classroom Use
 
----
+- Each chapter is designed for 1–2 weeks of instruction
+- Inline interactive widgets work directly in live lectures or self-paced lab demonstrations
+- Discussion questions support seminar discussion and group problem-solving
+- Case studies provide ready-made topics for journal-club presentations
 
-## Getting Started
+### Prerequisites
 
-### Setting Up Your Environment
-
-All coding exercises use **Google Colab**, which runs in your web browser. You'll need:
-1. A Google account (free)
-2. Internet connection
-3. That's it!
-
-No software installation required. We'll walk you through everything in Chapter 1.
+- **Biology**: Molecular biology and genetics (sophomore/junior level)
+- **Math**: Algebra and basic probability/statistics (reviewed as needed)
+- **Programming**: None required—computational concepts are introduced from first principles
 
 ---
 
@@ -144,15 +142,8 @@ No software installation required. We'll walk you through everything in Chapter 
 
 ---
 
-*Happy Learning! 🧬🤖*
-
-
----
-
 ## License
 
 This book is licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). You may share and adapt it for non-commercial purposes if you give credit. Commercial use is not permitted. See [LICENSE](LICENSE) for details.
 
 Figures and other material from third parties keep their original licenses, as noted in their captions.
-
-

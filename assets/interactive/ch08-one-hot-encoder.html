@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live DNA One-Hot Encoding &amp; Strand Symmetry Explorer</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .oh-input-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .oh-dna-input {
+    font-family: var(--cw-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 700;
+    flex: 1 1 180px;
+  }
+  .oh-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: center;
+  }
+  .oh-matrix-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--cw-border);
+    border-radius: var(--cw-radius-sm);
+    background: var(--cw-bg);
+    padding: 8px;
+  }
+  .oh-table {
+    border-collapse: separate;
+    border-spacing: 3px;
+    margin: 0 auto;
+    font-family: var(--cw-mono);
+    font-size: 12px;
+  }
+  .oh-table th {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 4px;
+    text-align: center;
+    color: var(--cw-muted);
+  }
+  .oh-row-lbl {
+    font-weight: 700;
+    padding: 4px 7px !important;
+    border-radius: 4px;
+    color: #ffffff !important;
+    min-width: 26px;
+  }
+  .oh-cell {
+    width: 30px;
+    height: 26px;
+    text-align: center;
+    border-radius: 4px;
+    font-weight: 600;
+    background: var(--cw-panel);
+    color: var(--cw-muted);
+    border: 1px solid var(--cw-border);
+    font-variant-numeric: tabular-nums;
+  }
+  .oh-cell.is-one {
+    color: #ffffff;
+    border-color: transparent;
+    font-weight: 700;
+  }
+  .oh-cell.is-frac {
+    background: var(--cw-amber-soft);
+    color: var(--cw-ink);
+    border-color: var(--cw-amber);
+    font-size: 10.5px;
+  }
+  .oh-cell.is-zero-n {
+    background: var(--cw-surface);
+    color: var(--cw-muted);
+    border-style: dashed;
+  }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title"
+          data-ko="DNA 원-핫 인코딩 및 역상보 가닥 대칭성 탐색기"
+          data-en="DNA One-Hot Encoding &amp; Reverse-Complement Explorer">DNA One-Hot Encoding &amp; Reverse-Complement Explorer</h3>
+      <p class="cw-subtitle"
+         data-ko="A, C, G, T, N 염기 서열을 입력하고 모호 염기 N 처리 방식과 역상보(RC) 가닥 전환에 따른 4 × L 행렬 변화를 확인하세요."
+         data-en="Type any DNA sequence (A, C, G, T, N), test ambiguous N encoding modes, and flip to the reverse-complement strand."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" id="shape-badge">4 × 12</span>
+    </div>
+  </div>
+
+  <div class="cw-controls" style="flex-direction:column;align-items:stretch;gap:9px">
+    <div class="oh-input-row">
+      <input class="cw-input oh-dna-input" id="seq-in" type="text" maxlength="16" value="ACGTTNGATAAG" aria-label="DNA sequence">
+      <button type="button" class="cw-btn" id="btn-rand" data-ko="무작위" data-en="Random">Random</button>
+    </div>
+    <div class="cw-btn-row" id="presets">
+      <button type="button" class="cw-chip" data-seq="ACGT">ACGT</button>
+      <button type="button" class="cw-chip" data-seq="ACGTTNGATAAG" data-ko="GATA + N 예시" data-en="GATA + N">GATA + N</button>
+      <button type="button" class="cw-chip" data-seq="CCGCGAGGNGGCAG" data-ko="CTCF 코어" data-en="CTCF core">CTCF core</button>
+      <button type="button" class="cw-chip" data-seq="TATAAAGCCTGAC" data-ko="TATA 프로모터" data-en="TATA promoter">TATA promoter</button>
+    </div>
+    <div class="oh-toggles">
+      <div class="cw-btn-group" id="strand-group">
+        <button type="button" class="cw-chip is-active" data-strand="fwd" data-ko="정방향 (5′→3′)" data-en="Forward (5′→3′)">Forward (5′→3′)</button>
+        <button type="button" class="cw-chip" data-strand="rc" data-ko="역상보 가닥 (5′→3′)" data-en="Reverse Complement (5′→3′)">Reverse Complement (5′→3′)</button>
+      </div>
+      <div class="cw-btn-group" id="nmode-group">
+        <button type="button" class="cw-chip is-active" data-nmode="zero" data-ko="N = [0, 0, 0, 0]" data-en="N = [0, 0, 0, 0]">N = [0, 0, 0, 0]</button>
+        <button type="button" class="cw-chip" data-nmode="uniform" data-ko="N = [0.25, 0.25, 0.25, 0.25]" data-en="N = [0.25, 0.25, 0.25, 0.25]">N = [0.25, 0.25, 0.25, 0.25]</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="oh-matrix-wrap">
+    <table class="oh-table" id="oh-table"></table>
+  </div>
+
+  <div class="cw-metrics" id="oh-metrics"></div>
+
+  <div class="cw-note" id="oh-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const BASES = ['A', 'C', 'G', 'T']
+  const COMP = { A: 'T', C: 'G', G: 'C', T: 'A', N: 'N' }
+  const COLOR = ChaekWidget.BASES
+
+  let rawSeq = 'ACGTTNGATAAG'
+  let strand = 'fwd'
+  let nMode = 'zero'
+  const prng = ChaekWidget.seeded(8041)
+
+  const seqIn = document.getElementById('seq-in')
+  const tableEl = document.getElementById('oh-table')
+  const badgeEl = document.getElementById('shape-badge')
+  const metricsEl = document.getElementById('oh-metrics')
+  const noteEl = document.getElementById('oh-note')
+  const btnRand = document.getElementById('btn-rand')
+  const presetBtns = Array.from(document.querySelectorAll('#presets button'))
+  const strandBtns = Array.from(document.querySelectorAll('#strand-group button'))
+  const nBtns = Array.from(document.querySelectorAll('#nmode-group button'))
+
+  function cleanSeq(s) {
+    const out = String(s || '').toUpperCase().replace(/[^ACGTN]/g, '').slice(0, 16)
+    return out.length ? out : 'ACGT'
+  }
+
+  function revComp(s) {
+    return s.split('').reverse().map((b) => COMP[b] || 'N').join('')
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const baseSeq = cleanSeq(rawSeq)
+    const shown = strand === 'rc' ? revComp(baseSeq) : baseSeq
+    const len = shown.length
+
+    badgeEl.textContent = `4 × ${len}`
+
+    // Build matrix table
+    let html = '<thead><tr><th>5′→3′</th>'
+    for (let i = 0; i < len; i++) {
+      const b = shown[i]
+      const col = COLOR[b] || ChaekWidget.COLORS.muted
+      html += `<th><span style="display:inline-block;min-width:22px;padding:1px 3px;border-radius:4px;background:${col};color:#fff">${b}</span><div style="font-size:9px;margin-top:2px">${i + 1}</div></th>`
+    }
+    html += '</tr></thead><tbody>'
+
+    BASES.forEach((rowBase) => {
+      html += `<tr><td class="oh-row-lbl" style="background:${COLOR[rowBase]}">${rowBase}</td>`
+      for (let i = 0; i < len; i++) {
+        const b = shown[i]
+        if (b === 'N') {
+          if (nMode === 'uniform') {
+            html += `<td class="oh-cell is-frac">0.25</td>`
+          } else {
+            html += `<td class="oh-cell is-zero-n">0</td>`
+          }
+        } else if (b === rowBase) {
+          html += `<td class="oh-cell is-one" style="background:${COLOR[rowBase]}">1</td>`
+        } else {
+          html += `<td class="oh-cell">0</td>`
+        }
+      }
+      html += '</tr>'
+    })
+    html += '</tbody>'
+    tableEl.innerHTML = html
+
+    // Metrics
+    const nCount = (shown.match(/N/g) || []).length
+    const gcCount = (shown.match(/[GC]/g) || []).length
+    const defined = len - nCount
+    const gcPct = defined > 0 ? Math.round((gcCount / defined) * 100) : 0
+
+    metricsEl.innerHTML = [
+      { l: L('행렬 차원', 'Tensor shape'), v: `4 × ${len}`, cls: 'is-teal' },
+      { l: L('염기 쌍 거리 (원-핫)', 'Pairwise distance'), v: '√2 ≈ 1.414', cls: 'is-blue' },
+      { l: L('GC 함량 (확정 염기)', 'GC content'), v: `${gcPct}%`, cls: 'is-amber' },
+      { l: L('모호 염기 N 수', 'Ambiguous N bases'), v: `${nCount}`, cls: nCount ? 'is-coral' : '' },
+    ].map((m) =>
+      `<div class="cw-metric"><span class="cw-metric-label">${m.l}</span><span class="cw-metric-value ${m.cls}">${m.v}</span></div>`
+    ).join('')
+
+    strandBtns.forEach((b) => {
+      const on = b.dataset.strand === strand
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+    nBtns.forEach((b) => {
+      const on = b.dataset.nmode === nMode
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    const strandMsg = strand === 'rc'
+      ? L(`역상보(RC) 가닥은 서열 순서를 뒤집고 A↔T, C↔G 행을 맞바꾼 행렬입니다(정방향: ${baseSeq}). 추론 시 두 가닥 예측을 평균해 가닥 편향을 없앱니다.`,
+          `Reverse complement flips the matrix both horizontally and vertically (A↔T, C↔G; forward: ${baseSeq}). Models like DeepSEA and Enformer average forward and RC predictions at inference.`)
+      : L('원-핫 인코딩은 모든 서로 다른 염기 쌍을 정확히 같은 유클리드 거리 √2에 배치하므로 정수 인코딩(A=1, C=2, G=3, T=4)의 인공적 순서 왜곡을 피합니다.',
+          'One-hot encoding places every distinct base pair at identical Euclidean distance √2, avoiding the false ordinal geometry of integer codes (A=1, C=2, G=3, T=4).')
+
+    const nMsg = nMode === 'zero'
+      ? L(' 현재 N=[0,0,0,0]은 Enformer와 Pangolin의 표준으로, 미확정 위치가 필터 활성화를 일으키지 않도록 합니다.',
+          ' Current mode N = [0, 0, 0, 0] matches Enformer and Pangolin so unresolved bases contribute zero filter activation.')
+      : L(' 현재 N=[0.25,0.25,0.25,0.25]는 네 염기의 균등 불확실성을 표현합니다.',
+          ' Current mode N = [0.25, 0.25, 0.25, 0.25] encodes equal prior uncertainty across all four nucleotides.')
+
+    noteEl.textContent = strandMsg + nMsg
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  seqIn.addEventListener('input', () => {
+    rawSeq = seqIn.value
+    render(cw)
+  })
+  btnRand.addEventListener('click', () => {
+    const alphabet = 'ACGTACGTACGTN'
+    const len = 10 + Math.floor(prng() * 5)
+    let s = ''
+    for (let i = 0; i < len; i++) s += alphabet[Math.floor(prng() * alphabet.length)]
+    rawSeq = s
+    seqIn.value = s
+    render(cw)
+  })
+  presetBtns.forEach((b) => b.addEventListener('click', () => {
+    rawSeq = b.dataset.seq
+    seqIn.value = rawSeq
+    render(cw)
+  }))
+  strandBtns.forEach((b) => b.addEventListener('click', () => {
+    strand = b.dataset.strand
+    render(cw)
+  }))
+  nBtns.forEach((b) => b.addEventListener('click', () => {
+    nMode = b.dataset.nmode
+    render(cw)
+  }))
+})()
+</script>
+</body>
+</html>

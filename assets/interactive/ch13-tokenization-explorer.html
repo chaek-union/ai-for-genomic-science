@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNA Tokenization Strategy Explorer</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.tok-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 560px) { .tok-grid { grid-template-columns: 1fr; } }
+.tok-card {
+  background: var(--cw-panel);
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius-sm);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tok-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.tok-name { font-size: 12px; font-weight: 700; color: var(--cw-ink); }
+.tok-meta { font-family: var(--cw-mono); font-size: 11px; color: var(--cw-muted); }
+.tok-chips { display: flex; flex-wrap: wrap; gap: 3px; min-height: 26px; }
+.t-chip {
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: var(--cw-mono);
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid var(--cw-border-strong);
+  background: var(--cw-bg);
+  color: var(--cw-ink);
+}
+.t-chip.is-shifted {
+  background: var(--cw-coral-soft);
+  border-color: var(--cw-coral);
+  color: #9e3522;
+}
+.t-chip.is-base-A { background: rgba(58,142,128,.16); border-color: var(--cw-base-a); color: #1f5f55; }
+.t-chip.is-base-C { background: rgba(92,126,178,.16); border-color: var(--cw-base-c); color: #2f4d7b; }
+.t-chip.is-base-G { background: rgba(214,150,20,.18); border-color: var(--cw-base-g); color: #865a06; }
+.t-chip.is-base-T { background: rgba(214,106,84,.16); border-color: var(--cw-base-t); color: #8c3422; }
+.seq-input { font-family: var(--cw-mono); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="DNA 토크나이제이션 4가지 전략 비교기" data-en="DNA Tokenization Strategy Explorer">DNA Tokenization Strategy Explorer</h3>
+      <p class="cw-subtitle" data-ko="DNA 서열을 직접 편집하거나 1 bp 삽입을 켜서 단일 염기, 비중첩 6-mer, 중첩 6-mer, BPE의 토큰 분할과 경계 이동을 비교하세요." data-en="Edit the DNA sequence or toggle a 1-bp insertion to compare token counts and frame-boundary shifts across four DNA tokenizers."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="최대 24 bp" data-en="Up to 24 bp">Up to 24 bp</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <label class="cw-control" style="flex:1 1 240px">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="DNA 서열 (A, C, G, T)" data-en="DNA sequence (A, C, G, T)">DNA sequence (A, C, G, T)</span>
+        <span class="cw-value" id="len-val">24 bp</span>
+      </span>
+      <input type="text" class="cw-input seq-input" id="seq-in" maxlength="24" value="ATCGCGATCGTATACGGATCGATC">
+    </label>
+    <div class="cw-btn-group" role="group" aria-label="Sequence presets">
+      <button type="button" class="cw-chip is-active" data-preset="ATCGCGATCGTATACGGATCGATC" data-ko="기본 서열" data-en="Default">Default</button>
+      <button type="button" class="cw-chip" data-preset="GCATGCTATAAAAGGCTACGTAGC" data-ko="TATA 프로모터" data-en="TATA promoter">TATA promoter</button>
+      <button type="button" class="cw-chip" data-preset="CAGGTACGTTAGCCTAGCTGACGT" data-ko="스플라이스 공여 GT" data-en="Splice donor GT">Splice donor GT</button>
+      <button type="button" class="cw-btn" id="indel-btn" aria-pressed="false" data-ko="위치 4에 1 bp 삽입 (G)" data-en="Insert 1-bp G at pos 4">Insert 1-bp G at pos 4</button>
+    </div>
+  </div>
+
+  <div class="tok-grid" id="tok-grid"></div>
+
+  <div class="cw-stage">
+    <canvas id="tok-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const BPE_VOCAB = ['TATAA', 'TATAC', 'GCGA', 'CGAT', 'ATCG', 'TATA', 'GCTA', 'ATGC', 'CGT', 'ATG', 'GCG', 'CGC', 'TAT', 'GCC', 'CGA', 'TCG', 'ATC', 'GCT', 'AGG', 'CAG', 'GTA', 'CTG']
+
+  const seqInput = document.getElementById('seq-in')
+  const lenVal = document.getElementById('len-val')
+  const presetBtns = [...document.querySelectorAll('[data-preset]')]
+  const indelBtn = document.getElementById('indel-btn')
+  const gridEl = document.getElementById('tok-grid')
+  const canvas = document.getElementById('tok-canvas')
+  const insightEl = document.getElementById('insight')
+
+  let baseSeq = seqInput.value
+  let indelOn = false
+
+  function tokSingle(s) { return s.split('') }
+  function tokNonOverlap(s) {
+    const out = []
+    for (let i = 0; i < s.length; i += 6) out.push(s.slice(i, i + 6))
+    return out
+  }
+  function tokOverlap(s) {
+    if (s.length < 6) return s ? [s] : []
+    const out = []
+    for (let i = 0; i + 6 <= s.length; i++) out.push(s.slice(i, i + 6))
+    return out
+  }
+  function tokBpe(s) {
+    const out = []
+    let i = 0
+    while (i < s.length) {
+      let hit = null
+      for (let len = Math.min(5, s.length - i); len >= 2; len--) {
+        const sub = s.slice(i, i + len)
+        if (BPE_VOCAB.includes(sub)) { hit = sub; break }
+      }
+      if (hit) { out.push(hit); i += hit.length }
+      else { out.push(s[i]); i++ }
+    }
+    return out
+  }
+
+  function activeSeq() {
+    if (!indelOn) return baseSeq
+    const pos = Math.min(3, baseSeq.length)
+    return (baseSeq.slice(0, pos) + 'G' + baseSeq.slice(pos)).slice(0, 24)
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const ref = baseSeq || 'ATCG'
+    const seq = activeSeq() || 'ATCG'
+    lenVal.textContent = `${seq.length} bp`
+    indelBtn.classList.toggle('is-active', indelOn)
+    indelBtn.setAttribute('aria-pressed', String(indelOn))
+
+    const strategies = [
+      {
+        id: 'single', color: C.blue, vocab: '4',
+        name: L('단일 뉴클레오타이드 (GPN-MSA, Evo 2)', 'Single nucleotide (GPN-MSA, Evo 2)'),
+        refToks: tokSingle(ref), toks: tokSingle(seq),
+      },
+      {
+        id: 'nonov', color: C.green, vocab: '4,104',
+        name: L('비중첩 6-mer (Nucleotide Transformer)', 'Non-overlapping 6-mer (NT)'),
+        refToks: tokNonOverlap(ref), toks: tokNonOverlap(seq),
+      },
+      {
+        id: 'ov', color: C.amber, vocab: '4,101',
+        name: L('중첩 6-mer (DNABERT, stride 1)', 'Overlapping 6-mer (DNABERT, stride 1)'),
+        refToks: tokOverlap(ref), toks: tokOverlap(seq),
+      },
+      {
+        id: 'bpe', color: C.purple, vocab: '4,096',
+        name: L('BPE 서브워드 (DNABERT-2)', 'BPE subword (DNABERT-2)'),
+        refToks: tokBpe(ref), toks: tokBpe(seq),
+      },
+    ]
+
+    gridEl.innerHTML = ''
+    let shiftedNonOv = 0
+    strategies.forEach((st) => {
+      const card = document.createElement('div')
+      card.className = 'tok-card'
+      const chipsHtml = st.toks.map((tok, idx) => {
+        const isShifted = indelOn && st.id === 'nonov' && st.refToks[idx] !== tok
+        if (isShifted) shiftedNonOv++
+        const cls = st.id === 'single'
+          ? `t-chip is-base-${tok}`
+          : `t-chip${isShifted ? ' is-shifted' : ''}`
+        return `<span class="${cls}">${tok}</span>`
+      }).join('')
+      card.innerHTML = `
+        <div class="tok-card-head">
+          <span class="tok-name" style="color:${st.color}">${st.name}</span>
+          <span class="tok-meta">${L(`어휘 ${st.vocab}, 토큰 `, `V=${st.vocab}, tokens: `)}<strong>${st.toks.length}</strong></span>
+        </div>
+        <div class="tok-chips">${chipsHtml}</div>`
+      gridEl.append(card)
+    })
+
+    // Compact horizontal bar chart of token counts
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, ctx.narrow ? 145 : 138)
+    pen.clearRect(0, 0, width, height)
+    const padL = ctx.narrow ? 112 : 168
+    const padR = 44
+    const padT = 10
+    const padB = 22
+    const plotW = Math.max(80, width - padL - padR)
+    const maxCnt = Math.max(24, ...strategies.map((s) => s.toks.length))
+    const rowH = (height - padT - padB) / strategies.length
+    const shortNames = [
+      L('단일 염기', 'Single-nt'),
+      L('비중첩 6-mer', 'Non-overlap 6-mer'),
+      L('중첩 6-mer', 'Overlap 6-mer'),
+      L('BPE (DNABERT-2)', 'BPE (DNABERT-2)'),
+    ]
+
+    strategies.forEach((st, i) => {
+      const y = padT + i * rowH + 4
+      const bh = Math.max(14, rowH - 8)
+      const bw = (st.toks.length / maxCnt) * plotW
+      pen.fillStyle = st.color
+      pen.beginPath()
+      pen.roundRect(padL, y, bw, bh, 4)
+      pen.fill()
+
+      pen.fillStyle = C.ink
+      pen.font = `600 ${ctx.narrow ? 10.5 : 11.5}px -apple-system, BlinkMacSystemFont, sans-serif`
+      pen.textAlign = 'right'
+      pen.textBaseline = 'middle'
+      pen.fillText(shortNames[i], padL - 8, y + bh / 2)
+
+      pen.textAlign = 'left'
+      pen.font = '700 11px ui-monospace, Menlo, monospace'
+      pen.fillText(String(st.toks.length), padL + bw + 6, y + bh / 2)
+    })
+    pen.fillStyle = C.muted
+    pen.font = '500 10px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    pen.fillText(L('생성된 토큰 수', 'Token count'), padL + plotW / 2, height - 6)
+
+    insightEl.textContent = indelOn
+      ? L(
+          `위치 4에 G를 1 bp 삽입하자 비중첩 6-mer에서는 전체 ${strategies[1].toks.length}개 중 ${shiftedNonOv}개 토큰(붉은 표시)의 프레임 경계가 연쇄적으로 밀렸습니다. 반면 단일 염기 토크나이저는 1 bp 좌표를 정확히 보존합니다.`,
+          `Inserting 1 bp (G) at position 4 shifted ${shiftedNonOv} of ${strategies[1].toks.length} non-overlapping 6-mer tokens downstream (highlighted in coral), whereas single-nucleotide tokenization preserves exact 1-bp coordinates without boundary frameshift.`
+        )
+      : L(
+          `${seq.length} bp 서열은 단일 염기 ${strategies[0].toks.length}개, 중첩 6-mer ${strategies[2].toks.length}개, BPE ${strategies[3].toks.length}개, 비중첩 6-mer ${strategies[1].toks.length}개로 나뉩니다. BPE는 GUE 평균 점수를 높이고 연산을 3–4배 줄이지만(Zhou et al. 2024), 단일 염기는 스플라이스 부위에서 +0.2235 MCC 앞섭니다(Lindsey et al. 2025).`,
+          `This ${seq.length}-bp sequence yields ${strategies[0].toks.length} single-nt tokens, ${strategies[2].toks.length} overlapping 6-mers, ${strategies[3].toks.length} BPE tokens, and ${strategies[1].toks.length} non-overlapping 6-mers. BPE speeds up global classification 3–4× on GUE (Zhou et al. 2024), while single-nt beats BPE by +0.2235 MCC on splice sites (Lindsey et al. 2025).`
+        )
+
+    canvas.setAttribute(
+      'aria-label',
+      L(`네 가지 DNA 토크나이제이션 전략의 토큰 수 비교 막대 그래프.`, `Bar chart comparing token counts across single-nucleotide, non-overlapping 6-mer, overlapping 6-mer, and BPE tokenizers.`)
+    )
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  seqInput.addEventListener('input', () => {
+    const clean = seqInput.value.toUpperCase().replace(/[^ACGT]/g, '')
+    seqInput.value = clean
+    baseSeq = clean || 'ATCG'
+    presetBtns.forEach((b) => b.classList.remove('is-active'))
+    render(cw)
+  })
+  presetBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      baseSeq = b.dataset.preset
+      seqInput.value = baseSeq
+      presetBtns.forEach((x) => x.classList.toggle('is-active', x === b))
+      render(cw)
+    })
+  })
+  indelBtn.addEventListener('click', () => {
+    indelOn = !indelOn
+    render(cw)
+  })
+})()
+</script>
+</body>
+</html>

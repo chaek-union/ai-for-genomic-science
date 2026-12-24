@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corpus-Median Rank Encoding and Self-Attention Pipeline</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.pipe-bars{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;align-items:end;padding-top:6px}
+.pipe-col{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:3px 2px;border-radius:5px;border:1px solid transparent;transition:background-color .14s,border-color .14s}
+.pipe-col:hover{background:var(--cw-panel);border-color:var(--cw-border-strong)}
+.pipe-bar-track{width:100%;height:72px;background:var(--cw-panel);border-radius:4px;display:flex;align-items:flex-end;overflow:hidden;border:1px solid var(--cw-border)}
+.pipe-bar-fill{width:100%;border-radius:3px 3px 0 0;transition:height .18s ease}
+.pipe-gene{font-size:10px;font-weight:700;font-style:italic;color:var(--cw-ink);text-align:center;line-height:1.1}
+.pipe-num{font-family:var(--cw-mono);font-size:9.5px;color:var(--cw-muted);font-variant-numeric:tabular-nums}
+.rank-row{display:flex;flex-wrap:wrap;gap:5px}
+.rank-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:5px;border:1px solid var(--cw-border);background:var(--cw-bg);font-family:var(--cw-mono);font-size:11px;font-weight:600;color:var(--cw-ink)}
+.rank-pill .rk-idx{color:var(--cw-muted);font-weight:700}
+.rank-pill .rk-gene{font-style:italic}
+.rank-pill .rk-score{font-size:10px;color:var(--cw-primary)}
+.rank-pill.is-top{border-color:var(--cw-primary);background:var(--cw-primary-soft)}
+.rank-pill.is-hk{border-style:dashed;color:var(--cw-muted)}
+.rank-pill.is-boundary{background:var(--cw-surface);border-color:var(--cw-border-strong);color:var(--cw-muted);font-style:normal}
+.embed-strip{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;height:22px;margin-top:6px}
+.embed-cell{border-radius:2px}
+.stage-title{font-size:12px;font-weight:700;color:var(--cw-ink);margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.stage-sub{font-size:11px;font-weight:500;color:var(--cw-muted)}
+@media (max-width:560px){
+  .pipe-bars{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .pipe-bar-track{height:52px}
+}
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="코퍼스 중앙값 순위 인코딩과 어텐션 파이프라인" data-en="Corpus-Median Rank Encoding and Self-Attention Pipeline">Corpus-Median Rank Encoding and Self-Attention Pipeline</h3>
+      <p class="cw-subtitle" data-ko="세포 프리셋을 고르거나 유전자 막대를 클릭해 발현량을 바꾸고, 원시 순위와 Geneformer 코퍼스 중앙값 순위가 어떻게 달라지는지 비교하세요." data-en="Pick a cell preset or click any gene bar to adjust counts, then compare raw count ranking against Geneformer's corpus-median rank-value encoding.">Pick a cell preset or click any gene bar to adjust counts, then compare raw count ranking against Geneformer's corpus-median rank-value encoding.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="Geneformer 원리" data-en="Geneformer pipeline">Geneformer pipeline</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-control" style="flex:1 1 220px">
+      <span class="cw-label" data-ko="세포 프리셋" data-en="Cell preset">Cell preset</span>
+      <div class="cw-btn-group" id="preset-btns">
+        <button type="button" class="cw-chip is-active" data-preset="treg" aria-pressed="true" data-ko="조절 T 세포" data-en="Treg">Treg</button>
+        <button type="button" class="cw-chip" data-preset="bcell" data-ko="B 세포" data-en="B cell">B cell</button>
+        <button type="button" class="cw-chip" data-preset="mono" data-ko="단핵구" data-en="Monocyte">Monocyte</button>
+        <button type="button" class="cw-chip" data-preset="nk" data-ko="NK 세포" data-en="NK cell">NK cell</button>
+      </div>
+    </div>
+
+    <div class="cw-control" style="flex:1 1 220px">
+      <span class="cw-label" data-ko="순위 기준" data-en="Ranking rule">Ranking rule</span>
+      <div class="cw-btn-group">
+        <button type="button" class="cw-btn is-active" id="rule-median" aria-pressed="true" data-ko="코퍼스 중앙값 정규화" data-en="Corpus-median (Geneformer)">Corpus-median (Geneformer)</button>
+        <button type="button" class="cw-btn" id="rule-raw" aria-pressed="false" data-ko="원시 카운트 순위" data-en="Raw count rank">Raw count rank</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="stage-title">
+      <span data-ko="1단계: 관측 UMI 카운트 (막대 클릭으로 발현 전환)" data-en="Step 1: Observed UMI counts (click any bar to toggle level)">Step 1: Observed UMI counts (click any bar to toggle level)</span>
+      <span class="stage-sub" id="step1-sub"></span>
+    </div>
+    <div class="pipe-bars" id="gene-bars"></div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="stage-title">
+      <span data-ko="2단계: 정렬된 유전자 토큰 시퀀스 (모델 입력)" data-en="Step 2: Ordered gene token sequence (transformer input)">Step 2: Ordered gene token sequence (transformer input)</span>
+      <span class="stage-sub" id="step2-sub"></span>
+    </div>
+    <div class="rank-row" id="rank-row"></div>
+  </div>
+
+  <div class="cw-grid cw-grid-2">
+    <div class="cw-stage">
+      <div class="stage-title">
+        <span data-ko="3단계: 유전자 간 셀프 어텐션" data-en="Step 3: Gene-to-gene self-attention">Step 3: Gene-to-gene self-attention</span>
+        <span class="stage-sub" data-ko="상위 순위 공발현 모듈" data-en="Top-rank co-expression">Top-rank co-expression</span>
+      </div>
+      <canvas id="attn-canvas" role="img"></canvas>
+    </div>
+
+    <div class="cw-stage" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px">
+      <div>
+        <div class="stage-title">
+          <span data-ko="4단계: 세포 임베딩 벡터 (24차원 요약)" data-en="Step 4: Pooled cell embedding (24 dims)">Step 4: Pooled cell embedding (24 dims)</span>
+          <span class="stage-sub" id="embed-tag">mean / &lt;CLS&gt;</span>
+        </div>
+        <div class="embed-strip" id="embed-strip"></div>
+      </div>
+      <canvas id="state-canvas" role="img"></canvas>
+    </div>
+  </div>
+
+  <div class="cw-note" id="pipe-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  'use strict'
+
+  // Official HGNC symbols with illustrative corpus non-zero medians
+  const GENES = [
+    { sym: 'ACTB',  med: 260, mod: 'hk',   color: '#7a8f92', low: 180, high: 300 },
+    { sym: 'B2M',   med: 210, mod: 'hk',   color: '#7a8f92', low: 150, high: 240 },
+    { sym: 'FOXP3', med: 3,   mod: 'treg', color: ChaekWidget.COLORS.coral,  low: 0, high: 27 },
+    { sym: 'IL2RA', med: 5,   mod: 'treg', color: ChaekWidget.COLORS.amber,  low: 0, high: 34 },
+    { sym: 'CD3D',  med: 14,  mod: 'treg', color: ChaekWidget.COLORS.blue,   low: 0, high: 64 },
+    { sym: 'MS4A1', med: 12,  mod: 'b',    color: ChaekWidget.COLORS.green,  low: 0, high: 84 },
+    { sym: 'CD79A', med: 16,  mod: 'b',    color: ChaekWidget.COLORS.teal,   low: 0, high: 96 },
+    { sym: 'CD14',  med: 18,  mod: 'mono', color: ChaekWidget.COLORS.amber,  low: 0, high: 112 },
+    { sym: 'LYZ',   med: 40,  mod: 'mono', color: ChaekWidget.COLORS.coral,  low: 2, high: 210 },
+    { sym: 'NKG7',  med: 20,  mod: 'nk',   color: ChaekWidget.COLORS.purple, low: 0, high: 130 },
+  ]
+
+  const PRESETS = {
+    treg:  [290, 225, 27, 34, 64, 0,  0,  0,   2,   4],
+    bcell: [275, 230, 0,  0,  0,  84, 96, 0,   2,   0],
+    mono:  [265, 215, 0,  0,  0,  0,  0,  112, 210, 0],
+    nk:    [270, 220, 0,  0,  8,  0,  0,  0,   2,   130],
+  }
+
+  let activePreset = 'treg'
+  let counts = [...PRESETS.treg]
+  let useMedian = true
+
+  const barsEl = document.getElementById('gene-bars')
+  const rankEl = document.getElementById('rank-row')
+  const embedEl = document.getElementById('embed-strip')
+  const attnCanvas = document.getElementById('attn-canvas')
+  const stateCanvas = document.getElementById('state-canvas')
+  const noteEl = document.getElementById('pipe-note')
+  const step1Sub = document.getElementById('step1-sub')
+  const step2Sub = document.getElementById('step2-sub')
+  const presetBtns = document.querySelectorAll('#preset-btns [data-preset]')
+  const ruleMedianBtn = document.getElementById('rule-median')
+  const ruleRawBtn = document.getElementById('rule-raw')
+
+  function computeRanking() {
+    // Only detected (non-zero) genes enter Geneformer's ranked sequence
+    const items = GENES.map((g, i) => {
+      const raw = counts[i]
+      const norm = raw > 0 ? raw / g.med : 0
+      return { i, g, raw, norm, score: useMedian ? norm : raw }
+    }).filter((x) => x.raw > 0)
+    items.sort((a, b) => b.score - a.score)
+    return items.map((x, idx) => ({ ...x, rank: idx + 1 }))
+  }
+
+  function computeAttention(ranked) {
+    const n = ranked.length
+    const mat = []
+    for (let i = 0; i < n; i++) {
+      const logits = []
+      for (let j = 0; j < n; j++) {
+        const a = ranked[i], b = ranked[j]
+        const sameMod = a.g.mod === b.g.mod ? 1.55 : 0.0
+        const topBoost = (1 - i / Math.max(1, n)) * (1 - j / Math.max(1, n)) * 1.15
+        const selfBoost = i === j ? 0.55 : 0
+        logits.push(sameMod + topBoost + selfBoost)
+      }
+      const maxL = Math.max(...logits)
+      const exps = logits.map((v) => Math.exp(v - maxL))
+      const sumE = exps.reduce((s, v) => s + v, 0)
+      mat.push(exps.map((v) => v / sumE))
+    }
+    return mat
+  }
+
+  function inferStateScores(ranked) {
+    const scores = { treg: 0.05, b: 0.05, mono: 0.05, nk: 0.05 }
+    ranked.forEach((r, idx) => {
+      const weight = Math.exp(-idx * 0.42)
+      if (r.g.mod in scores) scores[r.g.mod] += weight * (useMedian ? Math.min(3, r.norm / 2.5) : 1.1)
+    })
+    const total = scores.treg + scores.b + scores.mono + scores.nk
+    return {
+      treg: scores.treg / total,
+      b: scores.b / total,
+      mono: scores.mono / total,
+      nk: scores.nk / total,
+    }
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    const ranked = computeRanking()
+    const maxRaw = Math.max(300, ...counts)
+
+    step1Sub.textContent = L('점선 테두리 = 하우스키핑', 'Dashed = housekeeping')
+    step2Sub.textContent = useMedian
+      ? L('정렬 기준: 카운트 ÷ 코퍼스 중앙값', 'Sorted by count ÷ corpus median')
+      : L('정렬 기준: 원시 UMI 카운트', 'Sorted by raw UMI count')
+
+    // Step 1: clickable bars
+    barsEl.innerHTML = ''
+    GENES.forEach((g, i) => {
+      const raw = counts[i]
+      const ratio = raw / g.med
+      const pct = Math.max(3, Math.round((raw / maxRaw) * 100))
+      const col = document.createElement('button')
+      col.type = 'button'
+      col.className = 'pipe-col'
+      col.style.background = 'transparent'
+      col.title = `${g.sym}: ${raw} UMIs (median ${g.med}, ${ratio.toFixed(1)}×)`
+      col.innerHTML = `
+        <span class="pipe-num">${raw}</span>
+        <span class="pipe-bar-track">
+          <span class="pipe-bar-fill" style="height:${raw === 0 ? 0 : pct}%;background:${g.color};opacity:${raw === 0 ? 0.15 : 0.88}"></span>
+        </span>
+        <span class="pipe-gene">${g.sym}</span>
+        <span class="pipe-num" style="color:${ratio >= 2 ? 'var(--cw-primary)' : 'var(--cw-muted)'}">${ratio.toFixed(1)}×</span>
+      `
+      col.addEventListener('click', () => {
+        counts[i] = raw > (g.low + g.high) / 2 ? g.low : g.high
+        activePreset = ''
+        presetBtns.forEach((b) => { b.classList.remove('is-active'); b.setAttribute('aria-pressed', 'false') })
+        render(ctx)
+      })
+      barsEl.appendChild(col)
+    })
+
+    // Step 2: ranked tokens
+    rankEl.innerHTML = ''
+    const clsPill = document.createElement('span')
+    clsPill.className = 'rank-pill is-boundary'
+    clsPill.textContent = '<CLS>'
+    rankEl.appendChild(clsPill)
+
+    ranked.forEach((r, idx) => {
+      const pill = document.createElement('span')
+      const isHk = r.g.mod === 'hk'
+      pill.className = `rank-pill${idx < 3 && !isHk ? ' is-top' : ''}${isHk ? ' is-hk' : ''}`
+      const metric = useMedian ? `${r.norm.toFixed(1)}×` : `${r.raw}`
+      pill.innerHTML = `<span class="rk-idx">#${r.rank}</span><span class="rk-gene">${r.g.sym}</span><span class="rk-score">${metric}</span>`
+      rankEl.appendChild(pill)
+    })
+
+    const eosPill = document.createElement('span')
+    eosPill.className = 'rank-pill is-boundary'
+    eosPill.textContent = '<EOS>'
+    rankEl.appendChild(eosPill)
+
+    // Step 3: attention heatmap
+    const attn = computeAttention(ranked)
+    const n = ranked.length
+    const aH = ctx.narrow ? 195 : 210
+    const { ctx: apen, width: aw, height: ah } = ChaekWidget.hiDpiCanvas(attnCanvas, 0, aH)
+    apen.clearRect(0, 0, aw, ah)
+    const padL = 48, padT = 14, padB = 38, padR = 8
+    const size = Math.min(aw - padL - padR, ah - padT - padB)
+    const ox = padL + Math.max(0, (aw - padL - padR - size) / 2)
+    const oy = padT
+    const cell = n > 0 ? size / n : size
+
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const w = attn[i][j]
+        const u = ChaekWidget.clamp(w * 2.1, 0, 1)
+        const r = Math.round(240 + (45 - 240) * u)
+        const g = Math.round(246 + (106 - 246) * u)
+        const b = Math.round(246 + (106 - 246) * u)
+        apen.fillStyle = `rgb(${r},${g},${b})`
+        apen.fillRect(ox + j * cell + 0.5, oy + i * cell + 0.5, Math.max(1, cell - 1), Math.max(1, cell - 1))
+      }
+      apen.fillStyle = ChaekWidget.COLORS.ink
+      apen.font = 'italic 600 9.5px -apple-system, BlinkMacSystemFont, sans-serif'
+      apen.textAlign = 'right'
+      apen.textBaseline = 'middle'
+      apen.fillText(ranked[i].g.sym, ox - 5, oy + (i + 0.5) * cell)
+
+      apen.save()
+      apen.translate(ox + (i + 0.5) * cell, oy + size + 5)
+      apen.rotate(-Math.PI / 3)
+      apen.textAlign = 'right'
+      apen.textBaseline = 'middle'
+      apen.fillText(ranked[i].g.sym, 0, 0)
+      apen.restore()
+    }
+    apen.strokeStyle = ChaekWidget.COLORS.borderStrong
+    apen.lineWidth = 1
+    apen.strokeRect(ox, oy, size, size)
+    attnCanvas.setAttribute('aria-label', L('유전자 토큰 간 셀프 어텐션 가중치 행렬', 'Gene-to-gene self-attention weight matrix'))
+
+    // Step 4: 24-dim embedding strip + lineage alignment bars
+    embedEl.innerHTML = ''
+    for (let d = 0; d < 24; d++) {
+      let val = 0
+      ranked.forEach((r, idx) => {
+        const w = Math.exp(-idx * 0.35)
+        val += w * Math.sin((r.i + 1) * (d + 1) * 0.85)
+      })
+      const norm = ChaekWidget.clamp((val + 1.6) / 3.2, 0, 1)
+      const cellDiv = document.createElement('div')
+      cellDiv.className = 'embed-cell'
+      const rr = Math.round(214 * norm + 45 * (1 - norm))
+      const gg = Math.round(106 * norm + 106 * (1 - norm))
+      const bb = Math.round(84 * norm + 106 * (1 - norm))
+      cellDiv.style.background = `rgb(${rr},${gg},${bb})`
+      cellDiv.style.opacity = String(0.35 + Math.abs(norm - 0.5) * 1.3)
+      embedEl.appendChild(cellDiv)
+    }
+
+    const st = inferStateScores(ranked)
+    const bars = [
+      { key: 'treg', label: L('조절 T 세포', 'Treg'), color: ChaekWidget.COLORS.coral, val: st.treg },
+      { key: 'b',    label: L('B 세포', 'B cell'), color: ChaekWidget.COLORS.green, val: st.b },
+      { key: 'mono', label: L('단핵구', 'Monocyte'), color: ChaekWidget.COLORS.amber, val: st.mono },
+      { key: 'nk',   label: L('NK 세포', 'NK cell'), color: ChaekWidget.COLORS.purple, val: st.nk },
+    ]
+    const { ctx: spen, width: sw, height: sh } = ChaekWidget.hiDpiCanvas(stateCanvas, 0, 134)
+    spen.clearRect(0, 0, sw, sh)
+    spen.fillStyle = ChaekWidget.COLORS.muted
+    spen.font = '600 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    spen.textAlign = 'left'
+    spen.textBaseline = 'top'
+    spen.fillText(L('임베딩 공간 계통 일치도', 'Embedding lineage alignment'), 2, 2)
+
+    const labelW = ctx.narrow ? 68 : 76
+    const valW = 38
+    const barW = Math.max(60, sw - labelW - valW - 8)
+    bars.forEach((b, idx) => {
+      const y = 24 + idx * 27
+      spen.fillStyle = ChaekWidget.COLORS.ink
+      spen.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif'
+      spen.textAlign = 'left'
+      spen.textBaseline = 'middle'
+      spen.fillText(b.label, 2, y + 8)
+
+      spen.fillStyle = '#edf2f2'
+      spen.fillRect(labelW, y + 1, barW, 14)
+      spen.fillStyle = b.color
+      spen.fillRect(labelW, y + 1, Math.max(2, barW * b.val), 14)
+
+      spen.fillStyle = ChaekWidget.COLORS.ink
+      spen.font = '600 10.5px ui-monospace, SFMono-Regular, monospace'
+      spen.textAlign = 'right'
+      spen.fillText(`${Math.round(b.val * 100)}%`, sw - 2, y + 8)
+    })
+    stateCanvas.setAttribute('aria-label', L('세포 임베딩 계통 일치도 막대그래프', 'Cell embedding lineage alignment bar chart'))
+
+    // Insight note
+    const top1 = ranked[0]
+    const hkRank = ranked.find((r) => r.g.sym === 'ACTB')
+    if (useMedian) {
+      noteEl.classList.remove('is-coral')
+      noteEl.textContent = L(
+        `코퍼스 중앙값 정규화 적용: 1위 토큰은 ${top1 ? top1.g.sym : '없음'}(${top1 ? top1.norm.toFixed(1) + '×' : ''})이며, 원시 카운트가 높은 하우스키핑 유전자 ACTB는 ${hkRank ? '#' + hkRank.rank : '하위'}로 밀려납니다. Geneformer v1은 평균 풀링을, Geneformer v2는 <CLS> 토큰을 사용해 이 문맥화 벡터를 세포 임베딩으로 요약합니다.`,
+        `With corpus-median normalization, ${top1 ? top1.g.sym : 'none'} (${top1 ? top1.norm.toFixed(1) + '×' : ''}) rises to Rank #1 while high-count housekeeping ACTB drops to ${hkRank ? '#' + hkRank.rank : 'the tail'}. Geneformer v1 mean-pools these contextualized gene states, whereas Geneformer v2 reads the <CLS> token.`
+      )
+    } else {
+      noteEl.classList.add('is-coral')
+      noteEl.textContent = L(
+        `원시 카운트 순위에서는 하우스키핑 유전자 ${top1 ? top1.g.sym : 'ACTB'}가 항상 1위를 차지해 세포 정체성을 구분하는 저발현 전사인자(예: FOXP3)가 뒤로 밀립니다. 코퍼스 중앙값 정규화로 전환해 차이를 비교하세요.`,
+        `Under raw count ranking, ubiquitous housekeeping gene ${top1 ? top1.g.sym : 'ACTB'} occupies Rank #1 and crowds out lineage-defining transcription factors such as FOXP3. Switch back to Corpus-median ranking to see the inversion.`
+      )
+    }
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  presetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activePreset = btn.dataset.preset
+      counts = [...PRESETS[activePreset]]
+      presetBtns.forEach((b) => {
+        const active = b.dataset.preset === activePreset
+        b.classList.toggle('is-active', active)
+        b.setAttribute('aria-pressed', String(active))
+      })
+      render(cw)
+    })
+  })
+
+  function setRule(med) {
+    useMedian = med
+    ruleMedianBtn.classList.toggle('is-active', med)
+    ruleMedianBtn.setAttribute('aria-pressed', String(med))
+    ruleRawBtn.classList.toggle('is-active', !med)
+    ruleRawBtn.setAttribute('aria-pressed', String(!med))
+    render(cw)
+  }
+
+  ruleMedianBtn.addEventListener('click', () => setRule(true))
+  ruleRawBtn.addEventListener('click', () => setRule(false))
+})()
+</script>
+</body>
+</html>

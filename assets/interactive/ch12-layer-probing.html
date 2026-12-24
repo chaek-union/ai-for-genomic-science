@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layer-Wise Probing Profile in Genomic Transformers</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.layer-canvas { cursor: pointer; }
+.layer-detail {
+  background: var(--cw-panel);
+  border: 1px solid var(--cw-border);
+  border-left: 3px solid var(--cw-purple);
+  border-radius: 0 var(--cw-radius-sm) var(--cw-radius-sm) 0;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--cw-ink);
+}
+.layer-detail strong { color: var(--cw-primary); }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="게놈 트랜스포머의 레이어별 탐침 프로파일" data-en="Non-Monotonic Layer-Wise Probing Profile">Non-Monotonic Layer-Wise Probing Profile</h3>
+      <p class="cw-subtitle" data-ko="막대나 레이어 번호를 클릭해 중간 및 후기 층이 마지막 층보다 강한 조절 신호를 담는 이유를 확인하세요." data-en="Click any bar or layer button to inspect why intermediate-to-late transformer layers outperform the final layer on regulatory probing."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="12층 모식도" data-en="12-layer schematic">12-layer schematic</span>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="layer-canvas" class="layer-canvas" role="img"></canvas>
+    <div class="cw-legend" style="margin-top:8px">
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-blue)"></span><span data-ko="초기 및 중간 층" data-en="Early to mid layers">Early to mid layers</span></span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-primary)"></span><span data-ko="탐침 정점 구간 (9–10층)" data-en="Peak probing zone (Layers 9–10)">Peak probing zone (Layers 9–10)</span></span>
+      <span class="cw-legend-item"><span class="cw-swatch" style="background:var(--cw-coral)"></span><span data-ko="최종 층 하락 (12층)" data-en="Final-layer dip (Layer 12)">Final-layer dip (Layer 12)</span></span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" id="layer-btns" role="group" aria-label="Select transformer layer"></div>
+  </div>
+
+  <div class="layer-detail" id="layer-detail"></div>
+
+  <div class="cw-footer" data-ko="근거: Dalla-Torre et al. (2025, Nature Methods) 층간 최대 38% 상대 변동 및 Datta et al. (2026) 24층 NT에서 20층이 최종 24층을 상회함. 곡선은 12층 예시 모식도입니다." data-en="Grounded in Dalla-Torre et al. (2025, Nature Methods; up to 38% relative swing across depth) and Datta et al. (2026; layer 20 outperforms final layer 24 in 24-layer NT). Curve is an illustrative 12-layer schematic."></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const LAYERS = [
+    { l: 1,  score: 3.8, en: 'Nucleotide composition, GC content, and early genic versus intergenic separation already appear in layer 1 (Dalla-Torre et al. 2025).', ko: '뉴클레오타이드 조성, GC 함량과 함께 유전자 영역 대 유전자간 분리가 1층부터 이미 나타납니다 (Dalla-Torre et al. 2025).' },
+    { l: 2,  score: 4.5, en: 'Local dinucleotide and k-mer biases (CpG depletion, repetitive tracts) refine sequence neighborhood representations.', ko: 'CpG 결핍과 반복 서열 같은 국소 다이뉴클레오타이드 및 k-mer 통계가 정교화됩니다.' },
+    { l: 3,  score: 5.4, en: 'Short core motifs (4–6 bp, such as TATA-like and E-box fragments) and initial coding periodicity emerge.', ko: '짧은 핵심 모티프(4–6 bp, TATA 및 E-box 조각)와 초기 코딩 주기성 패턴이 형성됩니다.' },
+    { l: 4,  score: 6.2, en: 'Core transcription factor motifs (CTCF, GATA, AP-1) and 5′ UTR signals begin separating from background (5′ UTR separates by layer 5 in NT, while 3′ UTR stays poorly separated).', ko: 'CTCF, GATA, AP-1 핵심 TF 모티프와 5′ UTR 신호가 배경에서 분리되기 시작합니다 (NT에서는 5층에서 5′ UTR이 분리되는 반면 3′ UTR은 약하게 분리됨).' },
+    { l: 5,  score: 6.9, en: 'Promoter-proximal grammar and CpG island signals strengthen; linear probes already recover high promoter accuracy.', ko: '프로모터 근접 문법과 CpG 섬 신호가 강해지며 선형 탐침만으로도 높은 프로모터 분류 정확도가 확보됩니다.' },
+    { l: 6,  score: 7.6, en: 'Composite motif combinations, exon–intron compositional transitions, and local chromatin-associated signals accumulate.', ko: '복합 모티프 조합, 엑손–인트론 조성 전이, 국소 크로마틴 연관 신호가 축적됩니다.' },
+    { l: 7,  score: 8.2, en: 'Multi-motif regulatory context separates broad promoters from distal enhancers, while fine splice-junction precision still trails fine-tuning (60–88% recovery; Datta et al. 2026).', ko: '다중 모티프 문맥이 프로모터와 인핸서를 구분하지만, 동결 탐침은 스플라이스 부위에서 파인튜닝 대비 60–88%만 회복합니다 (Datta et al. 2026).' },
+    { l: 8,  score: 8.8, en: 'Strong intermediate-late representation zone: linear probes and shallow CNN heads reach near-peak performance on histone and chromatin tasks.', ko: '강력한 중간 및 후기 표현 구간으로, 선형 탐침과 얕은 CNN 헤드가 히스톤 및 크로마틴 과제에서 정점에 가까운 성능을 보입니다.' },
+    { l: 9,  score: 9.3, en: 'Peak probing zone (analogous to layer 20 outperforming final layer 24 in 24-layer NT; Datta et al. 2026): integrates motif identity, spacing, and flanking regulatory context.', ko: '탐침 정점 구간(24층 NT에서 20층이 최종 24층을 상회하는 패턴에 대응; Datta et al. 2026)으로 모티프 정체성, 간격, 주변 조절 문맥을 통합합니다.' },
+    { l: 10, score: 9.1, en: 'High-capacity regulatory representations remain near peak (analogous to layer 21 in NT where most genomic element classes peak in Dalla-Torre et al. 2025).', ko: '대부분의 유전체 요소 분류 성능이 정점을 유지합니다 (Dalla-Torre et al. 2025의 NT 21층 정점에 대응).' },
+    { l: 11, score: 8.0, en: 'Representations begin compressing back toward masked-token reconstruction probabilities, slightly reducing general linear probe transfer.', ko: '표현이 마스크 토큰 복원 확률 쪽으로 다시 압축되기 시작하면서 범용 선형 탐침 전이 성능이 소폭 낮아집니다.' },
+    { l: 12, score: 6.8, en: 'Final layer specializes for the MLM output head; probing benchmarks show the final layer is almost never optimal, with up to a 38% relative swing across depth (Dalla-Torre et al. 2025).', ko: '최종 층은 MLM 출력 헤드에 특화되어 최적 탐침 층이 거의 되지 못하며, 층 선택에 따라 최대 38%의 상대 성능 차이가 발생합니다 (Dalla-Torre et al. 2025).' },
+  ]
+
+  let selIdx = 8 // default to peak Layer 9
+  let barBoxes = []
+  const canvas = document.getElementById('layer-canvas')
+  const btnWrap = document.getElementById('layer-btns')
+  const detailEl = document.getElementById('layer-detail')
+
+  function buildButtons(lang) {
+    btnWrap.innerHTML = ''
+    LAYERS.forEach((item, i) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = `cw-chip${i === selIdx ? ' is-active' : ''}`
+      b.textContent = lang === 'ko' ? `${item.l}층` : `L${item.l}`
+      b.setAttribute('aria-pressed', String(i === selIdx))
+      b.addEventListener('click', () => {
+        selIdx = i
+        render(cw)
+      })
+      btnWrap.append(b)
+    })
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    buildButtons(ctx.lang)
+
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, ctx.narrow ? 190 : 210)
+    pen.clearRect(0, 0, width, height)
+
+    const padL = 38
+    const padR = 14
+    const padT = 24
+    const padB = 34
+    const plotW = width - padL - padR
+    const plotH = height - padT - padB
+    const maxScore = 10.5
+
+    // Y gridlines
+    pen.font = '500 10px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillStyle = C.muted
+    pen.textAlign = 'right'
+    pen.textBaseline = 'middle'
+    for (let v = 0; v <= 10; v += 2) {
+      const y = padT + plotH * (1 - v / maxScore)
+      pen.strokeStyle = '#e5eded'
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(padL, y)
+      pen.lineTo(width - padR, y)
+      pen.stroke()
+      pen.fillText(String(v), padL - 6, y)
+    }
+
+    barBoxes = []
+    const step = plotW / LAYERS.length
+    const bw = Math.max(12, step * 0.68)
+
+    LAYERS.forEach((item, i) => {
+      const cx = padL + (i + 0.5) * step
+      const bh = (item.score / maxScore) * plotH
+      const x = cx - bw / 2
+      const y = padT + plotH - bh
+      barBoxes.push({ x, y: padT, w: step, h: plotH, i })
+
+      const isPeak = i === 8 || i === 9
+      const isFinal = i === 11
+      const isSel = i === selIdx
+      pen.fillStyle = isPeak ? C.primary : isFinal ? C.coral : C.blue
+      pen.globalAlpha = isSel ? 1 : 0.72
+      pen.beginPath()
+      pen.roundRect(x, y, bw, bh, [4, 4, 0, 0])
+      pen.fill()
+      pen.globalAlpha = 1
+
+      if (isSel) {
+        pen.strokeStyle = C.ink
+        pen.lineWidth = 2
+        pen.stroke()
+      }
+
+      pen.fillStyle = isSel ? C.ink : C.muted
+      pen.font = `${isSel ? 700 : 500} ${ctx.narrow ? 9 : 10}px ui-monospace, Menlo, monospace`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'bottom'
+      pen.fillText(item.score.toFixed(1), cx, y - 3)
+
+      pen.textBaseline = 'top'
+      pen.font = `${isSel ? 700 : 600} ${ctx.narrow ? 9.5 : 10.5}px -apple-system, BlinkMacSystemFont, sans-serif`
+      pen.fillText(String(item.l), cx, height - padB + 6)
+    })
+
+    // X-axis label
+    pen.fillStyle = C.muted
+    pen.font = '600 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    pen.textBaseline = 'bottom'
+    pen.fillText(L('레이어 번호 (12층 모식도)', 'Transformer layer number (12-layer schematic)'), padL + plotW / 2, height - 2)
+
+    const cur = LAYERS[selIdx]
+    const head = L(`레이어 ${cur.l} (상대 탐침 점수 ${cur.score.toFixed(1)})`, `Layer ${cur.l} (illustrative probing score ${cur.score.toFixed(1)})`)
+    detailEl.innerHTML = `<strong>${head}:</strong> ${ctx.lang === 'ko' ? cur.ko : cur.en}`
+
+    canvas.setAttribute(
+      'aria-label',
+      L(`12층 트랜스포머의 비단조 탐침 프로파일. 9층에서 정점(9.3)을 찍고 최종 12층에서 6.8로 하락합니다.`, `Non-monotonic probing profile across a 12-layer genomic transformer, peaking at layer 9 (9.3) before dipping to 6.8 at final layer 12.`)
+    )
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    for (const box of barBoxes) {
+      if (x >= box.x - 4 && x <= box.x + box.w) {
+        selIdx = box.i
+        render(cw)
+        break
+      }
+    }
+  })
+})()
+</script>
+</body>
+</html>

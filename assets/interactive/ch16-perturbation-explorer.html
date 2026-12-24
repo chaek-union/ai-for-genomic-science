@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>In Silico Gene Deletion Explorer</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.seq-grid{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
+.seq-arrow{font-size:18px;font-weight:700;color:var(--cw-primary);text-align:center}
+.seq-box{background:var(--cw-bg);border:1px solid var(--cw-border);border-radius:6px;padding:8px 10px}
+.seq-head{font-size:11px;font-weight:700;color:var(--cw-muted);margin-bottom:6px}
+.tok-list{display:flex;flex-wrap:wrap;gap:4px}
+.tok{display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:4px;border:1px solid var(--cw-border);background:var(--cw-panel);font-family:var(--cw-mono);font-size:10.5px;font-weight:600;color:var(--cw-ink)}
+.tok em{font-style:italic}
+.tok.is-del{border-color:var(--cw-coral);background:var(--cw-coral-soft);color:var(--cw-coral);text-decoration:line-through}
+.tok.is-demote{border-color:var(--cw-amber);background:var(--cw-amber-soft);color:var(--cw-ink)}
+@media (max-width:560px){
+  .seq-grid{grid-template-columns:1fr}
+  .seq-arrow{transform:rotate(90deg);font-size:14px}
+}
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="인실리코 유전자 토큰 결손 및 억제 탐색기" data-en="In Silico Gene Token Deletion and Inhibition Explorer">In Silico Gene Token Deletion and Inhibition Explorer</h3>
+      <p class="cw-subtitle" data-ko="전사인자를 선택해 순위 시퀀스에서 토큰을 제거하거나 하위 사분위수로 이동했을 때 예측되는 다운스트림 조절 변화와 임베딩 이동을 탐색하세요." data-en="Select a regulator and choose token deletion or lower-quartile demotion to inspect how Geneformer encodes perturbation shifts in ranked sequences and cell embedding space.">Select a regulator and choose token deletion or lower-quartile demotion to inspect how Geneformer encodes perturbation shifts in ranked sequences and cell embedding space.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="가설 생성 모의" data-en="Illustrative hypotheses">Illustrative hypotheses</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-control" style="flex:1 1 260px">
+      <span class="cw-label" data-ko="섭동 대상 유전자" data-en="Target regulator">Target regulator</span>
+      <div class="cw-btn-group" id="ko-btns">
+        <button type="button" class="cw-chip is-active" data-gene="FOXP3" aria-pressed="true">FOXP3</button>
+        <button type="button" class="cw-chip" data-gene="TP53">TP53</button>
+        <button type="button" class="cw-chip" data-gene="MYC">MYC</button>
+        <button type="button" class="cw-chip" data-gene="GATA1">GATA1</button>
+        <button type="button" class="cw-chip" data-gene="PAX5">PAX5</button>
+      </div>
+    </div>
+
+    <div class="cw-control" style="flex:1 1 200px">
+      <span class="cw-label" data-ko="인실리코 연산" data-en="Perturbation operator">Perturbation operator</span>
+      <div class="cw-btn-group">
+        <button type="button" class="cw-btn is-active" id="op-delete" aria-pressed="true" data-ko="토큰 제거 (KO)" data-en="Delete token (KO)">Delete token (KO)</button>
+        <button type="button" class="cw-btn" id="op-inhibit" aria-pressed="false" data-ko="하위 이동 (억제)" data-en="Demote rank (inhibit)">Demote rank (inhibit)</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="seq-grid">
+      <div class="seq-box">
+        <div class="seq-head" id="before-head"></div>
+        <div class="tok-list" id="tok-before"></div>
+      </div>
+      <div class="seq-arrow" aria-hidden="true">→</div>
+      <div class="seq-box">
+        <div class="seq-head" id="after-head"></div>
+        <div class="tok-list" id="tok-after"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cw-grid cw-grid-2">
+    <div class="cw-stage">
+      <canvas id="delta-canvas" role="img"></canvas>
+    </div>
+    <div class="cw-stage">
+      <canvas id="shift-canvas" role="img"></canvas>
+    </div>
+  </div>
+
+  <div class="cw-note" id="ko-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  'use strict'
+
+  const SCENARIOS = {
+    FOXP3: {
+      ctx_ko: '조절 T 세포 (Treg)',
+      ctx_en: 'Regulatory T cell (Treg)',
+      target_ko: '작동 T 세포 방향',
+      target_en: 'Toward effector T state',
+      seq: ['FOXP3', 'IL2RA', 'CTLA4', 'IKZF2', 'TIGIT', 'TNFRSF9', 'CD3E', 'CD4', 'IL2', 'IFNG'],
+      deltas: [
+        { g: 'FOXP3', d: -1.00 },
+        { g: 'CTLA4', d: -0.78 },
+        { g: 'TIGIT', d: -0.72 },
+        { g: 'IL2RA', d: -0.64 },
+        { g: 'IKZF2', d: -0.56 },
+        { g: 'TNFRSF9', d: -0.45 },
+        { g: 'IL2', d: +0.62 },
+        { g: 'IFNG', d: +0.48 },
+      ],
+      start: [-3.4, 2.2],
+      end: [-1.1, 0.7],
+      cos: 0.31,
+      note_ko: 'FOXP3 토큰을 제거하면 억제 수용체(CTLA4, TIGIT, IL2RA, IKZF2) 발현이 낮아지고 억제되어 있던 작동 사이토카인(IL2, IFNG)이 탈억제되는 방향의 가설이 도출됩니다. 실제 인과 검증은 Perturb-seq 또는 CRISPR 실험이 필요합니다 (Theodoris et al. 2023; Ahlmann-Eltze et al. 2025).',
+      note_en: 'Deleting the FOXP3 token prioritizes a hypothesis of reduced Treg suppressive markers (CTLA4, TIGIT, IL2RA, IKZF2) with derepression of effector cytokines (IL2, IFNG). Observational embeddings propose hypotheses that still require Perturb-seq or CRISPR validation (Theodoris et al. 2023; Ahlmann-Eltze et al. 2025).',
+    },
+    TP53: {
+      ctx_ko: '스트레스 반응 세포',
+      ctx_en: 'Stress-competent cell',
+      target_ko: '종양 억제 경로 약화',
+      target_en: 'Tumor-suppression loss',
+      seq: ['TP53', 'CDKN1A', 'MDM2', 'BBC3', 'BAX', 'GADD45A', 'MYC', 'BCL2', 'CCND1', 'PCNA'],
+      deltas: [
+        { g: 'TP53', d: -1.00 },
+        { g: 'CDKN1A', d: -0.80 },
+        { g: 'MDM2', d: -0.74 },
+        { g: 'BBC3', d: -0.68 },
+        { g: 'BAX', d: -0.58 },
+        { g: 'GADD45A', d: -0.52 },
+        { g: 'BCL2', d: +0.46 },
+        { g: 'MYC', d: +0.58 },
+      ],
+      start: [0.4, -2.0],
+      end: [2.8, -3.4],
+      cos: 0.34,
+      note_ko: 'TP53 토큰 제거는 직접 표적인 CDKN1A(p21), MDM2, BBC3(PUMA), BAX, GADD45A의 감소와 MYC, BCL2 탈억제 방향으로 임베딩을 이동시킵니다. 단독 예측치는 평균 기준선 및 실험 섭동 결과와 대조해 해석해야 합니다 (Csendes et al. 2025).',
+      note_en: 'Deleting TP53 shifts the embedding consistent with reduced direct p53 targets (CDKN1A, MDM2, BBC3, BAX, GADD45A) and derepressed MYC and BCL2. Compare any zero-shot shift against Perturb-seq mean baselines and wet-lab knockouts (Csendes et al. 2025).',
+    },
+    MYC: {
+      ctx_ko: '증식 전구세포',
+      ctx_en: 'Proliferating progenitor',
+      target_ko: 'G1 세포주기 정지 방향',
+      target_en: 'Toward G1 cell-cycle arrest',
+      seq: ['MYC', 'CCND1', 'CDK4', 'MKI67', 'PCNA', 'E2F1', 'MCM2', 'BCL2', 'CDKN1A', 'TP53'],
+      deltas: [
+        { g: 'MYC', d: -1.00 },
+        { g: 'CCND1', d: -0.76 },
+        { g: 'MKI67', d: -0.74 },
+        { g: 'CDK4', d: -0.66 },
+        { g: 'E2F1', d: -0.62 },
+        { g: 'PCNA', d: -0.54 },
+        { g: 'MCM2', d: -0.48 },
+        { g: 'CDKN1A', d: +0.56 },
+      ],
+      start: [0.6, 1.0],
+      end: [-1.8, -0.8],
+      cos: 0.29,
+      note_ko: 'MYC 토큰 제거는 세포주기 및 DNA 복제 유전자(CCND1, CDK4, E2F1, MKI67, PCNA)의 저하와 MYC가 억제하던 CDKN1A 상승 방향으로 이동합니다. 순위 억제(하위 이동) 모드에서는 이동 크기가 부분 녹다운처럼 작아집니다.',
+      note_en: 'Deleting MYC shifts the representation toward cell-cycle arrest (lower CCND1, CDK4, E2F1, MKI67, PCNA) with derepression of CDKN1A. Demoting the token to the lower quartile models a partial knockdown with smaller shift magnitude.',
+    },
+    GATA1: {
+      ctx_ko: '적혈구 전구세포',
+      ctx_en: 'Erythroid progenitor',
+      target_ko: '적혈구 분화 정지 방향',
+      target_en: 'Erythroid differentiation arrest',
+      seq: ['GATA1', 'HBB', 'HBA1', 'KLF1', 'ALAS2', 'EPOR', 'TFRC', 'GYPA', 'TAL1', 'ZFPM1'],
+      deltas: [
+        { g: 'GATA1', d: -1.00 },
+        { g: 'HBB', d: -0.86 },
+        { g: 'HBA1', d: -0.78 },
+        { g: 'KLF1', d: -0.68 },
+        { g: 'ALAS2', d: -0.64 },
+        { g: 'TFRC', d: -0.58 },
+        { g: 'EPOR', d: -0.50 },
+        { g: 'GYPA', d: -0.44 },
+      ],
+      start: [-3.4, -2.2],
+      end: [-0.8, -3.5],
+      cos: 0.37,
+      note_ko: 'GATA1 토큰 제거는 헤모글로빈(HBB, HBA1)과 핵심 적혈구 전사인자 및 수용체(KLF1, ALAS2, EPOR, TFRC, GYPA)의 연쇄 감소 방향을 지시합니다. 실제 Geneformer 섭동은 수천 세포의 평균 코사인 이동으로 후보 유전자를 순위화합니다.',
+      note_en: 'Deleting GATA1 aligns with sharp loss of hemoglobin subunits (HBB, HBA1) and erythroid regulators (KLF1, ALAS2, EPOR, TFRC, GYPA). Real Geneformer screens aggregate cosine shifts across many cells to rank candidate modifiers.',
+    },
+    PAX5: {
+      ctx_ko: '성숙 B 세포',
+      ctx_en: 'Mature B cell',
+      target_ko: 'B 세포 정체성 상실',
+      target_en: 'Loss of B-cell identity',
+      seq: ['PAX5', 'MS4A1', 'CD79A', 'CD19', 'IGHM', 'EBF1', 'BLNK', 'IRF4', 'NOTCH1', 'BACH2'],
+      deltas: [
+        { g: 'PAX5', d: -1.00 },
+        { g: 'CD19', d: -0.84 },
+        { g: 'MS4A1', d: -0.76 },
+        { g: 'CD79A', d: -0.70 },
+        { g: 'IGHM', d: -0.64 },
+        { g: 'BLNK', d: -0.56 },
+        { g: 'EBF1', d: -0.46 },
+        { g: 'NOTCH1', d: +0.52 },
+      ],
+      start: [3.4, 2.1],
+      end: [1.3, 0.2],
+      cos: 0.33,
+      note_ko: 'PAX5 토큰 제거는 직접 B 세포 표적(CD19, MS4A1, CD79A, IGHM, BLNK)의 감소와 PAX5가 억제하던 비-B 계통 유전자(NOTCH1)의 탈억제 방향을 보입니다. scGPT의 perturb-GEP는 이와 달리 Perturb-seq 지도학습 조건 토큰으로 발현값을 직접 예측합니다.',
+      note_en: 'Deleting PAX5 shifts the embedding away from B-cell markers (CD19, MS4A1, CD79A, IGHM, BLNK) while derepressing non-B regulator NOTCH1. By contrast, scGPT perturb-GEP uses supervised Perturb-seq condition tokens rather than zero-shot token deletion.',
+    },
+  }
+
+  let gene = 'FOXP3'
+  let op = 'delete' // 'delete' | 'inhibit'
+
+  const koBtns = document.querySelectorAll('#ko-btns [data-gene]')
+  const opDeleteBtn = document.getElementById('op-delete')
+  const opInhibitBtn = document.getElementById('op-inhibit')
+  const beforeHead = document.getElementById('before-head')
+  const afterHead = document.getElementById('after-head')
+  const tokBefore = document.getElementById('tok-before')
+  const tokAfter = document.getElementById('tok-after')
+  const deltaCanvas = document.getElementById('delta-canvas')
+  const shiftCanvas = document.getElementById('shift-canvas')
+  const noteEl = document.getElementById('ko-note')
+
+  function render(ctx) {
+    const L = ctx.L
+    const sc = SCENARIOS[gene]
+    const scale = op === 'delete' ? 1.0 : 0.62
+
+    beforeHead.textContent = L(`섭동 전 순위 (${sc.ctx_ko})`, `Before perturbation (${sc.ctx_en})`)
+    afterHead.textContent = op === 'delete'
+      ? L(`섭동 후 (${gene} 토큰 완전 제거)`, `After KO (${gene} token deleted)`)
+      : L(`섭동 후 (${gene} 하위 사분위수 이동)`, `After inhibit (${gene} moved to lower quartile)`)
+
+    tokBefore.innerHTML = sc.seq.map((g, idx) =>
+      `<span class="tok${g === gene ? ' is-del' : ''}">#${idx + 1} <em>${g}</em></span>`
+    ).join('')
+
+    const afterSeq = op === 'delete'
+      ? sc.seq.filter((g) => g !== gene)
+      : [...sc.seq.filter((g) => g !== gene).slice(0, 7), gene, ...sc.seq.filter((g) => g !== gene).slice(7)]
+
+    tokAfter.innerHTML = afterSeq.map((g, idx) =>
+      `<span class="tok${g === gene ? ' is-demote' : ''}">#${idx + 1} <em>${g}</em></span>`
+    ).join('')
+
+    // Left canvas: signed regulon delta bars
+    const H = ctx.narrow ? 225 : 240
+    const { ctx: dpen, width: dw, height: dh } = ChaekWidget.hiDpiCanvas(deltaCanvas, 0, H)
+    dpen.clearRect(0, 0, dw, dh)
+
+    dpen.fillStyle = ChaekWidget.COLORS.ink
+    dpen.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    dpen.textAlign = 'left'
+    dpen.textBaseline = 'top'
+    dpen.fillText(L(`${gene} 섭동 후 예측 조절 변화 (상대 Δ)`, `Predicted regulon shift after ${gene} perturbation`), 4, 2)
+
+    const pad = { l: 64, r: 44, t: 24, b: 18 }
+    const pw = dw - pad.l - pad.r
+    const ph = dh - pad.t - pad.b
+    const zeroX = pad.l + pw * 0.56
+    const rowH = ph / sc.deltas.length
+
+    // Zero line
+    dpen.strokeStyle = ChaekWidget.COLORS.borderStrong
+    dpen.lineWidth = 1
+    dpen.beginPath()
+    dpen.moveTo(zeroX, pad.t)
+    dpen.lineTo(zeroX, pad.t + ph)
+    dpen.stroke()
+
+    sc.deltas.forEach((item, idx) => {
+      const y = pad.t + idx * rowH
+      const val = item.d * scale
+      const barH = Math.max(10, rowH - 7)
+      const by = y + (rowH - barH) / 2
+      const halfNeg = zeroX - pad.l - 4
+      const halfPos = pad.l + pw - zeroX - 4
+
+      dpen.fillStyle = item.g === gene ? ChaekWidget.COLORS.coral : ChaekWidget.COLORS.ink
+      dpen.font = `italic ${item.g === gene ? 700 : 600} 10.5px -apple-system, BlinkMacSystemFont, sans-serif`
+      dpen.textAlign = 'right'
+      dpen.textBaseline = 'middle'
+      dpen.fillText(item.g, pad.l - 6, y + rowH / 2)
+
+      if (val < 0) {
+        const bw = Math.abs(val) * halfNeg
+        dpen.fillStyle = item.g === gene ? ChaekWidget.COLORS.coral : '#e08a78'
+        dpen.fillRect(zeroX - bw, by, bw, barH)
+        dpen.fillStyle = ChaekWidget.COLORS.muted
+        dpen.font = '600 9.5px ui-monospace, SFMono-Regular, monospace'
+        dpen.textAlign = 'left'
+        dpen.fillText(ChaekWidget.fmt(val, 2), zeroX + 5, y + rowH / 2)
+      } else {
+        const bw = val * halfPos
+        dpen.fillStyle = ChaekWidget.COLORS.green
+        dpen.fillRect(zeroX, by, bw, barH)
+        dpen.fillStyle = ChaekWidget.COLORS.primary
+        dpen.font = '600 9.5px ui-monospace, SFMono-Regular, monospace'
+        dpen.textAlign = 'left'
+        dpen.fillText(`+${val.toFixed(2)}`, zeroX + bw + 4, y + rowH / 2)
+      }
+    })
+    deltaCanvas.setAttribute('aria-label', L(`${gene} 섭동 후 예측 유전자 변화 막대그래프`, `Predicted gene expression shift waterfall after ${gene} perturbation`))
+
+    // Right canvas: Embedding shift vector
+    const { ctx: spen, width: sw, height: sh } = ChaekWidget.hiDpiCanvas(shiftCanvas, 0, H)
+    spen.clearRect(0, 0, sw, sh)
+
+    spen.fillStyle = ChaekWidget.COLORS.ink
+    spen.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    spen.textAlign = 'left'
+    spen.textBaseline = 'top'
+    const cosShift = (sc.cos * scale).toFixed(2)
+    spen.fillText(L(`임베딩 이동 벡터 (코사인 이동 ≈ ${cosShift})`, `Cell embedding shift (cosine shift ≈ ${cosShift})`), 4, 2)
+
+    const sp = { l: 24, r: 12, t: 24, b: 22 }
+    const spw = sw - sp.l - sp.r
+    const sph = sh - sp.t - sp.b
+    const xOf = (x) => sp.l + ((x + 5.2) / 10.4) * spw
+    const yOf = (y) => sp.t + sph - ((y + 4.8) / 9.2) * sph
+
+    spen.fillStyle = '#fafcfc'
+    spen.fillRect(sp.l, sp.t, spw, sph)
+    spen.strokeStyle = ChaekWidget.COLORS.border
+    spen.strokeRect(sp.l, sp.t, spw, sph)
+
+    // Reference background clusters (deterministic)
+    const clusters = [
+      { cx: -3.4, cy: 2.2, col: ChaekWidget.COLORS.blue, lbl: L('T/Treg', 'T / Treg') },
+      { cx: 3.4,  cy: 2.1, col: ChaekWidget.COLORS.green, lbl: L('B 세포', 'B cell') },
+      { cx: -3.4, cy: -2.2, col: ChaekWidget.COLORS.amber, lbl: L('적혈구계', 'Erythroid') },
+      { cx: 0.6,  cy: -2.0, col: ChaekWidget.COLORS.purple, lbl: L('전구/상피', 'Progenitor') },
+    ]
+    const rng = ChaekWidget.seeded(16031)
+    clusters.forEach((cl) => {
+      for (let i = 0; i < 16; i++) {
+        const dx = (rng() - 0.5) * 1.4
+        const dy = (rng() - 0.5) * 1.3
+        spen.beginPath()
+        spen.arc(xOf(cl.cx + dx), yOf(cl.cy + dy), 3.2, 0, Math.PI * 2)
+        spen.fillStyle = cl.col
+        spen.globalAlpha = 0.22
+        spen.fill()
+      }
+      spen.globalAlpha = 1
+      spen.fillStyle = ChaekWidget.COLORS.muted
+      spen.font = '600 9.5px -apple-system, BlinkMacSystemFont, sans-serif'
+      spen.textAlign = 'center'
+      spen.fillText(cl.lbl, xOf(cl.cx), yOf(cl.cy - 1.05))
+    })
+
+    // Shift arrow
+    const sx = xOf(sc.start[0]), sy = yOf(sc.start[1])
+    const ex = xOf(sc.start[0] + (sc.end[0] - sc.start[0]) * scale)
+    const ey = yOf(sc.start[1] + (sc.end[1] - sc.start[1]) * scale)
+
+    spen.strokeStyle = ChaekWidget.COLORS.primary
+    spen.lineWidth = 2.4
+    spen.beginPath()
+    spen.moveTo(sx, sy)
+    spen.lineTo(ex, ey)
+    spen.stroke()
+
+    // Arrowhead
+    const ang = Math.atan2(ey - sy, ex - sx)
+    spen.fillStyle = ChaekWidget.COLORS.primary
+    spen.beginPath()
+    spen.moveTo(ex, ey)
+    spen.lineTo(ex - 9 * Math.cos(ang - 0.42), ey - 9 * Math.sin(ang - 0.42))
+    spen.lineTo(ex - 9 * Math.cos(ang + 0.42), ey - 9 * Math.sin(ang + 0.42))
+    spen.closePath()
+    spen.fill()
+
+    // Start and end markers
+    spen.beginPath()
+    spen.arc(sx, sy, 5.5, 0, Math.PI * 2)
+    spen.fillStyle = ChaekWidget.COLORS.green
+    spen.fill()
+    spen.strokeStyle = '#ffffff'
+    spen.lineWidth = 1.6
+    spen.stroke()
+
+    spen.beginPath()
+    spen.arc(ex, ey, 5.5, 0, Math.PI * 2)
+    spen.fillStyle = ChaekWidget.COLORS.coral
+    spen.fill()
+    spen.strokeStyle = '#ffffff'
+    spen.lineWidth = 1.6
+    spen.stroke()
+
+    // End label pill positioned away from arrow and cluster labels
+    const lbl = L(sc.target_ko, sc.target_en)
+    spen.font = '700 10px -apple-system, BlinkMacSystemFont, sans-serif'
+    const lw = spen.measureText(lbl).width + 10
+    const lx = ChaekWidget.clamp(ex - lw / 2 + (ex < sx ? -10 : 12), sp.l + 4, sp.l + spw - lw - 4)
+    const ly = ey >= sy ? Math.min(sp.t + sph - 20, ey + 11) : Math.max(sp.t + 4, ey - 26)
+    spen.fillStyle = 'rgba(255,255,255,0.94)'
+    spen.strokeStyle = ChaekWidget.COLORS.coral
+    spen.lineWidth = 1
+    spen.fillRect(lx, ly, lw, 16)
+    spen.strokeRect(lx, ly, lw, 16)
+    spen.fillStyle = ChaekWidget.COLORS.coral
+    spen.textAlign = 'left'
+    spen.textBaseline = 'middle'
+    spen.fillText(lbl, lx + 5, ly + 8)
+
+    spen.fillStyle = ChaekWidget.COLORS.muted
+    spen.font = '500 9.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    spen.textAlign = 'center'
+    spen.fillText(L('임베딩 2D 투영 (모의 위치)', 'Illustrative 2D embedding projection'), sp.l + spw / 2, sh - 7)
+
+    shiftCanvas.setAttribute('aria-label', L(`${gene} 섭동 전후 임베딩 이동 벡터`, `Embedding shift vector before and after ${gene} perturbation`))
+
+    noteEl.textContent = L(sc.note_ko, sc.note_en)
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  koBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      gene = btn.dataset.gene
+      koBtns.forEach((b) => {
+        const active = b.dataset.gene === gene
+        b.classList.toggle('is-active', active)
+        b.setAttribute('aria-pressed', String(active))
+      })
+      render(cw)
+    })
+  })
+
+  function setOp(next) {
+    op = next
+    opDeleteBtn.classList.toggle('is-active', next === 'delete')
+    opDeleteBtn.setAttribute('aria-pressed', String(next === 'delete'))
+    opInhibitBtn.classList.toggle('is-active', next === 'inhibit')
+    opInhibitBtn.setAttribute('aria-pressed', String(next === 'inhibit'))
+    render(cw)
+  }
+
+  opDeleteBtn.addEventListener('click', () => setOp('delete'))
+  opInhibitBtn.addEventListener('click', () => setOp('inhibit'))
+})()
+</script>
+</body>
+</html>

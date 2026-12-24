@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flux Balance Analysis: Pasteur Versus Warburg Metabolism</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="플럭스 균형 분석 (FBA): 파스퇴르 효과와 워버그 효과" data-en="Flux Balance Analysis: Pasteur Versus Warburg Metabolism">Flux Balance Analysis: Pasteur Versus Warburg Metabolism</h3>
+      <p class="cw-subtitle" data-ko="정상 세포와 암세포 모드를 전환하고 산소 및 포도당 수준을 조절하며 질량 보존(S ⋅ v = 0) 아래 대사 흐름과 ATP 수율이 어떻게 바뀌는지 확인하세요." data-en="Toggle normal versus cancer cell modes and vary oxygen and glucose availability to watch metabolic fluxes redistribute under exact mass conservation (S ⋅ v = 0).">Toggle normal versus cancer cell modes and vary oxygen and glucose availability to watch metabolic fluxes redistribute under exact mass conservation (S ⋅ v = 0).</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="S ⋅ v = 0 보존" data-en="Exact S ⋅ v = 0">Exact S ⋅ v = 0</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-control" style="flex:1 1 100%">
+      <span class="cw-label" data-ko="세포 대사 모드" data-en="Cellular metabolic mode">Cellular metabolic mode</span>
+      <div class="cw-btn-group">
+        <button type="button" class="cw-btn is-active" id="mode-normal" aria-pressed="true" data-ko="정상 세포 (파스퇴르 효과)" data-en="Normal cell (Pasteur effect)">Normal cell (Pasteur effect)</button>
+        <button type="button" class="cw-btn" id="mode-warburg" aria-pressed="false" data-ko="암세포 (워버그 효과)" data-en="Cancer cell (Warburg effect)">Cancer cell (Warburg effect)</button>
+      </div>
+    </div>
+
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="산소 가용성 (O₂)" data-en="Oxygen availability (O₂)">Oxygen availability (O₂)</span>
+        <span class="cw-value is-blue" id="o2-val">100%</span>
+      </span>
+      <input type="range" id="o2-slider" min="0" max="100" step="5" value="100">
+    </label>
+
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="포도당 공급 수준" data-en="Glucose availability">Glucose availability</span>
+        <span class="cw-value is-green" id="glc-val">100%</span>
+      </span>
+      <input type="range" id="glc-slider" min="20" max="200" step="10" value="100">
+    </label>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="피루브산 질량 보존" data-en="Pyruvate mass balance">Pyruvate mass balance</span>
+      <span class="cw-metric-value is-teal" id="k-bal">40 = 37 + 3</span>
+      <span class="cw-metric-sub" data-ko="해당 = TCA + 젖산 (3C 단위)" data-en="Glyc = TCA + Lactate (3C)">Glyc = TCA + Lactate (3C)</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="산화적 인산화 분율" data-en="TCA + OXPHOS share">TCA + OXPHOS share</span>
+      <span class="cw-metric-value is-blue" id="k-tca">92%</span>
+      <span class="cw-metric-sub" id="k-tca-sub"></span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="젖산 발효 분율" data-en="Lactate export share">Lactate export share</span>
+      <span class="cw-metric-value is-coral" id="k-lac">8%</span>
+      <span class="cw-metric-sub" id="k-lac-sub"></span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="포도당당 ATP 수율" data-en="ATP yield per glucose">ATP yield per glucose</span>
+      <span class="cw-metric-value is-green" id="k-atp">27.8</span>
+      <span class="cw-metric-sub" id="k-atp-sub"></span>
+    </div>
+  </div>
+
+  <div class="cw-grid cw-grid-2">
+    <div class="cw-stage">
+      <svg id="sankey-svg" viewBox="0 0 356 230" role="img"></svg>
+    </div>
+    <div class="cw-stage">
+      <canvas id="flux-bars" role="img"></canvas>
+    </div>
+  </div>
+
+  <div class="cw-note" id="fba-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  'use strict'
+
+  let mode = 'normal' // 'normal' | 'warburg'
+  let o2 = 100
+  let glc = 100
+
+  const btnNormal = document.getElementById('mode-normal')
+  const btnWarburg = document.getElementById('mode-warburg')
+  const o2Slider = document.getElementById('o2-slider')
+  const glcSlider = document.getElementById('glc-slider')
+  const o2Val = document.getElementById('o2-val')
+  const glcVal = document.getElementById('glc-val')
+  const sankeySvg = document.getElementById('sankey-svg')
+  const barCanvas = document.getElementById('flux-bars')
+  const noteEl = document.getElementById('fba-note')
+
+  function computeFluxes(o2Pct, glcPct, cellMode) {
+    const o2n = o2Pct / 100
+    const glcn = glcPct / 100
+    // Glucose uptake (mmol/h scaled); 1 Glucose -> 2 Pyruvate (3C equivalents)
+    const glcUptake = cellMode === 'warburg'
+      ? Math.max(4, Math.round(glcn * (65 + (1 - o2n) * 20)))
+      : Math.max(4, Math.round(glcn * (20 + (1 - o2n) * 60)))
+    const pyrTotal = glcUptake * 2
+    // Normal: up to 92% pyruvate oxidized in mitochondria when O2=100% (~27.8 ATP/glc, ~30 max)
+    // Warburg: proteome/enzyme allocation caps oxidative branch near 25% even at O2=100%
+    const tcaFrac = cellMode === 'warburg' ? o2n * 0.25 : o2n * 0.92
+    const pyrToTCA = Math.round(pyrTotal * tcaFrac)
+    const pyrToLact = pyrTotal - pyrToTCA // exact S ⋅ v = 0 conservation
+
+    // Biochemical ATP yields: 2 ATP/glucose glycolysis (=1/pyruvate) + ~28 ATP/glucose OXPHOS (=14/pyruvate)
+    const atpGlyc = pyrTotal * 1
+    const atpOx = pyrToTCA * 14
+    const atpTotal = atpGlyc + atpOx
+    const atpPerGlc = atpTotal / glcUptake
+    const ros = pyrToTCA > 0 ? Math.max(1, Math.round(pyrToTCA * 0.08)) : 0
+
+    return { glcUptake, pyrTotal, pyrToTCA, pyrToLact, atpGlyc, atpOx, atpTotal, atpPerGlc, ros }
+  }
+
+  function ribbonPath(x0, y0a, y0b, x1, y1a, y1b) {
+    const xm = (x0 + x1) / 2
+    return `M${x0},${y0a} C${xm},${y0a} ${xm},${y1a} ${x1},${y1a} L${x1},${y1b} C${xm},${y1b} ${xm},${y0b} ${x0},${y0b} Z`
+  }
+
+  function renderSankey(f, L) {
+    // Proportional horizontal metabolic flow diagram (340 x 230 viewBox)
+    const maxScale = Math.max(40, f.pyrTotal)
+    const totalH = Math.max(26, Math.min(120, (f.pyrTotal / 180) * 110 + 28))
+    const tcaH = f.pyrTotal > 0 ? (f.pyrToTCA / f.pyrTotal) * totalH : 0
+    const lacH = totalH - tcaH
+
+    const yCenter = 118
+    const yGlTop = yCenter - totalH / 2
+    const yPyTop = yCenter - totalH / 2
+
+    const yTcaTop = 34
+    const yTcaBot = yTcaTop + Math.max(0, tcaH)
+    const yLacBot = 202
+    const yLacTop = yLacBot - Math.max(0, lacH)
+
+    const col = ChaekWidget.COLORS
+    const parts = []
+
+    // Header
+    parts.push(`<text x="6" y="16" font-size="11.5" font-weight="700" fill="${col.ink}">${L('화학양론적 탄소 흐름 (S ⋅ v = 0)', 'Stoichiometric carbon flow (S ⋅ v = 0)')}</text>`)
+
+    // Link Glucose -> Pyruvate
+    parts.push(`<path d="${ribbonPath(54, yGlTop, yGlTop + totalH, 134, yPyTop, yPyTop + totalH)}" fill="rgba(214, 150, 20, 0.28)"/>`)
+
+    // Link Pyruvate -> TCA+OXPHOS
+    if (f.pyrToTCA > 0) {
+      parts.push(`<path d="${ribbonPath(150, yPyTop, yPyTop + tcaH, 236, yTcaTop, yTcaBot)}" fill="rgba(92, 126, 178, 0.34)"/>`)
+    }
+    // Link Pyruvate -> Lactate
+    if (f.pyrToLact > 0) {
+      parts.push(`<path d="${ribbonPath(150, yPyTop + tcaH, yPyTop + totalH, 236, yLacTop, yLacBot)}" fill="rgba(214, 106, 84, 0.36)"/>`)
+    }
+
+    // Node 1: Glucose (3C)
+    parts.push(`<rect x="38" y="${yGlTop}" width="16" height="${totalH}" rx="3" fill="${col.amber}"/>`)
+    parts.push(`<text x="46" y="${yGlTop - 16}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${col.ink}">${L('포도당', 'Glucose')}</text>`)
+    parts.push(`<text x="46" y="${yGlTop - 4}" text-anchor="middle" font-size="9.5" fill="${col.muted}">${f.glcUptake} (${f.pyrTotal} 3C)</text>`)
+
+    // Node 2: Pyruvate
+    parts.push(`<rect x="134" y="${yPyTop}" width="16" height="${totalH}" rx="3" fill="${col.primary}"/>`)
+    parts.push(`<text x="142" y="${yPyTop - 16}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${col.ink}">${L('피루브산', 'Pyruvate')}</text>`)
+    parts.push(`<text x="142" y="${yPyTop - 4}" text-anchor="middle" font-size="9.5" fill="${col.muted}">${f.pyrTotal} 3C</text>`)
+
+    // Node 3: TCA + OXPHOS
+    const tcaBoxH = Math.max(8, tcaH)
+    parts.push(`<rect x="236" y="${yTcaTop}" width="16" height="${tcaBoxH}" rx="3" fill="${col.blue}" opacity="${f.pyrToTCA > 0 ? 1 : 0.25}"/>`)
+    parts.push(`<text x="258" y="${yTcaTop + tcaBoxH / 2 - 4}" font-size="10.5" font-weight="700" fill="${col.blue}">TCA + OXPHOS</text>`)
+    parts.push(`<text x="258" y="${yTcaTop + tcaBoxH / 2 + 10}" font-size="9.5" fill="${col.muted}">${f.pyrToTCA} 3C (${f.atpOx} ATP)</text>`)
+
+    // Node 4: Lactate
+    const lacBoxH = Math.max(8, lacH)
+    const lacY = f.pyrToLact > 0 ? yLacTop : yLacBot - 8
+    parts.push(`<rect x="236" y="${lacY}" width="16" height="${lacBoxH}" rx="3" fill="${col.coral}" opacity="${f.pyrToLact > 0 ? 1 : 0.25}"/>`)
+    parts.push(`<text x="258" y="${lacY + lacBoxH / 2 - 4}" font-size="10.5" font-weight="700" fill="${col.coral}">${L('젖산 분비', 'Lactate export')}</text>`)
+    parts.push(`<text x="258" y="${lacY + lacBoxH / 2 + 10}" font-size="9.5" fill="${col.muted}">${f.pyrToLact} 3C (${L('발효', 'ferment.')})</text>`)
+
+    // Footer equation
+    parts.push(`<text x="6" y="222" font-size="9.5" fill="${col.muted}">1 Glucose → 2 Pyruvate (${f.pyrTotal}) = TCA (${f.pyrToTCA}) + Lactate (${f.pyrToLact})</text>`)
+
+    sankeySvg.innerHTML = parts.join('')
+    sankeySvg.setAttribute('aria-label', L(
+      `피루브산 ${f.pyrTotal}이 TCA ${f.pyrToTCA}와 젖산 ${f.pyrToLact}으로 분배되는 대사 흐름도`,
+      `Stoichiometric metabolic flow splitting ${f.pyrTotal} pyruvate into ${f.pyrToTCA} TCA and ${f.pyrToLact} lactate`
+    ))
+  }
+
+  function renderBars(f, ctx) {
+    const L = ctx.L
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(barCanvas, 0, 230)
+    pen.clearRect(0, 0, width, height)
+
+    pen.fillStyle = ChaekWidget.COLORS.ink
+    pen.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'left'
+    pen.textBaseline = 'top'
+    pen.fillText(L('주요 반응 플럭스 및 총 ATP (÷10)', 'Reaction fluxes and total ATP (÷10)'), 4, 2)
+
+    const items = [
+      { lbl: L('포도당 유입', 'Glc uptake'), val: f.glcUptake, col: ChaekWidget.COLORS.amber },
+      { lbl: L('해당 (3C)', 'Glycolysis'), val: f.pyrTotal, col: ChaekWidget.COLORS.primary },
+      { lbl: 'TCA+OXPHOS', val: f.pyrToTCA, col: ChaekWidget.COLORS.blue },
+      { lbl: L('젖산 분비', 'Lactate'), val: f.pyrToLact, col: ChaekWidget.COLORS.coral },
+      { lbl: L('총 ATP ÷10', 'ATP ÷10'), val: f.atpTotal / 10, col: ChaekWidget.COLORS.green },
+      { lbl: 'ETC ROS', val: f.ros, col: ChaekWidget.COLORS.purple },
+    ]
+
+    const pad = { l: 90, r: 42, t: 26, b: 14 }
+    const pw = width - pad.l - pad.r
+    const ph = height - pad.t - pad.b
+    const maxV = Math.max(120, ...items.map((it) => it.val)) * 1.08
+    const rowH = ph / items.length
+
+    items.forEach((it, idx) => {
+      const y = pad.t + idx * rowH
+      const bh = Math.max(12, rowH - 10)
+      const by = y + (rowH - bh) / 2
+      const bw = Math.max(2, (it.val / maxV) * pw)
+
+      pen.fillStyle = ChaekWidget.COLORS.ink
+      pen.font = '600 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.textAlign = 'right'
+      pen.textBaseline = 'middle'
+      pen.fillText(it.lbl, pad.l - 7, y + rowH / 2)
+
+      pen.fillStyle = '#edf2f2'
+      pen.fillRect(pad.l, by, pw, bh)
+      pen.fillStyle = it.col
+      pen.fillRect(pad.l, by, bw, bh)
+
+      pen.fillStyle = ChaekWidget.COLORS.ink
+      pen.font = '600 10px ui-monospace, SFMono-Regular, monospace'
+      pen.textAlign = 'left'
+      pen.fillText(it.val.toFixed(1), pad.l + bw + 5, y + rowH / 2)
+    })
+
+    barCanvas.setAttribute('aria-label', L('주요 대사 플럭스 막대그래프', 'Bar chart of metabolic reaction fluxes and ATP production'))
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+    o2Val.textContent = `${o2}%`
+    glcVal.textContent = `${glc}%`
+    const f = computeFluxes(o2, glc, mode)
+
+    const tcaPct = Math.round((f.pyrToTCA / f.pyrTotal) * 100)
+    const lacPct = 100 - tcaPct
+
+    document.getElementById('k-bal').textContent = `${f.pyrTotal} = ${f.pyrToTCA} + ${f.pyrToLact}`
+    document.getElementById('k-tca').textContent = `${tcaPct}%`
+    document.getElementById('k-tca-sub').textContent = L(`${f.pyrToTCA} 단위 (ROS ${f.ros})`, `${f.pyrToTCA} units (ROS ${f.ros})`)
+    document.getElementById('k-lac').textContent = `${lacPct}%`
+    document.getElementById('k-lac-sub').textContent = L(`${f.pyrToLact} 단위 분비`, `${f.pyrToLact} units exported`)
+    document.getElementById('k-atp').textContent = `${f.atpPerGlc.toFixed(1)} ATP`
+    document.getElementById('k-atp-sub').textContent = L(`총 생산 ${f.atpTotal} ATP`, `Total ${f.atpTotal} ATP`)
+
+    renderSankey(f, L)
+    renderBars(f, ctx)
+
+    noteEl.classList.toggle('is-coral', mode === 'warburg' || o2 < 25)
+    if (mode === 'warburg') {
+      noteEl.textContent = L(
+        `워버그 효과 (O₂ = ${o2}%): 산소가 충분해도 효소 용량 및 단백질체 배분 제약으로 피루브산의 ${lacPct}%가 젖산으로 전환됩니다(포도당당 ${f.atpPerGlc.toFixed(1)} ATP). 높은 포도당 유입(${f.glcUptake})이 빠른 생합성 중간체 공급을 뒷받침합니다.`,
+        `Warburg effect (O₂ = ${o2}%): even with abundant oxygen, proteome-allocation bounds divert ${lacPct}% of pyruvate into lactate (${f.atpPerGlc.toFixed(1)} ATP/glucose), while elevated glucose uptake (${f.glcUptake}) supplies biosynthetic carbon.`
+      )
+    } else if (o2 < 30) {
+      noteEl.textContent = L(
+        `파스퇴르 효과 (정상 세포 저산소, O₂ = ${o2}%): 산소 상한이 산화적 인산화를 억제해 피루브산의 ${lacPct}%가 젖산으로 발효되며 포도당당 수율이 ${f.atpPerGlc.toFixed(1)} ATP(~2 ATP 수준)로 낮아집니다.`,
+        `Pasteur effect (hypoxic normal cell, O₂ = ${o2}%): a tightened oxygen upper bound throttles respiration, pushing ${lacPct}% of pyruvate into anaerobic lactate fermentation (${f.atpPerGlc.toFixed(1)} ATP/glucose, approaching ~2 ATP).`
+      )
+    } else {
+      noteEl.textContent = L(
+        `정상 세포 호기성 호흡 (O₂ = ${o2}%): 피루브산 ${f.pyrTotal} 중 ${f.pyrToTCA}(${tcaPct}%)가 TCA 회로와 산화적 인산화로 진입해 포도당당 ${f.atpPerGlc.toFixed(1)} ATP(이론 최대 ~30 ATP)를 생성합니다. 산소를 낮춰 파스퇴르 효과를, 암세포 모드로 전환해 워버그 효과를 비교하세요.`,
+        `Normal aerobic respiration (O₂ = ${o2}%): ${f.pyrToTCA} of ${f.pyrTotal} pyruvate units (${tcaPct}%) enter TCA and OXPHOS, yielding ${f.atpPerGlc.toFixed(1)} ATP/glucose (near ~30 ATP). Lower O₂ to induce the Pasteur effect or switch to Cancer mode for aerobic glycolysis (Warburg effect).`
+      )
+    }
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  function setMode(next) {
+    mode = next
+    btnNormal.classList.toggle('is-active', mode === 'normal')
+    btnNormal.setAttribute('aria-pressed', String(mode === 'normal'))
+    btnWarburg.classList.toggle('is-active', mode === 'warburg')
+    btnWarburg.setAttribute('aria-pressed', String(mode === 'warburg'))
+    render(cw)
+  }
+
+  btnNormal.addEventListener('click', () => setMode('normal'))
+  btnWarburg.addEventListener('click', () => setMode('warburg'))
+  o2Slider.addEventListener('input', () => { o2 = Number(o2Slider.value); render(cw) })
+  glcSlider.addEventListener('input', () => { glc = Number(glcSlider.value); render(cw) })
+})()
+</script>
+</body>
+</html>

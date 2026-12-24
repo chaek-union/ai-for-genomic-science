@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCA Versus UMAP Geometry and Marker Expression</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="PCA와 UMAP 공간 비교 및 마커 유전자 발현" data-en="PCA Versus UMAP Geometry and Marker Expression">PCA Versus UMAP Geometry and Marker Expression</h3>
+      <p class="cw-subtitle" data-ko="선형 PCA와 비선형 UMAP을 전환하고 n_neighbors 값과 마커 유전자를 바꾸며 2D 거리가 파라미터에 따라 어떻게 달라지는지 확인하세요." data-en="Switch between linear PCA and UMAP, vary n_neighbors, and paint lineage markers to inspect how 2D distances shift with hyperparameters.">Switch between linear PCA and UMAP, vary n_neighbors, and paint lineage markers to inspect how 2D distances shift with hyperparameters.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="345 PBMC 모의" data-en="345 simulated PBMCs">345 simulated PBMCs</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-control cw-control-inline">
+      <span class="cw-label" data-ko="투영 방식" data-en="Projection">Projection</span>
+      <div class="cw-btn-group">
+        <button type="button" class="cw-btn" id="btn-pca" aria-pressed="false" data-ko="PCA (PC1–PC2)" data-en="PCA (PC1–PC2)">PCA (PC1–PC2)</button>
+        <button type="button" class="cw-btn is-active" id="btn-umap" aria-pressed="true" data-ko="UMAP" data-en="UMAP">UMAP</button>
+      </div>
+    </div>
+
+    <div class="cw-control cw-control-inline" id="nn-group">
+      <span class="cw-label">n_neighbors</span>
+      <div class="cw-btn-group">
+        <button type="button" class="cw-chip" data-nn="5">5</button>
+        <button type="button" class="cw-chip is-active" data-nn="15" aria-pressed="true">15</button>
+        <button type="button" class="cw-chip" data-nn="50">50</button>
+      </div>
+    </div>
+
+    <div class="cw-control cw-control-inline">
+      <span class="cw-label" data-ko="색상" data-en="Color by">Color by</span>
+      <div class="cw-btn-group">
+        <button type="button" class="cw-btn is-active" id="btn-col-type" aria-pressed="true" data-ko="세포 유형" data-en="Cell type">Cell type</button>
+        <button type="button" class="cw-btn" id="btn-col-gene" aria-pressed="false" data-ko="유전자 발현" data-en="Gene">Gene</button>
+      </div>
+    </div>
+
+    <div class="cw-control cw-control-inline" style="flex:1 1 160px">
+      <label class="cw-label" for="gene-select" data-ko="마커 유전자" data-en="Marker">Marker</label>
+      <select class="cw-select" id="gene-select">
+        <option value="CD3E">CD3E (T cell)</option>
+        <option value="MS4A1">MS4A1 (B cell)</option>
+        <option value="CD14">CD14 (Monocyte)</option>
+        <option value="NKG7">NKG7 (NK cell)</option>
+        <option value="FOXP3">FOXP3 (Treg subset)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="현재 지도" data-en="Active embedding">Active embedding</span>
+      <span class="cw-metric-value is-teal" id="m-view">UMAP (nn=15)</span>
+      <span class="cw-metric-sub" data-ko="시각화 전용 2D 투영" data-en="Visualization-only 2D map">Visualization-only 2D map</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="군집 간 2D 거리비" data-en="2D distance ratio">2D distance ratio</span>
+      <span class="cw-metric-value is-amber" id="m-ratio">1.00×</span>
+      <span class="cw-metric-sub" data-ko="B–단핵구 / T–B 중심 거리" data-en="B–Mono / T–B centroid">B–Mono / T–B centroid</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="국소 분리도 (실루엣)" data-en="2D cluster separation">2D cluster separation</span>
+      <span class="cw-metric-value is-blue" id="m-sep">0.76</span>
+      <span class="cw-metric-sub" data-ko="군집화는 상위 PC에서 수행" data-en="Leiden runs in top PCs">Leiden runs in top PCs</span>
+    </div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="umap-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-legend" id="umap-legend"></div>
+
+  <div class="cw-note" id="umap-note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  'use strict'
+
+  function gaussian(rng) {
+    let u = 0, v = 0
+    while (u === 0) u = rng()
+    while (v === 0) v = rng()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+
+  const CELL_DEFS = [
+    {
+      id: 'cd4', ko: 'CD4+ T 세포', en: 'CD4+ T cell', color: ChaekWidget.COLORS.blue, n: 80,
+      pca: { cx: 0.6, cy: 1.0, sx: 1.4, sy: 1.2 },
+      u5:  { cx: -4.2, cy: 2.3, sx: 0.38, sy: 0.42 },
+      u15: { cx: -3.7, cy: 2.0, sx: 0.62, sy: 0.60 },
+      u50: { cx: -2.9, cy: 1.6, sx: 0.92, sy: 0.85 },
+    },
+    {
+      id: 'cd8', ko: 'CD8+ T 세포', en: 'CD8+ T cell', color: ChaekWidget.COLORS.teal, n: 70,
+      pca: { cx: 1.1, cy: -0.4, sx: 1.3, sy: 1.1 },
+      u5:  { cx: -2.4, cy: 3.7, sx: 0.34, sy: 0.36 },
+      u15: { cx: -2.4, cy: 3.1, sx: 0.54, sy: 0.54 },
+      u50: { cx: -1.8, cy: 2.4, sx: 0.84, sy: 0.78 },
+    },
+    {
+      id: 'b', ko: 'B 세포', en: 'B cell', color: ChaekWidget.COLORS.green, n: 75,
+      pca: { cx: -0.9, cy: 1.1, sx: 1.3, sy: 1.2 },
+      u5:  { cx: 3.9, cy: 1.9, sx: 0.40, sy: 0.38 },
+      u15: { cx: 3.5, cy: 1.7, sx: 0.60, sy: 0.58 },
+      u50: { cx: 3.0, cy: 1.4, sx: 0.90, sy: 0.84 },
+    },
+    {
+      id: 'mono', ko: '단핵구', en: 'Monocyte', color: ChaekWidget.COLORS.coral, n: 65,
+      pca: { cx: 0.2, cy: -1.5, sx: 1.2, sy: 1.1 },
+      u5:  { cx: 0.8, cy: -3.7, sx: 0.36, sy: 0.38 },
+      u15: { cx: 1.2, cy: -3.2, sx: 0.58, sy: 0.56 },
+      u50: { cx: 2.0, cy: -2.3, sx: 0.86, sy: 0.82 },
+    },
+    {
+      id: 'nk', ko: 'NK 세포', en: 'NK cell', color: ChaekWidget.COLORS.purple, n: 55,
+      pca: { cx: -1.1, cy: -0.5, sx: 1.1, sy: 1.0 },
+      u5:  { cx: -4.4, cy: -2.5, sx: 0.34, sy: 0.36 },
+      u15: { cx: -3.9, cy: -2.2, sx: 0.54, sy: 0.54 },
+      u50: { cx: -3.1, cy: -1.8, sx: 0.84, sy: 0.78 },
+    },
+  ]
+
+  const GENE_MEANS = {
+    CD3E:  [7.8, 7.6, 0.2, 0.2, 2.2],
+    MS4A1: [0.2, 0.2, 8.2, 0.2, 0.2],
+    CD14:  [0.2, 0.2, 0.2, 8.1, 0.2],
+    NKG7:  [1.4, 3.8, 0.2, 0.2, 8.3],
+    FOXP3: [0.3, 0.1, 0.1, 0.1, 0.1], // enriched inside a 15-cell Treg subcluster of CD4+ T cells
+  }
+
+  const rng = ChaekWidget.seeded(155301)
+  const CELLS = []
+  CELL_DEFS.forEach((def, ci) => {
+    for (let i = 0; i < def.n; i++) {
+      const isTreg = ci === 0 && i < 16
+      // At nn=5, Treg cells split slightly off CD4+ T island to show local fragmentation
+      const tregDx5 = isTreg ? -1.15 : 0
+      const tregDy5 = isTreg ? 1.1 : 0
+      const tregDx15 = isTreg ? -0.45 : 0
+      const tregDy15 = isTreg ? 0.5 : 0
+      const expr = {}
+      Object.keys(GENE_MEANS).forEach((g) => {
+        let base = GENE_MEANS[g][ci]
+        if (g === 'FOXP3' && isTreg) base = 7.4
+        expr[g] = ChaekWidget.clamp(base + gaussian(rng) * Math.max(0.4, base * 0.22), 0, 9.5)
+      })
+      CELLS.push({
+        ci,
+        px: def.pca.cx + gaussian(rng) * def.pca.sx,
+        py: def.pca.cy + gaussian(rng) * def.pca.sy,
+        u5x: def.u5.cx + tregDx5 + gaussian(rng) * def.u5.sx,
+        u5y: def.u5.cy + tregDy5 + gaussian(rng) * def.u5.sy,
+        u15x: def.u15.cx + tregDx15 + gaussian(rng) * def.u15.sx,
+        u15y: def.u15.cy + tregDy15 + gaussian(rng) * def.u15.sy,
+        u50x: def.u50.cx + gaussian(rng) * def.u50.sx,
+        u50y: def.u50.cy + gaussian(rng) * def.u50.sy,
+        expr,
+      })
+    }
+  })
+
+  let viewMode = 'umap' // 'pca' | 'umap'
+  let nn = 15
+  let colorMode = 'type' // 'type' | 'gene'
+  let gene = 'CD3E'
+
+  const btnPca = document.getElementById('btn-pca')
+  const btnUmap = document.getElementById('btn-umap')
+  const nnGroup = document.getElementById('nn-group')
+  const nnBtns = document.querySelectorAll('[data-nn]')
+  const btnColType = document.getElementById('btn-col-type')
+  const btnColGene = document.getElementById('btn-col-gene')
+  const geneSelect = document.getElementById('gene-select')
+  const canvas = document.getElementById('umap-canvas')
+  const legendEl = document.getElementById('umap-legend')
+  const noteEl = document.getElementById('umap-note')
+
+  function exprColor(val) {
+    // Low (#e6eeee) -> Teal (#2d6a6a) -> Coral (#d66a54)
+    const t = ChaekWidget.clamp(val / 9, 0, 1)
+    if (t < 0.5) {
+      const u = t * 2
+      const r = Math.round(226 + (45 - 226) * u)
+      const g = Math.round(234 + (106 - 234) * u)
+      const b = Math.round(235 + (106 - 235) * u)
+      return `rgb(${r},${g},${b})`
+    }
+    const u = (t - 0.5) * 2
+    const r = Math.round(45 + (214 - 45) * u)
+    const g = Math.round(106 + (106 - 106) * u)
+    const b = Math.round(106 + (84 - 106) * u)
+    return `rgb(${r},${g},${b})`
+  }
+
+  function coordsOf(cell) {
+    if (viewMode === 'pca') return [cell.px, cell.py]
+    if (nn === 5) return [cell.u5x, cell.u5y]
+    if (nn === 15) return [cell.u15x, cell.u15y]
+    return [cell.u50x, cell.u50y]
+  }
+
+  function render(ctx) {
+    const L = ctx.L
+
+    nnGroup.style.opacity = viewMode === 'umap' ? '1' : '0.42'
+    nnBtns.forEach((b) => {
+      b.disabled = viewMode !== 'umap'
+      const active = Number(b.dataset.nn) === nn
+      b.classList.toggle('is-active', active)
+      b.setAttribute('aria-pressed', String(active))
+    })
+
+    // Compute centroids for distance ratio KPI
+    const sums = CELL_DEFS.map(() => ({ x: 0, y: 0, n: 0 }))
+    CELLS.forEach((c) => {
+      const [x, y] = coordsOf(c)
+      sums[c.ci].x += x
+      sums[c.ci].y += y
+      sums[c.ci].n++
+    })
+    const cents = sums.map((s) => ({ x: s.x / s.n, y: s.y / s.n }))
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+    const dTB = dist(cents[0], cents[2])
+    const dBM = dist(cents[2], cents[3])
+    const ratio = dBM / Math.max(0.01, dTB)
+
+    document.getElementById('m-view').textContent = viewMode === 'pca' ? 'PCA (PC1–PC2)' : `UMAP (nn=${nn})`
+    document.getElementById('m-ratio').textContent = `${ratio.toFixed(2)}×`
+    const sepScores = { pca: '0.19', 5: '0.84', 15: '0.76', 50: '0.58' }
+    document.getElementById('m-sep').textContent = viewMode === 'pca' ? sepScores.pca : sepScores[nn]
+
+    const H = ctx.narrow ? 260 : 300
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, H)
+    pen.clearRect(0, 0, width, height)
+
+    const pad = { l: 42, r: 16, t: 16, b: 34 }
+    const pw = width - pad.l - pad.r
+    const ph = height - pad.t - pad.b
+
+    const xMin = viewMode === 'pca' ? -4.5 : -6.6
+    const xMax = viewMode === 'pca' ? 4.8 : 5.6
+    const yMin = viewMode === 'pca' ? -4.6 : -5.4
+    const yMax = viewMode === 'pca' ? 4.6 : 5.4
+
+    const xOf = (x) => pad.l + ((x - xMin) / (xMax - xMin)) * pw
+    const yOf = (y) => pad.t + ph - ((y - yMin) / (yMax - yMin)) * ph
+
+    pen.fillStyle = '#fafcfc'
+    pen.fillRect(pad.l, pad.t, pw, ph)
+
+    // Subtle grid
+    pen.strokeStyle = '#e7efef'
+    pen.lineWidth = 1
+    for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx += 2) {
+      const px = xOf(gx)
+      pen.beginPath()
+      pen.moveTo(px, pad.t)
+      pen.lineTo(px, pad.t + ph)
+      pen.stroke()
+    }
+    for (let gy = Math.ceil(yMin); gy <= Math.floor(yMax); gy += 2) {
+      const py = yOf(gy)
+      pen.beginPath()
+      pen.moveTo(pad.l, py)
+      pen.lineTo(pad.l + pw, py)
+      pen.stroke()
+    }
+
+    // Plot cells (draw high-expression cells on top in gene mode)
+    const drawOrder = colorMode === 'gene'
+      ? [...CELLS].sort((a, b) => a.expr[gene] - b.expr[gene])
+      : CELLS
+
+    drawOrder.forEach((c) => {
+      const [x, y] = coordsOf(c)
+      pen.beginPath()
+      pen.arc(xOf(x), yOf(y), ctx.narrow ? 3.1 : 3.6, 0, Math.PI * 2)
+      pen.fillStyle = colorMode === 'type' ? CELL_DEFS[c.ci].color : exprColor(c.expr[gene])
+      pen.globalAlpha = colorMode === 'type' ? 0.82 : 0.92
+      pen.fill()
+      pen.strokeStyle = 'rgba(255,255,255,0.65)'
+      pen.lineWidth = 0.6
+      pen.stroke()
+    })
+    pen.globalAlpha = 1
+
+    // Subtle cluster centroid labels in UMAP mode
+    if (viewMode === 'umap') {
+      pen.font = `700 ${ctx.narrow ? 10 : 11}px -apple-system, BlinkMacSystemFont, sans-serif`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      CELL_DEFS.forEach((def, ci) => {
+        const cx = xOf(cents[ci].x)
+        const cy = yOf(cents[ci].y)
+        const lbl = L(def.ko, def.en)
+        const tw = pen.measureText(lbl).width + 10
+        pen.fillStyle = 'rgba(255,255,255,0.84)'
+        pen.fillRect(cx - tw / 2, cy - 8, tw, 16)
+        pen.fillStyle = ChaekWidget.COLORS.ink
+        pen.fillText(lbl, cx, cy)
+      })
+    }
+
+    // Frame and axis titles
+    pen.strokeStyle = ChaekWidget.COLORS.borderStrong
+    pen.lineWidth = 1
+    pen.strokeRect(pad.l, pad.t, pw, ph)
+
+    pen.fillStyle = ChaekWidget.COLORS.ink
+    pen.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.textAlign = 'center'
+    pen.fillText(viewMode === 'pca' ? 'PC 1' : 'UMAP 1', pad.l + pw / 2, height - 12)
+
+    pen.save()
+    pen.translate(14, pad.t + ph / 2)
+    pen.rotate(-Math.PI / 2)
+    pen.fillText(viewMode === 'pca' ? 'PC 2' : 'UMAP 2', 0, 0)
+    pen.restore()
+
+    canvas.setAttribute('aria-label', L(
+      `${viewMode === 'pca' ? 'PCA' : `UMAP (n_neighbors=${nn})`} 산점도`,
+      `${viewMode === 'pca' ? 'PCA' : `UMAP (n_neighbors=${nn})`} scatterplot of simulated PBMCs`
+    ))
+
+    // Legend
+    if (colorMode === 'type') {
+      legendEl.innerHTML = CELL_DEFS.map((d) =>
+        `<span class="cw-legend-item"><span class="cw-swatch" style="background:${d.color};border-radius:50%"></span>${L(d.ko, d.en)}</span>`
+      ).join('')
+    } else {
+      legendEl.innerHTML = `
+        <span class="cw-legend-item"><em>${gene}</em> ${L('발현량', 'expression')}:</span>
+        <span class="cw-legend-item"><span class="cw-swatch" style="background:#e2eaeb;border:1px solid #bacaca"></span>0</span>
+        <span class="cw-legend-item"><span class="cw-swatch" style="background:#2d6a6a"></span>4.5</span>
+        <span class="cw-legend-item"><span class="cw-swatch" style="background:#d66a54"></span>9.0 log1p</span>
+      `
+    }
+
+    // Insight text
+    if (viewMode === 'pca') {
+      noteEl.textContent = L(
+        'PC1과 PC2 두 선형 축만으로는 다섯 면역 세포 집단이 크게 겹칩니다. 그러나 실제 k-최근접 이웃 그래프와 Leiden 군집화는 2D 그림이 아니라 상위 20–50개 주성분 공간에서 계산합니다.',
+        'Two linear principal components overlap the five immune lineages heavily, yet real k-nearest-neighbor graphs and Leiden clustering operate in the top 20–50 PCs rather than in a 2D plot.'
+      )
+    } else if (nn === 5) {
+      noteEl.textContent = L(
+        `n_neighbors = 5는 아주 좁은 국소 이웃만 묶어 군집을 과도하게 쪼갤 수 있습니다(예: CD4+ T 세포 안의 FOXP3+ Treg 소집단이 별도 섬처럼 분리됨). 군집 간 2D 거리비(${ratio.toFixed(2)}×)가 파라미터에 따라 바뀌므로 2D 거리를 생물학적 거리로 해석하면 안 됩니다.`,
+        `With n_neighbors = 5, tight local neighborhoods can fracture one lineage into extra islands (notice the FOXP3+ Treg pocket pulling off CD4+ T cells). The B–Monocyte to T–B centroid ratio (${ratio.toFixed(2)}×) shifts with hyperparameters, showing why 2D distances are not quantitative.`
+      )
+    } else if (nn === 15) {
+      noteEl.textContent = L(
+        `n_neighbors = 15는 국소 구조를 균형 있게 보여 주지만 2D 전역 거리는 여전히 왜곡됩니다. 마커 유전자 모드에서 FOXP3나 CD3E를 선택해 확인하고, 실제 분석에서는 scDEED 같은 진단으로 신뢰도를 점검합니다 (Xia et al. 2024).`,
+        `n_neighbors = 15 balances local structure, yet global 2D distances remain distorted. Switch to Gene mode to inspect FOXP3 or CD3E, and audit real 2D embeddings with permutation diagnostics such as scDEED (Xia et al. 2024).`
+      )
+    } else {
+      noteEl.textContent = L(
+        `n_neighbors = 50은 더 넓은 이웃을 반영해 군집 경계가 느슨해지고 군집 간 2D 거리비도 ${ratio.toFixed(2)}×로 달라집니다. UMAP은 시각화 보조 도구로만 사용하고 정량 비교는 고차원 잠재 공간에서 수행합니다.`,
+        `n_neighbors = 50 smooths over wider neighborhoods, loosening clusters and shifting the 2D inter-cluster ratio to ${ratio.toFixed(2)}×. Treat UMAP strictly as a visual aid and perform quantitative tests in high-dimensional latent space.`
+      )
+    }
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+
+  function setView(m) {
+    viewMode = m
+    btnPca.classList.toggle('is-active', m === 'pca')
+    btnPca.setAttribute('aria-pressed', String(m === 'pca'))
+    btnUmap.classList.toggle('is-active', m === 'umap')
+    btnUmap.setAttribute('aria-pressed', String(m === 'umap'))
+    render(cw)
+  }
+
+  btnPca.addEventListener('click', () => setView('pca'))
+  btnUmap.addEventListener('click', () => setView('umap'))
+
+  nnBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      if (viewMode !== 'umap') return
+      nn = Number(b.dataset.nn)
+      render(cw)
+    })
+  })
+
+  function setColorMode(m) {
+    colorMode = m
+    btnColType.classList.toggle('is-active', m === 'type')
+    btnColType.setAttribute('aria-pressed', String(m === 'type'))
+    btnColGene.classList.toggle('is-active', m === 'gene')
+    btnColGene.setAttribute('aria-pressed', String(m === 'gene'))
+    render(cw)
+  }
+
+  btnColType.addEventListener('click', () => setColorMode('type'))
+  btnColGene.addEventListener('click', () => setColorMode('gene'))
+  geneSelect.addEventListener('change', () => {
+    gene = geneSelect.value
+    if (colorMode !== 'gene') setColorMode('gene')
+    else render(cw)
+  })
+})()
+</script>
+</body>
+</html>

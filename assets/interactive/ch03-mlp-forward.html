@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive 3-3-1 Neural Network Forward Pass</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .mlp-svg text { font-family: var(--cw-font); user-select: none; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="3-3-1 다층 신경망 순전파 탐색기" data-en="Interactive 3-3-1 Neural Network Forward Pass">Interactive 3-3-1 Neural Network Forward Pass</h3>
+      <p class="cw-subtitle" data-ko="변이 특성(보존도, 빈도, 구조 영향)을 조절해 16개 파라미터(가중치 12 + 편향 4)를 거쳐 병원성 확률이 계산되는 과정을 추적하세요." data-en="Adjust variant features to trace weighted sums, ReLU hidden activations (including inactive units), and sigmoid probability across all 16 parameters.">Adjust variant features to trace weighted sums, ReLU hidden activations (including inactive units), and sigmoid probability across all 16 parameters.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="16개 파라미터" data-en="16 Parameters">16 Parameters</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-row" id="presets">
+      <button type="button" class="cw-chip is-active" data-preset="pathogenic" data-ko="희귀 보존 변이" data-en="Rare Conserved Variant">Rare Conserved Variant</button>
+      <button type="button" class="cw-chip" data-preset="benign" data-ko="흔한 양성 다형성" data-en="Common Benign Variant">Common Benign Variant</button>
+      <button type="button" class="cw-chip" data-preset="borderline" data-ko="중간 모호 변이" data-en="Borderline Variant">Borderline Variant</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="x₁ 보존도" data-en="x₁ Conservation">x₁ Conservation</span>
+        <span class="cw-value" id="x1-val">0.90</span>
+      </span>
+      <input type="range" id="x1" min="0" max="1" step="0.05" value="0.90">
+    </label>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="x₂ 집단 빈도" data-en="x₂ Allele Freq">x₂ Allele Freq</span>
+        <span class="cw-value" id="x2-val">0.05</span>
+      </span>
+      <input type="range" id="x2" min="0" max="1" step="0.05" value="0.05">
+    </label>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="x₃ 구조 영향" data-en="x₃ Structural">x₃ Structural</span>
+        <span class="cw-value" id="x3-val">0.85</span>
+      </span>
+      <input type="range" id="x3" min="0" max="1" step="0.05" value="0.85">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <svg id="mlp-svg" class="mlp-svg" role="img" aria-label="3-3-1 feedforward neural network diagram"></svg>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const x1El = document.getElementById('x1'), x2El = document.getElementById('x2'), x3El = document.getElementById('x3')
+  const x1Val = document.getElementById('x1-val'), x2Val = document.getElementById('x2-val'), x3Val = document.getElementById('x3-val')
+  const presetBtns = [...document.querySelectorAll('#presets .cw-chip')]
+  const svg = document.getElementById('mlp-svg')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  // Fixed illustrative 3-3-1 weights (9 + 3 biases + 3 + 1 bias = 16 params)
+  const W1 = [
+    [1.6, -1.8, 1.2],   // h1: rare + conserved + damaging
+    [-0.9, 1.5, -0.7],  // h2: common benign detector (goes 0 / dead on rare pathogenic!)
+    [1.1, -0.5, 1.4],   // h3: structural + conservation synergy
+  ]
+  const B1 = [-0.6, -0.2, -0.7]
+  const W2 = [1.5, -1.7, 1.2]
+  const B2 = -1.1
+
+  const PRESETS = {
+    pathogenic: [0.90, 0.05, 0.85],
+    benign: [0.20, 0.80, 0.15],
+    borderline: [0.75, 0.30, 0.45],
+  }
+  let activePreset = 'pathogenic'
+
+  function svgEl(tag, attrs = {}, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)))
+    if (text !== undefined) el.textContent = text
+    return el
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    const x = [Number(x1El.value), Number(x2El.value), Number(x3El.value)]
+    x1Val.textContent = x[0].toFixed(2)
+    x2Val.textContent = x[1].toFixed(2)
+    x3Val.textContent = x[2].toFixed(2)
+
+    presetBtns.forEach((b) => {
+      const on = b.dataset.preset === activePreset
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    const z1 = W1.map((row, j) => row[0] * x[0] + row[1] * x[1] + row[2] * x[2] + B1[j])
+    const h = z1.map((v) => Math.max(0, v))
+    const zOut = W2[0] * h[0] + W2[1] * h[1] + W2[2] * h[2] + B2
+    const yHat = 1 / (1 + Math.exp(-zOut))
+    const deadCount = h.filter((v) => v === 0).length
+
+    const W = cw.narrow ? 330 : 680
+    const H = cw.narrow ? 236 : 244
+    svg.innerHTML = ''
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+
+    const xIn = cw.narrow ? 62 : 120
+    const xHid = cw.narrow ? 168 : 340
+    const xOut = cw.narrow ? 272 : 550
+    const ys = [64, 128, 192]
+    const yOut = 128
+    const rNode = cw.narrow ? 21 : 25
+
+    // Layer titles
+    const hdrs = [
+      { x: xIn, ko: '입력층 (3)', en: cw.narrow ? 'Input (3)' : 'Input Layer (3)' },
+      { x: xHid, ko: '은닉층 (3 ReLU)', en: cw.narrow ? 'Hidden (3 ReLU)' : 'Hidden Layer (3 ReLU)' },
+      { x: xOut, ko: '출력층 (Sigmoid)', en: cw.narrow ? 'Output' : 'Output (Sigmoid)' },
+    ]
+    hdrs.forEach((hd) => {
+      svg.append(svgEl('text', { x: hd.x, y: 20, 'text-anchor': 'middle', 'font-size': cw.narrow ? 10 : 12, 'font-weight': 700, fill: C.ink }, L(hd.ko, hd.en)))
+    })
+
+    // Input -> Hidden edges
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        const w = W1[j][i]
+        const flow = Math.abs(w * x[i])
+        svg.append(svgEl('line', {
+          x1: xIn + rNode, y1: ys[i], x2: xHid - rNode, y2: ys[j],
+          stroke: w >= 0 ? C.primary : C.coral,
+          'stroke-width': Math.max(1, Math.min(4.2, 0.8 + flow * 2.1)),
+          'stroke-opacity': h[j] === 0 ? 0.22 : 0.72,
+        }))
+      }
+    }
+
+    // Hidden -> Output edges
+    for (let j = 0; j < 3; j++) {
+      const w = W2[j]
+      const activeEdge = h[j] > 0
+      svg.append(svgEl('line', {
+        x1: xHid + rNode, y1: ys[j], x2: xOut - rNode, y2: yOut,
+        stroke: w >= 0 ? C.primary : C.coral,
+        'stroke-width': activeEdge ? Math.max(1.4, Math.min(4.5, 1 + Math.abs(w * h[j]) * 1.4)) : 1,
+        'stroke-dasharray': activeEdge ? 'none' : '4 3',
+        'stroke-opacity': activeEdge ? 0.85 : 0.28,
+      }))
+    }
+
+    // Input nodes
+    const inLabels = [L('보존도', 'Cons.'), L('빈도', 'Freq.'), L('구조', 'Struct.')]
+    for (let i = 0; i < 3; i++) {
+      svg.append(svgEl('circle', { cx: xIn, cy: ys[i], r: rNode, fill: '#f4f7f7', stroke: C.blue, 'stroke-width': 2 }))
+      svg.append(svgEl('text', { x: xIn, y: ys[i] - 3, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600, fill: C.muted }, `x${i + 1}`))
+      svg.append(svgEl('text', { x: xIn, y: ys[i] + 11, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: C.ink }, x[i].toFixed(2)))
+      if (!cw.narrow) {
+        svg.append(svgEl('text', { x: xIn - rNode - 8, y: ys[i] + 4, 'text-anchor': 'end', 'font-size': 11, 'font-weight': 600, fill: C.muted }, inLabels[i]))
+      }
+    }
+
+    // Hidden nodes
+    for (let j = 0; j < 3; j++) {
+      const dead = h[j] === 0
+      svg.append(svgEl('circle', {
+        cx: xHid, cy: ys[j], r: rNode,
+        fill: dead ? '#f1f3f3' : '#e6f3f2',
+        stroke: dead ? C.borderStrong : C.primary,
+        'stroke-width': dead ? 1.5 : 2.2,
+      }))
+      svg.append(svgEl('text', { x: xHid, y: ys[j] - 3, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600, fill: dead ? C.muted : C.primary }, `h${j + 1}`))
+      svg.append(svgEl('text', { x: xHid, y: ys[j] + 11, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: dead ? C.muted : C.ink }, h[j].toFixed(2)))
+    }
+
+    // Output node
+    const isPath = yHat >= 0.5
+    svg.append(svgEl('circle', {
+      cx: xOut, cy: yOut, r: rNode + 4,
+      fill: isPath ? '#fdf1ee' : '#eef5fb',
+      stroke: isPath ? C.coral : C.blue,
+      'stroke-width': 2.5,
+    }))
+    svg.append(svgEl('text', { x: xOut, y: yOut - 4, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: isPath ? C.coral : C.blue }, 'ŷ = σ(z)'))
+    svg.append(svgEl('text', { x: xOut, y: yOut + 12, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: C.ink }, yHat.toFixed(2)))
+    if (!cw.narrow) {
+      svg.append(svgEl('text', { x: xOut + rNode + 12, y: yOut + 4, 'font-size': 12, 'font-weight': 700, fill: isPath ? C.coral : C.blue },
+        isPath ? L('병원성 예측', 'Pathogenic') : L('양성 예측', 'Benign')))
+    }
+
+    // Parameter footnote inside SVG
+    svg.append(svgEl('text', { x: W / 2, y: H - 8, 'text-anchor': 'middle', 'font-size': cw.narrow ? 9.5 : 10.5, fill: C.muted },
+      cw.narrow
+        ? L('청록: +w, 주홍: −w, 점선: ReLU = 0', 'Teal: +w, Coral: −w, Dashed: ReLU = 0')
+        : L('청록 선: 양(+)의 가중치, 주홍 선: 음(−)의 가중치, 점선: ReLU = 0 비활성 뉴런', 'Teal edges: positive weights; Coral edges: negative weights; Dashed: ReLU = 0 inactive unit')))
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('예측 확률 ŷ', 'Predicted P(pathogenic)')}</span><span class="cw-metric-value ${isPath ? 'is-coral' : 'is-blue'}">${(yHat * 100).toFixed(1)}%</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('출력 로짓 z<sub>out</sub>', 'Output Logit z<sub>out</sub>')}</span><span class="cw-metric-value">${ChaekWidget.fmt(zOut, 2)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('비활성 ReLU 은닉 뉴런', 'Inactive ReLU Units')}</span><span class="cw-metric-value is-amber">${deadCount} / 3</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('총 학습 파라미터', 'Total Parameters')}</span><span class="cw-metric-value is-teal">16</span><span class="cw-metric-sub">(3×3+3) + (3×1+1)</span></div>
+    `
+
+    noteEl.innerHTML = L(
+      `은닉 뉴런 출력 h = [${h.map((v) => v.toFixed(2)).join(', ')}]에서 선형 결합 z<sub>out</sub> = ${ChaekWidget.fmt(zOut, 2)}를 얻고 시그모이드를 적용해 ${(yHat * 100).toFixed(1)}%를 출력합니다. h₂처럼 가중합이 음수인 뉴런은 ReLU로 0이 됩니다.`,
+      `Hidden activations h = [${h.map((v) => v.toFixed(2)).join(', ')}] combine into logit z<sub>out</sub> = ${ChaekWidget.fmt(zOut, 2)}, yielding σ(z<sub>out</sub>) = ${(yHat * 100).toFixed(1)}%. Any hidden unit with negative pre-activation clips to 0 under ReLU.`
+    )
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  presetBtns.forEach((b) => b.addEventListener('click', () => {
+    activePreset = b.dataset.preset
+    const [a, b2, c] = PRESETS[activePreset]
+    x1El.value = a; x2El.value = b2; x3El.value = c
+    draw(cw)
+  }))
+  ;[x1El, x2El, x3El].forEach((el) => el.addEventListener('input', () => { activePreset = ''; draw(cw) }))
+})()
+</script>
+</body>
+</html>

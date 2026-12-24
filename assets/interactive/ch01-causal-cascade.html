@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Causal Pathway Cascade and Experimental Intervention</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .dag-svg text { font-family: var(--cw-font); user-select: none; }
+  .dag-node { cursor: pointer; }
+  .dag-node:focus-visible rect { stroke: var(--cw-primary); stroke-width: 2.5; }
+  .mode-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="인과 경로 연쇄와 실험적 개입" data-en="Causal Pathway Cascade and Experimental Intervention">Causal Pathway Cascade and Experimental Intervention</h3>
+      <p class="cw-subtitle" data-ko="노드를 클릭하거나 개입 버튼을 선택해, 실험적 교란(do-개입)이 하류로만 전파되는 원리를 확인하세요." data-en="Click a node or choose an intervention to see why experimental perturbation propagates strictly downstream.">Click a node or choose an intervention to see why experimental perturbation propagates strictly downstream.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="인과 DAG" data-en="Causal DAG">Causal DAG</span>
+    </div>
+  </div>
+
+  <div class="cw-controls mode-bar">
+    <div class="cw-tabs" role="tablist" id="mode-tabs">
+      <button type="button" class="cw-tab is-active" data-mode="cascade" role="tab" aria-selected="true" data-ko="전사인자 경로 연쇄" data-en="TF Pathway Cascade">TF Pathway Cascade</button>
+      <button type="button" class="cw-tab" data-mode="confounder" role="tab" aria-selected="false" data-ko="교란 변수 모델 (염증)" data-en="Confounded System (Inflammation)">Confounded System (Inflammation)</button>
+    </div>
+    <div class="cw-btn-row" id="action-btns"></div>
+  </div>
+
+  <div class="cw-stage">
+    <svg id="dag-svg" class="dag-svg" role="img" aria-label="Interactive causal pathway diagram"></svg>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const svg = document.getElementById('dag-svg')
+  const actionWrap = document.getElementById('action-btns')
+  const metricsEl = document.getElementById('metrics')
+  const insightEl = document.getElementById('insight')
+  const modeTabs = [...document.querySelectorAll('#mode-tabs .cw-tab')]
+
+  const CASCADE_NODES = [
+    { id: 'tf', ko: '전사인자 (TF)', en: 'Transcription Factor', shortKo: '전사인자', shortEn: 'TF' },
+    { id: 'enh', ko: '인핸서 활성', en: 'Enhancer Activity', shortKo: '인핸서', shortEn: 'Enhancer' },
+    { id: 'expr', ko: '유전자 발현', en: 'Gene Expression', shortKo: '유전자 발현', shortEn: 'Expression' },
+    { id: 'prot', ko: '단백질 수준', en: 'Protein Level', shortKo: '단백질', shortEn: 'Protein' },
+    { id: 'pheno', ko: '표현형', en: 'Phenotype', shortKo: '표현형', shortEn: 'Phenotype' },
+  ]
+
+  const state = {
+    mode: 'cascade',
+    // Default intervention in still mode: perturb Enhancer so upstream/downstream contrast is clear
+    target: 'enh',
+    confAction: 'do_genex',
+    confCausal: 'confounded',
+  }
+
+  function renderButtons(cw) {
+    const L = cw.L
+    actionWrap.innerHTML = ''
+    if (state.mode === 'cascade') {
+      const opts = [
+        { id: 'none', ko: '관찰만 (개입 없음)', en: 'Observe Only' },
+        { id: 'tf', ko: 'do(TF 넉아웃)', en: 'do(TF Knockout)' },
+        { id: 'enh', ko: 'do(인핸서 편집)', en: 'do(Enhancer Edit)' },
+        { id: 'prot', ko: 'do(단백질 억제)', en: 'do(Protein Block)' },
+      ]
+      opts.forEach((o) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'cw-chip' + (state.target === o.id ? ' is-active' : '')
+        b.setAttribute('aria-pressed', String(state.target === o.id))
+        b.textContent = L(o.ko, o.en)
+        b.addEventListener('click', () => { state.target = o.id; draw(cw) })
+        actionWrap.append(b)
+      })
+    } else {
+      const opts = [
+        { id: 'observe', ko: '관찰 데이터 (r = 0.85)', en: 'Observe (r = 0.85)' },
+        { id: 'do_genex', ko: 'CRISPR do(유전자 X)', en: 'CRISPR do(Gene X)' },
+        { id: 'do_inflam', ko: '항염증 do(염증)', en: 'Block do(Inflammation)' },
+        { id: 'do_disease', ko: '증상 완화 do(질병 Y)', en: 'Treat do(Disease Y)' },
+      ]
+      opts.forEach((o) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'cw-chip' + (state.confAction === o.id ? ' is-active' : '')
+        b.setAttribute('aria-pressed', String(state.confAction === o.id))
+        b.textContent = L(o.ko, o.en)
+        b.addEventListener('click', () => { state.confAction = o.id; draw(cw) })
+        actionWrap.append(b)
+      })
+    }
+  }
+
+  function svgEl(tag, attrs = {}, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)))
+    if (text !== undefined) el.textContent = text
+    return el
+  }
+
+  function drawCascade(cw) {
+    const L = cw.L
+    const narrow = cw.narrow
+    const idxMap = Object.fromEntries(CASCADE_NODES.map((n, i) => [n.id, i]))
+    const hitIdx = state.target === 'none' ? -1 : idxMap[state.target]
+
+    const levels = CASCADE_NODES.map((n, i) => {
+      if (hitIdx < 0) return { pct: 100, status: 'normal' }
+      if (i < hitIdx) return { pct: 100, status: 'upstream' }
+      if (i === hitIdx) return { pct: 10, status: 'intervened' }
+      return { pct: 15, status: 'downstream' }
+    })
+
+    svg.innerHTML = ''
+    const defs = svgEl('defs')
+    const mkArrow = (id, color) => {
+      const m = svgEl('marker', { id, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' })
+      m.append(svgEl('path', { d: 'M1 1.5 L8.5 5 L1 8.5 Z', fill: color }))
+      return m
+    }
+    defs.append(mkArrow('arr-teal', C.primary), mkArrow('arr-coral', C.coral), mkArrow('arr-muted', C.borderStrong))
+    svg.append(defs)
+
+    if (!narrow) {
+      const W = 700, H = 178
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+      const nodeW = 114, nodeH = 74, gap = 25, startX = 14, y = 46
+
+      // Edges first
+      for (let i = 0; i < CASCADE_NODES.length - 1; i++) {
+        const x1 = startX + i * (nodeW + gap) + nodeW
+        const x2 = startX + (i + 1) * (nodeW + gap)
+        const cy = y + nodeH / 2
+        const severed = hitIdx === i + 1
+        const perturbedFlow = hitIdx >= 0 && i >= hitIdx
+        const stroke = severed ? C.coral : perturbedFlow ? C.coral : C.primary
+        svg.append(svgEl('line', {
+          x1: x1 + 2, y1: cy, x2: x2 - 4, y2: cy,
+          stroke, 'stroke-width': 2.2,
+          'stroke-dasharray': severed ? '4 3' : 'none',
+          'marker-end': severed ? 'url(#arr-coral)' : perturbedFlow ? 'url(#arr-coral)' : 'url(#arr-teal)',
+        }))
+        if (severed) {
+          const mx = (x1 + x2) / 2
+          svg.append(svgEl('circle', { cx: mx, cy, r: 9, fill: '#fff', stroke: C.coral, 'stroke-width': 1.8 }))
+          svg.append(svgEl('text', { x: mx, y: cy + 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: C.coral }, '×'))
+        }
+      }
+
+      // Nodes
+      CASCADE_NODES.forEach((n, i) => {
+        const x = startX + i * (nodeW + gap)
+        const lv = levels[i]
+        const isHit = lv.status === 'intervened'
+        const isDown = lv.status === 'downstream'
+        const fill = isHit ? '#fdf1ee' : isDown ? '#fff8ec' : '#f4f7f7'
+        const border = isHit ? C.coral : isDown ? C.amber : C.primary
+        const g = svgEl('g', { class: 'dag-node', tabindex: '0', 'aria-label': L(n.ko, n.en) })
+        g.addEventListener('click', () => { state.target = (state.target === n.id ? 'none' : n.id); draw(cw) })
+        g.append(svgEl('rect', { x, y, width: nodeW, height: nodeH, rx: 8, fill, stroke: border, 'stroke-width': isHit ? 2.4 : 1.5 }))
+        if (isHit) {
+          g.append(svgEl('rect', { x: x + 16, y: y - 14, width: nodeW - 32, height: 18, rx: 9, fill: C.coral }))
+          g.append(svgEl('text', { x: x + nodeW / 2, y: y - 2, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: '#fff' }, 'do(node)'))
+        }
+        g.append(svgEl('text', { x: x + nodeW / 2, y: y + 25, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 700, fill: C.ink }, L(n.shortKo, n.shortEn)))
+        // Activity bar
+        const barW = nodeW - 22, barX = x + 11, barY = y + 39
+        g.append(svgEl('rect', { x: barX, y: barY, width: barW, height: 8, rx: 4, fill: C.surface }))
+        g.append(svgEl('rect', { x: barX, y: barY, width: Math.round(barW * lv.pct / 100), height: 8, rx: 4, fill: isHit ? C.coral : isDown ? C.amber : C.green }))
+        const statusTxt = isHit
+          ? L('개입됨 (10%)', 'Perturbed (10%)')
+          : isDown
+            ? L('하류 감소 (15%)', 'Drops (15%)')
+            : L('정상 (100%)', 'Unchanged (100%)')
+        g.append(svgEl('text', { x: x + nodeW / 2, y: y + 63, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600, fill: isHit ? C.coral : isDown ? '#9b6b08' : C.muted }, statusTxt))
+        svg.append(g)
+      })
+
+      // Direction guide at bottom
+      svg.append(svgEl('text', { x: W / 2, y: H - 14, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted },
+        L('↑ 노드를 클릭하면 해당 단계에 실험적 개입(CRISPR 편집 또는 억제)을 적용합니다', 'Click any node above to apply a targeted experimental perturbation (do-intervention)')))
+    } else {
+      // Narrow vertical stack
+      const W = 310, nodeW = 270, nodeH = 44, gap = 22, startX = 20, startY = 14
+      const H = startY + CASCADE_NODES.length * nodeH + (CASCADE_NODES.length - 1) * gap + 18
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+      for (let i = 0; i < CASCADE_NODES.length - 1; i++) {
+        const y1 = startY + i * (nodeH + gap) + nodeH
+        const y2 = startY + (i + 1) * (nodeH + gap)
+        const cx = W / 2
+        const severed = hitIdx === i + 1
+        const perturbedFlow = hitIdx >= 0 && i >= hitIdx
+        const stroke = severed || perturbedFlow ? C.coral : C.primary
+        svg.append(svgEl('line', {
+          x1: cx, y1: y1 + 2, x2: cx, y2: y2 - 4, stroke, 'stroke-width': 2,
+          'stroke-dasharray': severed ? '4 3' : 'none',
+          'marker-end': severed || perturbedFlow ? 'url(#arr-coral)' : 'url(#arr-teal)',
+        }))
+        if (severed) {
+          const my = (y1 + y2) / 2
+          svg.append(svgEl('circle', { cx, cy: my, r: 8, fill: '#fff', stroke: C.coral, 'stroke-width': 1.5 }))
+          svg.append(svgEl('text', { x: cx, y: my + 3.5, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: C.coral }, '×'))
+        }
+      }
+      CASCADE_NODES.forEach((n, i) => {
+        const y = startY + i * (nodeH + gap)
+        const lv = levels[i]
+        const isHit = lv.status === 'intervened'
+        const isDown = lv.status === 'downstream'
+        const fill = isHit ? '#fdf1ee' : isDown ? '#fff8ec' : '#f4f7f7'
+        const border = isHit ? C.coral : isDown ? C.amber : C.primary
+        const g = svgEl('g', { class: 'dag-node' })
+        g.addEventListener('click', () => { state.target = (state.target === n.id ? 'none' : n.id); draw(cw) })
+        g.append(svgEl('rect', { x: startX, y, width: nodeW, height: nodeH, rx: 7, fill, stroke: border, 'stroke-width': isHit ? 2.2 : 1.4 }))
+        g.append(svgEl('text', { x: startX + 12, y: y + 26, 'font-size': 12, 'font-weight': 700, fill: C.ink }, L(n.ko, n.en)))
+        const rightTxt = isHit ? 'do() 10%' : isDown ? '15%' : '100%'
+        g.append(svgEl('text', { x: startX + nodeW - 12, y: y + 26, 'text-anchor': 'end', 'font-size': 11.5, 'font-weight': 700, fill: isHit ? C.coral : isDown ? '#9b6b08' : C.green }, rightTxt))
+        svg.append(g)
+      })
+    }
+
+    const upstreamCount = hitIdx < 0 ? 5 : hitIdx
+    const downstreamCount = hitIdx < 0 ? 0 : CASCADE_NODES.length - 1 - hitIdx
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('개입 대상', 'Perturbed Node')}</span><span class="cw-metric-value ${hitIdx >= 0 ? 'is-coral' : 'is-teal'}">${hitIdx < 0 ? L('없음', 'None') : L(CASCADE_NODES[hitIdx].shortKo, CASCADE_NODES[hitIdx].shortEn)}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('변화 없는 상류 노드', 'Unchanged Upstream')}</span><span class="cw-metric-value is-green">${upstreamCount}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('영향받는 하류 노드', 'Shifted Downstream')}</span><span class="cw-metric-value is-amber">${downstreamCount}</span></div>
+    `
+
+    if (hitIdx < 0) {
+      insightEl.textContent = L(
+        '관찰만 할 때는 다섯 단계가 모두 함께 오르내려 높은 상관관계를 보입니다. 어느 단계가 원인이고 결과인지 구분하려면 특정 노드에 직접 개입해야 합니다.',
+        'Under pure observation, all five stages rise and fall together in tight correlation. Separating cause from downstream consequence requires perturbing a specific node.'
+      )
+    } else if (hitIdx === 0) {
+      insightEl.textContent = L(
+        '전사인자(TF)를 넉아웃하면 인핸서 활성, 유전자 발현, 단백질 수준, 표현형이 모두 함께 낮아집니다. TF가 경로의 최상류 원인임을 확인하는 결과입니다.',
+        'Knocking out the transcription factor suppresses enhancer activity, gene expression, protein abundance, and phenotype downstream, confirming TF sits upstream of the cascade.'
+      )
+    } else if (hitIdx === 1) {
+      insightEl.textContent = L(
+        '인핸서를 CRISPR로 편집하면 유입 화살표(TF → 인핸서)가 끊어집니다. 상류 전사인자는 100% 그대로 유지되는 반면, 하류의 유전자 발현, 단백질, 표현형만 감소합니다.',
+        'Editing the enhancer with CRISPR severs the incoming TF → Enhancer edge: upstream TF abundance stays at 100%, while downstream gene expression, protein level, and phenotype drop.'
+      )
+    } else if (hitIdx === 4) {
+      insightEl.textContent = L(
+        '최하류 표현형에만 개입하면 상류의 전사인자, 인핸서, 전사체, 단백질은 전혀 변하지 않습니다. 결과에 개입해도 원인은 바뀌지 않습니다.',
+        'Modifying the terminal phenotype leaves upstream TF, enhancer activity, gene expression, and protein level completely unchanged—intervening on an effect does not alter its cause.'
+      )
+    } else {
+      const nm = L(CASCADE_NODES[hitIdx].ko, CASCADE_NODES[hitIdx].en)
+      insightEl.textContent = L(
+        `${nm}에 개입하면 그 이전 상류 단계(${upstreamCount}개)는 변하지 않고, 하류 단계(${downstreamCount}개)만 연쇄적으로 감소합니다. 인과 DAG에서 개입의 방향성입니다.`,
+        `Intervening on ${nm} leaves all ${upstreamCount} upstream nodes unaffected while shifting all ${downstreamCount} downstream nodes—the defining asymmetry of a causal DAG.`
+      )
+    }
+  }
+
+  function drawConfounder(cw) {
+    const L = cw.L
+    const W = cw.narrow ? 320 : 680
+    const H = cw.narrow ? 230 : 210
+    svg.innerHTML = ''
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+
+    const defs = svgEl('defs')
+    const mkArrow = (id, color) => {
+      const m = svgEl('marker', { id, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' })
+      m.append(svgEl('path', { d: 'M1 1.5 L8.5 5 L1 8.5 Z', fill: color }))
+      return m
+    }
+    defs.append(mkArrow('c-teal', C.primary), mkArrow('c-coral', C.coral), mkArrow('c-muted', C.borderStrong))
+    svg.append(defs)
+
+    const act = state.confAction
+    const topX = W / 2, topY = 20, boxW = cw.narrow ? 128 : 170, boxH = 54
+    const leftX = cw.narrow ? 12 : 95, rightX = cw.narrow ? W - 140 : W - 95 - boxW, botY = cw.narrow ? 148 : 132
+
+    // Edge: Inflammation -> Gene X
+    const severLeft = act === 'do_genex'
+    const blockTop = act === 'do_inflam'
+    svg.append(svgEl('line', {
+      x1: topX - 30, y1: topY + boxH, x2: leftX + boxW * 0.65, y2: botY - 4,
+      stroke: severLeft || blockTop ? C.coral : C.primary, 'stroke-width': 2.2,
+      'stroke-dasharray': severLeft ? '5 4' : 'none',
+      'marker-end': severLeft || blockTop ? 'url(#c-coral)' : 'url(#c-teal)',
+    }))
+    if (severLeft) {
+      const mx = (topX - 30 + leftX + boxW * 0.65) / 2
+      const my = (topY + boxH + botY) / 2
+      svg.append(svgEl('circle', { cx: mx, cy: my, r: 10, fill: '#fff', stroke: C.coral, 'stroke-width': 1.8 }))
+      svg.append(svgEl('text', { x: mx, y: my + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: C.coral }, '×'))
+    }
+
+    // Edge: Inflammation -> Disease Y
+    const severRight = act === 'do_disease'
+    svg.append(svgEl('line', {
+      x1: topX + 30, y1: topY + boxH, x2: rightX + boxW * 0.35, y2: botY - 4,
+      stroke: blockTop || severRight ? C.coral : C.primary, 'stroke-width': 2.2,
+      'stroke-dasharray': severRight ? '5 4' : 'none',
+      'marker-end': blockTop || severRight ? 'url(#c-coral)' : 'url(#c-teal)',
+    }))
+    if (severRight) {
+      const mx = (topX + 30 + rightX + boxW * 0.35) / 2
+      const my = (topY + boxH + botY) / 2
+      svg.append(svgEl('circle', { cx: mx, cy: my, r: 10, fill: '#fff', stroke: C.coral, 'stroke-width': 1.8 }))
+      svg.append(svgEl('text', { x: mx, y: my + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: C.coral }, '×'))
+    }
+
+    // Dashed non-causal correlation arc between Gene X and Disease Y
+    const yMid = botY + boxH / 2
+    svg.append(svgEl('line', {
+      x1: leftX + boxW + 6, y1: yMid, x2: rightX - 6, y2: yMid,
+      stroke: act === 'observe' ? C.amber : C.borderStrong, 'stroke-width': 2, 'stroke-dasharray': '4 4',
+    }))
+    svg.append(svgEl('text', { x: W / 2, y: yMid - 8, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: act === 'observe' ? '#9b6b08' : C.muted },
+      act === 'observe' ? L('관찰 상관 r = 0.85', 'Observed r = 0.85') : L('직접 인과 경로 없음', 'No direct causal edge')))
+
+    const drawBox = (x, y, title, val, border, bg, valColor, targetAct) => {
+      const g = svgEl('g', { class: 'dag-node', tabindex: '0', 'aria-label': title })
+      g.addEventListener('click', () => { state.confAction = targetAct; draw(cw) })
+      g.append(svgEl('rect', { x, y, width: boxW, height: boxH, rx: 8, fill: bg, stroke: border, 'stroke-width': 1.8 }))
+      g.append(svgEl('text', { x: x + boxW / 2, y: y + 22, 'text-anchor': 'middle', 'font-size': cw.narrow ? 11 : 12, 'font-weight': 700, fill: C.ink }, title))
+      g.append(svgEl('text', { x: x + boxW / 2, y: y + 41, 'text-anchor': 'middle', 'font-size': cw.narrow ? 10 : 11, 'font-weight': 600, fill: valColor }, val))
+      svg.append(g)
+    }
+
+    const infHigh = act !== 'do_inflam'
+    const gxHigh = act === 'observe' || act === 'do_disease'
+    const dyHigh = act === 'observe' || act === 'do_genex'
+
+    drawBox(topX - boxW / 2, topY, L('염증 (공통 교란 변수)', 'Inflammation (Confounder)'),
+      infHigh ? L('높음 (활성)', 'High (Active)') : L('억제됨 do(0)', 'Blocked do(0)'),
+      infHigh ? C.primary : C.coral, infHigh ? '#f4f7f7' : '#fdf1ee', infHigh ? C.primary : C.coral, 'do_inflam')
+
+    drawBox(leftX, botY, L('유전자 X 발현', 'Gene X Expression'),
+      gxHigh ? L('높음 (활성)', 'High (elevated)') : act === 'do_genex' ? L('넉아웃 do(0)', 'Knockout do(0)') : L('낮음 (간접 감소)', 'Low (indirect drop)'),
+      act === 'do_genex' ? C.coral : C.primary, act === 'do_genex' ? '#fdf1ee' : '#f4f7f7', act === 'do_genex' ? C.coral : C.primary, 'do_genex')
+
+    drawBox(rightX, botY, L('질병 Y 중증도', 'Disease Y Severity'),
+      dyHigh ? L('여전히 높음!', 'Still High!') : act === 'do_disease' ? L('증상 억제 do(0)', 'Suppressed do(0)') : L('호전됨 (감소)', 'Reduced (Treated)'),
+      dyHigh ? C.amber : act === 'do_disease' ? C.coral : C.green, dyHigh ? '#fff8ec' : act === 'do_disease' ? '#fdf1ee' : '#eef8f6', dyHigh ? '#9b6b08' : act === 'do_disease' ? C.coral : C.green, 'do_disease')
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('염증 상태', 'Inflammation')}</span><span class="cw-metric-value ${infHigh ? 'is-teal' : 'is-coral'}">${infHigh ? L('활성', 'High') : L('차단', 'Blocked')}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('유전자 X', 'Gene X')}</span><span class="cw-metric-value ${gxHigh ? 'is-teal' : 'is-coral'}">${gxHigh ? L('높음', 'High') : L('소실/감소', 'Low')}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('질병 Y 결과', 'Disease Y')}</span><span class="cw-metric-value ${dyHigh ? 'is-amber' : 'is-green'}">${dyHigh ? L('변화 없음', 'Unchanged') : L('개선됨', 'Improved')}</span></div>
+    `
+
+    if (act === 'observe') {
+      insightEl.textContent = L(
+        '관찰 데이터에서는 공통 교란 변수(염증)가 유전자 X와 질병 Y를 동시에 올려 r = 0.85의 강한 상관을 만듭니다. 산점도만으로는 직접 인과와 구분할 수 없습니다.',
+        'In observational data, upstream inflammation drives both Gene X and Disease Y, producing r = 0.85 without any direct causal link between them.'
+      )
+    } else if (act === 'do_genex') {
+      insightEl.textContent = L(
+        'CRISPR로 유전자 X를 제거하면 염증 → 유전자 X 화살표만 끊어집니다. 염증이 여전히 질병 Y를 유발하므로 질병 중증도는 변하지 않아, 유전자 X가 원인이 아님을 입증합니다.',
+        'CRISPR knockout severs only the incoming edge into Gene X. Because inflammation still drives Disease Y, pathology persists—proving Gene X was a correlated bystander, not the cause.'
+      )
+    } else if (act === 'do_disease') {
+      insightEl.textContent = L(
+        '질병 Y의 증상만 직접 억제하면 상류 교란 변수(염증)와 유전자 X 발현은 여전히 높게 유지됩니다. 하류 결과에 개입해도 상류 원인은 사라지지 않습니다.',
+        'Directly suppressing Disease Y symptoms leaves upstream inflammation and Gene X elevated—intervening on a downstream outcome does not eliminate its upstream cause.'
+      )
+    } else {
+      insightEl.textContent = L(
+        '공통 원인인 염증을 차단하면 두 하류 경로가 모두 멈춰 유전자 X와 질병 Y가 함께 감소합니다. 올바른 치료 표적은 교란 변수 자체입니다.',
+        'Blocking the shared upstream confounder (inflammation) lowers both Gene X expression and Disease Y severity simultaneously—identifying the true therapeutic target.'
+      )
+    }
+  }
+
+  function draw(cw) {
+    modeTabs.forEach((t) => {
+      const on = t.dataset.mode === state.mode
+      t.classList.toggle('is-active', on)
+      t.setAttribute('aria-selected', String(on))
+    })
+    renderButtons(cw)
+    if (state.mode === 'cascade') drawCascade(cw)
+    else drawConfounder(cw)
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  modeTabs.forEach((t) => t.addEventListener('click', () => {
+    state.mode = t.dataset.mode
+    draw(cw)
+  }))
+})()
+</script>
+</body>
+</html>

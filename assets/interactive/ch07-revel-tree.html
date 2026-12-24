@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Single Decision Tree vs 1,000-Tree Random Forest (REVEL)</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+  .tree-svg text { font-family: var(--cw-font); user-select: none; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="단일 결정 트리 대 1,000개 트리 랜덤 포레스트 (REVEL)" data-en="Single Decision Tree vs 1,000-Tree Random Forest (REVEL)">Single Decision Tree vs 1,000-Tree Random Forest (REVEL)</h3>
+      <p class="cw-subtitle" data-ko="VEST 3.0, PolyPhen-2, phyloP 점수를 조절해 단일 트리의 경계 뒤집힘과 1,000개 트리 평균 투표의 안정성을 비교하세요." data-en="Adjust VEST 3.0, PolyPhen-2, and phyloP scores to trace the active tree path and compare one brittle split against a smoothed 1,000-tree ensemble.">Adjust VEST 3.0, PolyPhen-2, and phyloP scores to trace the active tree path and compare one brittle split against a smoothed 1,000-tree ensemble.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="REVEL 트리 원리" data-en="REVEL Tree Logic">REVEL Tree Logic</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-row" id="presets">
+      <button type="button" class="cw-chip is-active" data-p="scn1a" data-ko="SCN1A p.Met145Thr" data-en="SCN1A p.Met145Thr">SCN1A p.Met145Thr</button>
+      <button type="button" class="cw-chip" data-p="flip_lo" data-ko="경계 직전 (VEST 0.69)" data-en="Just Below (VEST 0.69)">Just Below (VEST 0.69)</button>
+      <button type="button" class="cw-chip" data-p="flip_hi" data-ko="경계 직후 (VEST 0.71)" data-en="Just Above (VEST 0.71)">Just Above (VEST 0.71)</button>
+      <button type="button" class="cw-chip" data-p="benign" data-ko="희귀 양성 변이" data-en="Rare Benign">Rare Benign</button>
+    </div>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label">VEST 3.0</span>
+        <span class="cw-value" id="vest-val">0.88</span>
+      </span>
+      <input type="range" id="vest" min="0" max="1" step="0.01" value="0.88">
+    </label>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label">PolyPhen-2</span>
+        <span class="cw-value" id="pp-val">0.70</span>
+      </span>
+      <input type="range" id="pp" min="0" max="1" step="0.01" value="0.70">
+    </label>
+    <label class="cw-control">
+      <span class="cw-control-head">
+        <span class="cw-label">phyloP100way</span>
+        <span class="cw-value" id="ph-val">9.1</span>
+      </span>
+      <input type="range" id="ph" min="-2" max="10" step="0.1" value="9.1">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <svg id="tree-svg" class="tree-svg" role="img" aria-label="Binary decision tree with VEST 3.0, PolyPhen-2, and phyloP split nodes"></svg>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const vestEl = document.getElementById('vest')
+  const ppEl = document.getElementById('pp')
+  const phEl = document.getElementById('ph')
+  const vestVal = document.getElementById('vest-val')
+  const ppVal = document.getElementById('pp-val')
+  const phVal = document.getElementById('ph-val')
+  const presets = [...document.querySelectorAll('#presets .cw-chip')]
+  const svg = document.getElementById('tree-svg')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  const PRESETS = {
+    scn1a: { vest: 0.88, pp: 0.70, ph: 9.1 }, // Illustrative VEST alongside verified PP2 0.702, phyloP 9.12
+    flip_lo: { vest: 0.69, pp: 0.72, ph: 4.5 },
+    flip_hi: { vest: 0.71, pp: 0.72, ph: 4.5 },
+    benign: { vest: 0.18, pp: 0.12, ph: 1.1 },
+  }
+  let activePreset = 'scn1a'
+
+  function svgEl(tag, attrs = {}, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)))
+    if (text !== undefined) el.textContent = text
+    return el
+  }
+
+  // Simulate 1,000 jittered bootstrap trees over these 3 features to illustrate smooth ensemble averaging
+  const FOREST_THRESH = (() => {
+    const rng = ChaekWidget.seeded(707)
+    return Array.from({ length: 1000 }, () => ({
+      vCut: 0.45 + rng() * 0.42,
+      pCut: 0.55 + rng() * 0.38,
+      phCut: 2.0 + rng() * 4.5,
+      mode: rng() < 0.5 ? 'and' : 'or',
+    }))
+  })()
+
+  function draw(cw) {
+    const L = cw.L
+    const v = Number(vestEl.value), pp = Number(ppEl.value), ph = Number(phEl.value)
+    vestVal.textContent = v.toFixed(2)
+    ppVal.textContent = pp.toFixed(2)
+    phVal.textContent = ChaekWidget.fmt(ph, 1)
+
+    presets.forEach((b) => {
+      const on = b.dataset.p === activePreset
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    // Single textbook tree path
+    const goLeft = v > 0.7
+    const leafIdx = goLeft ? (pp > 0.9 ? 0 : 1) : (ph > 3.0 ? 2 : 3)
+    const singlePathogenic = leafIdx === 0 || leafIdx === 2
+
+    // Smoothed 1,000-tree vote fraction
+    let votes = 0
+    for (const t of FOREST_THRESH) {
+      const c1 = v > t.vCut
+      const c2 = pp > t.pCut
+      const c3 = ph > t.phCut
+      const vote = t.mode === 'and' ? (c1 && (c2 || c3)) : ((c1 && c2) || (c1 && c3) || (c2 && c3))
+      if (vote) votes++
+    }
+    const forestProb = votes / 1000
+
+    const W = cw.narrow ? 330 : 660
+    const H = cw.narrow ? 225 : 210
+    svg.innerHTML = ''
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+
+    const cx = W / 2
+    const lx = W * 0.27, rx = W * 0.73
+    const leafXs = [W * 0.14, W * 0.40, W * 0.60, W * 0.86]
+    const y0 = 28, y1 = 102, y2 = 176
+    const bw = cw.narrow ? 124 : 162, bh = 34
+    const lw = cw.narrow ? 72 : 108, lh = 30
+
+    const edge = (x1, yA, x2, yB, active, lbl) => {
+      svg.append(svgEl('line', {
+        x1, y1: yA, x2, y2: yB,
+        stroke: active ? C.primary : C.borderStrong,
+        'stroke-width': active ? 2.6 : 1.4,
+      }))
+      const mx = (x1 + x2) / 2, my = (yA + yB) / 2
+      svg.append(svgEl('rect', { x: mx - 16, y: my - 9, width: 32, height: 17, rx: 8, fill: '#fff', stroke: active ? C.primary : C.border, 'stroke-width': 1 }))
+      svg.append(svgEl('text', { x: mx, y: my + 3.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: active ? C.primary : C.muted }, lbl))
+    }
+
+    edge(cx, y0 + bh / 2, lx, y1 - bh / 2, goLeft, L('예', 'Yes'))
+    edge(cx, y0 + bh / 2, rx, y1 - bh / 2, !goLeft, L('아니오', 'No'))
+    edge(lx, y1 + bh / 2, leafXs[0], y2 - lh / 2, leafIdx === 0, L('예', 'Yes'))
+    edge(lx, y1 + bh / 2, leafXs[1], y2 - lh / 2, leafIdx === 1, L('아니오', 'No'))
+    edge(rx, y1 + bh / 2, leafXs[2], y2 - lh / 2, leafIdx === 2, L('예', 'Yes'))
+    edge(rx, y1 + bh / 2, leafXs[3], y2 - lh / 2, leafIdx === 3, L('아니오', 'No'))
+
+    const nodeBox = (x, y, w, h, txt, active, fill, border, txtCol) => {
+      svg.append(svgEl('rect', { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 7, fill, stroke: border, 'stroke-width': active ? 2.3 : 1.3 }))
+      svg.append(svgEl('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': cw.narrow ? 9.5 : 11, 'font-weight': 700, fill: txtCol }, txt))
+    }
+
+    nodeBox(cx, y0, bw, bh, 'VEST 3.0 > 0.70 ?', true, '#edf6f6', C.primary, C.ink)
+    nodeBox(lx, y1, bw, bh, 'PolyPhen-2 > 0.90 ?', goLeft, goLeft ? '#edf6f6' : '#f4f7f7', goLeft ? C.primary : C.borderStrong, goLeft ? C.ink : C.muted)
+    nodeBox(rx, y1, bw, bh, 'phyloP > 3.0 ?', !goLeft, !goLeft ? '#edf6f6' : '#f4f7f7', !goLeft ? C.primary : C.borderStrong, !goLeft ? C.ink : C.muted)
+
+    const leaves = [
+      { ko: '병원성', en: 'Pathogenic', path: true },
+      { ko: '중립', en: 'Neutral', path: false },
+      { ko: '병원성', en: 'Pathogenic', path: true },
+      { ko: '중립', en: 'Neutral', path: false },
+    ]
+    leaves.forEach((lf, i) => {
+      const hit = i === leafIdx
+      const fill = hit ? (lf.path ? '#fdf1ee' : '#edf6f4') : '#f7f9f9'
+      const border = hit ? (lf.path ? C.coral : C.green) : C.border
+      const tcol = hit ? (lf.path ? C.coral : C.green) : C.muted
+      nodeBox(leafXs[i], y2, lw, lh, L(lf.ko, lf.en), hit, fill, border, tcol)
+    })
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('단일 트리 판정', 'Single Tree Vote')}</span><span class="cw-metric-value ${singlePathogenic ? 'is-coral' : 'is-green'}">${singlePathogenic ? L('병원성 (1)', 'Pathogenic (1)') : L('중립 (0)', 'Neutral (0)')}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('1,000개 트리 앙상블', '1,000-Tree Forest')}</span><span class="cw-metric-value is-teal">${forestProb.toFixed(2)}</span><span class="cw-metric-sub">${votes} / 1,000 ${L('표', 'votes')}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('실제 REVEL 범위', 'Published REVEL')}</span><span class="cw-metric-value is-blue">0.00–1.00</span><span class="cw-metric-sub">${L('13개 도구 18개 점수', '18 scores / 13 tools')}</span></div>
+    `
+
+    noteEl.textContent = L(
+      `단일 결정 트리는 VEST 3.0 = 0.69에서 0.71로 단 0.02만 바뀌어도 분기가 뒤집혀 판정이 1에서 0으로 급변합니다. 반면 REVEL처럼 부트스트랩 표본과 무작위 특징 부분집합으로 1,000개 트리를 평균하면 연속적이고 안정적인 점수(${forestProb.toFixed(2)})가 얻어집니다.`,
+      `A single decision tree flips abruptly at hard thresholds (try toggling VEST 0.69 vs 0.71, or observe how SCN1A p.Met145Thr with PolyPhen-2 = 0.702 is called Neutral by this one tree despite extreme phyloP = 9.12). Averaging 1,000 bootstrap trees (as in REVEL across 18 scores from 13 tools) yields a smooth, variance-reduced score (${forestProb.toFixed(2)}).`
+    )
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  presets.forEach((b) => b.addEventListener('click', () => {
+    activePreset = b.dataset.p
+    const p = PRESETS[activePreset]
+    vestEl.value = p.vest; ppEl.value = p.pp; phEl.value = p.ph
+    draw(cw)
+  }))
+  ;[vestEl, ppEl, phEl].forEach((el) => el.addEventListener('input', () => { activePreset = ''; draw(cw) }))
+})()
+</script>
+</body>
+</html>

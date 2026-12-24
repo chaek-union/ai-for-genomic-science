@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masked DNA Sequence Prediction and Cross-Entropy Loss</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+.cw-base.is-masked {
+  background: var(--cw-ink) !important;
+  color: var(--cw-mark) !important;
+  border-color: var(--cw-mark) !important;
+}
+.cw-base.is-motif {
+  box-shadow: 0 0 0 2px var(--cw-amber);
+}
+.seq-hint { font-size: 12px; color: var(--cw-muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="마스킹 DNA 서열 예측과 교차 엔트로피 손실" data-en="Masked DNA Sequence Prediction and Cross-Entropy Loss">Masked DNA Sequence Prediction and Cross-Entropy Loss</h3>
+      <p class="cw-subtitle" data-ko="서열을 고르고 아무 염기나 클릭해 [MASK]로 가리면 양방향 문맥 확률 분포와 교차 엔트로피 손실(−ln P)이 즉시 갱신됩니다." data-en="Choose a sequence and click any base to mask it; inspect the bidirectional softmax distribution, cross-entropy loss (−ln P), and Shannon entropy."></p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="예시 분포" data-en="Illustrative">Illustrative</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-group" role="group" aria-label="Sequence preset">
+      <button type="button" class="cw-btn is-active" data-seq="0" data-ko="TATA 박스" data-en="TATA box">TATA box</button>
+      <button type="button" class="cw-btn" data-seq="1" data-ko="CpG 문맥" data-en="CpG context">CpG context</button>
+      <button type="button" class="cw-btn" data-seq="2" data-ko="무작위 서열" data-en="Random region">Random region</button>
+    </div>
+  </div>
+
+  <div class="cw-panel">
+    <div class="cw-seq" id="seq-row" role="group" aria-label="DNA bases"></div>
+    <div class="seq-hint" id="seq-hint"></div>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="prob-canvas" role="img"></canvas>
+  </div>
+
+  <div class="cw-metrics">
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="실제 가려진 염기" data-en="True masked base">True masked base</span>
+      <span class="cw-metric-value is-teal" id="m-base">T (pos 7)</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="정답 확률 P(true)" data-en="P(true base)">P(true base)</span>
+      <span class="cw-metric-value" id="m-prob">87%</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="교차 엔트로피 (−ln P)" data-en="Cross-entropy (−ln P)">Cross-entropy (−ln P)</span>
+      <span class="cw-metric-value is-purple" id="m-loss">0.139</span>
+      <span class="cw-metric-sub" data-ko="균등 추측 1.386" data-en="Uniform guess 1.386">Uniform guess 1.386</span>
+    </div>
+    <div class="cw-metric">
+      <span class="cw-metric-label" data-ko="엔트로피 (bits)" data-en="Entropy (bits)">Entropy (bits)</span>
+      <span class="cw-metric-value" id="m-ent">0.76</span>
+      <span class="cw-metric-sub" data-ko="최대 2.00 bits" data-en="Max 2.00 bits">Max 2.00 bits</span>
+    </div>
+  </div>
+
+  <div class="cw-note" id="insight"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const B = ChaekWidget.BASES
+  const C = ChaekWidget.COLORS
+  const SEQUENCES = [
+    {
+      seq: 'GCATGCTATAAAAGGCTA',
+      defaultMask: 6,
+      motif: [6, 7, 8, 9, 10, 11],
+      probs: [
+        { A: .12, C: .18, G: .58, T: .12 }, { A: .10, C: .68, G: .12, T: .10 },
+        { A: .62, C: .12, G: .14, T: .12 }, { A: .12, C: .14, G: .10, T: .64 },
+        { A: .10, C: .15, G: .65, T: .10 }, { A: .10, C: .66, G: .14, T: .10 },
+        { A: .07, C: .03, G: .03, T: .87 }, { A: .90, C: .03, G: .04, T: .03 },
+        { A: .06, C: .03, G: .03, T: .88 }, { A: .91, C: .03, G: .03, T: .03 },
+        { A: .92, C: .03, G: .03, T: .02 }, { A: .93, C: .02, G: .03, T: .02 },
+        { A: .72, C: .08, G: .12, T: .08 }, { A: .12, C: .10, G: .68, T: .10 },
+        { A: .10, C: .12, G: .66, T: .12 }, { A: .12, C: .64, G: .14, T: .10 },
+        { A: .14, C: .12, G: .12, T: .62 }, { A: .60, C: .12, G: .16, T: .12 },
+      ],
+      noteKo: '위치 7–12(TATAAA)는 TBP 결합 모티프입니다. 보존 모티프 안에서는 양방향 문맥 제약이 강해 87–93%의 높은 확신도와 매우 낮은 교차 엔트로피 손실이 나타납니다.',
+      noteEn: 'Positions 7–12 (TATAAA) form the conserved TBP binding motif. Bidirectional flanking context constrains core positions tightly (87–93% confidence), yielding very low cross-entropy loss.',
+    },
+    {
+      seq: 'ATGCGCATCGTACGCATG',
+      defaultMask: 4,
+      motif: [3, 4, 8, 9, 12, 13],
+      probs: [
+        { A: .64, C: .12, G: .14, T: .10 }, { A: .12, C: .14, G: .12, T: .62 },
+        { A: .12, C: .14, G: .64, T: .10 }, { A: .05, C: .82, G: .08, T: .05 },
+        { A: .04, C: .04, G: .88, T: .04 }, { A: .12, C: .60, G: .16, T: .12 },
+        { A: .62, C: .12, G: .14, T: .12 }, { A: .12, C: .14, G: .12, T: .62 },
+        { A: .05, C: .82, G: .08, T: .05 }, { A: .04, C: .04, G: .88, T: .04 },
+        { A: .14, C: .12, G: .12, T: .62 }, { A: .62, C: .12, G: .14, T: .12 },
+        { A: .05, C: .82, G: .08, T: .05 }, { A: .04, C: .04, G: .88, T: .04 },
+        { A: .15, C: .55, G: .15, T: .15 }, { A: .62, C: .12, G: .14, T: .12 },
+        { A: .14, C: .12, G: .12, T: .62 }, { A: .12, C: .14, G: .64, T: .10 },
+      ],
+      noteKo: '노란 테두리의 세 CpG 다이뉴클레오타이드(위치 4–5, 9–10, 13–14)에서는 C 뒤에 G가 88%로 강하게 예측되지만, 비CpG CA 쌍(위치 15–16)에서는 확신도가 낮아집니다.',
+      noteEn: 'Inside the three highlighted CpG dinucleotides (positions 4–5, 9–10, 13–14), G is strongly predicted after C (88%), whereas the non-CpG CA pair (positions 15–16) yields weaker confidence.',
+    },
+    {
+      seq: 'GCTATACGTAATGCATCG',
+      defaultMask: 8,
+      motif: [],
+      probs: [
+        { A: .22, C: .24, G: .32, T: .22 }, { A: .20, C: .32, G: .24, T: .24 },
+        { A: .24, C: .22, G: .22, T: .32 }, { A: .34, C: .22, G: .22, T: .22 },
+        { A: .22, C: .22, G: .24, T: .32 }, { A: .32, C: .24, G: .22, T: .22 },
+        { A: .22, C: .32, G: .24, T: .22 }, { A: .22, C: .24, G: .32, T: .22 },
+        { A: .24, C: .22, G: .22, T: .32 }, { A: .34, C: .22, G: .22, T: .22 },
+        { A: .32, C: .22, G: .24, T: .22 }, { A: .22, C: .22, G: .24, T: .32 },
+        { A: .22, C: .24, G: .32, T: .22 }, { A: .22, C: .32, G: .24, T: .22 },
+        { A: .32, C: .24, G: .22, T: .22 }, { A: .22, C: .24, G: .22, T: .32 },
+        { A: .22, C: .32, G: .24, T: .22 }, { A: .22, C: .24, G: .32, T: .22 },
+      ],
+      noteKo: '보존 모티프가 없는 무작위 서열에서는 네 염기에 확률이 고르게 분산되어 엔트로피가 최대치(2.00 bits)에 가까워지고 교차 엔트로피 손실도 1.1 이상으로 커집니다.',
+      noteEn: 'Without conserved motif constraints, probability spreads nearly uniformly across all four bases, driving Shannon entropy near its 2.00-bit maximum and raising cross-entropy loss above 1.1.',
+    },
+  ]
+
+  let seqIdx = 0
+  let maskedIdx = SEQUENCES[0].defaultMask
+  const seqBtns = [...document.querySelectorAll('[data-seq]')]
+  const seqRow = document.getElementById('seq-row')
+  const seqHint = document.getElementById('seq-hint')
+  const canvas = document.getElementById('prob-canvas')
+  const mBase = document.getElementById('m-base')
+  const mProb = document.getElementById('m-prob')
+  const mLoss = document.getElementById('m-loss')
+  const mEnt = document.getElementById('m-ent')
+  const insightEl = document.getElementById('insight')
+
+  function render(ctx) {
+    const L = ctx.L
+    const s = SEQUENCES[seqIdx]
+    seqRow.innerHTML = ''
+    s.seq.split('').forEach((base, i) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      const isMasked = i === maskedIdx
+      const isMotif = s.motif.includes(i)
+      btn.className = `cw-base cw-base-${base} is-clickable${isMasked ? ' is-masked' : ''}${!isMasked && isMotif ? ' is-motif' : ''}`
+      btn.textContent = isMasked ? '?' : base
+      btn.setAttribute('aria-pressed', String(isMasked))
+      btn.title = L(`위치 ${i + 1}: ${base}`, `Position ${i + 1}: ${base}`)
+      btn.addEventListener('click', () => {
+        maskedIdx = i
+        render(cw)
+      })
+      seqRow.append(btn)
+    })
+
+    const trueBase = s.seq[maskedIdx]
+    const p = s.probs[maskedIdx]
+    const pTrue = p[trueBase]
+    const loss = -Math.log(pTrue)
+    const ent = -['A', 'C', 'G', 'T'].reduce((acc, k) => acc + p[k] * Math.log2(p[k]), 0)
+
+    seqHint.textContent = L(
+      `위치 ${maskedIdx + 1}(원래 염기 ${trueBase})이 마스킹되었습니다. 다른 염기를 클릭해 문맥 변화를 비교하세요.`,
+      `Position ${maskedIdx + 1} (true base ${trueBase}) is masked. Click any other nucleotide to compare context constraints.`
+    )
+
+    const { ctx: pen, width, height } = ChaekWidget.hiDpiCanvas(canvas, 0, ctx.narrow ? 175 : 190)
+    pen.clearRect(0, 0, width, height)
+
+    const padL = 44
+    const padR = 16
+    const padT = 24
+    const padB = 30
+    const plotW = width - padL - padR
+    const plotH = height - padT - padB
+    const nucs = ['A', 'C', 'G', 'T']
+
+    // Y gridlines + uniform 25% reference
+    pen.font = '500 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillStyle = C.muted
+    pen.textAlign = 'right'
+    pen.textBaseline = 'middle'
+    for (let v = 0; v <= 1.001; v += 0.25) {
+      const y = padT + plotH * (1 - v)
+      pen.strokeStyle = Math.abs(v - 0.25) < 0.01 ? '#c8a566' : '#e4ecec'
+      pen.lineWidth = 1
+      if (Math.abs(v - 0.25) < 0.01) pen.setLineDash([4, 3])
+      pen.beginPath()
+      pen.moveTo(padL, y)
+      pen.lineTo(width - padR, y)
+      pen.stroke()
+      pen.setLineDash([])
+      pen.fillText(`${Math.round(v * 100)}%`, padL - 6, y)
+    }
+
+    const colW = plotW / 4
+    const barW = Math.min(68, colW * 0.56)
+    nucs.forEach((n, idx) => {
+      const val = p[n]
+      const cx = padL + (idx + 0.5) * colW
+      const bh = val * plotH
+      const y = padT + plotH - bh
+      pen.fillStyle = B[n]
+      pen.beginPath()
+      pen.roundRect(cx - barW / 2, y, barW, bh, [4, 4, 0, 0])
+      pen.fill()
+      if (n === trueBase) {
+        pen.strokeStyle = C.ink
+        pen.lineWidth = 2
+        pen.stroke()
+      }
+      pen.fillStyle = C.ink
+      pen.font = '700 11.5px ui-monospace, Menlo, monospace'
+      pen.textAlign = 'center'
+      pen.textBaseline = 'bottom'
+      pen.fillText(`${Math.round(val * 100)}%`, cx, y - 4)
+
+      pen.textBaseline = 'top'
+      pen.fillStyle = n === trueBase ? C.ink : C.muted
+      pen.font = `${n === trueBase ? 700 : 600} 12px ui-monospace, Menlo, monospace`
+      pen.fillText(n === trueBase ? `${n} ★` : n, cx, height - padB + 8)
+    })
+
+    mBase.textContent = L(`${trueBase} (위치 ${maskedIdx + 1})`, `${trueBase} (pos ${maskedIdx + 1})`)
+    mProb.textContent = `${Math.round(pTrue * 100)}%`
+    mLoss.textContent = loss.toFixed(3)
+    mLoss.className = `cw-metric-value ${loss < 0.35 ? 'is-teal' : loss > 0.9 ? 'is-coral' : 'is-amber'}`
+    mEnt.textContent = ent.toFixed(2)
+    insightEl.textContent = ctx.lang === 'ko' ? s.noteKo : s.noteEn
+
+    canvas.setAttribute(
+      'aria-label',
+      L(`위치 ${maskedIdx + 1}의 마스킹 예측 확률: A ${Math.round(p.A * 100)}%, C ${Math.round(p.C * 100)}%, G ${Math.round(p.G * 100)}%, T ${Math.round(p.T * 100)}%.`, `Masked prediction probabilities at position ${maskedIdx + 1}: A ${Math.round(p.A * 100)}%, C ${Math.round(p.C * 100)}%, G ${Math.round(p.G * 100)}%, T ${Math.round(p.T * 100)}%.`)
+    )
+    ctx.fit()
+  }
+
+  const cw = ChaekWidget.init({ render })
+  seqBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      seqIdx = Number(b.dataset.seq)
+      maskedIdx = SEQUENCES[seqIdx].defaultMask
+      seqBtns.forEach((x) => x.classList.toggle('is-active', x === b))
+      render(cw)
+    })
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receptive Field and Attention Span Across Genomic Architectures</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="cw-card">
+  <div class="cw-header">
+    <div class="cw-header-text">
+      <h3 class="cw-title" data-ko="아키텍처별 수용 영역과 원거리 주의 범위" data-en="Receptive Field and Attention Span Across Genomic Architectures">Receptive Field and Attention Span Across Genomic Architectures</h3>
+      <p class="cw-subtitle" data-ko="아키텍처를 전환하고 질의 위치(기본값: 800 bp 프로모터)를 움직여 각 모델이 500 bp GATA 인핸서와 300 bp 엑손을 어떻게 참조하는지 비교하세요." data-en="Switch architectures and move the query position (default: Promoter at 800 bp) to compare how each model reaches the 500-bp GATA enhancer and 300-bp exon.">Switch architectures and move the query position (default: Promoter at 800 bp) to compare how each model reaches the 500-bp GATA enhancer and 300-bp exon.</p>
+    </div>
+    <div class="cw-header-right">
+      <span class="cw-badge" data-ko="1,000 bp 유전자좌" data-en="1,000-bp Locus">1,000-bp Locus</span>
+    </div>
+  </div>
+
+  <div class="cw-controls">
+    <div class="cw-btn-row" id="arch-btns">
+      <button type="button" class="cw-chip" data-arch="cnn">1D CNN</button>
+      <button type="button" class="cw-chip" data-arch="dilated" data-ko="팽창 CNN" data-en="Dilated CNN">Dilated CNN</button>
+      <button type="button" class="cw-chip" data-arch="rnn">RNN</button>
+      <button type="button" class="cw-chip" data-arch="lstm">LSTM</button>
+      <button type="button" class="cw-chip is-active" data-arch="transformer">Transformer</button>
+      <button type="button" class="cw-chip" data-arch="ssm" data-ko="선택적 SSM" data-en="Selective SSM">Selective SSM</button>
+    </div>
+    <label class="cw-control" style="flex:1 1 100%">
+      <span class="cw-control-head">
+        <span class="cw-label" data-ko="질의 좌표 (Query)" data-en="Query Coordinate">Query Coordinate</span>
+        <span class="cw-value" id="pos-val">800 bp (Promoter)</span>
+      </span>
+      <input type="range" id="pos-slider" min="50" max="950" step="10" value="800">
+    </label>
+  </div>
+
+  <div class="cw-stage">
+    <canvas id="plot" role="img" aria-label="Receptive field and attention weight heatmap across a 1,000 bp genomic locus"></canvas>
+  </div>
+
+  <div class="cw-metrics" id="metrics"></div>
+  <div class="cw-note" id="note"></div>
+</div>
+
+<script src="widget.js"></script>
+<script>
+(() => {
+  const C = ChaekWidget.COLORS
+  const btns = [...document.querySelectorAll('#arch-btns .cw-chip')]
+  const slider = document.getElementById('pos-slider')
+  const posVal = document.getElementById('pos-val')
+  const canvas = document.getElementById('plot')
+  const metricsEl = document.getElementById('metrics')
+  const noteEl = document.getElementById('note')
+
+  // 100 bins covering 0..1000 bp (10 bp/bin)
+  // Exon at bin 30 (300 bp), GATA Enhancer at bin 50 (500 bp), Promoter at bin 80 (800 bp)
+  const EXON_BIN = 30, ENH_BIN = 50, PROM_BIN = 80
+
+  const ARCH = {
+    cnn: {
+      col: C.blue, cost: 'O(L ⋅ k)', ctx: '1 kb (DeepSEA)',
+      ko: '표준 1D CNN은 국소 커널 폭과 풀링 범위에 해당하는 좁은 창만 보므로 300 bp 떨어진 인핸서에 직접 닿지 못합니다.',
+      en: 'A standard 1D CNN sees only a local neighborhood around the query, missing the distal GATA enhancer 300 bp away.',
+    },
+    dilated: {
+      col: C.green, cost: 'O(L ⋅ k)', ctx: '10 kb (SpliceAI)',
+      ko: '팽창 합성곱(SpliceAI 방식)은 커널 간격을 지수적으로 넓혀 적은 파라미터로 수 킬로베이스의 문맥을 병렬 통합합니다.',
+      en: 'Dilated convolutions (as in SpliceAI) space filter weights apart to widen the receptive field across kilobases in parallel.',
+    },
+    rnn: {
+      col: C.amber, cost: 'O(L) serial', ctx: '~20 steps',
+      ko: '기본 RNN은 순차적으로 과거만 읽고 기울기 소실로 멀어질수록 가중치가 급감해 먼 인핸서 신호를 잃습니다.',
+      en: 'A vanilla RNN reads strictly sequentially and loses distant upstream signals rapidly to exponential decay.',
+    },
+    lstm: {
+      col: C.purple, cost: 'O(L) serial', ctx: '~500–1,000 bp',
+      ko: 'LSTM은 셀 상태와 망각 게이트(≈ 0.999)로 수백 염기 떨어진 상류 신호를 유지하지만 순차 계산으로 GPU 병렬화가 제한됩니다.',
+      en: 'An LSTM preserves upstream signals across hundreds of bases via gated cell states, though serial execution limits GPU parallelism.',
+    },
+    transformer: {
+      col: C.primary, cost: 'O(L²)', ctx: '197 kb–1 Mb',
+      ko: '셀프 어텐션은 모든 위치 쌍을 병렬로 직접 연결합니다. 800 bp 프로모터 질의에서 500 bp GATA 인핸서(0.70), 300 bp 엑손(0.05), 배경(0.25) 가중치 합이 정확히 1.00이 됩니다.',
+      en: 'Self-attention links all positions directly in parallel. At the 800-bp promoter, normalized weights assign 0.70 to the 500-bp GATA enhancer, 0.05 to the 300-bp exon, and 0.25 across background (exact sum 1.00).',
+    },
+    ssm: {
+      col: C.coral, cost: 'O(L) parallel', ctx: '131 kb–1 Mb (Mamba / Evo 2)',
+      ko: '선택적 상태 공간 모델(Mamba, Caduceus)과 긴 합성곱(HyenaDNA, Evo 2)은 입력 의존 게이트로 중요 조절 요소를 유지하면서 O(L) 선형 비용으로 1 Mb까지 확장합니다.',
+      en: 'Selective state space models (Mamba, Caduceus) and long convolutions (HyenaDNA, Evo 2) selectively retain key regulatory sites while scaling linearly O(L) to 1 Mb.',
+    },
+  }
+
+  let arch = 'transformer'
+
+  function computeWeights(kind, qBin) {
+    const w = new Array(100).fill(0)
+    if (kind === 'cnn') {
+      for (let i = 0; i < 100; i++) {
+        const d = Math.abs(i - qBin)
+        if (d <= 6) w[i] = Math.max(0, 1 - d / 6.5)
+      }
+    } else if (kind === 'dilated') {
+      const offsets = [0, 1, 2, 4, 8, 16, 24, 32]
+      for (let i = 0; i < 100; i++) {
+        const d = Math.abs(i - qBin)
+        if (d <= 34) {
+          let best = 0
+          for (const o of offsets) best = Math.max(best, Math.exp(-Math.pow((d - o) / 1.8, 2)))
+          w[i] = best * (1 - d / 46)
+        }
+      }
+    } else if (kind === 'rnn') {
+      for (let i = 0; i <= qBin; i++) {
+        w[i] = Math.pow(0.84, qBin - i)
+      }
+    } else if (kind === 'lstm') {
+      for (let i = 0; i <= qBin; i++) {
+        const d = qBin - i
+        w[i] = 0.25 * Math.pow(0.992, d)
+        if (Math.abs(i - ENH_BIN) <= 2 && ENH_BIN <= qBin) w[i] = Math.max(w[i], 0.85 * Math.pow(0.995, d))
+        if (Math.abs(i - EXON_BIN) <= 2 && EXON_BIN <= qBin) w[i] = Math.max(w[i], 0.35 * Math.pow(0.995, d))
+      }
+      w[qBin] = 1.0
+    } else if (kind === 'transformer') {
+      // Exact normalized softmax-like distribution summing to 1.00
+      // At qBin === 80 (Promoter): Enhancer peak mass = 0.70, Exon = 0.05, Background = 0.25
+      if (qBin === PROM_BIN) {
+        const bgEach = 0.25 / 92
+        for (let i = 0; i < 100; i++) w[i] = bgEach
+        const enhKern = [0.06, 0.16, 0.26, 0.16, 0.06] // sum = 0.70
+        enhKern.forEach((v, k) => { w[ENH_BIN - 2 + k] = v })
+        const exKern = [0.01, 0.03, 0.01] // sum = 0.05
+        exKern.forEach((v, k) => { w[EXON_BIN - 1 + k] = v })
+      } else {
+        let sum = 0
+        for (let i = 0; i < 100; i++) {
+          let s = 0.004
+          s += 0.35 * Math.exp(-Math.pow((i - ENH_BIN) / 2.2, 2))
+          s += 0.22 * Math.exp(-Math.pow((i - PROM_BIN) / 2.2, 2))
+          s += 0.08 * Math.exp(-Math.pow((i - EXON_BIN) / 2.2, 2))
+          s += 0.18 * Math.exp(-Math.pow((i - qBin) / 2.5, 2))
+          w[i] = s; sum += s
+        }
+        for (let i = 0; i < 100; i++) w[i] /= sum
+      }
+    } else if (kind === 'ssm') {
+      // Selective state retention across full bidirectional context
+      for (let i = 0; i < 100; i++) {
+        const d = Math.abs(i - qBin)
+        let s = 0.12 * Math.exp(-d / 65)
+        if (Math.abs(i - ENH_BIN) <= 2) s = Math.max(s, 0.90 * Math.exp(-Math.abs(qBin - ENH_BIN) / 220))
+        if (Math.abs(i - PROM_BIN) <= 2) s = Math.max(s, 0.75 * Math.exp(-Math.abs(qBin - PROM_BIN) / 220))
+        if (Math.abs(i - EXON_BIN) <= 2) s = Math.max(s, 0.25)
+        w[i] = s
+      }
+      w[qBin] = 1.0
+    }
+    return w
+  }
+
+  function hexToRgba(hex, alpha) {
+    const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16)
+    return `rgba(${r},${g},${b},${alpha})`
+  }
+
+  function draw(cw) {
+    const L = cw.L
+    const qBp = Number(slider.value)
+    const qBin = Math.round(qBp / 10)
+    const tag = qBp === 800 ? L(' (프로모터)', ' (Promoter)') : qBp === 500 ? L(' (GATA 인핸서)', ' (GATA Enhancer)') : qBp === 300 ? L(' (엑손)', ' (Exon)') : ''
+    posVal.textContent = `${qBp} bp${tag}`
+
+    btns.forEach((b) => {
+      const on = b.dataset.arch === arch
+      b.classList.toggle('is-active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+
+    const weights = computeWeights(arch, qBin)
+    const maxW = Math.max(1e-6, ...weights)
+    const info = ARCH[arch]
+
+    const { ctx: pen, width: W, height: H } = ChaekWidget.hiDpiCanvas(canvas, 0, cw.narrow ? 210 : 220)
+    pen.clearRect(0, 0, W, H)
+
+    const padL = 16, padR = 16, trackTop = 44, barH = 74, heatTop = 132, heatH = 28
+    const pw = W - padL - padR
+    const sx = (bin) => padL + (bin / 100) * pw
+    const bw = pw / 100
+
+    // Landmark annotations along top
+    const marks = [
+      { bin: EXON_BIN, ko: '엑손 (300)', en: 'Exon (300)', nKo: '엑손 300', nEn: 'Exon 300', col: C.blue, nY: 14 },
+      { bin: ENH_BIN, ko: 'GATA 인핸서 (500)', en: 'GATA Enhancer (500)', nKo: 'GATA 500', nEn: 'GATA 500', col: C.amber, nY: 28 },
+      { bin: PROM_BIN, ko: '프로모터 (800)', en: 'Promoter (800)', nKo: '프로모터 800', nEn: 'Prom 800', col: C.primary, nY: 14 },
+    ]
+    marks.forEach((m) => {
+      const cx = sx(m.bin + 0.5)
+      pen.fillStyle = hexToRgba(m.col, 0.14)
+      pen.fillRect(sx(m.bin - 2), trackTop, bw * 5, barH + heatH + 16)
+      pen.fillStyle = m.col
+      pen.font = cw.narrow ? '700 9.5px -apple-system, BlinkMacSystemFont, sans-serif' : '700 10.5px -apple-system, BlinkMacSystemFont, sans-serif'
+      pen.textAlign = 'center'
+      const lblY = cw.narrow ? m.nY : 18
+      pen.fillText(cw.narrow ? L(m.nKo, m.nEn) : L(m.ko, m.en), cx, lblY)
+      pen.strokeStyle = hexToRgba(m.col, 0.45); pen.lineWidth = 1
+      pen.beginPath(); pen.moveTo(cx, lblY + 4); pen.lineTo(cx, trackTop); pen.stroke()
+    })
+
+    // Attention / influence bars
+    for (let i = 0; i < 100; i++) {
+      const norm = weights[i] / maxW
+      const bh = norm * (barH - 6)
+      pen.fillStyle = hexToRgba(info.col, 0.25 + 0.72 * norm)
+      pen.fillRect(sx(i) + 0.5, trackTop + barH - bh, Math.max(1.5, bw - 1), bh)
+    }
+
+    // Heatmap strip
+    for (let i = 0; i < 100; i++) {
+      const norm = weights[i] / maxW
+      pen.fillStyle = norm < 0.02 ? C.surface : hexToRgba(info.col, 0.12 + 0.88 * norm)
+      pen.fillRect(sx(i), heatTop, Math.ceil(bw), heatH)
+    }
+    pen.strokeStyle = C.border; pen.lineWidth = 1
+    pen.strokeRect(padL, heatTop, pw, heatH)
+
+    // Query marker triangle
+    const qx = sx(qBin + 0.5)
+    pen.strokeStyle = C.coral; pen.lineWidth = 2
+    pen.beginPath(); pen.moveTo(qx, trackTop - 4); pen.lineTo(qx, heatTop + heatH + 4); pen.stroke()
+    pen.fillStyle = C.coral
+    pen.beginPath(); pen.moveTo(qx, trackTop - 4); pen.lineTo(qx - 5, trackTop - 12); pen.lineTo(qx + 5, trackTop - 12); pen.closePath(); pen.fill()
+
+    // Coordinate axis labels
+    pen.fillStyle = C.muted; pen.font = '10px -apple-system, BlinkMacSystemFont, sans-serif'; pen.textAlign = 'center'
+    ;[0, 200, 400, 600, 800, 1000].forEach((bp) => {
+      const tx = padL + (bp / 1000) * pw
+      pen.fillText(`${bp}`, Math.min(W - padR - 8, Math.max(padL + 8, tx)), heatTop + heatH + 18)
+    })
+    pen.fillStyle = C.ink; pen.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif'
+    pen.fillText(L('유전체 위치 (bp)', 'Genomic Coordinate (bp)'), padL + pw / 2, H - 6)
+
+    // Compute enhancer reach metric
+    const enhMass = weights.slice(ENH_BIN - 2, ENH_BIN + 3).reduce((a, b) => a + b, 0)
+    const reachStr = arch === 'transformer'
+      ? `${(enhMass * 100).toFixed(0)}%`
+      : enhMass / (maxW * 5) > 0.15
+        ? L('도달함', 'Reached')
+        : L('범위 밖', 'Out of range')
+
+    metricsEl.innerHTML = `
+      <div class="cw-metric"><span class="cw-metric-label">${L('연산 복잡도', 'Compute Complexity')}</span><span class="cw-metric-value is-teal">${info.cost}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('대표 모델 문맥', 'Typical Context')}</span><span class="cw-metric-value is-blue">${info.ctx}</span></div>
+      <div class="cw-metric"><span class="cw-metric-label">${L('500 bp 인핸서 반영', '500-bp Enhancer Signal')}</span><span class="cw-metric-value ${enhMass > 0.1 ? 'is-green' : 'is-coral'}">${reachStr}</span></div>
+    `
+
+    noteEl.textContent = L(info.ko, info.en)
+    cw.fit()
+  }
+
+  const cw = ChaekWidget.init({ render: draw })
+  btns.forEach((b) => b.addEventListener('click', () => { arch = b.dataset.arch; draw(cw) }))
+  slider.addEventListener('input', () => draw(cw))
+})()
+</script>
+</body>
+</html>
