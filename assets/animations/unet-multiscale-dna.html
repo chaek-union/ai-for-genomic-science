@@ -1,0 +1,834 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-scale 1D genomic U-Net and skip connections</title>
+</head>
+<body>
+<noscript><img src="unet-multiscale-dna.png" alt="A 64-base toy genomic locus processed by a 1D U-Net: three stride-2 downsampling stages shrink 64 bins to 8 for bottleneck enhancer-promoter attention, and encoder skip connections restore 1-bp splice-donor precision that upsampling alone blurs into an 8-base block." style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 15. Multi-scale 1D genomic U-Net (Borzoi, SegmentNT, AlphaGenome, NTv3).
+ *
+ * A 64-base toy locus places a distal enhancer (positions 6-11, GATAAG) upstream of
+ * an exon-intron splice donor (positions 48-56, CAG|GTAAG with donor GT at 51-52).
+ * Three stride-2 downsampling stages compress 64 -> 32 -> 16 -> 8 bins while saving
+ * encoder skip maps. A single bottleneck attention arc links the enhancer bin (bin 1)
+ * to the splice/promoter bin (bin 6), reducing pairwise comparisons 64x in this scene
+ * (and 16,384x in 128-bp models). Upsampling without skips smears the splice signal
+ * across an 8-base block, whereas adding encoder skips restores exact 1-bp precision
+ * together with enhancer-boosted amplitude.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const BG = '#e9eeee'
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const CORAL = [214, 106, 84]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+
+  const END = 34
+  const N = 64
+  const ENH_SEQ = 'GATAAG'
+  const ENH_LO = 6
+  const ENH_HI = 11
+  const SPL_SEQ = 'CAGGTAAG'
+  const SPL_LO = 48
+  const SPL_HI = 55
+
+  // Compute encoder features deterministically via stride-2 pooling: 64 -> 32 -> 16 -> 8
+  const baseEnh = Array.from({ length: N }, (_, i) => {
+    if (i < ENH_LO || i > ENH_HI) return 0.06
+    return i >= 8 && i <= 10 ? 0.96 : 0.72
+  })
+  const baseSpl = Array.from({ length: N }, (_, i) => {
+    if (i === 51) return 1.0
+    if (i === 52) return 0.92
+    if (i >= SPL_LO && i <= SPL_HI) return 0.16
+    return 0.05
+  })
+
+  function pool2(arr) {
+    const out = []
+    for (let i = 0; i < arr.length; i += 2) {
+      out.push(0.55 * Math.max(arr[i], arr[i + 1]) + 0.45 * 0.5 * (arr[i] + arr[i + 1]))
+    }
+    return out
+  }
+
+  const encEnh = [baseEnh]
+  const encSpl = [baseSpl]
+  for (let s = 0; s < 3; s++) {
+    encEnh.push(pool2(encEnh[s]))
+    encSpl.push(pool2(encSpl[s]))
+  }
+  const ENH_BIN = 1
+  const SPL_BIN = 6
+
+  // Decoder outputs:
+  // Skip OFF -> coarse 8-base block upsampled from bottleneck bin 6
+  const bottleneckOut = Array.from({ length: 8 }, (_, b) => (b === SPL_BIN ? 0.36 : b === ENH_BIN ? 0.14 : 0.04))
+  const outNoSkip = Array.from({ length: N }, (_, i) => {
+    const raw = bottleneckOut[Math.floor(i / 8)]
+    const local = i % 8
+    return raw * (local === 0 || local === 7 ? 0.88 : 1.0)
+  })
+  // Skip ON -> coarse enhancer-modulated context combined with 1-bp encoder skip map
+  const outWithSkip = Array.from({ length: N }, (_, i) => {
+    if (i === 51) return 0.96
+    if (i === 52) return 0.88
+    if (i === 50 || i === 53) return 0.14
+    const enhMod = i >= SPL_LO && i <= SPL_HI ? 0.58 : 0.12
+    return Math.min(0.26, 0.22 * outNoSkip[i] + 0.14 * baseSpl[i] * enhMod + 0.03)
+  })
+
+  let P
+  function setup(view) {
+    const { narrow, font } = view
+    if (narrow) {
+      P = {
+        narrow: true, font,
+        W: 350, H: 668,
+        topCard: { x: 10, y: 10, w: 330, h: 122 },
+        midCard: { x: 10, y: 142, w: 330, h: 288 },
+        botCard: { x: 10, y: 440, w: 330, h: 218 },
+      }
+    } else {
+      P = {
+        narrow: false, font,
+        W: 722, H: 552,
+        topCard: { x: 16, y: 12, w: 690, h: 104 },
+        midCard: { x: 16, y: 126, w: 690, h: 254 },
+        botCard: { x: 16, y: 390, w: 690, h: 150 },
+      }
+    }
+  }
+
+  function card(pen, c) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.14)'
+    pen.shadowBlur = 10
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(c.x, c.y, c.w, c.h, 8)
+    pen.fill()
+    pen.restore()
+    pen.strokeStyle = rgba(INK, 0.1)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.roundRect(c.x, c.y, c.w, c.h, 8)
+    pen.stroke()
+  }
+
+  function txt(pen, str, x, y, size, color, align = 'left', weight = 600, family = null) {
+    pen.font = `${weight} ${Math.max(11, size)}px ${family || P.font}`
+    pen.textAlign = align
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+
+  function baseTile(pen, ch, x, y, w, h, alpha = 1, glow = 0) {
+    pen.save()
+    pen.globalAlpha = alpha
+    if (glow > 0.01) {
+      pen.fillStyle = rgba(MARK, glow)
+      pen.beginPath()
+      pen.roundRect(x - 1.5, y - 1.5, w + 3, h + 3, 3)
+      pen.fill()
+    }
+    pen.fillStyle = rgba(BASE[ch], 1)
+    pen.beginPath()
+    pen.roundRect(x + 0.5, y, w - 1, h, 2.5)
+    pen.fill()
+    pen.fillStyle = '#fff'
+    pen.font = `700 ${Math.max(11, Math.min(13, Math.floor(w * 0.72)))}px ${MONO}`
+    pen.textAlign = 'center'
+    pen.fillText(ch, x + w / 2, y + h / 2 + 4.2)
+    pen.restore()
+  }
+
+  function drawTopCard(pen, time, view) {
+    const { L } = view
+    const c = P.topCard
+    card(pen, c)
+
+    const padX = P.narrow ? 12 : 16
+    const x0 = c.x + padX
+    const w = c.w - 2 * padX
+    const step = w / N
+
+    txt(pen, L('64 bp 예시 유전자좌 (모의 입력)', '64-base toy locus (illustrative input)'), x0, c.y + 20, P.narrow ? 12 : 13, rgba(INK), 'left', 700)
+    if (!P.narrow) {
+      txt(pen, L('1 bp 해상도, 64개 위치', '1-bp resolution · 64 positions'), c.x + c.w - padX, c.y + 20, 11, rgba(INK, 0.65), 'right', 400)
+    }
+
+    const barY = P.narrow ? c.y + 34 : c.y + 32
+    const barH = 14
+    const scanPhase = phase(time, 0.6, 5.8)
+    const scanPos = scanPhase * N
+    const scanActive = time > 0.6 && time < 6.4 ? 1 - phase(time, 5.8, 6.4) : 0
+
+    pen.fillStyle = rgba(INK, 0.09)
+    pen.beginPath()
+    pen.roundRect(x0, barY, w, barH, 3)
+    pen.fill()
+
+    for (let i = 0; i < N; i++) {
+      const seen = clamp((scanPos - i) * 0.6 + 0.45)
+      const isEnh = i >= ENH_LO && i <= ENH_HI
+      const isGT = i === 51 || i === 52
+      const isSpl = i >= SPL_LO && i <= SPL_HI
+      let col = rgba(INK, 0.22)
+      if (isEnh) col = rgba(CORAL, 0.85 * seen)
+      else if (isGT) col = rgba(TEAL, 0.98 * seen)
+      else if (isSpl) col = rgba(TEAL, 0.35 * seen)
+      pen.fillStyle = col
+      pen.fillRect(x0 + i * step + 0.5, barY + 1, Math.max(1.2, step - 1), barH - 2)
+    }
+
+    const binShow = phase(time, 7.2, 8.6)
+    if (binShow > 0.01) {
+      pen.strokeStyle = rgba(INK, 0.25 * binShow)
+      pen.lineWidth = 1
+      for (let b = 1; b < 8; b++) {
+        const bx = x0 + b * 8 * step
+        pen.beginPath()
+        pen.moveTo(bx, barY - 2)
+        pen.lineTo(bx, barY + barH + 2)
+        pen.stroke()
+      }
+    }
+
+    // Active yellow reading cursor ONLY in Step 1 (0.6–6.4s)
+    if (scanActive > 0.01) {
+      const cx = x0 + clamp(scanPhase) * (w - step * 3)
+      pen.fillStyle = rgba(MARK, 0.85 * scanActive)
+      pen.beginPath()
+      pen.roundRect(cx - 2, barY - 3, step * 3 + 4, barH + 6, 3)
+      pen.fill()
+      pen.strokeStyle = rgba(INK, 0.5 * scanActive)
+      pen.lineWidth = 1.2
+      pen.stroke()
+    }
+
+    // Zoomed sequence chips with explicit A/C/G/T base tiles (font >= 11)
+    const chipY = P.narrow ? c.y + 68 : c.y + 66
+    const tileW = P.narrow ? 17 : 22
+    const tileH = P.narrow ? 20 : 22
+
+    const enhCenter = x0 + ((ENH_LO + ENH_HI + 1) / 2) * step
+    const enhChipX = x0 + (P.narrow ? 2 : 12)
+    const enhChipW = ENH_SEQ.length * tileW
+    const enhGlow = time > 1.2 && time < 3.6 ? phase(time, 1.2, 1.8) * (1 - phase(time, 3.0, 3.6)) : 0
+
+    pen.strokeStyle = rgba(CORAL, 0.6)
+    pen.lineWidth = 1.2
+    pen.beginPath()
+    pen.moveTo(enhCenter, barY + barH + 1)
+    pen.lineTo(enhChipX + enhChipW / 2, chipY - 3)
+    pen.stroke()
+
+    for (let k = 0; k < ENH_SEQ.length; k++) {
+      baseTile(pen, ENH_SEQ[k], enhChipX + k * tileW, chipY, tileW, tileH, 1, enhGlow * 0.75)
+    }
+    txt(
+      pen,
+      L('원거리 인핸서 (6–11)', 'Distal enhancer (6–11)'),
+      P.narrow ? enhChipX : enhChipX + enhChipW + 10,
+      P.narrow ? chipY + tileH + 15 : chipY + 15,
+      11.5,
+      rgba(CORAL.map((v) => Math.round(v * 0.85))),
+      'left',
+      700
+    )
+
+    const splCenter = x0 + ((SPL_LO + SPL_HI + 1) / 2) * step
+    const splChipW = SPL_SEQ.length * tileW
+    const splChipX = P.narrow ? c.x + c.w - padX - splChipW - 2 : c.x + c.w - padX - splChipW - 165
+    const splGlow = time > 4.2 && time < 6.4 ? phase(time, 4.2, 4.8) * (1 - phase(time, 5.8, 6.4)) : 0
+
+    pen.strokeStyle = rgba(TEAL, 0.6)
+    pen.lineWidth = 1.2
+    pen.beginPath()
+    pen.moveTo(splCenter, barY + barH + 1)
+    pen.lineTo(splChipX + splChipW / 2, chipY - 3)
+    pen.stroke()
+
+    for (let k = 0; k < SPL_SEQ.length; k++) {
+      const isGT = k === 3 || k === 4
+      baseTile(pen, SPL_SEQ[k], splChipX + k * tileW, chipY, tileW, tileH, 1, isGT ? splGlow * 0.85 : 0)
+    }
+    const divX = splChipX + 3 * tileW
+    pen.strokeStyle = rgba(INK, 0.9)
+    pen.lineWidth = 2
+    pen.beginPath()
+    pen.moveTo(divX, chipY - 3)
+    pen.lineTo(divX, chipY + tileH + 3)
+    pen.stroke()
+
+    pen.strokeStyle = rgba(TEAL, 0.95)
+    pen.lineWidth = 2
+    pen.beginPath()
+    pen.moveTo(splChipX + 3 * tileW + 1, chipY + tileH + 4)
+    pen.lineTo(splChipX + 5 * tileW - 1, chipY + tileH + 4)
+    pen.stroke()
+
+    txt(
+      pen,
+      L('스플라이스 공여 GT (48–56)', 'Splice donor GT (48–56)'),
+      P.narrow ? c.x + c.w - padX : splChipX + splChipW + 10,
+      P.narrow ? chipY + tileH + 15 : chipY + 15,
+      11.5,
+      rgba(TEAL),
+      P.narrow ? 'right' : 'left',
+      700
+    )
+  }
+
+  function drawFeatureBar(pen, x, y, w, h, enhVals, splVals, reveal, hotGlow, isBottleneck = false) {
+    const n = enhVals.length
+    const bw = w / n
+    pen.save()
+    pen.globalAlpha = reveal
+    pen.fillStyle = '#f5f8f8'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 3)
+    pen.fill()
+
+    for (let i = 0; i < n; i++) {
+      const ev = enhVals[i]
+      const sv = splVals[i]
+      const bx = x + i * bw + 0.5
+      const cellW = Math.max(1.2, bw - 1)
+      if (ev > 0.25) {
+        pen.fillStyle = rgba(CORAL, clamp(0.25 + 0.72 * ev))
+        pen.fillRect(bx, y + 1, cellW, h - 2)
+      } else if (sv > 0.14) {
+        pen.fillStyle = rgba(TEAL, clamp(0.22 + 0.78 * sv))
+        pen.fillRect(bx, y + 1, cellW, h - 2)
+      } else {
+        pen.fillStyle = rgba(INK, 0.12)
+        pen.fillRect(bx, y + 1, cellW, h - 2)
+      }
+      if (isBottleneck) {
+        pen.strokeStyle = rgba(INK, 0.22)
+        pen.lineWidth = 0.8
+        pen.strokeRect(bx, y + 1, cellW, h - 2)
+      }
+    }
+
+    if (hotGlow > 0.01) {
+      pen.strokeStyle = rgba(MARK, hotGlow)
+      pen.lineWidth = 2.6
+      pen.beginPath()
+      pen.roundRect(x - 1.5, y - 1.5, w + 3, h + 3, 4)
+      pen.stroke()
+    } else {
+      pen.strokeStyle = rgba(INK, 0.35)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.roundRect(x, y, w, h, 3)
+      pen.stroke()
+    }
+    pen.restore()
+  }
+
+  function drawArrow(pen, x0, y0, x1, y1, color, lw = 1.6, dash = []) {
+    pen.save()
+    pen.strokeStyle = color
+    pen.fillStyle = color
+    pen.lineWidth = lw
+    pen.setLineDash(dash)
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1, y1)
+    pen.stroke()
+    pen.setLineDash([])
+    const ang = Math.atan2(y1 - y0, x1 - x0)
+    const sz = 5.5
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - sz * Math.cos(ang - 0.45), y1 - sz * Math.sin(ang - 0.45))
+    pen.lineTo(x1 - sz * Math.cos(ang + 0.45), y1 - sz * Math.sin(ang + 0.45))
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  function drawMidCard(pen, time, view) {
+    const { L } = view
+    const c = P.midCard
+    card(pen, c)
+
+    const padX = P.narrow ? 10 : 18
+    const midX = c.x + c.w / 2
+    const encTitleX = c.x + padX
+    const decTitleX = c.x + c.w - padX
+
+    txt(
+      pen,
+      P.narrow ? L('인코더 (다운샘플)', 'Encoder (stride-2)') : L('인코더 (스트라이드-2 다운샘플링)', 'Encoder (stride-2 downsampling)'),
+      encTitleX,
+      c.y + 20,
+      P.narrow ? 12 : 13,
+      rgba(INK),
+      'left',
+      700
+    )
+    txt(
+      pen,
+      P.narrow ? L('디코더 (+ 건너뛰기)', 'Decoder (+ skips)') : L('디코더 (업샘플링 + 건너뛰기)', 'Decoder (upsampling + skips)'),
+      decTitleX,
+      c.y + 20,
+      P.narrow ? 12 : 13,
+      rgba(TEAL),
+      'right',
+      700
+    )
+
+    const levels = P.narrow
+      ? [
+          { n: 64, w: 110, h: 12, y: c.y + 42, lbl: '64', ch: '1×C' },
+          { n: 32, w: 92, h: 14, y: c.y + 80, lbl: '32', ch: '2×C' },
+          { n: 16, w: 74, h: 16, y: c.y + 120, lbl: '16', ch: '4×C' },
+        ]
+      : [
+          { n: 64, w: 224, h: 13, y: c.y + 42, lbl: '64 bins (1 bp)', ch: '1×C' },
+          { n: 32, w: 184, h: 15, y: c.y + 82, lbl: '32 bins (2 bp)', ch: '2×C' },
+          { n: 16, w: 144, h: 18, y: c.y + 124, lbl: '16 bins (4 bp)', ch: '4×C' },
+        ]
+
+    const encStarts = [6.6, 8.2, 9.8]
+    const botStart = 11.4
+    const attnStart = 14.2
+    const upOffStart = 21.2
+    const skipOnStart = 27.0
+
+    const skipOn = phase(time, skipOnStart, skipOnStart + 1.4)
+    const upActive = phase(time, upOffStart, upOffStart + 2.4)
+
+    for (let s = 0; s < 3; s++) {
+      const lv = levels[s]
+      const encX = P.narrow ? c.x + padX + s * 10 : c.x + padX + s * 22
+      const decX = P.narrow ? c.x + c.w - padX - lv.w - s * 10 : c.x + c.w - padX - lv.w - s * 22
+
+      const encRev = s === 0 ? Math.max(0.45, phase(time, 0.5, 1.4)) : phase(time, encStarts[s], encStarts[s] + 0.9)
+      const encHot = time >= encStarts[s] && time < encStarts[s] + 1.4
+        ? phase(time, encStarts[s], encStarts[s] + 0.3) * (1 - phase(time, encStarts[s] + 0.9, encStarts[s] + 1.4))
+        : 0
+
+      drawFeatureBar(pen, encX, lv.y, lv.w, lv.h, encEnh[s], encSpl[s], Math.max(0.18, encRev), encHot)
+
+      if (P.narrow) {
+        txt(pen, `${lv.lbl}`, encX, lv.y - 3, 11, rgba(INK, 0.8), 'left', 600)
+      } else {
+        txt(pen, L(`${lv.n} 빈 (${1 << s} bp), ${lv.ch}`, `${lv.lbl} · ${lv.ch}`), encX, lv.y - 5, 11, rgba(INK, 0.78), 'left', 600)
+      }
+
+      // Downsample arrow placed cleanly near the RIGHT end of the encoder bar (never crossing left-aligned labels!)
+      if (s < 2) {
+        const nextLv = levels[s + 1]
+        const nextEncX = P.narrow ? c.x + padX + (s + 1) * 10 : c.x + padX + (s + 1) * 22
+        const arrA = phase(time, encStarts[s + 1] - 0.3, encStarts[s + 1] + 0.4)
+        if (arrA > 0.01) {
+          const ax0 = P.narrow ? encX + lv.w - 16 : encX + lv.w - 14
+          const ax1 = P.narrow ? nextEncX + nextLv.w - 16 : nextEncX + nextLv.w - 14
+          drawArrow(pen, ax0, lv.y + lv.h + 2, ax1, nextLv.y - 3, rgba(INK, 0.55 * arrA), 1.4)
+        }
+      }
+
+      // Horizontal Skip Connection
+      const skipSaved = phase(time, encStarts[s] + 0.6, encStarts[s] + 1.4)
+      const skipY = lv.y + lv.h / 2
+      const skipX0 = encX + lv.w + 4
+      const plusR = P.narrow ? 7.5 : 8.5
+      const plusX = decX - plusR - 5
+      const skipX1 = plusX - plusR - 2
+
+      if (skipSaved > 0.01) {
+        const activeColor = skipOn > 0.05 ? rgba(TEAL, mix(0.35, 0.92, skipOn)) : rgba(INK, 0.32 * skipSaved)
+        const dash = skipOn > 0.5 ? [] : [4, 3]
+        drawArrow(pen, skipX0, skipY, skipX1, skipY, activeColor, skipOn > 0.5 ? 2.0 : 1.3, dash)
+
+        // Yellow pulse ONLY during 27.0–28.6s
+        const pulseT = clamp((time - (skipOnStart + (2 - s) * 0.25)) / 0.9)
+        const pulseVis = time >= skipOnStart + (2 - s) * 0.25 && time < 28.6 ? Math.sin(pulseT * Math.PI) : 0
+        if (pulseVis > 0.01) {
+          const px = mix(skipX0, skipX1, pulseT)
+          pen.fillStyle = rgba(MARK, pulseVis)
+          pen.beginPath()
+          pen.arc(px, skipY, 4.5, 0, Math.PI * 2)
+          pen.fill()
+        }
+
+        if (s === 0) {
+          const skipLbl = time >= upOffStart && time < skipOnStart
+            ? (P.narrow ? L('건너뛰기 꺼짐', 'Skip OFF') : L('건너뛰기: 꺼짐', 'Skip: OFF'))
+            : skipOn > 0.5
+              ? (P.narrow ? L('건너뛰기 (+)', 'Skip (+)') : L('건너뛰기 연결 (+)', 'Skip connections (+)'))
+              : (P.narrow ? L('특징 보존', 'Saved') : L('고해상도 특징 보존', 'Fine features saved'))
+          const lblCol = time >= upOffStart && time < skipOnStart ? rgba(CORAL) : skipOn > 0.5 ? rgba(TEAL) : rgba(INK, 0.65)
+          txt(pen, skipLbl, (skipX0 + skipX1) / 2, skipY - 6, 11, lblCol, 'center', 700)
+        }
+      }
+
+      // Decoder `+` fusion node
+      const decRev = phase(time, upOffStart + (2 - s) * 0.55, upOffStart + (2 - s) * 0.55 + 0.8)
+      const plusGlow = time >= skipOnStart + (2 - s) * 0.25 + 0.3 && time < 28.7
+        ? phase(time, skipOnStart + (2 - s) * 0.25 + 0.3, skipOnStart + (2 - s) * 0.25 + 0.55) * (1 - phase(time, 28.2, 28.7))
+        : 0
+
+      if (decRev > 0.01 || skipSaved > 0.01) {
+        const nodeA = Math.max(0.25 * skipSaved, decRev)
+        pen.save()
+        pen.globalAlpha = nodeA
+        pen.fillStyle = plusGlow > 0.05 ? rgba(MARK, 0.95) : skipOn > 0.5 ? rgba(TEAL, 0.95) : '#fff'
+        pen.beginPath()
+        pen.arc(plusX, skipY, plusR, 0, Math.PI * 2)
+        pen.fill()
+        pen.strokeStyle = skipOn > 0.5 ? rgba(TEAL) : rgba(INK, 0.45)
+        pen.lineWidth = 1.4
+        pen.stroke()
+        txt(pen, '+', plusX, skipY + 4, 12, plusGlow > 0.05 ? rgba(INK) : skipOn > 0.5 ? '#fff' : rgba(INK, 0.6), 'center', 700)
+        pen.restore()
+      }
+
+      const coarseSpl = Array.from({ length: lv.n }, (_, i) => (Math.floor((i * 8) / lv.n) === SPL_BIN ? 0.52 : 0.05))
+      const decSpl = encSpl[s].map((fine, i) => mix(coarseSpl[i], fine, skipOn))
+      const decEnh = encEnh[s].map((fine, i) => mix(Math.floor((i * 8) / lv.n) === ENH_BIN ? 0.42 : 0.05, fine, skipOn))
+      const decHot = time >= upOffStart + (2 - s) * 0.55 && time < upOffStart + (2 - s) * 0.55 + 1.1
+        ? phase(time, upOffStart + (2 - s) * 0.55, upOffStart + (2 - s) * 0.55 + 0.25) * (1 - phase(time, upOffStart + (2 - s) * 0.55 + 0.7, upOffStart + (2 - s) * 0.55 + 1.1))
+        : 0
+
+      drawFeatureBar(pen, decX, lv.y, lv.w, lv.h, decEnh, decSpl, Math.max(0.16, decRev), decHot)
+
+      if (P.narrow) {
+        txt(pen, `${lv.lbl}`, decX + lv.w, lv.y - 3, 11, rgba(TEAL, 0.9), 'right', 600)
+      } else {
+        const modeTxt = skipOn > 0.5 ? L(`${lv.n} 빈, 정밀 복원`, `${lv.n} bins · 1-bp skip`) : time >= upOffStart ? L(`${lv.n} 빈, 블록 번짐`, `${lv.n} bins · blurred`) : L(`${lv.n} 빈`, `${lv.n} bins`)
+        txt(pen, modeTxt, decX + lv.w, lv.y - 5, 11, skipOn > 0.5 ? rgba(TEAL) : rgba(INK, 0.7), 'right', 600)
+      }
+
+      // Upsample arrow placed cleanly near the LEFT end of the decoder bar (never crossing right-aligned labels!)
+      if (s < 2) {
+        const prevLv = levels[s + 1]
+        const prevDecX = P.narrow ? c.x + c.w - padX - prevLv.w - (s + 1) * 10 : c.x + c.w - padX - prevLv.w - (s + 1) * 22
+        const upArrA = phase(time, upOffStart + (1 - s) * 0.55, upOffStart + (1 - s) * 0.55 + 0.6)
+        if (upArrA > 0.01) {
+          const ux0 = prevDecX + 14
+          const ux1 = decX + 14
+          drawArrow(pen, ux0, prevLv.y - 2, ux1, lv.y + lv.h + 3, rgba(TEAL, 0.75 * upArrA), 1.4)
+        }
+      }
+    }
+
+    // Bottleneck: 8 bins (8 bp each, 8xC) — generous open headroom above for attention arc, label cleanly BELOW bar!
+    const botW = P.narrow ? 224 : 264
+    const botH = 22
+    const botX = midX - botW / 2
+    const botY = P.narrow ? c.y + 178 : c.y + 172
+    const botRev = phase(time, botStart, botStart + 1.0)
+    const botHot = time >= botStart && time < botStart + 1.4
+      ? phase(time, botStart, botStart + 0.35) * (1 - phase(time, botStart + 0.9, botStart + 1.4))
+      : 0
+
+    // Encoder 16 -> Bottleneck 8 & Bottleneck 8 -> Decoder 16 arrows (routed cleanly outside the attention arc!)
+    const lv2 = levels[2]
+    const enc2X = P.narrow ? c.x + padX + 20 : c.x + padX + 44
+    const dec2X = P.narrow ? c.x + c.w - padX - lv2.w - 20 : c.x + c.w - padX - lv2.w - 44
+    if (botRev > 0.01) {
+      drawArrow(pen, enc2X + lv2.w * 0.35, lv2.y + lv2.h + 2, botX + 14, botY - 4, rgba(INK, 0.55 * botRev), 1.4)
+    }
+    if (upActive > 0.01) {
+      drawArrow(pen, botX + botW - 14, botY - 2, dec2X + lv2.w * 0.65, lv2.y + lv2.h + 4, rgba(TEAL, 0.75 * upActive), 1.4)
+    }
+
+    drawFeatureBar(pen, botX, botY, botW, botH, encEnh[3], encSpl[3], Math.max(0.18, botRev), botHot, true)
+
+    const binW = botW / 8
+    if (botRev > 0.3) {
+      txt(pen, 'Enh', botX + (ENH_BIN + 0.5) * binW, botY + 15, 11, '#fff', 'center', 700)
+      txt(pen, 'GT', botX + (SPL_BIN + 0.5) * binW, botY + 15, 11, '#fff', 'center', 700)
+    }
+    // Bottleneck label placed cleanly BELOW the 8-bin bar — ZERO overlap with the attention arc!
+    txt(pen, L('병목: 8 빈 (8 bp), 8×C', 'Bottleneck: 8 bins (8 bp) · 8×C'), midX, botY + botH + 15, 11, rgba(INK, 0.85), 'center', 700)
+
+    // Single Bottleneck Attention Arc (Bin 1 -> Bin 6) in clean open whitespace above bottleneck
+    const attnProg = phase(time, attnStart, attnStart + 2.2)
+    const attnGlow = time >= attnStart && time < 18.6
+      ? phase(time, attnStart, attnStart + 0.5) * (1 - phase(time, 17.8, 18.6))
+      : 0
+    if (attnProg > 0.01) {
+      const ax0 = botX + (ENH_BIN + 0.5) * binW
+      const ax1 = botX + (SPL_BIN + 0.5) * binW
+      const ay = botY - 2
+      const ctrlY = botY - 30
+
+      if (attnGlow > 0.01) {
+        pen.save()
+        pen.strokeStyle = rgba(MARK, 0.85 * attnGlow)
+        pen.lineWidth = 6.5
+        pen.lineCap = 'round'
+        pen.beginPath()
+        for (let k = 0; k <= 40; k++) {
+          const u = (attnProg * k) / 40
+          const px = (1 - u) * (1 - u) * ax0 + 2 * (1 - u) * u * midX + u * u * ax1
+          const py = (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * ctrlY + u * u * ay
+          pen[k ? 'lineTo' : 'moveTo'](px, py)
+        }
+        pen.stroke()
+        pen.restore()
+      }
+
+      pen.save()
+      pen.strokeStyle = rgba(CORAL, 0.92)
+      pen.lineWidth = 2.4
+      pen.lineCap = 'round'
+      pen.beginPath()
+      for (let k = 0; k <= 40; k++) {
+        const u = (attnProg * k) / 40
+        const px = (1 - u) * (1 - u) * ax0 + 2 * (1 - u) * u * midX + u * u * ax1
+        const py = (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * ctrlY + u * u * ay
+        pen[k ? 'lineTo' : 'moveTo'](px, py)
+      }
+      pen.stroke()
+
+      if (attnProg > 0.92) {
+        pen.fillStyle = rgba(CORAL, 0.95)
+        pen.beginPath()
+        pen.moveTo(ax1, ay + 1)
+        pen.lineTo(ax1 - 6.5, ay - 6)
+        pen.lineTo(ax1 - 1, ay - 8)
+        pen.closePath()
+        pen.fill()
+      }
+      pen.restore()
+
+      // Arc title cleanly above the curve apex
+      txt(pen, L('병목 어텐션', 'Bottleneck attention'), midX, ctrlY + 9, 11, rgba(CORAL.map((v) => Math.round(v * 0.85))), 'center', 700)
+    }
+
+    // Cost-reduction badge cleanly below the bottleneck label
+    const badgeAlpha = phase(time, attnStart + 0.8, attnStart + 1.8)
+    if (badgeAlpha > 0.01) {
+      pen.save()
+      pen.globalAlpha = badgeAlpha
+      const bw = P.narrow ? c.w - 20 : 560
+      const bh = P.narrow ? 42 : 26
+      const bx = midX - bw / 2
+      const by = botY + botH + 24
+      pen.fillStyle = rgba(TEAL, 0.09)
+      pen.beginPath()
+      pen.roundRect(bx, by, bw, bh, 5)
+      pen.fill()
+      pen.strokeStyle = rgba(TEAL, 0.32)
+      pen.lineWidth = 1
+      pen.stroke()
+
+      if (P.narrow) {
+        txt(pen, L('64 → 8 빈 (8×): 쌍 비교 64× 감소', '64 → 8 bins (8×): 64× fewer pairs'), midX, by + 16, 11, rgba(TEAL), 'center', 700)
+        txt(pen, L('실제 128 bp 모델: 16,384× 감소 (128²)', '128-bp models: 16,384× fewer pairs'), midX, by + 33, 11, rgba(INK, 0.85), 'center', 600)
+      } else {
+        txt(
+          pen,
+          L('64 → 8 빈 (8×): 쌍 비교 64× 감소 (4,096 → 64)  |  128 bp 모델: 16,384×', '64 → 8 bins (8×): 64× fewer pairs (4,096 → 64) | 128-bp models: 16,384×'),
+          midX,
+          by + 17,
+          11.5,
+          rgba(TEAL),
+          'center',
+          700
+        )
+      }
+      pen.restore()
+    }
+  }
+
+  function drawSignalSubpanel(pen, box, title, badge, vals, accentCol, reveal, isSkipOn, view) {
+    const { L } = view
+    pen.save()
+    pen.globalAlpha = Math.max(0.22, reveal)
+
+    pen.fillStyle = isSkipOn ? rgba(TEAL, 0.05) : rgba(INK, 0.03)
+    pen.beginPath()
+    pen.roundRect(box.x, box.y, box.w, box.h, 6)
+    pen.fill()
+    pen.strokeStyle = isSkipOn ? rgba(TEAL, 0.35) : rgba(INK, 0.16)
+    pen.lineWidth = 1.1
+    pen.stroke()
+
+    txt(pen, title, box.x + 10, box.y + 18, P.narrow ? 11.5 : 12, rgba(INK), 'left', 700)
+    txt(pen, badge, box.x + box.w - 10, box.y + 18, 11, rgba(accentCol), 'right', 700)
+
+    const px = box.x + 12
+    const pw = box.w - 24
+    const pyTop = box.y + 30
+    const pyBot = box.y + box.h - 24
+    const ph = pyBot - pyTop
+    const bw = pw / N
+
+    pen.fillStyle = rgba(isSkipOn ? TEAL : CORAL, 0.1)
+    pen.fillRect(px + SPL_LO * bw, pyTop, 8 * bw, ph)
+
+    pen.strokeStyle = rgba(INK, 0.35)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(px, pyBot)
+    pen.lineTo(px + pw, pyBot)
+    pen.stroke()
+
+    for (let i = 0; i < N; i++) {
+      const h = vals[i] * ph * reveal
+      const isGT = i === 51 || i === 52
+      const isSpl = i >= SPL_LO && i <= SPL_HI
+      if (isSkipOn) {
+        pen.fillStyle = isGT ? rgba(TEAL, 0.96) : isSpl ? rgba(TEAL, 0.35) : rgba(INK, 0.25)
+      } else {
+        pen.fillStyle = isSpl ? rgba(CORAL, 0.78) : rgba(INK, 0.25)
+      }
+      pen.fillRect(px + i * bw + 0.4, pyBot - h, Math.max(1.2, bw - 0.8), h)
+    }
+
+    if (reveal > 0.65) {
+      const midSpl = px + (SPL_LO + 4) * bw
+      const midGT = px + 51.5 * bw
+      if (isSkipOn) {
+        txt(pen, L('1 bp GT 봉우리 + 인핸서 진폭', '1-bp GT peak + enhancer boost'), midGT - 14, pyTop + 13, 11, rgba(TEAL), 'right', 700)
+        pen.strokeStyle = rgba(TEAL, 0.8)
+        pen.lineWidth = 1.2
+        pen.beginPath()
+        pen.moveTo(midGT - 10, pyTop + 9)
+        pen.lineTo(midGT - 2, pyTop + 9)
+        pen.stroke()
+      } else {
+        txt(pen, L('8 bp 블록 번짐 (위치 불명확)', 'Blurred 8-bp block'), midSpl - 18, pyTop + 18, 11, rgba(CORAL.map((v) => Math.round(v * 0.85))), 'right', 700)
+      }
+    }
+
+    txt(pen, '1', px, pyBot + 14, 11, rgba(INK, 0.6), 'left', 400)
+    txt(pen, L('인핸서 6–11', 'Enh 6–11'), px + 9 * bw, pyBot + 14, 11, rgba(CORAL.map((v) => Math.round(v * 0.85))), 'left', 600)
+    txt(pen, '48–56', px + (SPL_LO + 4) * bw, pyBot + 14, 11, rgba(accentCol), 'center', 700)
+    txt(pen, '64', px + pw, pyBot + 14, 11, rgba(INK, 0.6), 'right', 400)
+
+    pen.restore()
+  }
+
+  function drawBotCard(pen, time, view) {
+    const { L } = view
+    const c = P.botCard
+    card(pen, c)
+
+    const padX = P.narrow ? 10 : 14
+    txt(pen, L('디코더 출력 비교 (모의 스플라이스 신호)', 'Decoder output comparison (illustrative splice signal)'), c.x + padX, c.y + 20, P.narrow ? 11.5 : 13, rgba(INK), 'left', 700)
+
+    const revOff = phase(time, 22.0, 24.0)
+    const revOn = phase(time, 27.4, 29.0)
+
+    if (P.narrow) {
+      const subW = c.w - 2 * padX
+      const subH = 86
+      drawSignalSubpanel(
+        pen,
+        { x: c.x + padX, y: c.y + 30, w: subW, h: subH },
+        L('건너뛰기 꺼짐 (단순 업샘플링)', 'Skip connections OFF'),
+        L('번짐', 'Blurred'),
+        outNoSkip,
+        CORAL,
+        revOff,
+        false,
+        view
+      )
+      drawSignalSubpanel(
+        pen,
+        { x: c.x + padX, y: c.y + 124, w: subW, h: subH },
+        L('건너뛰기 켜짐 (+ 인코더 특징)', 'Skip connections ON (+)'),
+        L('1 bp 복원', '1-bp restored'),
+        outWithSkip,
+        TEAL,
+        revOn,
+        true,
+        view
+      )
+    } else {
+      const gap = 14
+      const subW = (c.w - 2 * padX - gap) / 2
+      const subH = c.h - 42
+      drawSignalSubpanel(
+        pen,
+        { x: c.x + padX, y: c.y + 30, w: subW, h: subH },
+        L('단순 업샘플링 (건너뛰기 꺼짐)', 'Upsampling only (skip OFF)'),
+        L('8 bp 번짐', '8-bp blur'),
+        outNoSkip,
+        CORAL,
+        revOff,
+        false,
+        view
+      )
+      drawSignalSubpanel(
+        pen,
+        { x: c.x + padX + subW + gap, y: c.y + 30, w: subW, h: subH },
+        L('업샘플링 + 건너뛰기 연결 (켜짐)', 'Upsampling + skip connections (ON)'),
+        L('1 bp 정밀 복원', '1-bp sharp'),
+        outWithSkip,
+        TEAL,
+        revOn,
+        true,
+        view
+      )
+    }
+  }
+
+  function paint(pen, time, view) {
+    pen.globalAlpha = 1
+    pen.fillStyle = BG
+    pen.fillRect(0, 0, P.W, P.H)
+    drawTopCard(pen, time, view)
+    drawMidCard(pen, time, view)
+    drawBotCard(pen, time, view)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 668] : [722, 552]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < 7) {
+        return L(
+          '이 64 bp 예시 구간에서는 원거리 인핸서가 단일 염기 스플라이스 공여 부위보다 멀리 상류에 놓여 있다.',
+          'In this 64-base toy locus, a distal enhancer sits far upstream of a single-nucleotide splice donor.'
+        )
+      }
+      if (time < 14) {
+        return L(
+          '세 단계의 스트라이드-2 다운샘플링이 길이를 64에서 8개 빈으로 줄이는 동안 각 해상도의 미세 특징 지도는 건너뛰기 경로에 보존된다.',
+          'Three stride-2 downsampling stages shrink length from 64 to 8 bins while saving fine-scale feature maps on skip paths.'
+        )
+      }
+      if (time < 21) {
+        return L(
+          '병목 어텐션은 이 장면에서 쌍 비교를 64배, 실제 128 bp 모델에서는 16,384배 줄인 비용으로 인핸서와 프로모터를 잇는다.',
+          'Bottleneck attention links the enhancer and promoter with 64× fewer pairs here, mirroring the 16,384× reduction in 128-bp genomic models.'
+        )
+      }
+      return L(
+        '단순 업샘플링만으로는 접합부가 8 bp 블록으로 번지지만 인코더 건너뛰기 연결을 더하면 정확한 1 bp 정밀도가 복원된다.',
+        'Upsampling alone blurs the junction across an 8-base block, whereas adding encoder skip connections restores exact 1-bp precision.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '64 bp 예시 유전자좌를 처리하는 1차원 유전체 U-Net을 보여 준다. 세 단계 스트라이드-2 다운샘플링이 길이를 8개 빈으로 줄여 병목 어텐션으로 원거리 인핸서와 스플라이스 공여 부위를 잇고, 단순 업샘플링은 8 bp 블록으로 번지지만 인코더 건너뛰기 연결을 더하면 정확한 1 bp 스플라이스 봉우리와 인핸서 진폭이 복원된다.',
+        'A 1D genomic U-Net processes a 64-base toy locus. Three stride-2 downsampling stages shrink length to 8 bins so bottleneck attention links a distal enhancer to a splice donor, and adding encoder skip connections restores exact 1-bp precision that upsampling alone blurs across an 8-base block.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

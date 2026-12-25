@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Static BPE versus learnable DNA chunking</title>
+</head>
+<body>
+<noscript><img src="bpe-vs-learnable-chunking.png" alt="Comparison of static frequency-based BPE merging across a splice junction against context-aware DNAChunker boundary probabilities and MergeDNA local-window merging on an illustrative 36-bp locus" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 13. Static BPE vs learnable chunking (DNAChunker + MergeDNA).
+ *
+ * Illustrative 36-bp locus:
+ *   0..11  conserved splice junction  TTTCAG|GTAAGT (junction between 5 and 6)
+ *   12..27 low-complexity repeat      CACACACACACACACA
+ *   28..35 TATA promoter              CTATAAAG
+ *
+ * Top track executes a real static BPE merge table, producing 11 tokens and fusing
+ * CAG|GT into a single AGGT token. Bottom track computes DNAChunker boundary probability
+ * p_t = 0.5 * (1 - cos(q_t, k_{t-1})) live from illustrative 4-D query/key vectors,
+ * splitting at p_t >= 0.5 into 9 tokens that isolate CAG|GT and TATAAA while compressing
+ * the 16-bp repeat into one long chunk, accompanied by a MergeDNA local-window source
+ * matrix S chip (empirical peaks: splice k = 4, promoter k = 7, enhancer k = 9).
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const CORAL = [214, 106, 84]
+  const BLUE = [92, 126, 178]
+  const PURPLE = [150, 112, 168]
+  const MARK = [255, 205, 72]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MINUS = '\u2212'
+
+  /* ---- 36-bp illustrative locus ---- */
+  const SEQ = 'TTTCAGGTAAGTCACACACACACACACACTATAAAG'
+  const N = SEQ.length // 36
+  const JUNC = 6 // boundary between index 5 (G) and 6 (G): CAG|GT
+
+  // Illustrative per-base evolutionary conservation (0..1)
+  const CONS = [
+    0.72, 0.78, 0.80, 0.90, 0.94, 0.97, 0.98, 0.96, 0.88, 0.86, 0.82, 0.78,
+    0.16, 0.14, 0.15, 0.12, 0.14, 0.13, 0.12, 0.14, 0.15, 0.13, 0.12, 0.14, 0.15, 0.13, 0.14, 0.16,
+    0.58, 0.90, 0.94, 0.95, 0.92, 0.91, 0.88, 0.62,
+  ]
+
+  /* ---- Live static BPE merge execution ---- */
+  const BPE_RULES = [
+    ['A', 'A'], ['G', 'T'], ['A', 'G'], ['AG', 'GT'],
+    ['C', 'A'], ['T', 'T'], ['TT', 'T'], ['CA', 'CA'],
+    ['TTT', 'C'], ['T', 'A'], ['TA', 'T'], ['C', 'TAT'],
+  ]
+  function runBPE(seq, rules) {
+    let toks = [...seq]
+    for (const [a, b] of rules) {
+      const next = []
+      for (let i = 0; i < toks.length; i++) {
+        if (i + 1 < toks.length && toks[i] === a && toks[i + 1] === b) {
+          next.push(a + b)
+          i++
+        } else {
+          next.push(toks[i])
+        }
+      }
+      toks = next
+    }
+    const out = []
+    let pos = 0
+    for (const word of toks) {
+      out.push({ word, start: pos, len: word.length, crosses: pos < JUNC && pos + word.length > JUNC })
+      pos += word.length
+    }
+    return out
+  }
+  const BPE_TOKENS = runBPE(SEQ, BPE_RULES) // 11 tokens; token 1 = AGGT crosses CAG|GT!
+
+  /* ---- Live DNAChunker boundary probabilities p_t = 0.5 * (1 - cos(q_t, k_{t-1})) ---- */
+  // Construct 4-D toy projection vectors (q_t, k_t) on the unit sphere so that
+  // cos(q_t, k_{t-1}) reflects exact single-step regime transitions: large angle
+  // jumps at functional boundaries (p_t >= 0.5) and small drift inside motifs/repeats.
+  const CUT_ANGLES = {
+    3: 2.02,  // TTT | CAG
+    6: 2.46,  // CAG | GT (splice donor boundary)
+    8: 1.96,  // GT | AA
+    10: 1.88, // AA | GT
+    12: 2.26, // GT | repeat start
+    28: 2.18, // repeat end | C
+    29: 2.32, // C | TATAAA
+    35: 2.04, // TATAAA | G
+  }
+  const REPEAT_ANGLES = [0.34, 0.38, 0.32, 0.36, 0.30, 0.35, 0.33, 0.37, 0.32, 0.36, 0.33, 0.35, 0.34, 0.37, 0.35]
+  const Q_VEC = []
+  const K_VEC = []
+  let phi = 0.2
+  for (let t = 0; t < N; t++) {
+    let dPhi = 0.78 // modest inside-motif variation (p_t ~ 0.14)
+    if (t === 0) dPhi = 0
+    else if (t in CUT_ANGLES) dPhi = CUT_ANGLES[t]
+    else if (t >= 13 && t <= 27) dPhi = REPEAT_ANGLES[t - 13]
+    else if (t >= 30 && t <= 34) dPhi = 0.66
+    phi += dPhi
+    const v = [Math.cos(phi), Math.sin(phi), 0.14 * Math.cos(phi), 0.14 * Math.sin(phi)]
+    Q_VEC.push(v)
+    K_VEC.push(v)
+  }
+  const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0)
+  const norm = (a) => Math.sqrt(dot(a, a))
+  const P_BOUND = Array.from({ length: N }, (_, t) => {
+    if (t === 0) return 0.92
+    const cosSim = dot(Q_VEC[t], K_VEC[t - 1]) / (norm(Q_VEC[t]) * norm(K_VEC[t - 1]))
+    return clamp(0.5 * (1 - cosSim))
+  })
+  // Build chunks dynamically from P_BOUND[t] >= 0.5
+  const CHUNK_TOKENS = (() => {
+    const out = []
+    let start = 0
+    for (let t = 1; t < N; t++) {
+      if (P_BOUND[t] >= 0.5) {
+        out.push({ word: SEQ.slice(start, t), start, len: t - start })
+        start = t
+      }
+    }
+    out.push({ word: SEQ.slice(start, N), start, len: N - start })
+    return out
+  })() // 9 tokens!
+
+  // Build MergeDNA source matrix S (9 merged tokens x 36 bases, showing banded local-window merges)
+  const SOURCE_S = CHUNK_TOKENS.map((tok) =>
+    Array.from({ length: N }, (_, col) => (col >= tok.start && col < tok.start + tok.len ? 1 : 0))
+  )
+
+  const END = 30
+  let P
+
+  function setup({ narrow }) {
+    P = narrow
+      ? {
+          W: 350, H: 604, narrow: true,
+          x0: 10, w: 330, u: 330 / N,
+          consY: 30, consH: 22, seqY: 56, seqH: 19,
+          bpeCard: { x: 10, y: 86, w: 330, h: 78 },
+          dynCard: { x: 10, y: 174, w: 330, h: 274 },
+          sumY: 458, sumH: 48, sumGap: 8, footY: 584,
+        }
+      : {
+          W: 722, H: 514, narrow: false,
+          x0: 21, w: 680, u: 680 / N,
+          consY: 28, consH: 26, seqY: 58, seqH: 23,
+          bpeCard: { x: 16, y: 94, w: 690, h: 82 },
+          dynCard: { x: 16, y: 186, w: 690, h: 218 },
+          sumY: 414, sumH: 70, sumGap: 12, footY: 500,
+        }
+  }
+
+  function say(pen, str, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', base = 'middle', font = P.font } = {}) {
+    pen.font = `${weight} ${size}px ${font}`
+    pen.textAlign = align
+    pen.textBaseline = base
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+
+  function card(pen, x, y, w, h, { stroke = rgba(INK, 0.14), lw = 1, fill = '#fff' } = {}) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.14)'
+    pen.shadowBlur = 12
+    pen.shadowOffsetY = 3
+    pen.fillStyle = fill
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 8)
+    pen.fill()
+    pen.restore()
+    if (lw > 0) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.beginPath()
+      pen.roundRect(x, y, w, h, 8)
+      pen.stroke()
+    }
+  }
+
+  function brace(pen, x0, x1, y) {
+    pen.strokeStyle = rgba(INK, 0.65)
+    pen.lineWidth = 1.15
+    pen.beginPath()
+    pen.moveTo(x0, y + 4)
+    pen.lineTo(x0, y)
+    pen.lineTo(x1, y)
+    pen.lineTo(x1, y + 4)
+    pen.stroke()
+  }
+
+  function drawTokenCapsule(pen, tok, x0, y, u, h, { lit = 0, warn = false, accent = false, fontSize = 11.5 } = {}) {
+    const x = x0 + tok.start * u
+    const w = tok.len * u
+    pen.save()
+    if (lit > 0.01) {
+      pen.fillStyle = rgba(MARK, 0.88 * lit)
+      pen.beginPath()
+      pen.roundRect(x - 1.2, y - 2, w + 2.4, h + 4, 5)
+      pen.fill()
+    }
+    const fillCol = warn
+      ? 'rgba(214,106,84,0.16)'
+      : accent
+      ? 'rgba(45,106,106,0.14)'
+      : tok.len >= 10
+      ? 'rgba(196,224,220,0.75)'
+      : '#fff'
+    const strokeCol = warn ? rgba(CORAL, 0.95) : accent ? rgba(TEAL, 0.9) : rgba(TEAL, 0.55)
+    pen.fillStyle = fillCol
+    pen.strokeStyle = strokeCol
+    pen.lineWidth = warn || accent ? 1.6 : 1.05
+    pen.beginPath()
+    pen.roundRect(x + 1, y, w - 2, h, 4)
+    pen.fill()
+    pen.stroke()
+
+    for (let i = 0; i < tok.len; i++) {
+      const ch = tok.word[i]
+      say(pen, ch, x + (i + 0.5) * u, y + h / 2 + 0.5, {
+        size: fontSize,
+        weight: 700,
+        color: rgba(BASE[ch].map((v) => Math.round(v * 0.85))),
+        align: 'center',
+        font: MONO,
+      })
+    }
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    const { W, H, narrow, x0, w, u, consY, consH, seqY, seqH, bpeCard, dynCard, sumY, sumH, sumGap, footY } = P
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    // Phase envelopes (MARK yellow strictly zero for t >= 22.8, well before END-3 = 27)
+    const pCons = phase(time, 0.4, 2.2)
+    const pLocusLit = phase(time, 2.5, 3.4) * (1 - phase(time, 6.0, 6.8))
+    const pBpeCard = phase(time, 6.8, 7.8)
+    const bpeSweep = phase(time, 7.6, 10.6)
+    const pBpeWarnLit = phase(time, 10.2, 11.0) * (1 - phase(time, 14.2, 14.9))
+    const pDynCard = phase(time, 14.8, 15.8)
+    const pScan = phase(time, 15.6, 19.2)
+    const pDynLit = phase(time, 15.6, 16.4) * (1 - phase(time, 21.8, 22.7))
+    const pMergeChip = phase(time, 18.8, 20.2)
+    const pSummary = phase(time, 22.8, 24.0)
+
+    const juncX = x0 + JUNC * u
+
+    // ---- Top locus: region braces + conservation bars + 36-bp sequence ----
+    const zones = [
+      [0, 12, L(narrow ? '스플라이스 (12)' : '스플라이스 경계 (12 bp)', narrow ? 'Splice (12)' : 'Splice junction (12 bp)')],
+      [12, 28, L(narrow ? '반복 (16)' : '저복잡도 반복 (16 bp)', narrow ? 'Repeat (16)' : 'Low-complexity repeat (16 bp)')],
+      [28, 36, L(narrow ? 'TATA (8)' : 'TATA 프로모터 (8 bp)', narrow ? 'TATA (8)' : 'TATA promoter (8 bp)')],
+    ]
+    for (const [a, b, label] of zones) {
+      brace(pen, x0 + a * u + 1.5, x0 + b * u - 1.5, consY - 7)
+      say(pen, label, x0 + ((a + b) / 2) * u, consY - 16, { size: narrow ? 11 : 12, color: rgba(INK, 0.85), align: 'center' })
+    }
+
+    // Conservation bars
+    const consFloor = consY + consH
+    pen.fillStyle = rgba(INK, 0.2)
+    pen.fillRect(x0, consFloor, w, 1)
+    for (let i = 0; i < N; i++) {
+      const hBar = CONS[i] * (consH - 2) * pCons
+      const high = CONS[i] > 0.5
+      pen.fillStyle = high ? rgba(TEAL, 0.78) : rgba(INK, 0.28)
+      pen.fillRect(x0 + i * u + 1, consFloor - hBar, u - 2, hBar)
+    }
+
+    // 36-bp DNA tiles
+    for (let i = 0; i < N; i++) {
+      const isMotif = (i >= 3 && i <= 7) || (i >= 29 && i <= 34)
+      if (isMotif && pLocusLit > 0.01) {
+        pen.fillStyle = rgba(MARK, 0.85 * pLocusLit)
+        pen.fillRect(x0 + i * u - 0.5, seqY - 2, u + 1, seqH + 4)
+      }
+      pen.fillStyle = rgba(BASE[SEQ[i]])
+      pen.fillRect(x0 + i * u + 0.6, seqY, u - 1.2, seqH)
+      say(pen, SEQ[i], x0 + (i + 0.5) * u, seqY + seqH / 2 + 0.5, {
+        size: narrow ? 11 : 12.5,
+        weight: 700,
+        color: '#fff',
+        align: 'center',
+        font: MONO,
+      })
+    }
+
+    // Vertical splice junction dashed line through sequence
+    pen.save()
+    pen.strokeStyle = rgba(CORAL, 0.9)
+    pen.lineWidth = 1.5
+    pen.setLineDash([3, 2])
+    pen.beginPath()
+    pen.moveTo(juncX, consY)
+    pen.lineTo(juncX, seqY + seqH + 3)
+    pen.stroke()
+    pen.restore()
+
+    // ---- Card 1: Static BPE ----
+    if (pBpeCard > 0) {
+      pen.save()
+      pen.globalAlpha = pBpeCard
+      card(pen, bpeCard.x, bpeCard.y, bpeCard.w, bpeCard.h, {
+        stroke: pBpeWarnLit > 0.01 ? rgba(CORAL, 0.75) : rgba(INK, 0.14),
+        lw: pBpeWarnLit > 0.01 ? 1.5 : 1,
+      })
+      say(pen, L('정적 BPE (코퍼스 빈도 병합)', narrow ? 'Static BPE' : 'Static BPE (corpus frequency merges)'), bpeCard.x + 12, bpeCard.y + 17, {
+        size: narrow ? 12 : 13, weight: 700,
+      })
+      say(pen, L(`${BPE_TOKENS.length}토큰, CAG|GT 경계 침범`, `${BPE_TOKENS.length} tokens · fuses CAG|GT`), bpeCard.x + bpeCard.w - 12, bpeCard.y + 17, {
+        size: narrow ? 11 : 12, weight: 600, color: rgba(CORAL), align: 'right',
+      })
+
+      const ty = bpeCard.y + 32
+      const th = narrow ? 20 : 23
+      const shownCount = Math.max(1, Math.ceil(bpeSweep * BPE_TOKENS.length))
+      BPE_TOKENS.forEach((tok, idx) => {
+        if (idx >= shownCount) return
+        drawTokenCapsule(pen, tok, x0, ty, u, th, {
+          warn: tok.crosses,
+          lit: tok.crosses ? pBpeWarnLit : 0,
+          fontSize: narrow ? 11 : 12,
+        })
+      })
+
+      // Splice junction dashed guide inside BPE card showing AGGT crossing it
+      pen.save()
+      pen.strokeStyle = rgba(CORAL, 0.85)
+      pen.lineWidth = 1.4
+      pen.setLineDash([3, 2])
+      pen.beginPath()
+      pen.moveTo(juncX, ty - 3)
+      pen.lineTo(juncX, ty + th + 4)
+      pen.stroke()
+      pen.restore()
+
+      // Callout under AGGT
+      if (bpeSweep > 0.3) {
+        const callX = x0 + 6 * u
+        say(
+          pen,
+          L('AGGT가 CAG|GT 경계를 가로질러 병합됨', narrow ? 'AGGT fuses across CAG|GT' : 'AGGT merges across the CAG|GT splice boundary'),
+          narrow ? bpeCard.x + 12 : Math.max(bpeCard.x + 12, callX - 6),
+          ty + th + 14,
+          { size: 11, weight: 600, color: rgba(CORAL) }
+        )
+      }
+      pen.restore()
+    }
+
+    // ---- Card 2: Learnable chunking (DNAChunker + MergeDNA) ----
+    if (pDynCard > 0) {
+      pen.save()
+      pen.globalAlpha = pDynCard
+      card(pen, dynCard.x, dynCard.y, dynCard.w, dynCard.h, {
+        stroke: rgba(TEAL, 0.55),
+        lw: 1.5,
+      })
+
+      // Clean typeset formula without raw TeX braces: DNAChunker p_t = 0.5(1 - cos(q_t, k_{t-1}))
+      {
+        let fx = dynCard.x + 12
+        const fy = dynCard.y + 17
+        const mainSz = narrow ? 11.5 : 13
+        const parts = narrow
+          ? [
+              { t: 'DNAChunker  p', sz: mainSz, dy: 0 },
+              { t: 't', sz: 11, dy: 3.5 },
+              { t: ` = 0.5(1 ${MINUS} cos)`, sz: mainSz, dy: 0 },
+            ]
+          : [
+              { t: 'DNAChunker  p', sz: mainSz, dy: 0 },
+              { t: 't', sz: 11, dy: 3.5 },
+              { t: ` = 0.5(1 ${MINUS} cos(q`, sz: mainSz, dy: 0 },
+              { t: 't', sz: 11, dy: 3.5 },
+              { t: ', k', sz: mainSz, dy: 0 },
+              { t: `t${MINUS}1`, sz: 11, dy: 3.5 },
+              { t: '))', sz: mainSz, dy: 0 },
+            ]
+        parts.forEach((pt) => {
+          pen.font = `700 ${pt.sz}px ${P.font}`
+          pen.textAlign = 'left'
+          pen.textBaseline = 'middle'
+          pen.fillStyle = rgba(TEAL)
+          pen.fillText(pt.t, fx, fy + pt.dy)
+          fx += pen.measureText(pt.t).width
+        })
+      }
+      say(
+        pen,
+        L(narrow ? `${CHUNK_TOKENS.length}토큰` : `${CHUNK_TOKENS.length}토큰, 경계 보존`, narrow ? `${CHUNK_TOKENS.length} tokens` : `${CHUNK_TOKENS.length} tokens · preserves motifs`),
+        dynCard.x + dynCard.w - 12,
+        dynCard.y + 17,
+        { size: narrow ? 11 : 12, weight: 600, color: rgba(TEAL), align: 'right' }
+      )
+
+      // Boundary probability plot (aligned vertically with x0 + i * u)
+      const plotTop = dynCard.y + 34
+      const plotH = narrow ? 54 : 60
+      const plotBot = plotTop + plotH
+      const threshY = plotBot - 0.5 * plotH
+
+      // Plot background shading for repeat zone (12..28)
+      pen.fillStyle = 'rgba(233,238,238,0.65)'
+      pen.fillRect(x0 + 12 * u, plotTop, 16 * u, plotH)
+      say(pen, L(narrow ? '낮은 경계 확률 (반복)' : '낮은 경계 확률 (반복 압축)', narrow ? 'Low p (repeat)' : 'Low boundary prob (repeat)'), x0 + 20 * u, threshY + 11, {
+        size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center',
+      })
+
+      // Baseline & 0.5 threshold line
+      pen.strokeStyle = rgba(INK, 0.22)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(x0, plotBot)
+      pen.lineTo(x0 + w, plotBot)
+      pen.stroke()
+
+      pen.save()
+      pen.strokeStyle = rgba(TEAL, 0.55)
+      pen.lineWidth = 1.1
+      pen.setLineDash([4, 3])
+      pen.beginPath()
+      pen.moveTo(x0, threshY)
+      pen.lineTo(x0 + w, threshY)
+      pen.stroke()
+      pen.restore()
+      say(pen, 'p = 0.5', x0 + 20 * u, threshY - 9, { size: 11, weight: 600, color: rgba(TEAL), align: 'center' })
+
+      // Live p_t polyline + stems up to scan index
+      const scanPos = pScan * (N - 1)
+      const maxIdx = Math.floor(scanPos)
+
+      if (maxIdx >= 1) {
+        pen.strokeStyle = rgba(TEAL, 0.85)
+        pen.lineWidth = 1.8
+        pen.beginPath()
+        for (let t = 1; t <= maxIdx; t++) {
+          const px = x0 + t * u
+          const py = plotBot - P_BOUND[t] * plotH
+          if (t === 1) pen.moveTo(px, py)
+          else pen.lineTo(px, py)
+        }
+        pen.stroke()
+
+        for (let t = 1; t <= maxIdx; t++) {
+          const px = x0 + t * u
+          const py = plotBot - P_BOUND[t] * plotH
+          const isCut = P_BOUND[t] >= 0.5
+          if (isCut) {
+            pen.strokeStyle = rgba(TEAL, 0.45)
+            pen.lineWidth = 1.2
+            pen.beginPath()
+            pen.moveTo(px, plotBot)
+            pen.lineTo(px, py)
+            pen.stroke()
+          }
+          pen.fillStyle = isCut ? rgba(TEAL) : rgba(INK, 0.35)
+          pen.beginPath()
+          pen.arc(px, py, isCut ? 3.2 : 2, 0, Math.PI * 2)
+          pen.fill()
+        }
+      }
+
+      // Active scan cursor (MARK yellow ONLY during active scan!)
+      if (pDynLit > 0.01 && pScan > 0.01 && pScan < 0.99) {
+        const cx = x0 + scanPos * u
+        pen.fillStyle = rgba(MARK, 0.85 * pDynLit)
+        pen.fillRect(cx - 2, plotTop, 4, plotH)
+      }
+
+      // Resulting 9 adaptive tokens directly below plot
+      const cty = plotBot + 10
+      const cth = narrow ? 20 : 23
+      CHUNK_TOKENS.forEach((tok) => {
+        if (tok.start > maxIdx && pScan < 0.99) return
+        const isSplicePair = tok.word === 'CAG' || tok.word === 'GT'
+        const isTata = tok.word === 'TATAAA'
+        drawTokenCapsule(pen, tok, x0, cty, u, cth, {
+          accent: isSplicePair || isTata,
+          lit: isSplicePair && pScan > 0.25 ? pDynLit * 0.75 : 0,
+          fontSize: narrow ? 11 : 12,
+        })
+      })
+
+      // Clean splice cut line aligned right between [CAG] and [GT]
+      pen.save()
+      pen.strokeStyle = rgba(TEAL, 0.9)
+      pen.lineWidth = 1.5
+      pen.setLineDash([3, 2])
+      pen.beginPath()
+      pen.moveTo(juncX, plotTop)
+      pen.lineTo(juncX, cty + cth + 3)
+      pen.stroke()
+      pen.restore()
+
+      // ---- MergeDNA local-window similarity matrix S chip ----
+      if (pMergeChip > 0) {
+        pen.save()
+        pen.globalAlpha = pDynCard * pMergeChip
+        const mx = dynCard.x + 10
+        const my = cty + cth + 14
+        const mw = dynCard.w - 20
+        const mh = dynCard.y + dynCard.h - my - 10
+        pen.fillStyle = '#f3f7f7'
+        pen.strokeStyle = rgba(BLUE, 0.45)
+        pen.lineWidth = 1.1
+        pen.beginPath()
+        pen.roundRect(mx, my, mw, mh, 6)
+        pen.fill()
+        pen.stroke()
+
+        // Mini S matrix (9 rows x 36 cols)
+        const matX = mx + 10
+        const matY = my + (narrow ? 24 : 18)
+        const matW = narrow ? mw - 20 : 192
+        const matH = narrow ? 46 : mh - 28
+        const cellW = matW / N
+        const cellH = matH / SOURCE_S.length
+
+        say(pen, L('MergeDNA 국소 창 병합 행렬 S', 'MergeDNA source matrix S'), matX, my + 11, {
+          size: 11, weight: 700, color: rgba(BLUE),
+        })
+
+        pen.fillStyle = '#fff'
+        pen.fillRect(matX, matY, matW, matH)
+        SOURCE_S.forEach((row, ri) => {
+          row.forEach((val, ci) => {
+            if (val) {
+              pen.fillStyle = ri === 5 ? rgba(TEAL, 0.85) : rgba(BLUE, 0.82)
+              pen.fillRect(matX + ci * cellW + 0.2, matY + ri * cellH + 0.4, Math.max(1.2, cellW - 0.4), Math.max(1.8, cellH - 0.8))
+            }
+          })
+        })
+        pen.strokeStyle = rgba(INK, 0.3)
+        pen.lineWidth = 0.8
+        pen.strokeRect(matX, matY, matW, matH)
+
+        // MergeDNA text & empirical peak tokens (Li et al. 2026 Fig 3)
+        if (!narrow) {
+          const tx = matX + matW + 16
+          say(pen, L('국소 창 ToMe 유사도 병합 (Li 2026)', 'Local-window ToMe similarity merging (Li 2026)'), tx, my + 16, {
+            size: 12, weight: 700, color: rgba(INK),
+          })
+          say(pen, L('유사한 인접 염기를 소스 행렬 S로 묶어 기능별 길이를 조절', 'Groups locally similar bases via S, adapting token span by element'), tx, my + 34, {
+            size: 11, weight: 400, color: rgba(INK, 0.78),
+          })
+          // 3 compact empirical peak pills
+          const peaks = [
+            [L('스플라이스 k = 4', 'Splice k = 4'), CORAL],
+            [L('프로모터 k = 7', 'Promoter k = 7'), BLUE],
+            [L('인핸서 k = 9', 'Enhancer k = 9'), PURPLE],
+          ]
+          let px = tx
+          peaks.forEach(([txt, col]) => {
+            pen.font = `600 11px ${P.font}`
+            const pw = pen.measureText(txt).width + 14
+            pen.fillStyle = rgba(col, 0.14)
+            pen.strokeStyle = rgba(col, 0.6)
+            pen.lineWidth = 1
+            pen.beginPath()
+            pen.roundRect(px, my + 46, pw, 20, 4)
+            pen.fill()
+            pen.stroke()
+            say(pen, txt, px + pw / 2, my + 56.5, { size: 11, weight: 600, color: rgba(col.map((v) => Math.round(v * 0.78))), align: 'center' })
+            px += pw + 8
+          })
+        } else {
+          const ty2 = matY + matH + 14
+          say(pen, L('원문 기능별 피크 길이 (Li 2026):', 'Observed element peaks (Li 2026):'), matX, ty2, { size: 11, weight: 600, color: rgba(INK, 0.8) })
+          say(pen, L('스플라이스 k=4, 프로모터 k=7, 인핸서 k=9', 'Splice k = 4 · Promoter k = 7 · Enhancer k = 9'), matX, ty2 + 16, {
+            size: 11, weight: 700, color: rgba(BLUE),
+          })
+        }
+        pen.restore()
+      }
+      pen.restore()
+    }
+
+    // ---- Step 4: Summary comparison cards ----
+    if (pSummary > 0) {
+      pen.save()
+      pen.globalAlpha = pSummary
+      const leftCard = {
+        title: L('정적 BPE', 'Static BPE'),
+        count: L(`${BPE_TOKENS.length}토큰`, `${BPE_TOKENS.length} tokens`),
+        line: L('CAG|GT 경계 침범, 반복 구간 다중 분할', 'Fuses across CAG|GT · fragments repeat'),
+        stroke: rgba(CORAL, 0.55),
+        lw: 1.3,
+        col: rgba(CORAL),
+      }
+      const rightCard = {
+        title: L('학습형 청킹 (DNAChunker, MergeDNA)', 'Learnable chunking'),
+        count: L(`${CHUNK_TOKENS.length}토큰`, `${CHUNK_TOKENS.length} tokens`),
+        line: L('기능 경계 보존, 16 bp 반복 1토큰 압축', 'Preserves CAG|GT & TATA · compresses repeat'),
+        stroke: rgba(TEAL, 0.9),
+        lw: 2,
+        col: rgba(TEAL),
+      }
+      if (!narrow) {
+        const cw = (W - 32 - sumGap) / 2
+        ;[leftCard, rightCard].forEach((it, idx) => {
+          const x = 16 + idx * (cw + sumGap)
+          card(pen, x, sumY, cw, sumH, { stroke: it.stroke, lw: it.lw })
+          say(pen, it.title, x + 12, sumY + 20, { size: 12.5, weight: 700, color: idx === 1 ? rgba(TEAL) : rgba(INK) })
+          say(pen, it.count, x + cw - 12, sumY + 20, { size: 12.5, weight: 700, color: it.col, align: 'right' })
+          say(pen, it.line, x + 12, sumY + 46, { size: 11.5, weight: 600, color: idx === 1 ? rgba(INK, 0.86) : rgba(CORAL) })
+        })
+      } else {
+        ;[leftCard, rightCard].forEach((it, idx) => {
+          const y = sumY + idx * (sumH + sumGap)
+          card(pen, 10, y, W - 20, sumH, { stroke: it.stroke, lw: it.lw })
+          say(pen, it.title, 20, y + 15, { size: 11.5, weight: 700, color: idx === 1 ? rgba(TEAL) : rgba(INK) })
+          say(pen, it.count, W - 20, y + 15, { size: 11.5, weight: 700, color: it.col, align: 'right' })
+          say(pen, it.line, 20, y + 34, { size: 11, weight: 500, color: idx === 1 ? rgba(INK, 0.85) : rgba(CORAL) })
+        })
+      }
+      pen.restore()
+    }
+
+    // Footer illustrative note
+    if (!narrow) {
+      say(
+        pen,
+        L(
+          'Kim et al. (2026) 및 Li et al. (2026)의 경향을 재현한 36 bp 예시 서열과 모의 투영 벡터',
+          'Illustrative 36-bp locus and toy projection vectors reproducing Kim et al. (2026) and Li et al. (2026) trends'
+        ),
+        W / 2,
+        footY,
+        { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
+      )
+    } else {
+      say(
+        pen,
+        L('Kim(2026)과 Li(2026) 경향을 재현한', 'Illustrative 36-bp locus modeling'),
+        W / 2,
+        footY - 6,
+        { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
+      )
+      say(
+        pen,
+        L('36 bp 예시 서열과 모의 투영 벡터', 'Kim (2026) and Li (2026) trends'),
+        W / 2,
+        footY + 9,
+        { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
+      )
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 604] : [722, 514]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 7)
+        return L(
+          '이 36 bp 예시 서열은 스플라이스 접합부와 TATA 프로모터 옆에 저복잡도 반복 구간을 나란히 배치한다.',
+          'This illustrative 36-bp locus places a splice junction and a TATA promoter beside a low-complexity repeat.'
+        )
+      if (time < 15)
+        return L(
+          '정적 BPE는 국소 문맥 없이 코퍼스 전체 빈도만으로 염기를 합치므로 스플라이스 경계를 가로질러 한 토큰으로 묶는다.',
+          'Static BPE merges globally frequent base pairs without local context, fusing bases across the splice boundary.'
+        )
+      if (time < 23)
+        return L(
+          `DNAChunker는 경계 확률 p_t = 0.5(1 ${MINUS} cos(q_t, k_{t${MINUS}1}))로 보존 motif는 세밀하게, 반복 구간은 길게 묶고 MergeDNA는 국소 창 유사도와 소스 행렬 S로 토큰을 병합한다.`,
+          `DNAChunker computes boundary probability p_t = 0.5(1 ${MINUS} cos(q_t, k_{t${MINUS}1})), placing finer chunks at conserved motifs and longer chunks across repeats, while MergeDNA merges locally similar tokens via a source matrix S.`
+        )
+      return L(
+        '문맥 적응형 토큰화는 전체 토큰 길이를 줄이면서도 해상도를 기능적 서열 요소에 집중시킨다.',
+        'Context-aware tokenization concentrates resolution on functional elements while shortening total sequence length.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '36 bp 예시 서열에서 정적 BPE는 스플라이스 경계(CAG|GT)를 가로질러 11토큰으로 분할하는 반면 DNAChunker 경계 확률과 MergeDNA 국소 병합은 기능 경계를 보존하고 반복 구간을 압축해 9토큰으로 분할한다.',
+        'On an illustrative 36-bp locus, static BPE fuses across the CAG|GT splice junction into 11 tokens, whereas DNAChunker boundary probabilities and MergeDNA local merging preserve functional boundaries and compress the repeat into 9 tokens.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

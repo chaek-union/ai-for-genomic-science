@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-hybrid associative routing versus pure fixed-size SSMs</title>
+</head>
+<body>
+<noscript><img src="striped-hybrid-routing.png" alt="A 40-block illustrative genomic track where a pure fixed-size SSM decays to 0.38 recall across 31 background blocks while a 7:1 multi-hybrid uses rotary attention to look up position 4 directly and recover GGT at 0.94 recall" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 16 (sec. 4.7): striped-hybrid-routing
+ *
+ * 40-block illustrative megabase track:
+ *   Pos 4 (idx 3): KEY = CTAGAC, Pos 5 (idx 4): VALUE = GGT
+ *   Pos 6..36 (idx 5..35): 31 intervening background blocks
+ *   Pos 37 (idx 36): Query KEY = CTAGAC -> recover VALUE = GGT
+ *
+ * Pure SSM decays exponentially across the intervening blocks:
+ *   s(k) = S0 * R^(k - 4) with S0 = 0.96, R = (0.38 / 0.96)^(1 / 32),
+ *   yielding exact illustrative recall 0.38 at pos 37.
+ * Multi-hybrid (7:1 linear Hyena/Mamba2 : rotary attention) runs linear layers
+ * across the track and uses its periodic rotary attention layer to query pos 4
+ * directly from pos 37, recovering VALUE: GGT with illustrative recall 0.94.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const CORAL = [214, 106, 84]
+  const BLUE = [92, 126, 178]
+  const GREEN = [58, 142, 128]
+  const PURPLE = [150, 112, 168]
+  const SLATE = [148, 164, 166]
+  const BASE = {
+    A: [58, 142, 128],
+    C: [92, 126, 178],
+    G: [214, 150, 20],
+    T: [214, 106, 84],
+  }
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+
+  const N = 40
+  const KEY_IDX = 3    // position 4 (1-indexed)
+  const VAL_IDX = 4    // position 5 paired with pos 4
+  const QUERY_IDX = 36 // position 37 (1-indexed)
+  const KEY_SEQ = 'CTAGAC'
+  const VAL_SEQ = 'GGT'
+
+  // Illustrative exponential decay model for pure SSM fixed-size state
+  const S0 = 0.96
+  const TARGET_SSM = 0.38
+  const DECAY_R = Math.pow(TARGET_SSM / S0, 1 / (QUERY_IDX - VAL_IDX))
+  const ssmRecallAt = (idx) => {
+    if (idx < KEY_IDX) return 0
+    if (idx <= VAL_IDX) return S0
+    return S0 * Math.pow(DECAY_R, idx - VAL_IDX)
+  }
+
+  // Illustrative rotary attention weights from pos 37 across 40 blocks (peaks at pos 4 = 0.94)
+  const ATTN_W = Array.from({ length: N }, (_, i) => {
+    if (i === KEY_IDX) return 0.94
+    if (i === VAL_IDX) return 0.025
+    if (i === QUERY_IDX) return 0.012
+    return 0.023 / (N - 3)
+  })
+
+  const END = 30
+
+  let P
+  function setup(view) {
+    const narrow = view.narrow
+    P = narrow
+      ? { W: 350, H: 668, narrow: true, font: view.font }
+      : { W: 722, H: 534, narrow: false, font: view.font }
+  }
+
+  function card(pen, x, y, w, h, border = null, borderW = 1) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.14)'
+    pen.shadowBlur = 10
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 8)
+    pen.fill()
+    pen.restore()
+    if (border) {
+      pen.strokeStyle = border
+      pen.lineWidth = borderW
+      pen.beginPath()
+      pen.roundRect(x, y, w, h, 8)
+      pen.stroke()
+    }
+  }
+
+  function text(pen, str, x, y, size, color, align = 'left', weight = 600, family = null) {
+    pen.font = `${weight} ${size}px ${family || P.font}`
+    pen.textAlign = align
+    pen.textBaseline = 'alphabetic'
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+
+  function pill(pen, str, x, y, size, bg, fg, align = 'left', weight = 600) {
+    pen.font = `${weight} ${size}px ${P.font}`
+    const tw = pen.measureText(str).width
+    const padX = 8
+    const pw = tw + padX * 2
+    const ph = size + 8
+    const rx = align === 'right' ? x - pw : align === 'center' ? x - pw / 2 : x
+    const ry = y - ph + 5
+    pen.fillStyle = bg
+    pen.beginPath()
+    pen.roundRect(rx, ry, pw, ph, 4)
+    pen.fill()
+    pen.fillStyle = fg
+    pen.textAlign = 'center'
+    pen.fillText(str, rx + pw / 2, y)
+    return pw
+  }
+
+  function baseStrip(pen, seq, x, y, tw, th, gap = 1.5, alpha = 1, glow = 0) {
+    const totalW = seq.length * tw + (seq.length - 1) * gap
+    if (glow > 0.01) {
+      pen.fillStyle = rgba(MARK, glow)
+      pen.beginPath()
+      pen.roundRect(x - 3, y - 3, totalW + 6, th + 6, 4)
+      pen.fill()
+    }
+    pen.save()
+    pen.globalAlpha = alpha
+    for (let i = 0; i < seq.length; i++) {
+      const c = seq[i]
+      const bx = x + i * (tw + gap)
+      pen.fillStyle = rgba(BASE[c])
+      pen.beginPath()
+      pen.roundRect(bx, y, tw, th, 2.5)
+      pen.fill()
+      pen.fillStyle = '#fff'
+      pen.font = `700 ${Math.max(11, Math.min(13, th * 0.68))}px ${MONO}`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      pen.fillText(c, bx + tw / 2, y + th / 2 + 0.5)
+    }
+    pen.textBaseline = 'alphabetic'
+    pen.restore()
+    return totalW
+  }
+
+  function bracket(pen, x0, x1, y, dir = 1) {
+    const d = 4 * dir
+    pen.strokeStyle = rgba(INK, 0.55)
+    pen.lineWidth = 1.1
+    pen.beginPath()
+    pen.moveTo(x0, y - d)
+    pen.lineTo(x0, y)
+    pen.lineTo(x1, y)
+    pen.lineTo(x1, y - d)
+    pen.stroke()
+  }
+
+  function paintWide(pen, time, view) {
+    const { L } = view
+    const { W, H } = P
+    const mx = 18
+    const cw = W - 2 * mx // 686
+
+    // Active yellow highlights strictly confined to active compute intervals (0 after t = 20.6)
+    const keyGlow = phase(time, 1.0, 1.6) * (1 - phase(time, 3.6, 4.2))
+    const qGlow = phase(time, 4.0, 4.6) * (1 - phase(time, 6.2, 6.8))
+    const ssmProg = phase(time, 7.2, 12.2)
+    const ssmActive = ssmProg > 0.005 && ssmProg < 0.995
+    const ssmHeadIdx = ssmProg * (N - 1)
+    const ssmGlow = phase(time, 7.1, 7.5) * (1 - phase(time, 12.0, 12.6))
+
+    const hybLinProg = phase(time, 15.2, 17.6)
+    const hybLinGlow = phase(time, 15.1, 15.5) * (1 - phase(time, 17.4, 17.9))
+    const attnProg = phase(time, 17.7, 20.1)
+    const attnGlow = phase(time, 17.6, 18.0) * (1 - phase(time, 20.0, 20.6))
+
+    const compShow = phase(time, 23.0, 24.8)
+
+    // ---- Card 1: 40-block illustrative megabase track ----
+    const c1y = 14, c1h = 100
+    card(pen, mx, c1y, cw, c1h)
+    text(pen, L('40-블록 예시 메가염기 트랙', '40-block illustrative megabase track'), mx + 14, c1y + 20, 13, rgba(INK), 'left', 700)
+    text(pen, L('모의 회수 점수 예시', 'Illustrative recall scores'), mx + cw - 14, c1y + 20, 11, rgba(INK, 0.62), 'right', 400)
+
+    const tx = mx + 16
+    const tw = cw - 32 // 654
+    const bw = tw / N  // 16.35
+    const ty = c1y + 62
+    const th = 18
+
+    // Callouts above pos 4 and pos 37 (measured widths for balanced EN/KO spacing)
+    const showKey = phase(time, 0.3, 1.1)
+    if (showKey > 0) {
+      pen.save()
+      pen.globalAlpha = showKey
+      const kLabel = L('위치 4  KEY:', 'Pos 4  KEY:')
+      pen.font = `700 11px ${P.font}`
+      const kLabelW = pen.measureText(kLabel).width
+      const startX = tx
+      text(pen, kLabel, startX, c1y + 44, 11, rgba(INK), 'left', 700)
+      const seq1X = startX + kLabelW + 7
+      const seq1W = baseStrip(pen, KEY_SEQ, seq1X, c1y + 31, 13.5, 17, 1.5, 1, keyGlow)
+      const arrowTxt = '→ VAL:'
+      const arrowX = seq1X + seq1W + 8
+      text(pen, arrowTxt, arrowX, c1y + 44, 11, rgba(TEAL), 'left', 700)
+      const arrowW = pen.measureText(arrowTxt).width
+      baseStrip(pen, VAL_SEQ, arrowX + arrowW + 6, c1y + 31, 13.5, 17, 1.5, 1, keyGlow)
+      // Pointer tick down to block 4-5
+      pen.strokeStyle = rgba(TEAL, 0.7)
+      pen.lineWidth = 1.2
+      pen.beginPath()
+      pen.moveTo(tx + (KEY_IDX + 1) * bw, c1y + 50)
+      pen.lineTo(tx + (KEY_IDX + 1) * bw, ty - 2)
+      pen.stroke()
+      pen.restore()
+    }
+
+    const showQ = phase(time, 3.6, 4.3)
+    if (showQ > 0) {
+      pen.save()
+      pen.globalAlpha = showQ
+      const qx = tx + (QUERY_IDX + 0.5) * bw
+      text(pen, L('위치 37  쿼리 KEY → ?', 'Pos 37  Query KEY → ?'), tx + tw, c1y + 44, 11, rgba(BLUE), 'right', 700)
+      pen.strokeStyle = rgba(BLUE, 0.75)
+      pen.lineWidth = 1.2
+      pen.beginPath()
+      pen.moveTo(qx, c1y + 50)
+      pen.lineTo(qx, ty - 2)
+      pen.stroke()
+      pen.restore()
+    }
+
+    // 40 blocks
+    for (let i = 0; i < N; i++) {
+      const bx = tx + i * bw
+      const isK = i === KEY_IDX
+      const isV = i === VAL_IDX
+      const isQ = i === QUERY_IDX
+      const isBg = i >= 5 && i <= 35
+      if ((isK || isV) && keyGlow > 0.01) {
+        pen.fillStyle = rgba(MARK, keyGlow)
+        pen.fillRect(bx - 1.5, ty - 2.5, bw + 3, th + 5)
+      }
+      if (isQ && qGlow > 0.01) {
+        pen.fillStyle = rgba(MARK, qGlow)
+        pen.fillRect(bx - 1.5, ty - 2.5, bw + 3, th + 5)
+      }
+      pen.fillStyle = isK
+        ? rgba(CORAL, 0.95)
+        : isV
+          ? rgba(TEAL, 0.95)
+          : isQ
+            ? rgba(BLUE, 0.95)
+            : isBg
+              ? rgba(SLATE, 0.42)
+              : rgba(SLATE, 0.25)
+      pen.beginPath()
+      pen.roundRect(bx + 0.8, ty, bw - 1.6, th, 2)
+      pen.fill()
+      if (isK || isV || isQ) {
+        text(pen, isK ? 'K' : isV ? 'V' : 'Q', bx + bw / 2, ty + 13, 11, '#fff', 'center', 700, MONO)
+      }
+    }
+    // 31 background blocks bracket (positions 6..36 between V at pos 5 and Q at pos 37)
+    bracket(pen, tx + 5 * bw + 1, tx + 36 * bw - 1, ty + th + 6, 1)
+    text(pen, L('중간 배경 31블록', '31 intervening background blocks'), tx + 20.5 * bw, ty + th + 18, 11, rgba(INK, 0.72), 'center', 600)
+
+    // ---- Card 2: Top - Pure SSM (fixed-size state) ----
+    const c2y = 124, c2h = 122
+    const showC2 = phase(time, 6.7, 7.3)
+    pen.save()
+    pen.globalAlpha = mix(0.28, 1, showC2)
+    card(pen, mx, c2y, cw, c2h)
+    text(pen, L('순수 SSM: 고정 크기 상태 벡터', 'Pure SSM — fixed-size state vector'), mx + 14, c2y + 21, 13, rgba(INK), 'left', 700)
+
+    const plotX = mx + 16
+    const plotW = 494
+    const stepW = plotW / N
+    const outX = plotX + plotW + 14
+    const outW = cw - 32 - plotW - 14 // 146
+
+    // Decay sparkline across the 40 blocks (label cleanly above curve)
+    const dy = c2y + 31
+    const dh = 46
+    const curveTop = dy + 18
+    const curveBot = dy + dh - 3
+    const curveH = curveBot - curveTop
+    pen.fillStyle = rgba(SLATE, 0.13)
+    pen.beginPath()
+    pen.roundRect(plotX, dy, plotW, dh, 4)
+    pen.fill()
+    text(pen, L('상태 내 KEY–VAL 비중', 'KEY–VAL retention in state'), plotX + 7, dy + 13, 11, rgba(INK, 0.7), 'left', 600)
+
+    const maxVisIdx = Math.min(N - 1, Math.floor(ssmHeadIdx))
+    if (ssmProg > 0.05 && maxVisIdx >= KEY_IDX) {
+      // Filled decay curve from KEY_IDX to min(QUERY_IDX, maxVisIdx)
+      const endI = Math.min(QUERY_IDX, maxVisIdx)
+      pen.beginPath()
+      pen.moveTo(plotX + (KEY_IDX + 0.5) * stepW, curveBot)
+      for (let i = KEY_IDX; i <= endI; i++) {
+        const px = plotX + (i + 0.5) * stepW
+        const py = curveBot - ssmRecallAt(i) * curveH
+        pen.lineTo(px, py)
+      }
+      pen.lineTo(plotX + (endI + 0.5) * stepW, curveBot)
+      pen.closePath()
+      pen.fillStyle = rgba(CORAL, 0.22)
+      pen.fill()
+
+      pen.beginPath()
+      for (let i = KEY_IDX; i <= endI; i++) {
+        const px = plotX + (i + 0.5) * stepW
+        const py = curveBot - ssmRecallAt(i) * curveH
+        pen[i === KEY_IDX ? 'moveTo' : 'lineTo'](px, py)
+      }
+      pen.strokeStyle = rgba(CORAL, 0.92)
+      pen.lineWidth = 2.2
+      pen.stroke()
+
+      // Highlight start and end dots
+      const sx0 = plotX + (KEY_IDX + 0.5) * stepW
+      const sy0 = curveBot - ssmRecallAt(KEY_IDX) * curveH
+      pen.fillStyle = rgba(TEAL)
+      pen.beginPath()
+      pen.arc(sx0, sy0, 3.2, 0, Math.PI * 2)
+      pen.fill()
+
+      if (endI >= QUERY_IDX) {
+        const sx1 = plotX + (QUERY_IDX + 0.5) * stepW
+        const sy1 = curveBot - ssmRecallAt(QUERY_IDX) * curveH
+        pen.fillStyle = rgba(CORAL)
+        pen.beginPath()
+        pen.arc(sx1, sy1, 3.8, 0, Math.PI * 2)
+        pen.fill()
+        text(pen, '0.38', sx1 - 6, sy1 - 7, 11, rgba(CORAL), 'right', 700)
+      }
+    }
+
+    // Active SSM scanning cursor (yellow ONLY while scanning)
+    if (ssmActive && ssmGlow > 0.01) {
+      const hx = plotX + (ssmHeadIdx + 0.5) * stepW
+      pen.fillStyle = rgba(MARK, 0.85 * ssmGlow)
+      pen.fillRect(hx - 4, curveTop - 2, 8, curveH + 4)
+    }
+
+    // Fixed-size state memory bar
+    const by = c2y + 85
+    const bh = 25
+    pen.fillStyle = rgba(SLATE, 0.18)
+    pen.beginPath()
+    pen.roundRect(plotX, by, plotW, bh, 4)
+    pen.fill()
+    const currentShare = ssmProg < 0.08 ? 0 : ssmRecallAt(Math.min(QUERY_IDX, Math.max(KEY_IDX, ssmHeadIdx)))
+    const filledFrac = clamp((ssmHeadIdx + 1) / (QUERY_IDX + 1))
+    if (filledFrac > 0.01) {
+      const bgW = Math.max(0, (filledFrac - currentShare) * plotW)
+      const kvW = currentShare * plotW
+      // Background crowding in from right
+      pen.fillStyle = rgba(TEAL, 0.82)
+      pen.beginPath()
+      pen.roundRect(plotX, by, kvW, bh, 4)
+      pen.fill()
+      if (bgW > 1) {
+        pen.fillStyle = rgba(SLATE, 0.65)
+        pen.fillRect(plotX + kvW, by, Math.min(plotW - kvW, bgW), bh)
+      }
+      if (kvW > 76) {
+        text(pen, `KEY–VAL ${Math.round(currentShare * 100)}%`, plotX + kvW / 2, by + 17, 11, '#fff', 'center', 700)
+      }
+      if (bgW > 110) {
+        text(pen, L('배경 누적', 'Background crowding'), plotX + kvW + Math.min(plotW - kvW, bgW) / 2, by + 17, 11, '#fff', 'center', 600)
+      }
+    }
+    pen.strokeStyle = rgba(INK, 0.45)
+    pen.lineWidth = 1.1
+    pen.beginPath()
+    pen.roundRect(plotX, by, plotW, bh, 4)
+    pen.stroke()
+
+    // Right output panel for Pure SSM
+    const ssmDone = phase(time, 11.4, 12.4)
+    pen.fillStyle = rgba(CORAL, 0.07)
+    pen.beginPath()
+    pen.roundRect(outX, dy, outW, 79, 6)
+    pen.fill()
+    pen.strokeStyle = rgba(CORAL, 0.35)
+    pen.lineWidth = 1
+    pen.stroke()
+    text(pen, L('37번 회수 출력', 'Output at pos 37'), outX + 10, dy + 16, 11, rgba(INK, 0.75), 'left', 600)
+    if (ssmDone > 0) {
+      pen.save()
+      pen.globalAlpha = ssmDone
+      baseStrip(pen, VAL_SEQ, outX + 10, dy + 24, 18, 20, 3, 0.42)
+      text(pen, '?', outX + 78, dy + 39, 13, rgba(CORAL), 'left', 700)
+      // Mini bar
+      const mbx = outX + 10, mby = dy + 54, mbw = outW - 20
+      pen.fillStyle = rgba(SLATE, 0.25)
+      pen.beginPath()
+      pen.roundRect(mbx, mby, mbw, 10, 3)
+      pen.fill()
+      pen.fillStyle = rgba(CORAL)
+      pen.beginPath()
+      pen.roundRect(mbx, mby, mbw * 0.38, 10, 3)
+      pen.fill()
+      pill(pen, L('모의 회수 0.38', 'Recall 0.38'), mx + cw - 14, c2y + 21, 11, rgba(CORAL, 0.16), rgba(CORAL), 'right', 700)
+      pen.restore()
+    }
+    pen.restore()
+
+    // ---- Card 3: Bottom — Multi-Hybrid (7:1 StripedHyena 2 / HybriDNA) ----
+    const c3y = 256, c3h = 152
+    const showC3 = phase(time, 14.7, 15.3)
+    pen.save()
+    pen.globalAlpha = mix(0.28, 1, showC3)
+    card(pen, mx, c3y, cw, c3h, showC3 > 0.5 ? rgba(TEAL, 0.45) : null, 1.3)
+    text(pen, L('멀티 하이브리드 (선형 7 : 회전 어텐션 1)', 'Multi-Hybrid (7:1 linear : rotary attention)'), mx + 14, c3y + 21, 13, rgba(TEAL), 'left', 700)
+
+    // 7:1 Layer pills strip
+    const ly = c3y + 32
+    const lh = 22
+    const lGap = 5
+    const attnPillW = 94
+    const linPillW = (plotW - attnPillW - 7 * lGap) / 7 // ~52 px each
+    for (let k = 0; k < 7; k++) {
+      const lx = plotX + k * (linPillW + lGap)
+      const lit = hybLinGlow > 0.01 && Math.abs(hybLinProg * 7 - (k + 0.5)) < 0.85
+      const passed = hybLinProg * 7 > k
+      pen.fillStyle = lit ? rgba(MARK, 0.92) : passed ? rgba(GREEN, 0.86) : rgba(GREEN, 0.2)
+      pen.beginPath()
+      pen.roundRect(lx, ly, linPillW, lh, 4)
+      pen.fill()
+      text(pen, `L${k + 1}`, lx + linPillW / 2, ly + 15, 11, lit ? rgba(INK) : passed ? '#fff' : rgba(INK, 0.65), 'center', 700)
+    }
+    const axPill = plotX + 7 * (linPillW + lGap)
+    const attnActivePill = attnGlow > 0.01
+    const attnDone = phase(time, 19.4, 20.4)
+    pen.fillStyle = attnActivePill ? rgba(MARK, 0.95) : attnProg > 0.1 ? rgba(BLUE, 0.92) : rgba(BLUE, 0.22)
+    pen.beginPath()
+    pen.roundRect(axPill, ly, attnPillW, lh, 4)
+    pen.fill()
+    text(pen, L('회전 어텐션', 'Rotary Attn'), axPill + attnPillW / 2, ly + 15, 11, attnActivePill ? rgba(INK) : attnProg > 0.1 ? '#fff' : rgba(INK, 0.7), 'center', 700)
+
+    // Rotary attention arc + 40-block weight bars
+    const ayBase = c3y + 134
+    const peakMaxH = 34
+    // Baseline
+    pen.fillStyle = rgba(INK, 0.35)
+    pen.fillRect(plotX, ayBase, plotW, 1)
+    // Pos 4 and Pos 37 x coords in plot
+    const xPos4 = plotX + (KEY_IDX + 0.5) * stepW
+    const xPos37 = plotX + (QUERY_IDX + 0.5) * stepW
+
+    // Draw 40 attention weight bars
+    const barGrow = phase(time, 18.6, 20.1)
+    for (let i = 0; i < N; i++) {
+      const bx = plotX + i * stepW
+      const bhBar = Math.max(1.5, ATTN_W[i] * peakMaxH * barGrow)
+      pen.fillStyle = i === KEY_IDX ? rgba(TEAL) : i === QUERY_IDX ? rgba(BLUE, 0.65) : rgba(SLATE, 0.45)
+      pen.fillRect(bx + 1.5, ayBase - bhBar, stepW - 3, bhBar)
+    }
+    text(pen, L('위치 4', 'Pos 4'), xPos4, ayBase + 13, 11, rgba(TEAL), 'center', 700)
+    text(pen, L('위치 37', 'Pos 37'), xPos37, ayBase + 13, 11, rgba(BLUE), 'center', 700)
+
+    // Direct lookup Bezier arc from pos 37 -> pos 4 (label cleanly above apex)
+    if (attnProg > 0.01) {
+      const arcTopY = c3y + 78
+      const steps = 64
+      pen.strokeStyle = rgba(BLUE, 0.88)
+      pen.lineWidth = 2.6
+      pen.beginPath()
+      const cx1 = mix(xPos37, xPos4, 0.25)
+      const cx2 = mix(xPos37, xPos4, 0.75)
+      const yStart = ayBase - 6
+      const yEnd = ayBase - peakMaxH * Math.max(0.5, barGrow) - 4
+      for (let s = 0; s <= steps; s++) {
+        const u = (attnProg * s) / steps
+        const bx = (1 - u) ** 3 * xPos37 + 3 * u * (1 - u) ** 2 * cx1 + 3 * u * u * (1 - u) * cx2 + u ** 3 * xPos4
+        const by = (1 - u) ** 3 * yStart + 3 * u * (1 - u) ** 2 * arcTopY + 3 * u * u * (1 - u) * arcTopY + u ** 3 * yEnd
+        pen[s === 0 ? 'moveTo' : 'lineTo'](bx, by)
+      }
+      pen.stroke()
+
+      // Moving yellow query pulse ONLY while attnGlow > 0.01
+      if (attnGlow > 0.01) {
+        const u = attnProg
+        const qpx = (1 - u) ** 3 * xPos37 + 3 * u * (1 - u) ** 2 * cx1 + 3 * u * u * (1 - u) * cx2 + u ** 3 * xPos4
+        const qpy = (1 - u) ** 3 * yStart + 3 * u * (1 - u) ** 2 * arcTopY + 3 * u * u * (1 - u) * arcTopY + u ** 3 * yEnd
+        pen.fillStyle = rgba(MARK, attnGlow)
+        pen.beginPath()
+        pen.arc(qpx, qpy, 6.5, 0, Math.PI * 2)
+        pen.fill()
+      }
+
+      // Arrowhead at pos 4 when arc arrives
+      if (attnProg > 0.85) {
+        const arrA = clamp((attnProg - 0.85) / 0.15)
+        pen.fillStyle = rgba(BLUE, arrA)
+        pen.beginPath()
+        pen.moveTo(xPos4, yEnd + 4)
+        pen.lineTo(xPos4 - 5, yEnd - 5)
+        pen.lineTo(xPos4 + 6, yEnd - 3)
+        pen.closePath()
+        pen.fill()
+      }
+
+      const lblA = phase(time, 18.4, 19.4)
+      if (lblA > 0) {
+        text(pen, L('직접 회전 조회 (37 → 4번)', 'Direct rotary lookup (pos 37 → pos 4)'), (xPos4 + xPos37) / 2, c3y + 70, 11.5, rgba(BLUE, lblA), 'center', 700)
+      }
+      if (barGrow > 0.5) {
+        text(pen, '0.94', xPos4 + 14, ayBase - peakMaxH + 4, 11, rgba(TEAL, clamp((barGrow - 0.5) * 2)), 'left', 700)
+      }
+    }
+
+    // Right output panel for Multi-Hybrid
+    pen.fillStyle = rgba(TEAL, 0.08)
+    pen.beginPath()
+    pen.roundRect(outX, ly, outW, 108, 6)
+    pen.fill()
+    pen.strokeStyle = rgba(TEAL, 0.45)
+    pen.lineWidth = 1.2
+    pen.stroke()
+    text(pen, L('회수된 VALUE', 'Recovered VALUE'), outX + 10, ly + 17, 11, rgba(TEAL), 'left', 700)
+    if (attnDone > 0) {
+      pen.save()
+      pen.globalAlpha = attnDone
+      baseStrip(pen, VAL_SEQ, outX + 10, ly + 26, 22, 22, 4, 1)
+      text(pen, 'GGT', outX + 94, ly + 42, 12, rgba(INK), 'left', 700, MONO)
+      text(pen, L('Hyena/Mamba2 + Attn', 'Hyena/Mamba2 + Attn'), outX + 10, ly + 66, 11, rgba(INK, 0.65), 'left', 400)
+      const mbx = outX + 10, mby = ly + 78, mbw = outW - 20
+      pen.fillStyle = rgba(SLATE, 0.25)
+      pen.beginPath()
+      pen.roundRect(mbx, mby, mbw, 10, 3)
+      pen.fill()
+      pen.fillStyle = rgba(TEAL)
+      pen.beginPath()
+      pen.roundRect(mbx, mby, mbw * 0.94, 10, 3)
+      pen.fill()
+      text(pen, '0.94', mbx + mbw, mby + 23, 11, rgba(TEAL), 'right', 700)
+      pill(pen, L('모의 회수 0.94', 'Recall 0.94'), mx + cw - 14, c3y + 21, 11, rgba(TEAL, 0.16), rgba(TEAL), 'right', 700)
+      pen.restore()
+    }
+    pen.restore()
+
+    // ---- Bottom Strip: 3-way Comparison ----
+    if (compShow > 0.01) {
+      pen.save()
+      pen.globalAlpha = compShow
+      const c4y = 418, c4h = 102
+      const gap = 12
+      const colW = (cw - 2 * gap) / 3 // ~220.6
+      const cols = [
+        {
+          title: L('순수 SSM', 'Pure SSM'),
+          badge: 'O(L)',
+          badgeCol: GREEN,
+          line1: L('모의 회수 0.38', 'Recall 0.38 (toy)'),
+          line2: L('고정 상태, 장거리 연상 감쇠', 'Fixed state · associative decay'),
+          bar: 0.38,
+          barCol: CORAL,
+          border: rgba(INK, 0.18),
+          bw: 1,
+        },
+        {
+          title: L('순수 트랜스포머', 'Pure Transformer'),
+          badge: 'O(L²)',
+          badgeCol: PURPLE,
+          line1: L('1 Mb 메모리 초과 (OOM)', '1 Mb OOM memory wall'),
+          line2: L('짧은 구간 정밀, 메가염기 한계', 'Exact locally · fails at 1 Mb'),
+          bar: null,
+          barCol: PURPLE,
+          border: rgba(PURPLE, 0.35),
+          bw: 1,
+        },
+        {
+          title: L('멀티 하이브리드 (7:1)', 'Multi-Hybrid (7:1)'),
+          badge: L('선형 + 희소', 'O(L) + Attn'),
+          badgeCol: TEAL,
+          line1: L('모의 회수 0.94', 'Recall 0.94 (toy)'),
+          line2: L('메가염기 처리 + 정밀 회수', 'Megabase speed + exact lookup'),
+          bar: 0.94,
+          barCol: TEAL,
+          border: rgba(TEAL, 0.85),
+          bw: 2,
+        },
+      ]
+      cols.forEach((c, idx) => {
+        const cx = mx + idx * (colW + gap)
+        card(pen, cx, c4y, colW, c4h, c.border, c.bw)
+        text(pen, c.title, cx + 12, c4y + 22, 12.5, idx === 2 ? rgba(TEAL) : rgba(INK), 'left', 700)
+        pill(pen, c.badge, cx + colW - 10, c4y + 22, 11, rgba(c.badgeCol, 0.15), rgba(c.badgeCol), 'right', 700)
+        text(pen, c.line1, cx + 12, c4y + 46, 12, rgba(c.barCol), 'left', 700)
+        if (c.bar !== null) {
+          const bx = cx + 12, byBar = c4y + 55, bwBar = colW - 24
+          pen.fillStyle = rgba(SLATE, 0.25)
+          pen.beginPath()
+          pen.roundRect(bx, byBar, bwBar, 9, 3)
+          pen.fill()
+          pen.fillStyle = rgba(c.barCol)
+          pen.beginPath()
+          pen.roundRect(bx, byBar, bwBar * c.bar, 9, 3)
+          pen.fill()
+        } else {
+          // OOM hatched warning bar
+          const bx = cx + 12, byBar = c4y + 55, bwBar = colW - 24
+          pen.fillStyle = rgba(PURPLE, 0.16)
+          pen.beginPath()
+          pen.roundRect(bx, byBar, bwBar, 14, 3)
+          pen.fill()
+          text(pen, 'OOM  > GPU VRAM @ 1 Mb', cx + colW / 2, byBar + 11, 11, rgba(PURPLE), 'center', 700, MONO)
+        }
+        text(pen, c.line2, cx + 12, c4y + 87, 11, rgba(INK, 0.72), 'left', 400)
+      })
+      pen.restore()
+    }
+  }
+
+  function paintNarrow(pen, time, view) {
+    const { L } = view
+    const { W } = P
+    const mx = 10
+    const cw = W - 2 * mx // 330
+
+    const keyGlow = phase(time, 1.0, 1.6) * (1 - phase(time, 3.6, 4.2))
+    const qGlow = phase(time, 4.0, 4.6) * (1 - phase(time, 6.2, 6.8))
+    const ssmProg = phase(time, 7.2, 12.2)
+    const ssmActive = ssmProg > 0.005 && ssmProg < 0.995
+    const ssmHeadIdx = ssmProg * (N - 1)
+    const ssmGlow = phase(time, 7.1, 7.5) * (1 - phase(time, 12.0, 12.6))
+
+    const hybLinProg = phase(time, 15.2, 17.6)
+    const hybLinGlow = phase(time, 15.1, 15.5) * (1 - phase(time, 17.4, 17.9))
+    const attnProg = phase(time, 17.7, 20.1)
+    const attnGlow = phase(time, 17.6, 18.0) * (1 - phase(time, 20.0, 20.6))
+    const compShow = phase(time, 23.0, 24.8)
+
+    // ---- Card 1: 40-block track ----
+    const c1y = 10, c1h = 106
+    card(pen, mx, c1y, cw, c1h)
+    text(pen, L('40-블록 예시 트랙', '40-block illustrative track'), mx + 10, c1y + 19, 12.5, rgba(INK), 'left', 700)
+    text(pen, L('모의 회수', 'Toy recall'), mx + cw - 10, c1y + 19, 11, rgba(INK, 0.62), 'right', 400)
+
+    const tx = mx + 10, tw = cw - 20, bw = tw / N
+    const ty = c1y + 66, th = 16
+
+    // Compact Pos 4 callout
+    const showKey = phase(time, 0.3, 1.1)
+    if (showKey > 0) {
+      pen.save()
+      pen.globalAlpha = showKey
+      text(pen, 'P4:', tx, c1y + 42, 11, rgba(INK), 'left', 700)
+      baseStrip(pen, KEY_SEQ, tx + 22, c1y + 30, 12.5, 16, 1, 1, keyGlow)
+      text(pen, '→', tx + 106, c1y + 42, 11, rgba(TEAL), 'left', 700)
+      baseStrip(pen, VAL_SEQ, tx + 119, c1y + 30, 12.5, 16, 1, 1, keyGlow)
+      pen.restore()
+    }
+    const showQ = phase(time, 3.6, 4.3)
+    if (showQ > 0) {
+      pen.save()
+      pen.globalAlpha = showQ
+      text(pen, L('P37 쿼리→?', 'P37 Query→?'), tx + tw, c1y + 42, 11, rgba(BLUE), 'right', 700)
+      pen.restore()
+    }
+
+    for (let i = 0; i < N; i++) {
+      const bx = tx + i * bw
+      const isK = i === KEY_IDX, isV = i === VAL_IDX, isQ = i === QUERY_IDX
+      const isBg = i >= 5 && i <= 35
+      if ((isK || isV) && keyGlow > 0.01) {
+        pen.fillStyle = rgba(MARK, keyGlow)
+        pen.fillRect(bx - 1, ty - 2, bw + 2, th + 4)
+      }
+      if (isQ && qGlow > 0.01) {
+        pen.fillStyle = rgba(MARK, qGlow)
+        pen.fillRect(bx - 1, ty - 2, bw + 2, th + 4)
+      }
+      pen.fillStyle = isK ? rgba(CORAL) : isV ? rgba(TEAL) : isQ ? rgba(BLUE) : isBg ? rgba(SLATE, 0.42) : rgba(SLATE, 0.25)
+      pen.fillRect(bx + 0.4, ty, bw - 0.8, th)
+    }
+    bracket(pen, tx + 5 * bw, tx + 36 * bw, ty + th + 5, 1)
+    text(pen, L('중간 배경 31블록', '31 background blocks'), tx + 20.5 * bw, ty + th + 17, 11, rgba(INK, 0.72), 'center', 600)
+
+    // ---- Card 2: Pure SSM ----
+    const c2y = 126, c2h = 148
+    const showC2 = phase(time, 6.7, 7.3)
+    pen.save()
+    pen.globalAlpha = mix(0.28, 1, showC2)
+    card(pen, mx, c2y, cw, c2h)
+    text(pen, L('순수 SSM (고정 상태)', 'Pure SSM (fixed state)'), mx + 10, c2y + 20, 12.5, rgba(INK), 'left', 700)
+    const ssmDone = phase(time, 11.4, 12.4)
+    if (ssmDone > 0) {
+      pill(pen, L('회수 0.38', 'Recall 0.38'), mx + cw - 10, c2y + 20, 11, rgba(CORAL, 0.16 * ssmDone), rgba(CORAL, ssmDone), 'right', 700)
+    }
+
+    const dy = c2y + 30, dh = 36
+    pen.fillStyle = rgba(SLATE, 0.14)
+    pen.beginPath()
+    pen.roundRect(tx, dy, tw, dh, 4)
+    pen.fill()
+    const maxVisIdx = Math.min(N - 1, Math.floor(ssmHeadIdx))
+    if (ssmProg > 0.05 && maxVisIdx >= KEY_IDX) {
+      const endI = Math.min(QUERY_IDX, maxVisIdx)
+      pen.beginPath()
+      pen.moveTo(tx + (KEY_IDX + 0.5) * bw, dy + dh - 2)
+      for (let i = KEY_IDX; i <= endI; i++) {
+        pen.lineTo(tx + (i + 0.5) * bw, dy + dh - 3 - ssmRecallAt(i) * (dh - 8))
+      }
+      pen.lineTo(tx + (endI + 0.5) * bw, dy + dh - 2)
+      pen.closePath()
+      pen.fillStyle = rgba(CORAL, 0.22)
+      pen.fill()
+      pen.beginPath()
+      for (let i = KEY_IDX; i <= endI; i++) {
+        const px = tx + (i + 0.5) * bw
+        const py = dy + dh - 3 - ssmRecallAt(i) * (dh - 8)
+        pen[i === KEY_IDX ? 'moveTo' : 'lineTo'](px, py)
+      }
+      pen.strokeStyle = rgba(CORAL)
+      pen.lineWidth = 2
+      pen.stroke()
+    }
+    if (ssmActive && ssmGlow > 0.01) {
+      pen.fillStyle = rgba(MARK, 0.85 * ssmGlow)
+      pen.fillRect(tx + (ssmHeadIdx + 0.5) * bw - 3, dy, 6, dh)
+    }
+
+    // Fixed state bar
+    const by = c2y + 74, bh = 22
+    pen.fillStyle = rgba(SLATE, 0.18)
+    pen.beginPath()
+    pen.roundRect(tx, by, tw, bh, 4)
+    pen.fill()
+    const currentShare = ssmProg < 0.08 ? 0 : ssmRecallAt(Math.min(QUERY_IDX, Math.max(KEY_IDX, ssmHeadIdx)))
+    const filledFrac = clamp((ssmHeadIdx + 1) / (QUERY_IDX + 1))
+    if (filledFrac > 0.01) {
+      const kvW = currentShare * tw
+      const bgW = Math.max(0, (filledFrac - currentShare) * tw)
+      pen.fillStyle = rgba(TEAL, 0.82)
+      pen.beginPath()
+      pen.roundRect(tx, by, kvW, bh, 4)
+      pen.fill()
+      if (bgW > 1) {
+        pen.fillStyle = rgba(SLATE, 0.65)
+        pen.fillRect(tx + kvW, by, Math.min(tw - kvW, bgW), bh)
+      }
+      if (kvW > 64) text(pen, `KV ${Math.round(currentShare * 100)}%`, tx + kvW / 2, by + 15, 11, '#fff', 'center', 700)
+    }
+    pen.strokeStyle = rgba(INK, 0.45)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.roundRect(tx, by, tw, bh, 4)
+    pen.stroke()
+
+    // Diluted output strip
+    const oy2 = c2y + 108
+    text(pen, L('37번 출력:', 'Pos 37 out:'), tx, oy2 + 15, 11, rgba(INK, 0.75), 'left', 600)
+    if (ssmDone > 0) {
+      pen.save()
+      pen.globalAlpha = ssmDone
+      baseStrip(pen, VAL_SEQ, tx + 74, oy2 + 2, 16, 18, 2, 0.42)
+      text(pen, '?  (0.38)', tx + 132, oy2 + 15, 11.5, rgba(CORAL), 'left', 700)
+      pen.restore()
+    }
+    pen.restore()
+
+    // ---- Card 3: Multi-Hybrid ----
+    const c3y = 284, c3h = 186
+    const showC3 = phase(time, 14.7, 15.3)
+    pen.save()
+    pen.globalAlpha = mix(0.28, 1, showC3)
+    card(pen, mx, c3y, cw, c3h, showC3 > 0.5 ? rgba(TEAL, 0.45) : null, 1.3)
+    text(pen, L('멀티 하이브리드 (7:1)', 'Multi-Hybrid (7:1)'), mx + 10, c3y + 20, 12.5, rgba(TEAL), 'left', 700)
+    const attnDone = phase(time, 19.4, 20.4)
+    if (attnDone > 0) {
+      pill(pen, L('회수 0.94', 'Recall 0.94'), mx + cw - 10, c3y + 20, 11, rgba(TEAL, 0.16 * attnDone), rgba(TEAL, attnDone), 'right', 700)
+    }
+
+    // 7:1 pills
+    const ly = c3y + 30, lh = 20, lGap = 3
+    const attnW = 74
+    const linW = (tw - attnW - 7 * lGap) / 7
+    for (let k = 0; k < 7; k++) {
+      const lx = tx + k * (linW + lGap)
+      const lit = hybLinGlow > 0.01 && Math.abs(hybLinProg * 7 - (k + 0.5)) < 0.85
+      const passed = hybLinProg * 7 > k
+      pen.fillStyle = lit ? rgba(MARK, 0.92) : passed ? rgba(GREEN, 0.86) : rgba(GREEN, 0.2)
+      pen.beginPath()
+      pen.roundRect(lx, ly, linW, lh, 3)
+      pen.fill()
+      text(pen, `${k + 1}`, lx + linW / 2, ly + 14, 11, lit ? rgba(INK) : passed ? '#fff' : rgba(INK, 0.65), 'center', 700)
+    }
+    const axPill = tx + 7 * (linW + lGap)
+    const attnActivePill = attnGlow > 0.01
+    pen.fillStyle = attnActivePill ? rgba(MARK, 0.95) : attnProg > 0.1 ? rgba(BLUE, 0.92) : rgba(BLUE, 0.22)
+    pen.beginPath()
+    pen.roundRect(axPill, ly, attnW, lh, 3)
+    pen.fill()
+    text(pen, L('어텐션', 'Attn'), axPill + attnW / 2, ly + 14, 11, attnActivePill ? rgba(INK) : attnProg > 0.1 ? '#fff' : rgba(INK, 0.7), 'center', 700)
+
+    // Arc + attention weights
+    const ayBase = c3y + 124
+    const peakMaxH = 30
+    pen.fillStyle = rgba(INK, 0.35)
+    pen.fillRect(tx, ayBase, tw, 1)
+    const xPos4 = tx + (KEY_IDX + 0.5) * bw
+    const xPos37 = tx + (QUERY_IDX + 0.5) * bw
+    const barGrow = phase(time, 18.6, 20.1)
+    for (let i = 0; i < N; i++) {
+      const bhBar = Math.max(1.5, ATTN_W[i] * peakMaxH * barGrow)
+      pen.fillStyle = i === KEY_IDX ? rgba(TEAL) : i === QUERY_IDX ? rgba(BLUE, 0.65) : rgba(SLATE, 0.45)
+      pen.fillRect(tx + i * bw + 0.8, ayBase - bhBar, bw - 1.6, bhBar)
+    }
+    if (attnProg > 0.01) {
+      const arcTopY = c3y + 74
+      const cx1 = mix(xPos37, xPos4, 0.25), cx2 = mix(xPos37, xPos4, 0.75)
+      const yStart = ayBase - 5, yEnd = ayBase - peakMaxH * Math.max(0.5, barGrow) - 3
+      pen.strokeStyle = rgba(BLUE, 0.88)
+      pen.lineWidth = 2.4
+      pen.beginPath()
+      for (let s = 0; s <= 50; s++) {
+        const u = (attnProg * s) / 50
+        const bx = (1 - u) ** 3 * xPos37 + 3 * u * (1 - u) ** 2 * cx1 + 3 * u * u * (1 - u) * cx2 + u ** 3 * xPos4
+        const by = (1 - u) ** 3 * yStart + 3 * u * (1 - u) ** 2 * arcTopY + 3 * u * u * (1 - u) * arcTopY + u ** 3 * yEnd
+        pen[s === 0 ? 'moveTo' : 'lineTo'](bx, by)
+      }
+      pen.stroke()
+      if (attnGlow > 0.01) {
+        const u = attnProg
+        const qpx = (1 - u) ** 3 * xPos37 + 3 * u * (1 - u) ** 2 * cx1 + 3 * u * u * (1 - u) * cx2 + u ** 3 * xPos4
+        const qpy = (1 - u) ** 3 * yStart + 3 * u * (1 - u) ** 2 * arcTopY + 3 * u * u * (1 - u) * arcTopY + u ** 3 * yEnd
+        pen.fillStyle = rgba(MARK, attnGlow)
+        pen.beginPath()
+        pen.arc(qpx, qpy, 5.5, 0, Math.PI * 2)
+        pen.fill()
+      }
+      const lblA = phase(time, 18.4, 19.4)
+      text(pen, L('직접 조회 (37 → 4번)', 'Direct lookup (37 → 4)'), (xPos4 + xPos37) / 2, c3y + 67, 11, rgba(BLUE, lblA), 'center', 700)
+    }
+    text(pen, 'P4', xPos4, ayBase + 13, 11, rgba(TEAL), 'center', 700)
+    text(pen, 'P37', xPos37, ayBase + 13, 11, rgba(BLUE), 'center', 700)
+
+    const oy3 = c3y + 148
+    text(pen, L('회수 VALUE:', 'Recovered:'), tx, oy3 + 15, 11, rgba(TEAL), 'left', 700)
+    if (attnDone > 0) {
+      pen.save()
+      pen.globalAlpha = attnDone
+      baseStrip(pen, VAL_SEQ, tx + 76, oy3 + 2, 18, 18, 3, 1)
+      text(pen, 'GGT  (0.94)', tx + 144, oy3 + 15, 11.5, rgba(TEAL), 'left', 700)
+      pen.restore()
+    }
+    pen.restore()
+
+    // ---- Card 4: 3-way comparison stacked ----
+    if (compShow > 0.01) {
+      pen.save()
+      pen.globalAlpha = compShow
+      const c4y = 480, c4h = 178
+      card(pen, mx, c4y, cw, c4h)
+      text(pen, L('3가지 백본 비교', 'Three-backbone comparison'), mx + 10, c4y + 20, 12.5, rgba(INK), 'left', 700)
+      const rows = [
+        { name: L('순수 SSM', 'Pure SSM'), tag: 'O(L)', col: CORAL, sub: L('연상 감쇠', 'Recall 0.38'), bar: 0.38 },
+        { name: L('순수 트랜스포머', 'Pure Transformer'), tag: 'O(L²)', col: PURPLE, sub: L('1 Mb OOM', '1 Mb OOM'), bar: null },
+        { name: L('멀티 하이브리드', 'Multi-Hybrid 7:1'), tag: 'O(L)+Attn', col: TEAL, sub: L('회수 0.94', 'Recall 0.94'), bar: 0.94 },
+      ]
+      rows.forEach((r, idx) => {
+        const ry = c4y + 32 + idx * 47
+        pen.fillStyle = idx === 2 ? rgba(TEAL, 0.08) : rgba(SLATE, 0.08)
+        pen.beginPath()
+        pen.roundRect(tx, ry, tw, 40, 5)
+        pen.fill()
+        if (idx === 2) {
+          pen.strokeStyle = rgba(TEAL, 0.6)
+          pen.lineWidth = 1.3
+          pen.stroke()
+        }
+        text(pen, r.name, tx + 8, ry + 16, 11.5, idx === 2 ? rgba(TEAL) : rgba(INK), 'left', 700)
+        text(pen, r.tag, tx + 8, ry + 33, 11, rgba(INK, 0.65), 'left', 400)
+        text(pen, r.sub, tx + tw - 8, ry + 15, 11.5, rgba(r.col), 'right', 700)
+        const bx = tx + 152, bwB = tw - 160, byB = ry + 24
+        if (r.bar !== null) {
+          pen.fillStyle = rgba(SLATE, 0.25)
+          pen.beginPath()
+          pen.roundRect(bx, byB, bwB, 8, 3)
+          pen.fill()
+          pen.fillStyle = rgba(r.col)
+          pen.beginPath()
+          pen.roundRect(bx, byB, bwB * r.bar, 8, 3)
+          pen.fill()
+        } else {
+          pen.fillStyle = rgba(PURPLE, 0.16)
+          pen.beginPath()
+          pen.roundRect(bx, byB - 2, bwB, 13, 3)
+          pen.fill()
+          text(pen, 'OOM @ 1 Mb', bx + bwB / 2, byB + 9, 11, rgba(PURPLE), 'center', 700, MONO)
+        }
+      })
+      pen.restore()
+    }
+  }
+
+  function paint(pen, time, view) {
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, P.W, P.H)
+    if (P.narrow) paintNarrow(pen, time, view)
+    else paintWide(pen, time, view)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 668] : [722, 534]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < 7) {
+        return L(
+          '이 40-블록 예시 트랙은 3′ 끝의 쿼리보다 멀리 상류에 KEY–VALUE motif 쌍을 배치한다.',
+          'This 40-block toy track places a KEY–VALUE motif pair far upstream of a matching query at the 3′ end.'
+        )
+      }
+      if (time < 15) {
+        return L(
+          '순수 고정 크기 SSM은 중간 31개 블록을 벡터 하나에 압축하므로 쿼리 위치에서 모의 회수 점수가 0.38로 희석된다.',
+          'A pure fixed-size SSM compresses 31 intervening blocks into one vector, diluting illustrative recall to 0.38 at the query.'
+        )
+      }
+      if (time < 23) {
+        return L(
+          'Hyena나 Mamba2 블록 사이에 주기적 회전 어텐션 층을 끼워 넣으면 쿼리가 4번 위치를 직접 조회해 모의 회수 점수를 0.94로 끌어올린다.',
+          'Interleaving periodic rotary attention layers inside Hyena or Mamba2 blocks lets the query look up position 4 directly, raising illustrative recall to 0.94.'
+        )
+      }
+      return L(
+        '멀티 하이브리드 백본은 메가염기 구간의 선형 시간 처리량과 정확한 장거리 연상 조회를 결합한다.',
+        'Multi-hybrid backbones pair linear-time throughput across megabases with exact long-range associative lookup.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '40-블록 예시 메가염기 트랙의 4번 위치에 KEY: CTAGAC와 VALUE: GGT가 놓여 있고 31개 배경 블록 뒤 37번 위치에 쿼리가 있다. 순수 고정 크기 SSM은 중간 블록이 누적되며 모의 회수 점수가 0.38로 낮아지지만, 선형 7층과 회전 어텐션 1층으로 된 멀티 하이브리드는 37번 위치에서 4번 위치를 직접 조회해 모의 회수 점수 0.94로 GGT를 복원한다.',
+        'On a 40-block illustrative megabase track, KEY: CTAGAC and VALUE: GGT sit at position 4, separated by 31 background blocks from a query at position 37. A pure fixed-size SSM dilutes illustrative recall to 0.38, whereas a 7:1 multi-hybrid interleaving rotary attention looks up position 4 directly and recovers GGT at 0.94 illustrative recall.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,142 +1,175 @@
-# 14장. 차세대 DNA 모델
+# 14장. 트랜스포머 DNA 인코더, 변이 인식 사전학습과 진화적 조건화
 
-genome의 구성과 조직 구조는 선형 척도에서 약 10⁶배(여섯 차수)에 걸쳐 펼쳐집니다. 단일 뉴클레오타이드(nucleotide) 수준에서는 point mutation을 다루고 10–20 bp 규모에는 전사인자(transcription factor, TF) 결합 motif(binding motif)가 놓이며 1–10 kb 규모에는 엑손(exon), 스플라이스 부위(splice site), 핵심 프로모터(core promoter)가 분포하고 100 kb는 원거리 인핸서(distal enhancer)와 표적 유전자(target gene)를 연결하며 0.5–2 Mb는 대개 서로 마주 보는 방향의(convergent) CTCF 부위로 경계 지어지는 Mb 규모의 3차원 염색질(chromatin) 상호작용 영역인 **위상 연관 도메인**(topologically associating domain, TAD)을 규정합니다. 13장의 양방향 트랜스포머(transformer) 인코더는 모든 위치 쌍에 대한 dense self-attention이 서열 길이 *L*에 대해 `O(L²)`로 이차 증가하기 때문에 이러한 척도 앞에서 근본적인 수학적 한계에 부딪힙니다. 서열 길이가 10,000 bp(어텐션 쌍 10⁸개)에서 100,000 bp(10¹⁰쌍, float32 기준 어텐션 헤드당 약 40 GB)와 1,000,000 bp(10¹²쌍, float32 기준 어텐션 헤드당 약 4 TB)로 커지면 표준 GPU에서 염기 해상도의 밀집 어텐션(dense attention)은 계산 불가능해집니다. 고속 푸리에 변환(Fast Fourier Transform, FFT)으로 계산하는 long convolution(긴 커널을 사용하는 합성곱, HyenaDNA), 선택적 상태 공간 모델(selective state-space model, selective SSM: Mamba), 양방향 역상보 등변성(reverse-complement equivariance) 상태 공간 블록(Caduceus), 그리고 합성곱과 어텐션을 결합한 멀티 하이브리드(multi-hybrid) 모델(Evo 1, Evo 2, HybriDNA, NTv3) 같은 sub-quadratic 서열 아키텍처(계산 복잡도가 서열 길이의 제곱보다 느리게 증가하는 아키텍처)는 `O(L²)` 장벽을 허물고 단일 염기 해상도로 최대 100만 뉴클레오타이드까지 읽습니다. 서열 길이 확장은 아키텍처 발전 자체만큼이나 결정적인 실증 시험을 제기합니다. Mb 규모의 서열을 이용한 비지도 학습만으로 인핸서–프로모터 연결, eQTL, 3차원 염색질 접힘(chromatin folding)에서 지도학습 기반 sequence-to-function 모델과 대등한 성능을 달성할 수 있는지 묻는 것입니다. DNALONGBENCH, DART-Eval, TraitGym 전반의 통제 벤치마크는 sub-quadratic 서열 연산자(sequence operator)가 반드시 극복해야 하는 계산상의 한계를 제거하지만 세포 유형 특이적 조절을 위해서는 기능 실험 데이터에 기반한 지도학습(functional supervision)과 다종 비교 신호가 여전히 없어서는 안 된다는 점을 보여 줍니다. 인과적(causal, 현재 위치의 예측에 이전 위치의 정보만 사용하는 방식) long convolution, 선택적 상태 공간 점화 연산(recurrence), 양방향 역상보 등변 블록, 후학습(post-training) Mb 하이브리드를 비교하면 각 아키텍처의 검증된 적용 범위와 사전학습(pretraining) 및 기능적 후학습의 결합이 Mb 규모 입력 문맥의 도달 범위와 생물학적 정확도를 어떻게 조화시키는지 분명해집니다.
+가공되지 않은 뉴클레오타이드 문자열을 단일 염기, k-mer, 바이트 쌍 인코딩(byte-pair encoding, BPE) 서브워드 또는 학습형 청크로 나누는 일은 유전체 언어 모델(genomic language model) 설계의 첫 번째 선택에 불과합니다(13장). 염색체 구간이 이산 토큰(discrete token) 서열로 바뀌고 나면 생물학적 유용성을 가르는 두 번째 선택이 이어집니다. 어떤 신경망 백본(backbone)이 수백 bp에서 수백만 bp에 걸쳐 이 토큰들을 통합할 것인지, 그리고 단일 반수체 참조 유전체(haploid reference assembly), 인간 집단 변이(population variation), 비정렬 다종 유전체, 명시적 진화 정렬 중 어떤 감독 신호가 가중치를 형성할 것인지 결정해야 합니다. 비코딩(non-coding) 단일 염기 변이(single-nucleotide variant, SNV)를 해석하려면 각 염기를 주변 서열 문맥 속에서 읽어야 합니다. 똑같은 삼염기 서열 `CAG`라도 프로모터(promoter) 안에서는 전사인자(transcription factor, TF) motif의 축이 되고 50 kb 떨어진 인핸서(enhancer) 안에서는 보조인자(cofactor)를 불러들이며 유전자 간 반복 서열 안에서는 중립적으로 놓이기 때문입니다. DNA 언어 모델은 11장의 트랜스포머(transformer) 연산 구조와 12장의 자기지도 사전학습(self-supervised pretraining) 원리를 수작업 위치 가중 행렬 없이 비레이블 유전체 서열에 직접 적용합니다([Simon, Swanson & Zou 2024, Nature Methods](https://doi.org/10.1038/s41592-024-02354-y)).
 
----
-
-## 이차 어텐션 병목과 유전체 거리 척도
-
-밀집 셀프 어텐션에서는 모든 위치가 다른 모든 위치에 질의하므로 어텐션 헤드(attention head)와 층마다 `L²`개의 쌍별 상호작용이 생깁니다. *BRCA1*과 같은 인간의 대규모 유전자 영역의 100-kb 척도에서 단일 뉴클레오타이드 셀프 어텐션은 쌍별 점수 10¹⁰개(float32 정밀도 기준 어텐션 헤드당 약 40 GB)를 요구하고 1 Mb에서는 10¹²쌍(헤드당 약 4 TB)을 요구하며 인간 21번 염색체(약 4,600만 bp) 전체에는 2.1 × 10¹⁵쌍(헤드당 약 8.5페타바이트)이 필요해 현행 가속기 메모리를 아득히 넘어섭니다. 그럼에도 생물학적 조절은 수백 kb에서 1 Mb 전체를 일상적으로 가로지릅니다. *LMBR1*의 5번 인트론(intron) 내부에 위치한 대표적 *SHH* 사지 인핸서(ZRS)는 인간에서 약 1 Mb, 생쥐에서 약 848 kb 떨어진 *SHH* 전사를 조절하며([Lettice et al. 2003, Human Molecular Genetics](https://doi.org/10.1093/hmg/ddg180); [Bower et al. 2025, Nature](https://doi.org/10.1038/s41586-025-09221-6)) *MYC*와 *SOX9*을 조절하는 원거리 조절 영역(distal regulatory domain)은 0.2에서 1.8 Mb에 걸쳐 있습니다([Zhou 2022, Nature Genetics](https://doi.org/10.1038/s41588-022-01065-4)). 각 locus의 생물학적 특성을 면밀히 살펴보는 것은 인핸서와 표적 유전자 사이의 거리를 과대평가하지 않기 위해서도 중요합니다. 대표적인 *IRF6* 구순열 인핸서 MCS9.7은 *IRF6* 상류 약 9.7에서 22 kb로 훨씬 가까이 놓여 있으며 실험적으로 검증된 원인 변이(causal variant) `rs11119348`은 −10 kb, `rs661849`는 −22 kb 위치에 있습니다([Kumari et al. 2025, Nature Communications](https://doi.org/10.1038/s41467-025-61734-w)). 원거리 인핸서 외에도 kb에서 Mb 규모에 걸친 결실(deletion), 중복(duplication), inversion 같은 structural variant, 여러 변이를 포함하는 haplotype(동일한 염색체 카피에 함께 존재하는 allele 또는 변이의 조합), 긴 인트론은 넓은 입력 문맥 구간에 걸친 연속 서열 보존을 필요로 합니다. 희소 국소–전역 어텐션(sparse local-plus-global attention: Longformer와 BigBird), 중첩 슬라이딩 윈도우(overlapping sliding window), 저해상도 bin pooling 같은 초기 트랜스포머 우회책은 임의의 서열 구간 경계를 만들거나 전역 혼합 전에 미세한 뉴클레오타이드 정보를 압축해 버렸습니다. 따라서 100 kb에서 1 Mb 구간에서 단일 뉴클레오타이드 접근성을 지키며 이차 메모리 한계를 넘으려면 밀집 쌍별 어텐션을 계산 비용이 `O(L log L)`이나 `O(L)`로 증가하는 sub-quadratic 서열 연산자로 바꾸어야 했습니다.
-
-<iframe src="../assets/animations/attention-cost.html" title="모든 염기 쌍 비교와 한 번의 통과로 수행하는 상태 갱신 비교" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
-
-![모든 염기 쌍 비교와 한 번의 통과로 수행하는 상태 갱신 비교](../assets/animations/attention-cost.png)
-
-</iframe>
-
-이 애니메이션은 작업량을 직접 셉니다. 왼쪽에서 작은 사각형 하나는 두 염기 사이의 비교 한 번을 뜻하므로 *n*개 염기 서열은 *n* × *n* 정사각형을 채웁니다. 오른쪽에서 상태를 유지하는 모델은 서열을 한 번 읽으며 *n*번 상태를 갱신합니다. 서열 길이가 두 배가 될 때마다 정사각형은 네 배 많은 비교가 필요하지만 단일 통과는 두 배의 갱신만 필요합니다. 여기서는 단계 수만 비교하며 한 단계의 실제 연산 비용은 모델마다 다릅니다.
-
-<iframe src="../assets/interactive/ch14-receptive-field.html" title="1 kb에서 1 Mb까지 유전체 입력 문맥 구간과 밀집 어텐션 메모리를 살피는 대화형 탐색기" loading="lazy" style="display:block;width:100%;height:734px;margin:1.5em 0 1em;border:0">
-
-![1-Mb genome 영역에서 단일 헤드 float32 밀집 어텐션의 정확한 메모리 사용량과 개념적 도달 거리를 표시하는 대화형 유전체 입력 문맥 구간 탐색기](../assets/interactive/ch14-receptive-field.png)
-
-</iframe>
-
-유전체 입력 문맥 구간을 1 kb에서 1 Mb로 넓히면 원거리 인핸서와 CTCF TAD 경계가 시야에 들어오는 동시에 단일 헤드 float32 밀집 어텐션 메모리는 1 kb의 4 MB에서 100 kb의 40 GB, 1 Mb의 4 TB로 급증합니다. 서열상 거리의 포괄 범위만으로 기능 벤치마크 정확도가 곧바로 보장되지는 않으며 DNALONGBENCH에서는 다섯 가지 장거리 과제 모두에서 지도학습 기반 sequence-to-function 모델이 파인튜닝(fine-tuning)된 긴 문맥(long-context) DNA 파운데이션 모델(foundation model: HyenaDNA와 Caduceus)을 여전히 앞섭니다(**그림14-2a**).
+2021년부터 2026년 사이에 유전체 언어 모델링이 4부 전체를 아우르는 여섯 가지 뚜렷한 아키텍처 계열로 분화했으므로 이 장은 트랜스포머 인코더를 깊이 다루기에 앞서 여섯 계열의 통합 지도로 문을 엽니다. 이어 1세대 DNABERT에서 현대 다종 및 밀집 어텐션(dense attention) 체크포인트까지 양방향 인코더의 진화를 추적하고 참조 유전체 마스크드 언어 모델링(masked language modeling, MLM)의 한계를 돌파한 2025–2026년 대안 패러다임인 변이 인식 사전학습, 비마스크 잠재공간 예측과 게이트 팽창 합성곱을 평가한 뒤 비교 유전체학 기반 multiple sequence alignment (MSA)와 검색 조건화를 분석합니다. 끝으로 HuggingFace 분석 워크플로, 질환 및 종간 사례 연구와 이차 복잡도 및 세포 상태 한계를 정리하며 15장과 16장으로 다리를 놓습니다.
 
 ---
 
-## HyenaDNA: Mb 규모의 causal long convolution 모델링
+## 유전체 언어 모델의 여섯 가지 아키텍처 계열
 
-최대 1 Mb까지 합성곱 필터를 다층 퍼셉트론(multilayer perceptron, MLP)으로 암묵적으로 매개변수화한 long convolution과 순차 게이팅(gating)을 사용하는 causal(디코더 전용, decoder-only) 단일 뉴클레오타이드 DNA 모델인 **HyenaDNA**는 일반 서열 모델링에서 제안된 Hyena 연산자를([Poli et al. 2023, ICML](https://arxiv.org/abs/2302.10866)) 인간 참조 DNA에 적용해 밀집 이차 셀프 어텐션을 대체했습니다([Nguyen et al. 2023, NeurIPS](https://arxiv.org/abs/2306.15794); **그림14-1a**). HyenaDNA는 엄격한 단방향 모델로 인간 reference genome에서 다음 뉴클레오타이드 예측으로 사전학습되었으며 매개변수 0.4M에서 6.6M 규모의 체크포인트(checkpoint)와 최대 1 Mb(1,048,576 bp) 입력 문맥 구간(context window)을 제공합니다. 이 방향성은 의도적인 실증 검증의 결과입니다. HyenaDNA 원 논문의 ablation study(구성 요소나 조건의 기여도를 평가하는 실험)에서 양방향 변형을 시험한 결과 8개 데이터셋 중 7개에서 인과적 다음 염기 사전학습보다 정확도가 떨어졌습니다(Nguyen et al. 2023). 각 Hyena 블록 내부에서 입력 서열 *X*는 데이터 의존적 스트림으로 선형 투영(linear projection)된 뒤 위치 인덱스에 대한 소형 다층 퍼셉트론이 필터 `γ_θ(t)`를 암묵적으로 매개변수화하는 인과적 long convolution을 통해 순차적으로 혼합되어 2차 점화식(order-2 recurrence) `v * Conv(x_k * Conv(x_q))`를 이룹니다(여기서 `*`는 원소별 곱셈인 element-wise multiplication 기반 게이팅; Nguyen et al. 2023). 서열 영역 합성곱을 주파수 영역 곱셈으로 바꿔 `O(L log L)` 시간에 계산하는 알고리즘인 **고속 푸리에 변환**(Fast Fourier Transform, FFT)으로 길이 *L*의 합성곱을 계산하면 합성곱당 `O(L log₂ L)`(여러 차수에 걸친 분해에서는 `O(L log² L)`, 고정 차수에서는 `O(L log L)`)의 비용만 들어 1-Mb 층의 연산량을 10¹²쌍 어텐션에서 수천만 회 FFT 연산으로 줄입니다. `L × L` 어텐션 행렬을 메모리에 명시적으로 생성하지 않으므로 HyenaDNA는 1-Mb 서열 길이에서 2층 밀집 트랜스포머보다 최대 160배 빠르게 학습합니다(Nguyen et al. 2023). k-mer나 BPE 병합 없이 단일 뉴클레오타이드 토큰화(tokenization)를 유지함으로써 Mb 입력 문맥 구간 전체에서 정확한 SNV 경계를 보존합니다. downstream task 평가에서 이 긴 causal 문맥 구간은 종 분류, 염색질 벤치마크, 그리고 LINE, SINE, tandem repeat 등 반복 요소(repetitive element)의 Mb 규모 분포와 배열 구조에서 경량 soft prompting과 k-shot adaptation을 가능하게 했습니다.
+이제 20종이 넘는 공개 가중치 DNA 언어 모델이 조절, 스플라이싱(splicing), 병원성(pathogenicity) 벤치마크에서 경쟁하지만 이들은 근본적으로 다른 서열 혼합 연산자와 감독 신호에 의존합니다. 이 모델들을 여섯 가지 아키텍처 계열로 묶어 보면 63.6M 매개변수 인코더가 짧은 염색질 구간에서 2.5B 매개변수 트랜스포머를 앞서는 이유, 86M 매개변수 정렬 모델이 7B 매개변수 비정렬 모델의 멘델 변이 정확도를 세 배 이상 뛰어넘는 이유, 그리고 Mb 규모 조절 예측에 이차 미만(sub-quadratic) 또는 다중 해상도 아키텍처가 필요한 이유가 분명해집니다(**그림14-1**과 **표14-1**). 이 분류 체계는 4장의 내용을 반복하지 않고 보완합니다. 4장(**그림4-1**)이 네 가지 기본 층(1차원 CNN, 양방향 LSTM, 셀프 어텐션, 하이브리드 도식)의 국소 연산 원리를 대조했다면 **그림14-1a**는 2020–2026년의 유전체 언어 모델 여섯 계열을 사전학습 목적과 전체 서열 연산자 구성 기준으로 정리합니다. 마찬가지로 4장(**그림4-2**)이 입력 문맥 길이 대 출력 해상도를 그렸다면 **그림14-1b**는 사전학습 토큰 규모(30억에서 9조 뉴클레오타이드) 대 매개변수 수(100만에서 400억 매개변수)라는 직교 설계 평면을 보여 줍니다.
+
+![여섯 가지 유전체 언어 모델 아키텍처 계열과 사전학습 토큰 대 매개변수 설계 공간 개요](../assets/figures/ch14_fig01_glm_architecture_families_overview.png)
+
+**그림 14-1. 여섯 가지 유전체 언어 모델 아키텍처 계열과 사전학습 규모 지형 개요.** (a) 사전학습 목적과 서열 연산자 기준으로 정리한 여섯 가지 유전체 언어 모델 계열(2020–2026)로 인코더 전용 MLM/JEPA, 디코더 전용 생성 CLM, 다중 해상도 U-Net 하이브리드, 선택적 SSM/BiMamba, sub-quadratic 멀티 하이브리드, 진화 MSA/검색 모델을 나란히 배치해 4장 그림 4-1의 기본 국소 층 도식과 대비되는 종단간 사전학습 계열 전체를 조망합니다. (b) 여섯 계열에 걸쳐 사전학습 토큰 규모(3B–9T 뉴클레오타이드)와 매개변수 수(1M–40B)를 로그 축에 배치해 4장 그림 4-2의 문맥 대 해상도 지도를 보완합니다.
+
+세 가지 설계 축이 여섯 계열을 가릅니다(**표14-1**). 토큰 혼합이 이차(`O(L²)`)로 확장되는지 이차 미만(`O(L)`에서 `O(L log L)`)으로 확장되는지, 학습 감독이 양방향 마스킹인지 인과적 자기회귀인지 잠재공간 불변 예측인지, 그리고 진화적 상동성이 다종 코퍼스에 암묵적으로 들어 있는지 명시적 정렬로 주어지는지입니다. 인코더 전용 MLM 및 잠재 예측 트랜스포머(14장)는 512 bp–36 kb 구간에서 파인튜닝(fine-tuning) 분류와 단일 통과 SNV 마스킹에 강점을 보입니다. 밀집 어텐션 Gene42에서 Omni-DNA, GENERator-v2, CARBON, 인간 범유전체(pangenome) 모델 Genos에 이르는 디코더 전용 생성 인과적 언어 모델(causal language model, CLM; 17장)은 삽입 및 결실(indel)의 전체 서열 우도를 정확히 계산하고 *de novo* 서열 설계를 지원합니다. 다중 해상도 U-Net 하이브리드(15장)는 Mb 규모 DNA를 압축된 병목 빈으로 다운샘플링한 뒤 건너뛰기 연결(skip connection)로 1-bp 기능 트랙을 복원합니다. 선택적 상태 공간 모델(state-space model, SSM)과 양방향 BiMamba는 어텐션을 선형 시간 `O(L)` 순환과 역상보 등변성(reverse-complement equivariance)으로 대체하며 sub-quadratic 멀티 하이브리드는 long convolution이나 Mamba2 층 사이에 희소 회전 어텐션을 끼워 넣어 Mb 처리량과 정밀한 연상 조회를 결합합니다(16장). 마지막으로 진화 MSA 및 검색 조건부 모델(14장)은 인간 locus를 상동 척추동물 서열과 직접 짝지어 정화 선택(purifying selection) 신호를 소형 모델에 응축함으로써 제로샷(zero-shot) 인간 SNV 우선순위 결정에서 선두를 차지합니다.
+
+**표 14-1. 서열 연산자, 사전학습 목적과 교재 배치에 따른 여섯 가지 유전체 언어 모델 아키텍처 계열 비교.**
+
+| 아키텍처 계열 | 핵심 연산자와 문맥 길이 | 사전학습 목적 | 대표 모델 | 핵심 유전체 강점 | 수록 장 |
+|---|---|---|---|---|---|
+| 인코더 전용 MLM / JEPA | 양방향 셀프 어텐션 (512 bp–36 kb) | MLM 또는 다중 시야 잠재 불변 학습 | DNABERT-2, NT-v2, DNAGrinder, ModernGENA, UKBioBERT, GenoJEPA | 파인튜닝 분류, 프로빙, 단일 통과 SNV 마스킹 | 14장 |
+| 디코더 전용 생성 CLM | 인과 어텐션 또는 MoE 디코더 (4 kb–1 Mb) | 자기회귀 다음 토큰 예측 | Gene42, Omni-DNA, GENERator-v2, CARBON, Genos | Indel 우도 계산, 범유전체 모델링, 유도 설계 | 14장, 17장 |
+| 다중 해상도 U-Net 하이브리드 | 스트라이드-2 CNN + 병목 어텐션 + 건너뛰기 디코더 (50 kb–1 Mb) | 다중 트랙 지도학습 또는 MLM + 사후학습 | SegmentNT, Borzoi, AlphaGenome, NTv3 | Mb locus 전반의 1-bp 기능 예측 | 15장 |
+| 선택적 SSM / BiMamba | 입력 게이트 `O(L)` 순환 (131 kb–1 Mb) | 인과 CLM 또는 역상보 등변 MLM | S4, Mamba, Caduceus-Ph, Caduceus-PS | 선형 시간 단일 염기 확장, 이중가닥 대칭성 | 16장 |
+| Sub-quadratic 멀티 하이브리드 | Long convolution 또는 Mamba2 + 회전 어텐션 (131 kb–1 Mb) | 인과 CLM 또는 양가닥 MLM + MoE | HyenaDNA, Evo 1, Evo 2, HybriDNA, JanusDNA | Mb 처리량과 장거리 연상 조회 결합 | 16장 |
+| 진화 MSA / 검색 조건부 | 열 정렬 또는 갭 제거 종간 어텐션 (128 bp–13.3 kb) | 척추동물 서열 조건부 인간 염기 마스킹 예측 | GPN-MSA, GPN-Star, RAGenome | 제로샷 인간 비코딩 및 missense SNV 점수화 | 14장 |
+
+**그림14-1b**가 보여 주듯 규모만으로 정확도가 결정되는 경우는 드뭅니다. 잠재 예측 목적, 집단 변이 또는 척추동물 정렬을 갖춘 52M–200M 소형 모델이 인간 조절 과제에서 수십억 매개변수 비정렬 모델과 맞먹거나 앞서는 일이 일상적입니다.
+
+---
+
+## 1세대 DNABERT에서 현대 트랜스포머 인코더로의 진화
+
+**DNABERT**는 11장에서 다룬 양방향 BERT 인코더를 유전체에 적용해 널리 채택된 첫 모델입니다([Ji et al. 2021, Bioinformatics](https://doi.org/10.1093/bioinformatics/btab083)). BERT-Base와 같은 12개 인코더 층, 768차원 은닉 상태, 12개 어텐션 헤드, 약 89M 매개변수 구조로 인간 GRCh38/hg38의 명확한 염기 27.5억 개에서 최대 512개 중첩 k-mer 토큰(*k* = 3–6, 6-mer 기준 4,101개 토큰)을 사전학습했습니다. 중첩 6-mer 하나만 마스킹하면 인접 토큰을 통해 여섯 염기가 모두 노출되므로(13장) DNABERT는 **연속 구간 마스킹**(contiguous span masking)을 도입해 연속된 *k*개 길이 구간을 한꺼번에 가렸습니다(처음 100,000단계는 15%, 마지막 20,000단계는 20% 마스킹; Ji et al. 2021). 비지도 마스크 복원만으로 파인튜닝 이전에 프로모터, 스플라이스 부위, 반복 서열, 보존 motif가 별도 군집으로 분리되었고 어텐션 헤드가 CTCF motif 같은 결합 부위에 집중되었습니다. 파인튜닝된 DNABERT는 소규모 레이블로도 프로모터, ChIP-seq, 스플라이스 부위에서 높은 정확도를 냈으며 *MYO7A* 부근 CTCF 4-bp 결실과 *SUMF1* 부근 YY1 치환 같은 조절 변이를 포착했습니다(Ji et al. 2021).
+
+<iframe src="../assets/animations/masked-dna.html" title="양쪽 이웃 염기로부터 숨겨진 여섯 염기를 예측하는 두 개의 새 DNA 서열" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+
+![양쪽 이웃 염기로부터 숨겨진 여섯 염기를 예측하는 두 개의 새 DNA 서열](../assets/animations/masked-dna.png)
+
+</iframe>
+
+이 애니메이션은 모의 서열로 소형 1층 모델을 학습시키므로 화면의 모든 확률은 실제로 계산된 값입니다. 6-mer 하나의 길이에 해당하는 인접 여섯 염기가 숨겨져 있습니다. 모델은 양쪽 염기로부터 숨겨진 염기를 추측하고 정답을 확인해 가중치를 조정합니다. 1,000개 서열을 거친 뒤에는 누구도 motif 레이블을 주지 않았는데도 이웃 서열에 따라 `TATAAA` 또는 `AATAAA`를 채워 넣습니다. DNABERT는 트랜스포머와 인간 유전체로 바로 이런 연습을 통해 학습합니다.
 
 > **[선택 심화: 수학]**
 >
-> *고속 푸리에 변환과 합성곱 정리(Fast Fourier Transform and the Convolution Theorem)*
+> *DNA 인코더의 셀프 어텐션과 멀티헤드 라우팅(self-attention and multi-head routing)*
 >
-> 길이 *K*의 합성곱 필터 *H*를 길이 *L*의 DNA 서열 *X*에 직접 밀며 적용하면 `O(L × K)`회의 곱셈–덧셈 연산이 필요해 다시 `O(L²)`로 돌아갑니다(필터가 서열 전체를 덮어 `K ≈ L`인 경우). 합성곱 정리는 서열 영역의 선형 합성곱을 주파수 영역의 원소별 곱셈 `*`과 등가로 연결합니다.
+> 길이 *L*의 토큰 임베딩 서열 `e_1, e_2, …, e_L`(BERT-Base 기준 차원 `d = 768`)이 주어지면 각 어텐션 헤드는 토큰을 헤드당 차원 `d_k`의 Query, Key, Value 벡터(`Q_i = W_Q × e_i`, `K_j = W_K × e_j`, `V_j = W_V × e_j`, 여기서 `W_Q`, `W_K`, `W_V`는 학습된 투영 행렬이고 `i`, `j`는 토큰 위치 인덱스)로 투영해 모든 쌍을 점수화합니다.
 >
-> `Conv(X, H) = IFFT(FFT(X) * FFT(H))`
+> `score_ij = (Q_i ⋅ K_j) / √d_k`,   `attention_ij = exp(score_ij) / ∑_m exp(score_im)`
 >
-> 정방향 FFT 계산은 `O(L log₂ L)`, 주파수 영역 원소별 곱셈은 `O(L)`, 역방향 IFFT는 `O(L log₂ L)`의 비용이 듭니다. *L* = 1,000,000 bp에서 `L × log₂(L)`은 약 2 × 10⁷회 연산에 불과해 이차 어텐션의 10¹²회 쌍별 비교와 대비되며 `L × L` 행렬을 명시적으로 생성하지 않고도 Mb 서열 전반의 전역 수용장(receptive field)을 구현합니다.
+> 모든 위치 `j`에 걸쳐 가중된 Value를 합산하면(`m`은 소프트맥스 분모의 합산 인덱스) 문맥이 통합된 출력 `output_i = ∑_j attention_ij × V_j`를 얻습니다. *h*개의 병렬 헤드(DNABERT에서는 12개)는 서로 다른 부분공간에서 motif, GC 함량, 스플라이스 경계, 반복 서열을 동시에 추적한 뒤 출력 투영 행렬 `W_O`를 거쳐 `MultiHead(Q, K, V) = Concat(head_1, …, head_h) × W_O`로 결합합니다. 5′ 스플라이스 공여 `GT`와 엑손 인핸서 사이의 높은 어텐션은 검증 가능한 가설을 제시하지만 어텐션 가중치만으로 단백질 결합이나 3차원 염색질 루프가 입증되지는 않습니다(11장).
 
----
+<iframe src="../assets/interactive/ch14-ctcf-attention.html" title="단일 뉴클레오타이드 변이에 따른 CTCF motif 셀프 어텐션 히트맵 대화형 탐색기" loading="lazy" style="display:block;width:100%;height:788px;margin:1.5em 0 1em;border:0">
 
-## 선택적 상태 공간 모델: S4, Mamba 및 Caduceus
-
-### 구조화 및 선택적 상태 공간 모델(S4와 Mamba)
-
-**상태 공간 모델**(state-space model, SSM)은 고정 크기의 압축된 은닉 상태(hidden state) `h(t)`를 유지하며 임의의 서열 길이에 걸쳐 선형 시간 `O(L)`로 진화하는 순환 시스템으로 서열 처리를 정식화합니다. 구조화 상태 공간(Structured State-Space, S4) 계열에서는 HiPPO 이론으로 초기화한 고정 구조화 행렬이 `h(t + 1) = A_bar × h(t) + B_bar × x(t)`로 상태를 갱신하고 `y(t) = C × h(t)`를 출력해 장거리 기억을 안정화하지만 모든 뉴클레오타이드에 똑같은 기록 및 감쇠 가중치를 적용합니다. **Mamba**는 입력 투영(input projection) `B(t)`, 출력 투영(output projection) `C(t)`, 이산화(discretization) 단계 크기 `Δ(t)`를 현재 토큰 `x(t)`에 직접 조건화하는 한편 구조화 대각 상태 행렬 `A`는 입력 독립적으로 유지하는(예: 대각 S4D-Real 초기화 `A_n = −(n + 1)`이 `A_bar = exp(Δ(t) × A)`로 이산화에 들어감) 선택적 상태 공간 모델링을 도입했습니다([Gu & Dao 2023, arXiv](https://arxiv.org/abs/2312.00752); **표14-1**).
-
-**표 14-1. Mamba의 상태 공간 매개변수와 유전체 필터링 역할.**
-
-| 상태 공간 매개변수 | 정의 | 입력 의존성 | 유전체 필터링 역할 |
-|---|---|---|---|
-| `A` | 대각 구조화 상태 행렬(`A_n = −(n + 1)`) | 입력 독립(고정) | 이산화 이전의 기본 기억 감쇠 동역학 제어 |
-| `B(t)` | `Linear_B(x(t))` | 입력 의존 | 현재 염기를 은닉 상태 `h(t)`에 기록하는 강도 조절 |
-| `C(t)` | `Linear_C(x(t))` | 입력 의존 | 어떤 상태 특성을 출력 `y(t)`로 읽어 낼지 선택 |
-| `Δ(t)` | `Softplus(Linear_Δ(x(t)))` | 입력 의존 | 단계 크기(`A_bar = exp(Δ(t)A)`)를 조절해 motif 유지 또는 반복 구간 건너뛰기 |
-
-`B(t)`, `C(t)`, `Δ(t)`가 매 염기에서 서열 내용에 적응하므로 Mamba는 압축된 은닉 상태 안에 유익한 조절 motif(regulatory motif)를 선택적으로 보존하고 그 사이에 위치한 긴 반복 DNA(repetitive DNA) 서열이 은닉 상태에 미치는 영향은 줄입니다. 학습 시 하드웨어 특성을 고려한 parallel scan kernel을, 자기회귀(autoregressive) 생성 시 일정한 메모리 사용량의 점화식 기반 상태 갱신을 사용하는 Mamba는 FlashAttention 트랜스포머 층과 비슷한 활성화 메모리(activation memory, 토큰당 약 16바이트)를 쓰면서 동일 크기 트랜스포머보다 4–5배 높은 추론 처리량(inference throughput)을 달성합니다. 합성 데이터 기반 induction head 평가에서는 최대 100만 토큰(학습 길이의 4,000배)까지 길이 외삽(length extrapolation)이 입증되어 선택적 게이팅이 먼 거리에서도 정밀한 검색 능력을 유지함을 보여 주었습니다. 2²⁰(1 Mb) 서열 길이의 대형 유인원 5종 분류에서도(**그림14-1b**, 왼쪽) 선택적 상태 스케일링은 HyenaDNA를 뚜렷하게 앞섰습니다. 무작위 기준 성능 20.0% 대비 HyenaDNA-1.4M이 54.87%에 그친 데 비해 Mamba-1.4M은 71.67%, Mamba-7M은 81.31%에 도달했습니다(Gu & Dao 2023). 따라서 선택적 SSM은 엄격한 `O(L)` 계산량 증가율과 반복 서열 속에 희소하게 박힌 유전체 신호에 맞춘 서열 정보에 의존하는 필터링을 결합합니다.
-
-<iframe src="../assets/animations/selective-state.html" title="motif, 반복 서열, TATA 박스를 읽는 동안 고정 크기 상태가 유지하는 정보" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
-
-![motif, 반복 서열, TATA 박스를 읽는 동안 고정 크기 상태가 유지하는 정보](../assets/animations/selective-state.png)
+![20-bp DNA 구간에서 온전한 CTCF 핵심 motif에 집중된 어텐션과 핵심부 변이 시 분산되는 양상을 보여 주는 20x20 대화형 셀프 어텐션 히트맵](../assets/interactive/ch14-ctcf-attention.png)
 
 </iframe>
 
-애니메이션에서 각 글자의 너비는 상태 갱신 방정식으로 계산했을 때 해당 염기가 여전히 차지하고 있는 상태 비중을 뜻합니다. 모든 염기에 똑같은 기록 강도를 쓰면 반복 서열이 앞선 `GATAAG` motif를 상태에서 밀어냅니다. 기록 강도가 입력에 따라 달라지면 반복 서열은 거의 기록되지 않아 모델이 TATA 박스에 도달할 때도 motif가 그대로 남아 있습니다. 여기 표시된 기록 강도는 학습된 모델의 가중치가 아니라 고정 예시 값입니다.
+20-bp CTCF 구간에서 개별 염기를 치환해 보면 핵심 motif(위치 5–12) 내부 변이는 셀프 어텐션 가중치를 분산시키는 반면 중립적 주변부 치환은 motif 중심 어텐션을 유지합니다. 그럼에도 DNABERT의 512토큰 상한, 중첩 k-mer 연산 부담과 단일 종 코퍼스는 빠른 2세대 등장을 이끌었습니다.
 
-### Caduceus: 양방향 역상보 등변 DNA 모델링
+2세대 인코더는 아키텍처 현대화와 다종 사전학습으로 이 한계를 넘어섰습니다. **DNABERT-2**는 117M 매개변수 인코더에 4,096토큰 BPE, 학습 길이 너머로 외삽하는 선형 거리 페널티인 **선형 편향 어텐션**(Attention with Linear Biases, ALiBi), FlashAttention과 GEGLU를 결합해 135종(32.49B 염기, 262B 토큰)으로 사전학습했습니다([Zhou et al. 2024, ICLR](https://arxiv.org/abs/2306.15006)). 28개 데이터셋의 GUE에서 DNABERT-2는 평균 66.80을 기록해 21배 적은 매개변수(117M vs 2,537M)와 약 92배 적은 GPU 시간으로 2.5B 매개변수 Nucleotide Transformer 다종 모델(66.93)에 맞먹었고 DNABERT-6(60.51)을 3.25배 낮은 연산량으로 28개 중 23개 과제에서 앞섰습니다(상대 FLOPs: DNABERT-2 1.00×, DNABERT-6 3.25×, NT-2.5B-multi 19.44×). 나란히 **Nucleotide Transformer**([Dalla-Torre et al. 2025, Nature Methods](https://doi.org/10.1038/s41592-024-02523-z))는 규모, 인간 집단 다양성, 계통학적 다양성을 체계적으로 대조했습니다. **NT-v1**은 비중첩 6-mer(어휘 4,104, 1,000토큰 = 6 kb)로 `500M-human-ref`(480M 매개변수, 3.2B nt, GUE 55.43), `500M-1000G`(480M, 58.23), `2.5B-1000G`(2,537M, 3,202개 유전체, 20.5T nt, 61.41), `2.5B-multispecies`(2,537M, 850종, 174B nt, 66.93)를 구축해 인간 표본 수나 매개변수 규모보다 계통학적 다양성이 더 중요함을 증명했습니다(Zhou et al. 2024; Dalla-Torre et al. 2025). **NT-v2**(다종 50M–500M)는 회전 위치 임베딩(Rotary Position Embeddings, RoPE), bias 항이 없는 SwiGLU와 2,048토큰(12 kb) 구간을 도입했고 NT-v2-250M이 NT-2.5B보다 10배 적은 매개변수로 NT-18 최고 평균 MCC 0.769(BPNet 0.665 대비)를 기록했습니다. NT에 1차원 U-Net 디코더를 결합한 모델이 15장에서 다룰 SegmentNT입니다.
 
-단방향 모델은 한 가닥에서 5′→3′ 방향으로만 DNA를 읽지만 두 상보 가닥(complementary strand)으로 이루어진 DNA에서 생물학적 조절 서열은 양쪽 가닥 모두에 존재할 수 있으므로 전사인자 motif, 유전자, 인핸서는 정방향 가닥과 역상보 가닥 어느 쪽에 표기되더라도 동일한 생물학적 기능을 나타냅니다. Caduceus는 매개변수 470K에서 7.7M 규모 체크포인트와 최대 문맥 길이 131 kb(131,072 bp)의 단일 뉴클레오타이드 마스크드 언어 모델(masked language model, MLM)에서 양방향성과 DNA 가닥 대칭성을 함께 해결했습니다. 이 131 kb는 1-Mb 모델과 구별되는 검증된 상한이므로 500-kb 결실 같은 대형 structural variant는 서열 구간 분할 없이 한 번에 입력할 수 없습니다([Schiff et al. 2024, ICML](https://arxiv.org/abs/2403.03234); **그림14-1a**). Caduceus는 서열 방향성을 입력 DNA를 뒤집고 상보 치환할 때 모델 표현과 예측이 결정론적이고 대칭적인 사상으로 대응되는 수학적 성질인 **역상보 등변성**(reverse-complement equivariance, RC equivariance)과 분리해 구현합니다. 첫째, **BiMamba** 모듈은 공유 입력 및 출력 투영을 사용해 정방향과 역방향 서열 모두에 Mamba를 적용함으로써 선형 `O(L)` 비용으로 양방향 양측 주변 서열 정보를 통합합니다. 둘째, Caduceus는 두 가지 별개 변형으로 RC 대칭성을 구현합니다. **Caduceus-Ph**(사후 결합, post-hoc conjoining)는 RC 데이터 증강(data augmentation)으로 BiMamba를 학습한 뒤 추론 시 정방향과 역상보 예측을 평균하며 **Caduceus-PS**(매개변수 공유, parameter sharing)는 채널 분할(channel splitting) MambaDNA 블록과 역상보 등변(RC-equivariant) 토큰 임베딩(embedding) 및 언어 모델 헤드 내부에 역상보 등변성을 본래부터 내장해 DNA를 뒤집고 상보 치환하면 은닉 표현이 결정론적으로 치환되도록 합니다(Schiff et al. 2024). Genomic Benchmarks의 5-fold cross-validation에서(**그림14-1b**, 오른쪽) Caduceus는 핵심 조절 과제 전반에 걸쳐 동급 크기의 CNN, HyenaDNA, 단방향 Mamba를 앞섰습니다. Human Enhancers Ensembl은 74.4%(CNN-264K)에서 84.9%(HyenaDNA-436K), 86.2%(Mamba-468K), 89.3%(Caduceus-Ph-470K), 90.0%(Caduceus-PS-470K)로 상승했습니다. 같은 다섯 모델에서 Human Open Chromatin Regions는 69.8%(CNN-264K), 78.3%(HyenaDNA-436K), 81.5%(Mamba-468K), 82.8%(Caduceus-Ph-470K), 81.8%(Caduceus-PS-470K)로 향상되었고 Coding 대 Intergenic 분류는 89.2%(CNN-264K), 90.4%(HyenaDNA-436K), 90.4%(Mamba-468K), 91.5%(Caduceus-Ph-470K), 91.0%(Caduceus-PS-470K)를 기록했습니다(Schiff et al. 2024).
+여섯 가지 후속 인코더는 어휘 균형, 연산 효율, 문맥 길이, 분류군 조건화를 한층 정교화했습니다(**표14-2**). **GROVER**는 빈도 균형 601토큰 BPE, 510토큰(약 2.1 kb) 구간, 2.2% 마스킹으로 인간 hg19 전용 12층(약 86M) 인코더를 학습해 Prom300 99.6% MCC와 CTCF 60% MCC를 달성하면서 중요한 대조 실험을 보고했습니다. 단순 TF-IDF bag-of-tokens 기준선만으로도 NT 프로모터 검출에서 이미 87% MCC를 얻으므로 명시적으로 감사하지 않으면 k-mer 조성만으로 높은 점수가 나올 수 있습니다([Sanabria et al. 2024, Nature Machine Intelligence](https://doi.org/10.1038/s42256-024-00872-0)). GROVER는 Hi-C 접촉 정보 없이 1차원 서열만 학습하므로 3차원 인핸서–프로모터 추론에는 외부 후성유전체 자료가 필요합니다. **GENA-LM**(110M, 336M BERT 및 BigBird 희소 어텐션)은 32,000토큰 BPE를 T2T-CHM13과 1000 Genomes SNP 및 다종 서열(480B–1,072B bp)로 학습해 문맥 길이를 4.5 kb에서 36 kb로, 나아가 순환 메모리 트랜스포머(Recurrent Memory Transformer, RMT)로 확장했습니다([Fishman et al. 2024, Nucleic Acids Research](https://doi.org/10.1093/nar/gkae1310)). **DNAGrinder**(`dnaGrinder`)는 63.6M 매개변수에 메모리 효율형 4,096토큰 BPE(토큰당 약 5 bp), ALiBi, FlashAttention-2, SwiGLU를 결합해 반복 서열을 걸러낸 GRCh38, 위상 결정된 1000 Genomes 3,202명과 794종의 69B 토큰으로 효율 경계를 끌어올렸습니다([Zhao et al. 2024, arXiv](https://arxiv.org/abs/2409.15697)). 30개 동일 과제(GUE 28개와 인핸서 2개; **그림14-2a**)에서 DNAGrinder는 상대 FLOPs 1.0×로 평균 73.01을 기록해 DNABERT-2(117M, 1.8×, 70.86), NT-2500M-multi(2,537M, 29.4×, 68.32), NT-50M-multi-V2(56M, 0.6×, 67.70), NT-500M-1000G(480M, 5.6×, 64.25), HyenaDNA-1K(1.6M, 56.99)를 모두 앞섰고 12-GB GPU에서 17,000토큰 이상, 80-GB GPU에서 140,000토큰 이상을 추론했습니다(대형 인코더가 메모리 초과로 멈춘 120-kb 종 분류에서 100% 정확도 vs HyenaDNA-160K 64.22%). **ModernGENA**는 443종 척추동물 RefSeq(353.6B bp)에 ModernBERT(135M, 377M, RoPE, FlashAttention)를 적용해 원활한 HuggingFace 호환성과 뚜렷한 NT-18 사전학습 이득을 확인했습니다(12장 **그림12-2b**; [Aspidova et al. 2026, bioRxiv](https://doi.org/10.64898/2026.04.21.719816)). **SpeciesLM**은 1,500개 진균 유전체(806종) 입력 앞에 명시적 종 토큰을 붙여 정렬 없이도 보존된 3′ 비번역 영역(untranslated region, UTR) motif를 복원했으며([Karollus et al. 2024, Genome Biology](https://doi.org/10.1186/s13059-024-03221-x)) AgroNT와 PlantCaduceus 같은 식물 특화 모델도 뒤따랐습니다([Benegas et al. 2025, Trends in Genetics](https://doi.org/10.1016/j.tig.2024.11.013)). 끝으로 **Gene42**는 GRCh38과 척추동물 14종(다종 8.1B 토큰)에서 학습한 단일 뉴클레오타이드 LLaMA형 자기회귀 디코더(500M Gene42-B, 1.1B Gene42-L, SwiGLU, RMSNorm, 저주파 RoPE)를 웨이퍼 규모 하드웨어에서 4k에서 192k 토큰까지 연속 확장해 순수 밀집 셀프 어텐션의 한계를 시험했습니다([Vishniakov et al. 2025, arXiv](https://doi.org/10.48550/arXiv.2503.16565)). Gene42-L은 65 kb에서 혼란도(perplexity) 1.61(복원 정확도 0.789), 192 kb에서 1.85(복원 0.70), Genomic Benchmarks 정확도 95.3%(vs DNABERT 92.5%, HyenaDNA 91.3%)를 기록해 밀집 단일 염기 어텐션의 정밀도와 함께 192 kb에서 `O(L²)` 확장을 지탱하는 데 필요한 특수 하드웨어 부담을 동시에 드러냈습니다.
 
-<iframe src="../assets/animations/both-strands.html" title="하나의 DNA 분자를 단일 가닥과 양쪽 가닥에서 읽을 때의 차이" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
+**표 14-2. 트랜스포머 DNA 인코더, 변이 인식 모델, 잠재 예측 인코더 및 진화적 조건화 모델 비교.**
 
-![하나의 DNA 분자를 단일 가닥과 양쪽 가닥에서 읽을 때의 차이](../assets/animations/both-strands.png)
-
-</iframe>
-
-애니메이션의 motif는 아래쪽 가닥에 놓여 있습니다. `GATAAG`를 학습한 모델이 위쪽 가닥만 읽으면 이를 `CTTATC`로 지나치지만 같은 분자를 뒤집으면 반응합니다. 양쪽 가닥을 반대 방향으로 읽어 결과를 더하면 DNA가 어느 방향으로 주어지든 motif 위치에서 신호가 나타납니다. 여기 표시된 신호는 학습된 모델 출력 대신 `GATAAG`와의 단순 일치 점수를 쓴 것입니다.
-
----
-
-## 멀티 하이브리드 유전체 파운데이션 모델: Evo 1, Evo 2, HybriDNA 및 NTv3
-
-순수 합성곱과 순수 상태 공간 점화 연산은 매끄러운 장거리 필터링과 선형 메모리에서 강점을 보이지만 서열 내 위치 간 거리에 관계없이 입력 내용과 연관된 정보를 정밀하게 검색하는 associative recall에서는 정확한 어텐션이 여전히 앞섭니다. 2024년부터 2026년 사이 최신 유전체 모델은 sub-quadratic 연산자와 희소 RoPE 기반 self-attention 층을 번갈아 배치하는 멀티 하이브리드 아키텍처로 수렴했습니다. **Evo 1**은 32블록에 걸쳐 Hyena 29층과 RoPE 기반 self-attention 3층을 결합한(은닉 차원 4,096, 매개변수 7B, 단일 뉴클레오타이드 UTF-8 토큰화) StripedHyena causal 단일 뉴클레오타이드 유전체 하이브리드를 도입해 OpenGenome(원핵생물 뉴클레오타이드 3,000억 개, 2 × 10²² FLOPs에서 학습 토큰 약 3,400억 개)으로 사전학습하고 2단계 RoPE 보간으로 문맥을 131 kb까지 넓혔습니다([Nguyen et al. 2024, Science](https://doi.org/10.1126/science.ado9336)). Evo 1의 제로샷(zero-shot) 우도(likelihood)는 원핵생물 단백질 및 비코딩 RNA를 대상으로 수행한 deep mutational scanning (DMS, 다수의 변이에 대한 기능적 효과를 체계적으로 측정하는 실험) 결과(5S rRNA에서 *r* = 0.64)와 강한 상관을 보였고 프로모터–리보솜 결합 부위(ribosome-binding site) 발현(*r* = 0.41)을 예측했습니다. 58개 미생물 genome의 유전자 필수성(gene essentiality) 평가에서 Evo 1은 43개 genome에서 필수 유전자(essential gene)와 비필수 유전자를 구분했지만(대표 벤치마크 생물에서 AUROC 0.86과 0.81) 사전학습 서열 데이터에 진핵생물이 빠졌기 때문에 인간 단백질 DMS에서는 실패했습니다(Nguyen et al. 2024). **Evo 2**는 StripedHyena 2를 사용해 이 causal 단일 뉴클레오타이드 하이브리드를 세균, 고세균, 진핵생물의 모든 생물 도메인(domain)으로 확장했습니다(**그림14-1a**). 매개변수 7B와 40B 규모에서 세 가지 특화 합성곱 연산자인 단거리 명시적 합성곱(short explicit, SE), 중간 길이의 정칙화 합성곱(medium regularized, MR), 장거리 암묵적 합성곱(long implicit, LI) Hyena 블록을 RoPE 기반 self-attention과 번갈아 배치했습니다([Brixi et al. 2026, Nature](https://doi.org/10.1038/s41586-026-10176-5)). 세균, 고세균, 진핵생물을 아우르는 OpenGenome2(9조 뉴클레오타이드, 생물안전을 위해 특정 서열을 제외하는 필터링 적용)로 사전학습한 Evo 2는 다단계 중간학습(midtraining)을 통해 문맥을 8 kb에서 1 Mb로 확장했습니다. 1-Mb 서열 길이에서 StripedHyena 2는 밀집 트랜스포머보다 최대 3배 빠르게 실행되면서 전체 Mb 입력 문맥 구간에 걸친 건초더미 속 바늘 찾기(needle-in-a-haystack) 검색 시험을 통과합니다.
-
-임상 변이 벤치마크 전반에서 Evo 2는 ClinVar 코딩 비-SNV(*n* = 1,236), 비코딩 비-SNV(*n* = 3,894), *BRCA1* 비코딩 SNV(*n* = 1,125)에서 평가된 모든 모델을 앞섰고 Evo 2 40B 임베딩 위에 경량 ridge classifier를 학습하면 *BRCA1*에서 AUROC 0.95와 AUPRC 0.88(*n* = 789)을 달성했습니다(Brixi et al. 2026; **그림14-2b**). 매개변수 40B 규모의 sub-quadratic 모델의 내부 표현을 해석하기 위해 밀집 은닉 활성값(hidden activation)을 희소한 단일 개념 대응 feature(monosemantic feature)로 분해하는 딕셔너리 학습(dictionary learning) 해석 도구인 **희소 오토인코더**(sparse autoencoder, SAE)를 적용하자 코딩 개방 해독틀(open reading frame, `f/15680`), 인트론(`f/28339`), 엑손 시작 경계(`f/1050`), 엑손 끝 경계(`f/25666`), 프레임시프트(frameshift)와 조기 종결 코돈(premature stop codon, `f/24278`), CRISPR spacer 및 통합된 prophage(integrated prophage) 요소(`f/19746`)에 직접 대응하는 내부 표현 공간의 방향 벡터들이 드러났으며(**그림14-1c**) HOCOMOCO v12 프로모터 motif의 70%를 검출해 고전적 motif 탐색 도구 HOMER(35%)의 두 배를 기록했습니다(Brixi et al. 2026). 나아가 Enformer와 Borzoi가 안내하는 추론 시 빔 탐색(beam search)을 Evo 2에 결합해 예측 chromatin accessibility 패턴이 실험적으로 AUROC 0.92–0.95로 검증된 합성 조절 서열(synthetic regulatory sequence)을 설계했습니다(Brixi et al. 2026). 그러나 40B 매개변수 규모에서도 Evo 2에는 분명한 실증적 한계가 남았습니다(**그림14-2b**). DART-Eval 접근성 QTL AUROC에서 제로샷 Evo 2 40B(caQTL 0.58, dsQTL 0.66)는 제로샷 Nucleotide Transformer(caQTL 0.52, dsQTL 0.61)를 앞섰지만 지도학습 모델 ChromBPNet(caQTL 0.77, dsQTL 0.89)에는 여전히 뒤처졌으며 코딩 SNV에서는 GPN-MSA와 ESM-1b에 못 미쳤고 인간 유전자 필수성(AUROC 0.66, AUPRC 0.15)도 제한적이었습니다. 다른 하이브리드 설계들도 이러한 아키텍처 수렴을 넓혔습니다. **HybriDNA**는 Mamba2와 트랜스포머 층을 7:1 비율로 배치해(131 kb와 845종에 걸친 매개변수 300M, 3B, 7B) 49k 토큰에서 FlashAttention-2 트랜스포머보다 3.4배 높은 처리량을 달성했습니다([Ma et al. 2025, arXiv](https://doi.org/10.48550/arXiv.2502.10807)). **NTv3**는 1-Mb U-Net + 트랜스포머 하이브리드(매개변수 8M, 100M, 650M) 안에서 Mb 규모 자기지도(self-supervised) 사전학습과 지도 기능 후학습을 결합했습니다(**그림14-2b**). OpenGenome2 약 9조 뉴클레오타이드로 사전학습하고 24종 15,889개 기능적 genome track(functional genomic track)으로 후학습한 NTv3는 DNase 상관계수에서 지도학습 모델 ChromBPNet을 앞섰고(PCC 0.753 / 0.755 대 0.704 / 0.717) 옥수수 발현 예측에서도 AgroNT-1B를 넘어섰습니다(R² = 0.75 대 0.54; [Boshar et al. 2025, bioRxiv](https://doi.org/10.64898/2025.12.22.695963)). 전장 genome 규모에서는 Phenformer가 가중치를 고정한(frozen) Enformer로부터 얻은 512개의 196-kb 서열 구간 표현(개인 genome 서열 약 88 Mb)을 통합하는 계층적 다중 윈도우 통합(hierarchical multi-window integration)으로 원거리 조절 구조와 개체 형질(organismal trait)을 연결하는 가능성을 보였습니다([Träuble et al. 2025, arXiv](https://doi.org/10.48550/arXiv.2501.07737)).
-
-![sub-quadratic 및 멀티 하이브리드 긴 문맥 DNA 모델 아키텍처, 실증 스케일링, Evo 2 희소 오토인코더 feature](../assets/figures/ch14_fig01_subquadratic_hybrid_architectures.png)
-
-**그림 14-1. sub-quadratic 및 멀티 하이브리드 긴 문맥(long-context) DNA 아키텍처, 실증 스케일링 및 기전적 해석 가능성(mechanistic interpretability).** (a) causal HyenaDNA(0.4M–6.6M, 최대 1 Mb, FFT long convolution `O(L log L)`, 1 Mb에서 2층 트랜스포머 대비 최대 160배 빠른 학습 속도; Nguyen et al. 2023), 양방향 역상보 등변 Caduceus-PS(470K–7.7M, 최대 131 kb, 채널 분할 MambaDNA 기반 BiMamba `O(L)` 선택적 SSM; Schiff et al. 2024), causal 멀티 하이브리드 Evo 2 / StripedHyena 2(7B / 40B, 1 Mb, 9조 nt OpenGenome2, SE/MR/LI Hyena 합성곱 + RoPE 기반 self-attention, 1 Mb에서 트랜스포머 대비 최대 3× 고속; Brixi et al. 2026)의 아키텍처 설계도입니다. (b) 왼쪽: 1-Mb(2²⁰ bp) 문맥의 대형 유인원 5종 분류 정확도(무작위 20.0%, HyenaDNA-1.4M 54.87%, Mamba-1.4M 71.67%, Mamba-7M 81.31%; Gu & Dao 2023)입니다. 오른쪽: Human Enhancers Ensembl(74.4 / 84.9 / 86.2 / 89.3 / 90.0%), Human OCR(69.8 / 78.3 / 81.5 / 82.8 / 81.8%), Coding 대 Intergenic(89.2 / 90.4 / 90.4 / 91.5 / 91.0%)에 대한 Genomic Benchmarks 5-fold cross-validation 정확도(CNN-264K, HyenaDNA-436K, Mamba-468K, Caduceus-Ph-470K, Caduceus-PS-470K; Schiff et al. 2024)입니다. (c) 진핵생물 유전자 영역(코딩 ORF `f/15680`, 인트론 `f/28339`, 엑손 경계 `f/1050`과 `f/25666`, 프레임시프트/조기 종결 `f/24278`)과 원핵생물의 특정 genome 영역(prophage/CRISPR spacer `f/19746`)에 각각 매핑된 Evo 2 희소 오토인코더(SAE) feature와 HOCOMOCO v12 프로모터 motif 재현율(recall: Evo 2 SAE 70% vs HOMER 35%; Brixi et al. 2026)입니다.
-
----
-
-## 아키텍처 비교와 DNALONGBENCH 평가
-
-`O(L²)` 연산 한계를 해소하면 모델이 131 kb에서 1 Mb 길이의 DNA를 입력받을 수 있지만 긴 서열을 읽는다고 장거리 조절 예측이 저절로 풀리지는 않습니다. 100 kb에서 1 Mb에 이르는 5과제 장거리 유전체 벤치마크 **DNALONGBENCH**는 파인튜닝된 HyenaDNA, Caduceus-Ph, Caduceus-PS와 동일 규모 CNN 기준 모델을 과제 특화 지도학습 모델과 직접 대조해 이 가설을 검증했습니다([Cheng et al. 2025, Nature Communications](https://doi.org/10.1038/s41467-025-65077-4); **그림14-2a**). 과제 특화 지도학습 모델은 5개 과제 모두에서 비지도 긴 문맥(long-context) DNA 언어 모델을 앞섰습니다. 인핸서–표적 유전자 예측(ETGP, 450 kb, AUROC)에서는 Activity-by-Contact(ABC)가 0.926으로 HyenaDNA(0.828), Caduceus-Ph(0.826), Caduceus-PS(0.821), CNN(0.797)을 앞섰습니다. 조절 서열 활성 예측(RSAP, 197 kb, 평균 PCC)에서는 Enformer가 0.574(인간 0.669)로 CNN(0.431), Caduceus-Ph(0.349), HyenaDNA(0.347)를 앞섰고 9개 조직 eQTL 예측(eQTLP, 450 kb, AUROC)에서도 Enformer가 0.681로 Caduceus-Ph(0.565), Caduceus-PS(0.537), CNN(0.528), HyenaDNA(0.514)를 크게 앞질렀습니다. 가장 큰 격차는 염기 해상도 전사 개시(transcription initiation) 예측(TISP, 100 kb, 1-bp PCC)에서 나타나 Puffin-D가 0.733을 기록한 반면 HyenaDNA(0.132), Caduceus-Ph(0.109), Caduceus-PS(0.108), CNN(0.042)은 크게 뒤처졌으며 1-Mb 3차원 염색질 접촉 지도(chromatin contact map, CMP)의 층화 보정 상관계수(stratum-adjusted correlation, SCC)에서도 Akita(0.230)가 Caduceus-Ph(0.133), Caduceus-PS(0.127), HyenaDNA(0.115), CNN(0.015)을 앞섰습니다(Cheng et al. 2025). DNALONGBENCH(Cheng et al. 2025), DART-Eval([Patel et al. 2024, NeurIPS](https://doi.org/10.52202/079017-1981); Brixi et al. 2026), TraitGym([Benegas et al. 2025, bioRxiv](https://doi.org/10.1101/2025.02.11.637758)), GPN-Star([Ye et al. 2026, Nature](https://doi.org/10.1038/s41586-026-11005-5)), NTv3(Boshar et al. 2025)를 종합하면 모델 계열별 적용 범위가 명확하게 그려집니다(**그림14-2b**, **표14-2**). 긴 문맥(long-context) sub-quadratic 아키텍처는 필수적인 연산 장벽을 치워 주지만 실험적 기능 지도학습(Enformer, Borzoi, AlphaGenome, NTv3)이나 명시적 종간 evolutionary constraint(GPN-MSA, GPN-Star, Evo 2) 없이 비지도 뉴클레오타이드 예측만 수행하는 방식으로는 세포 유형 특이적 chromatin accessibility, 원거리 인핸서–프로모터 연결, 3차원 loop extrusion(염색질 루프를 형성하고 확장하는 과정)을 추론할 수 없습니다. 실제 연구에서는 세 영역이 서로 보완합니다. 코딩 및 비코딩 삽입 및 결실(insertion and deletion, indel)과 가이드 기반 서열 설계(guided sequence design)에는 Evo 2 같은 causal Mb 하이브리드가 유리하고(*BRCA1* ridge AUROC 0.95, AUPRC 0.88) genome 전반에서 멘델 유전 질환 관련 비코딩 SNV를 평가하는 데에는 multiple sequence alignment (MSA) 조건부 모델(GPN-MSA와 GPN-Star)이 유리하며 세포 유형 특이적 기능 트랙과 eQTL 및 3차원 염색질 구조에는 지도학습 또는 후학습 하이브리드(Enformer, Borzoi, AlphaGenome, NTv3)가 강점을 보입니다. 또한 Borzoi, GPN-MSA, CADD를 결합한 앙상블(ensemble)이 가장 강력한 종합 비코딩 변이 우선순위화(variant prioritization) 성능을 달성합니다(Benegas et al. 2025; Ye et al. 2026).
-
-**표 14-2. 긴 문맥 DNA 모델의 아키텍처 사양과 적용 범위.**
-
-| 모델 | 핵심 연산자 | 복잡도 | 방향성 | 검증된 최대 문맥 | 매개변수 | 사전학습 / 지도 방식 |
+| 모델 | 연도 | 매개변수 | 토큰화 | 사전학습 코퍼스 | 문맥 길이 | 핵심 강점 |
 |---|---|---|---|---|---|---|
-| HyenaDNA | 암묵적 MLP + FFT long convolution | `O(L log L)` | 단방향 / causal(디코더 전용) | 1 Mb | 0.4M–6.6M | 인간 hg38 다음 염기 CLM |
-| Mamba | 선택적 SSM(고정 `A`, 입력 의존 `B, C, Δ`) | `O(L)` | 단방향 / causal | 1 Mb+ | 1.4M–7M (DNA 평가) | 인간 DNA CLM |
-| Caduceus-Ph / PS | BiMamba + RC 결합 또는 MambaDNA | `O(L)` | 양방향 + 역상보 등변 | 131 kb | 470K–7.7M | 인간 hg38 MLM |
-| Evo 1 | StripedHyena (Hyena 29 + 어텐션 3) | sub-quadratic 하이브리드 | 단방향 / causal | 131 kb | 7B | OpenGenome (원핵생물 300B nt) |
-| Evo 2 | StripedHyena 2 (SE/MR/LI + 어텐션) | sub-quadratic 하이브리드 | 단방향 / causal | 1 Mb | 7B / 40B | OpenGenome2 (여러 생물 도메인의 9T nt) |
-| HybriDNA | 7:1 Mamba2 + 트랜스포머 | sub-quadratic 하이브리드 | 하이브리드 | 131 kb | 300M–7B | 845종 DNA |
-| NTv3 | U-Net + 트랜스포머 하이브리드 | 다운샘플링된 어텐션(downsampled attention) | 양방향 | 1 Mb | 8M–650M | OpenGenome2 약 9T nt + 15,889개 기능 트랙 |
+| DNABERT | 2021 | 약 89M | 중첩 3–6-mer (4,101) | 인간 hg38 (2.75B bp) | 512토큰 (약 517 bp) | 선구적 DNA BERT, motif 어텐션 |
+| DNABERT-2 | 2024 | 117M | BPE (4,096) | 135종 (32.49B bp) | 가변 (ALiBi) | 1.00× FLOPs에서 GUE 66.80 |
+| NT-v1 | 2025 | 500M–2.5B | 비중첩 6-mer (4,104) | 인간 / 1000G / 850종 | 1,000토큰 (6 kb) | 다종 스케일링 기준 연구 |
+| NT-v2 | 2025 | 50M–500M | 비중첩 6-mer (4,104) | 850종 (174B nt) | 2,048토큰 (12 kb) | RoPE + SwiGLU, NT-18 MCC 0.769 |
+| GROVER | 2024 | 약 86M | 균형 BPE (601) | 인간 hg19 | 510토큰 (약 2.1 kb) | 균형 BPE, 87% TF-IDF 대조 |
+| GENA-LM | 2024 | 110M–336M | BPE (32,000) | T2T-CHM13 + 1000G + 다종 | 4.5–36 kb (BigBird/RMT) | 희소/메모리 장문맥 인코더 |
+| DNAGrinder | 2024 | 63.6M | ME-BPE (4,096, 약 5 bp/토큰) | hg38 + 1000G + 794종 | 2.3k 학습, >140k 추론 | 1.0× FLOPs에서 30과제 평균 73.01 |
+| ModernGENA | 2026 | 135M–377M | BPE | 443종 척추동물 RefSeq (353.6B bp) | ModernBERT + RoPE | 표준 HuggingFace 호환, NT-18 이득 |
+| SpeciesLM | 2024 | 인코더 MLM | 종 조건부 k-mer | 1,500개 진균 유전체 (806종) | 근위 조절 영역 | 비정렬 진균 3′ UTR motif 복원 |
+| Gene42 | 2025 | 500M–1.1B | 단일 뉴클레오타이드 | GRCh38 + 14종 척추동물 | 4k → 192k 밀집 CLM | 65–192 kb 밀집 어텐션 |
+| MutBERT | 2025 | 86M | 단일 뉴클레오타이드 allele 분포 | 1000G 3,202개 유전체 | 512 bp (NTK-RoPE) | 확률적 입력, TFBS MCC 68.29 |
+| BMFM-DNA | 2025 | ModernBERT | BPE (4,096) + 121 SNP 기호 | GRCh38 + 2,000만 dbSNP (약 60B nt) | 1–10 kb (2,048토큰) | 명시적 양대립 SNP/indel 토큰 |
+| UKBioBERT / UKBioFormer | 2026 | DNABERT-2 + Enformer | BPE (4,096) | >1,300만 UK Biobank EUR 변이 | 최대 100 kb (H100) | 유전자 군집화, *JUP* eQTL 부호 71% |
+| GenoJEPA | 2026 | 6M / 52M | 16-bp 패치 | 850종 (약 193B nt) | ModernBERT (16k 안정) | JEPA + SIGReg, 55과제 0.7036 MCC |
+| GPN-MSA | 2025 | 86M | 단일 뉴클레오타이드 | 100종 척추동물 WGA (비인간 89종) | 128 bp MSA | TraitGym 멘델 AUPRC 0.694 |
+| GPN-Star | 2026 | 200M | 단일 뉴클레오타이드 | V/M/P 계통학적 WGA | 계통군 풀링 MSA | 계통 cLLR, DeepRVAT 383 → 402 |
+| RAGenome | 2026 | 168M | 단일 뉴클레오타이드 (갭 제거) | 100종 척추동물 WGA (89종 검색) | 13,312 nt (80k 예산) | 73% 갭 제거, BEND MCC 0.60 |
 
-<iframe src="../assets/interactive/ch14-arch-scaling.html" title="CNN, 트랜스포머, Mamba SSM, HyenaDNA의 정보 흐름과 로그–로그 스케일링 대화형 탐색기" loading="lazy" style="display:block;width:100%;height:778px;margin:1.5em 0 1em;border:0">
+---
 
-![GATAAG와 TATAA motif에서 dilated CNN, 밀집 트랜스포머, Mamba/HyenaDNA/Evo 2의 정보 흐름과 1 kb에서 1 Mb까지 정규화된 로그–로그 연산 스케일링을 비교하는 대화형 탐색기](../assets/interactive/ch14-arch-scaling.png)
+## 변이 인식 사전학습, 잠재공간 예측과 합성곱 기준선
+
+무작위 초기화 감사는 참조 유전체 MLM의 뚜렷한 상한을 드러냈습니다(12장 **그림12-2b**). 고용량 서브워드 트랜스포머는 사전학습에 크게 의존하지만 짧은 조절 과제에서는 무작위 초기화된 소형 합성곱 모델이 훨씬 큰 사전학습 MLM 인코더와 맞먹거나 앞서는 경우가 잦습니다. 두 가지 구조적 맹점이 이 상한을 만듭니다. 첫째, 단일 반수체 참조 유전체는 인간 집단의 allele 다양성을 감추므로 모델이 허용되는 변이와 유해한 변이를 보정하기 어렵습니다. 둘째, 가려진 표면 토큰을 복원하는 학습은 고차원 조절 의미보다 반복 k-mer 통계를 외우는 데 표현 용량을 소모합니다. 2025–2026년의 세 가지 돌파구가 이 병목을 정면으로 겨냥했습니다(**그림14-2**).
+
+첫째, **변이 인식 사전학습**(variant-aware pretraining)은 인간 집단 변이를 인코더 입력에 직접 주입합니다(**그림14-2b–c**). **MutBERT**(86M 매개변수, 12층 RoPE)는 고정된 참조 염기 대신 1000 Genomes Project 고심도 유전체 3,202명에서 계산한 연속 4염기 allele 빈도 분포(빈도 2% 미만 제외)를 입력으로 삼아 L20 GPU 4장으로 6일 만에 학습했습니다([Long et al. 2025, Bioinformatics](https://doi.org/10.1093/bioinformatics/btaf229)). GUE와 NT-18의 23개 과제 평균에서 MutBERT는 66.36 MCC를 기록해 참조 전용 대조 모델 MutBERT-Ref(64.64), DNABERT-2(64.62)와 인간 전용 NT-500M을 모두 앞섰으며 GUE 전사인자 결합 부위(TFBS) 예측에서 최고 점수(68.29 MCC)를 얻었습니다. 기호적 접근을 택한 **BMFM-DNA**는 dbSNP 변이 2,000만 개(SNP, 삽입, 결실)를 121개 양대립 변이 기호 체계로 부호화하고 4,096토큰 SentencePiece BPE와 ModernBERT를 결합해 1–10 kb 구간(약 60B 뉴클레오타이드)을 학습했습니다([Li et al. 2025, arXiv](https://arxiv.org/abs/2507.05265)). BMFM-DNA-SNP는 프로모터, TFBS, 스플라이스 부위, lentiMPRA에서 참조 전용 BMFM-DNA-REF를 앞섰고 약 3배 짧은 사전학습으로 DNABERT-2와 대등한 성능을 냈습니다. 바이오뱅크 규모로 확장한 **UKBioBERT**는 유럽계 UK Biobank 참여자 약 30만 명에서 얻은 1,300만 개 이상의 치환, 삽입, 결실 변이로 DNABERT-2 사전학습을 이어 갔습니다([Liu et al. 2026, npj Artificial Intelligence](https://doi.org/10.1038/s44387-026-00103-4)). 고정 UKBioBERT 임베딩은 비교 대상 약 15개 모델 중 가장 선명한 유전자 기능 군집화를 보였고 이를 가지치기한 Enformer 분기와 융합한 **UKBioFormer**는 GTEx 670명의 개인별 발현 예측에서 예측력이 높은 유전자(PCC > 0.6)의 63.3%에서 Personalized Enformer를 앞섰으며 *JUP* eQTL(expression quantitative trait locus) 부호 정확도(상위 120개 중 30개)를 71%로 끌어올렸습니다(Personalized Enformer 68%, Enformer 53%, 무작위 50% 대비; **그림14-2b**).
+
+![인코더 효율성 경계, 잠재 JEPA와 변이 인식 돌파구 및 4단계 사전학습 코퍼스 사다리](../assets/figures/ch14_fig02_encoder_frontier_variant_jepa.png)
+
+**그림 14-2. 인코더 효율성 경계, 비마스크 잠재 및 변이 인식 패러다임과 사전학습 데이터 단계.** (a) 30개 동일 과제 효율성 경계(GUE 28개와 인핸서 2개; Zhao et al. 2024, Table 2)로 매개변수 수 대 평균 점수와 상대 FLOPs를 표시했습니다: DNAGrinder(63.6M, 1.0×, 73.01), DNABERT-2(117M, 1.8×, 70.86), NT-2500M-multi(2,537M, 29.4×, 68.32), NT-50M-multi-V2(56M, 0.6×, 67.70), NT-500M-1000G(480M, 5.6×, 64.25), HyenaDNA-1K(1.6M, 56.99). (b) 대형 기준선과의 쌍 비교: 55개 과제에서 GenoJEPA-B(52M) vs NT-v2(494M)(파인튜닝 0.7036 vs 0.6835, 프로빙 0.5886 vs 0.5185 MCC; Wang et al. 2026), UKBioFormer vs Enformer의 *JUP* eQTL 부호 정확도(71% vs 53%; Liu et al. 2026), ConvNova(1.7M)의 NT-18 승리 횟수(DNABERT-2 대비 15/18, NT-v2 500M 대비 12/18; Yu et al. 2025). (c) 단일 참조 유전체에서 집단 변이와 비정렬 다종 코퍼스를 거쳐 전장 유전체 정렬과 검색으로 이어지는 4단계 사전학습 데이터 사다리입니다.
+
+둘째, **GenoJEPA**는 **joint-embedding predictive architecture (JEPA)**를 DNA에 적용해 마스크드 토큰 복원 자체를 없앴습니다([Wang et al. 2026, bioRxiv](https://doi.org/10.64898/2026.04.02.716255)). 850종 서열(약 193B 뉴클레오타이드)을 비중첩 16-bp 패치로 나누어 ModernBERT 인코더(GenoJEPA-B 52M 12층, GenoJEPA-T 6M 4층)에 입력한 뒤 전역 절단 2개(65–80%)와 국소 절단 6개(35–40%)를 16차원 잠재공간으로 투영해 모든 시야를 전역 평균에 MSE로 정렬하고 무작위 1차원 투영을 표준 정규 특성함수에 맞추는 **SIGReg**로 표현 붕괴를 막았습니다. 55개 과제(Genomic Benchmarks, GUE, NT-18)에서 52M GenoJEPA-B는 파인튜닝 평균 0.7036 MCC로 494M NT-v2(0.6835)와 DNABERT-2(0.6745)를 앞섰으며 고정 프로빙에서는 0.5886 MCC로 NT-v2(0.5185)와 DNABERT-2(0.5291)와의 격차를 더 벌렸습니다(**그림14-2b**). 6M GenoJEPA-T(0.5402)조차 프로빙에서 모든 기준선을 넘어섰습니다.
+
+셋째, **ConvNova**는 이중 분기 **게이트 팽창 합성곱**(gated dilated convolution, 커널 9, 팽창률 최대 4, 인간 GRCh38 단일 염기 MLM)으로 이루어진 1.7M 매개변수 인코더로 순수 합성곱을 재조명했습니다([Yu et al. 2025, arXiv](https://doi.org/10.48550/arxiv.2502.18538)). DNABERT-2(117M)보다 약 70배, NT-v2(500M)보다 약 290배 적은 매개변수로도 ConvNova는 NT-18의 18개 과제 중 15개에서 DNABERT-2를, 18개 중 12개에서 NT-v2를 앞섰고(히스톤 표지에서 평균 +5.8% 우위, 스플라이스 부위와 프로모터는 NT-v2 우세) BEND 유전자 탐색에서 0.55 MCC를 기록해 DNABERT-2(0.43)와 HyenaDNA(0.35)를 상회했습니다(**그림14-2b**). 다운샘플링이 무너지는 지점에서 팽창 합성곱이 스플라이스 정밀도를 지키는 원리는 15장에서 해부합니다. 이 모델들을 종합하는 4단계 코퍼스 사다리(**그림14-2c**)는 제로샷 인간 SNV에서 높은 정확도를 얻으려면 네 번째 단계인 명시적 진화 정렬과 검색으로 올라가야 함을 보여 줍니다.
+
+---
+
+## MSA와 검색을 활용한 진화적 조건화
+
+비정렬 다종 인코더는 약 50% 반복 DNA 속에 파묻힌 약 3.3%의 제약 염기로부터 상동 관계를 암묵적으로 추론해야 합니다(12장). **Genomic Pretrained Network**(GPN) 계열과 검색 기반 후속작 RAGenome은 비교 유전체학을 직접 주입합니다(**그림14-3**). 초기 GPN은 *Arabidopsis thaliana*와 배추목 7종 유전체에서 25블록 팽창 CNN 단일 뉴클레오타이드 MLM을 학습해 하위 0.1% 제로샷 로그 우도비의 희귀 변이 5.5배 enrichment와 하위 1% 점수 및 linkage disequilibrium (LD) 결합의 AraGWAS 10.3배 enrichment를 입증했습니다([Benegas et al. 2023, PNAS](https://doi.org/10.1073/pnas.2311219120)). 이를 인간 유전학으로 확장한 **GPN-MSA**는 86M 매개변수 12층 RoFormer를 100종 전장 유전체 정렬(whole-genome alignment, WGA) 중 비인간 척추동물 89종과 열 단위로 맞춘 128-bp 인간 구간에 조건화하면서 단순 복사를 막으려 가장 가까운 영장류 10종을 의도적으로 제외했습니다([Benegas et al. 2025, Nature Biotechnology](https://doi.org/10.1038/s41587-024-02511-w); **그림14-3a** 상단 분기). 인간 열만 마스킹한 GPN-MSA는 A100 GPU 4장으로 약 3.5시간 만에 학습을 마쳤고 가능한 모든 인간 SNV 약 90억 개에 대해 양가닥 평균 제로샷 **로그 우도비**(`LLR = log P(alt | context) − log P(ref | context)`)를 계산해 ClinVar, OMIM, gnomAD에서 NT-2.5B와 HyenaDNA를 앞서고 *SHH* `rs606231231`과 *F7* `rs1367115848`을 정확히 짚어냈습니다.
+
+계통 깊이를 확장한 **GPN-Star**는 척추동물(V), 포유류(M), 영장류(P) 전장 유전체 MSA 전반에서 분지 길이 가중 계통군 풀링 교차 어텐션과 중립 부위 기준 **보정 로그 우도비**(`cLLR`)를 적용한 200M 계통 인식 트랜스포머입니다([Ye et al. 2026, Nature](https://doi.org/10.1038/s41586-026-11005-5); **그림14-3a** 상단 분기). GPN-Star(V)는 ClinVar missense variant에서 ESM-1b와 대등했고(ESM-2와 ESM-3-open 능가) GPN-Star(M)은 OMIM, HGMD, 프로모터, GWAS 비코딩 벤치마크를 선도한 반면 영장류 척도 GPN-Star(P)는 다유전자 형질 변이를 포착했으며 세 점수를 UK Biobank DeepRVAT(34개 형질, 161,822명)에 추가하자 AlphaMissense, PrimateAI, DeepSEA 위에서도 희귀 변이 발견 유전자가 383개에서 402개로 늘었습니다.
+
+열 정렬 WGA 인코더는 정렬 행렬의 극심한 희소성 때문에 128 bp에 묶여 있었습니다. 100종 척추동물 WGA 토큰의 73%가 갭 문자(`-`)이며 가장 보존된 상위 5% 영역에서도 41%가 갭으로 남기 때문입니다. **RAGenome**은 **검색 증강 유전체 언어 모델**(retrieval-augmented genomic language model)로 이 128-bp 장벽을 깼습니다([Marin et al. 2026, arXiv](https://doi.org/10.48550/arxiv.2610.11761); **그림14-3a** 하단 분기). 같은 계통군 영장류를 제외한 비인간 척추동물 89종을 최대 80,000토큰 예산으로 검색한 뒤 갭 토큰을 모두 제거하되 살아남은 각 뉴클레오타이드의 원래 정렬 열 번호를 RoPE에 담고 학습된 NCBI 분류 임베딩을 덧붙입니다. 168M 매개변수 트랜스포머는 종내 슬라이딩 창 어텐션(`w = 512`)과 검색된 상동 서열을 연결하는 중간층 종간 교차 어텐션을 결합합니다. 4단계 보존 커리큘럼이 문맥 길이를 1,024에서 4,096과 13,312 뉴클레오타이드(GPN-MSA의 100배 이상)로 확장하면서 BEND 유전자 탐색 MCC를 0.43(GPN-MSA)과 0.45(GPN-Star-V)에서 0.60으로 끌어올렸고 제로샷 ClinVar AUROC도 0.87로 유지했습니다(vs GPN-MSA 0.90, GPN-Star-V 0.92, Evo 2 0.80, NT-2.5B-multi 0.57, HyenaDNA 0.51).
+
+<iframe src="../assets/animations/msa-retrieval-cross-attention.html" title="갭을 제거한 척추동물 정렬 위 종간 교차 어텐션으로 비코딩 변이 점수를 선명화하는 과정" loading="lazy" style="display:block;width:100%;height:583px;margin:1.5em 0 1em;border:0">
+
+![갭을 제거한 척추동물 정렬 위 종간 교차 어텐션으로 비코딩 변이 점수를 선명화하는 과정](../assets/animations/msa-retrieval-cross-attention.png)
 
 </iframe>
 
-dilated CNN(간격을 둔 합성곱을 사용하는 CNN), 밀집 트랜스포머, sub-quadratic 상태 공간 또는 Hyena 연산자를 대조해 보면 `GATAAG`와 `TATAA` motif 사이에 정보가 전달되는 경로와 더불어 1 kb(1.0×)에서 1 Mb까지의 정확한 정규화 점근 연산량 증가가 드러납니다. 선형 `O(L)` CNN과 Mamba 스캔은 1,000배, `O(L log₂ L)` HyenaDNA FFT 합성곱은 2,000배 늘어나는 데 비해 밀집 `O(L²)` 트랜스포머 어텐션은 10⁶배로 폭증합니다.
+인간, 근연 영장류 2종, 원연 척추동물 5종으로 꾸민 이 12-bp 예시 motif 정렬에서는 근연 영장류를 제외해 가려진 인간 염기의 단순 복사를 막고 갭을 제거해 입력을 압축하면서도 RoPE 정렬 좌표를 그대로 유지합니다. 이어 종간 교차 어텐션이 원연 척추동물의 보존 `G` 열을 모아 모의 확률 `P(ref = G) = 0.91`과 `P(alt = A) = 0.03`(`LLR = −3.41`)을 산출해 비정렬 모의 점수(`LLR = −0.35`)와 뚜렷한 대비를 만듭니다.
 
-![DNALONGBENCH에서 비지도 DNA 언어 모델과 과제 특화 지도학습 모델 비교 및 하이브리드 수렴](../assets/figures/ch14_fig02_dnalongbench_glm_vs_supervised.png)
+![진화 MSA 및 검색 조건부 유전체 언어 모델 아키텍처와 TraitGym 제로샷 비코딩 벤치마크](../assets/figures/ch14_fig03_msa_retrieval_evolutionary_lms.png)
 
-**그림 14-2. 비지도 DNA 언어 모델과 과제 특화 지도학습 모델의 장거리 벤치마크 비교 및 하이브리드 수렴.** (a) 최대 1 Mb에 걸친 DNALONGBENCH 5과제 평가(Cheng et al. 2025)로 과제 특화 지도학습 모델이 다섯 벤치마크 모두에서 파인튜닝된 HyenaDNA와 Caduceus를 앞섭니다. 인핸서–표적 유전자(450 kb AUROC: ABC 0.926 vs HyenaDNA 0.828, Caduceus-Ph 0.826, Caduceus-PS 0.821, CNN 0.797), 조절 활성(197 kb 평균 PCC: Enformer 0.574 vs CNN 0.431, Caduceus-Ph 0.349, HyenaDNA 0.347), eQTL 예측(450 kb AUROC: Enformer 0.681 vs Caduceus-Ph 0.565, Caduceus-PS 0.537, CNN 0.528, HyenaDNA 0.514), 전사 개시(100 kb 1-bp PCC: Puffin-D 0.733 vs HyenaDNA 0.132, Caduceus-Ph 0.109, Caduceus-PS 0.108, CNN 0.042), 3차원 접촉 지도(1 Mb SCC: Akita 0.230 vs Caduceus-Ph 0.133, Caduceus-PS 0.127, HyenaDNA 0.115, CNN 0.015)입니다. (b) 상단 왼쪽: DART-Eval QTL AUROC(Brixi et al. 2026)에서 ChromBPNet(0.77 caQTL / 0.89 dsQTL)이 제로샷 Evo 2 40B(0.58 / 0.66)와 NT(0.52 / 0.61)를 앞섭니다. 상단 오른쪽: NTv3의 사전학습–후학습 수렴(약 9조 뉴클레오타이드로 사전학습하고 15,889개 트랙으로 후학습한 1-Mb U-Net + 트랜스포머로 옥수수 발현 R² = 0.75 vs AgroNT-1B 0.54, 인간 DNase PCC 0.753 / 0.755 vs ChromBPNet 0.704 / 0.717; Boshar et al. 2025)입니다. 하단: indel/설계(Evo 2; *BRCA1* ridge AUROC 0.95, AUPRC 0.88), SNV의 evolutionary constraint(GPN-MSA / GPN-Star), 세포 유형 특이적 트랙 및 3차원 접촉(Enformer, Borzoi, AlphaGenome, NTv3)에 걸친 모델 계열 선택 요약입니다.
+**그림 14-3. MSA 조건부 및 검색 증강 유전체 언어 모델과 TraitGym 제로샷 비코딩 벤치마크.** (a) GPN-MSA(86M RoFormer, 비인간 척추동물 89종 128-bp WGA, A100 GPU 4장 약 3.5시간; Benegas et al. 2025) 및 GPN-Star(200M V/M/P 계통군 풀링 교차 어텐션과 `cLLR`, DeepRVAT 383 → 402 유전자; Ye et al. 2026)와 검색 기반 RAGenome(168M, RoPE 좌표를 보존한 73% 갭 제거, `w = 512` 슬라이딩 어텐션과 종간 교차 어텐션으로 13,312 nt 및 80,000토큰 예산 달성; Marin et al. 2026)을 대조한 진화적 조건화 아키텍처입니다. (b) 113개 멘델 형질과 83개 복합 형질의 TraitGym 제로샷 비코딩 AUPRC(기준선 0.10; Benegas et al. 2025): GPN-MSA(0.694 / 0.212), GPN-Promoter(0.422 / 0.112), SpeciesLM(0.327 / 0.135), NT-2.5B-multi(0.188 / 0.136), AIDO.DNA-7B(0.173 / 0.109), HyenaDNA-160k(0.165 / 0.118), Caduceus(0.135 / 0.117).
 
----
+113개 멘델 형질과 83개 복합 형질의 인간 비코딩 벤치마크 **TraitGym**(무작위 기준 0.10 AUPRC) 평가는 비정렬 DNA 언어 모델이 이미 고전적 보존 점수를 앞섰는지에 관한 논쟁을 정리했습니다(**그림14-3b**; [Benegas et al. 2025, bioRxiv](https://doi.org/10.1101/2025.02.11.637758)). 비정렬 모델은 멘델 SNV에서 NT-2.5B-multi 0.188, AIDO.DNA-7B 0.173, HyenaDNA-160k 0.165, Caduceus 0.135(SpeciesLM 0.327, GPN-Promoter 0.422)에 머물러 phyloP와 CADD에 못 미쳤으며 이는 meQTL에서 GERP(0.717)가 제로샷 NT(0.708)를 앞서고 ClinVar에서 CADD(0.997)가 NT(0.975)를 앞선 Dalla-Torre et al. (2025)의 결과와 맞물립니다. 반면 GPN-MSA는 멘델 형질 0.694 AUPRC와 복합 형질 0.212를 기록해(vs NT-2.5B-multi 0.136, SpeciesLM 0.135, HyenaDNA-160k 0.118, Caduceus 0.117, GPN-Promoter 0.112, AIDO.DNA-7B 0.109) 전장 유전체 정렬과 국소 서열 문법의 결합이 단일 열 보존 점수와 훨씬 큰 비정렬 인코더를 모두 능가함을 확인했습니다.
 
-## 생물학적 응용과 실증 사례 연구
+<iframe src="../assets/interactive/ch14-variant-scoring.html" title="SNV와 indel을 비교하는 대화형 DNA 언어 모델 변이 점수화 파이프라인" loading="lazy" style="display:block;width:100%;height:652px;margin:1.5em 0 1em;border:0">
 
-### 원거리 인핸서, structural variant 및 haplotype 규모 genome 영역
+![SNV용 단일 마스크 MLM LLR 점수화와 BRCA1 c.5266dupC 프레임시프트 indel용 인과 모델 전체 서열 우도 점수화를 대비하는 대화형 DNA 언어 모델 변이 점수화 파이프라인](../assets/interactive/ch14-variant-scoring.png)
 
-긴 문맥(long-context) 유전체 모델은 조절 논리가 수십 kb에서 Mb에 걸쳐 펼쳐지는 네 가지 생물학적 문제를 겨냥합니다. 첫째, 100 kb에서 1 Mb에 이르는 structural variant(결실, 중복, inversion)는 CTCF 인슐레이터(insulator)를 제거하고 인접한 TAD를 융합해 인핸서–프로모터 접근성을 재배선할 수 있으며 131-kb 입력 문맥 구간은 재배열된 도메인을 잘라 버리므로 이런 사건을 분석하려면 HyenaDNA, Evo 2, NTv3, AlphaGenome, Orca 같은 진정한 1-Mb 모델이 필요합니다. 둘째, 원거리 인핸서–프로모터 조절은 두 요소를 하나의 연속된 서열 구간 안에 함께 담아야 합니다. 겸상적혈구병(sickle cell disorder)과 β-지중해빈혈에서 태아 헤모글로빈(fetal hemoglobin) 발현 억제를 조절하는 *BCL11A* locus에서는 12-kb 복합 적혈구계 인핸서(erythroid enhancer)가 *BCL11A* 자체의 2번 인트론 안에 자리하며 *BCL11A* 전사 개시점(transcription start site, TSS) 하류 +55, +58, +62 kb 위치에 DNase hypersensitive peak(DNase에 대한 절단 민감도가 높게 나타나는 염색질 영역의 신호 피크)를 지닙니다. 인간 적혈구계 세포에서의 인핸서 활성은 h+58 kb(GATA1 결합 motif)와 h+55 kb(ATF4 motif)에 집중되는 반면 생쥐 적혈구계 세포에서의 인핸서 활성은 m+62 kb에서 정점을 이룹니다([Canver et al. 2015, Nature](https://doi.org/10.1038/nature15521); [Fontana et al. 2025, Cell Reports Medicine](https://doi.org/10.1016/j.xcrm.2025.102376)). 비만 연관 *FTO* locus에서는 실험적 3차원 염색질 구조, eQTL, CRISPR perturbation 분석을 통해 *FTO* 인트론 위험 변이(risk variant)가 멀리 떨어진 호메오박스 유전자(homeobox gene) *IRX3*(약 500 kb 거리)과 *IRX5*(약 1.2 Mb 거리)를 조절한다는 사실이 밝혀졌습니다. 이 실험적 발견은 인간 GWAS 연관 영역을 계산 모델링할 때 Mb 규모 입력 문맥 구간이 생물학적으로 왜 필수적인지 직접 보여 줍니다. 셋째, haplotype 단위 분석은 100–500 kb 블록에 걸쳐 연관된 약물유전체학(pharmacogenomic) allele의 *cis*-조합이나 compound heterozygous allele의 phasing(동일 염색체상의 *cis* 또는 서로 다른 염색체상의 *trans* 배치)을 평가합니다. 넷째, locus 전체를 대상으로 하는 fine-mapping은 염색질 접촉 및 perturbation 지도와 함께 전체 linkage disequilibrium 구간에 걸쳐 후보 원인 allele을 점수화합니다.
+</iframe>
 
-### 실증 사례 연구: Orca 3차원 구조와 Evo 2 비-SNV 해석
-
-Mb 규모 3차원 염색질 접힘 모델링과 Mb 규모 indel 점수화를 나란히 비교하면 지도 방식과 아키텍처가 실제 생물학적 정확도를 어떻게 좌우하는지 드러납니다. 3차원 genome 모델링에서 1 Mb부터 256 Mb까지 실험 Micro-C 및 Hi-C 접촉 행렬(contact matrix)로 직접 학습한 다중 척도 지도학습 계층형 인코더–디코더 CNN인 **Orca**는([Zhou 2022, Nature Genetics](https://doi.org/10.1038/s41588-022-01065-4)) 학습에서 제외한 평가용 염색체(held-out chromosome) 전반에서 H1-ESC 인간 배아줄기세포(embryonic stem cell) 0.78–0.85, HFF 섬유아세포(fibroblast) 0.73–0.79의 실험 접촉 지도 Pearson 상관계수(Pearson correlation coefficient, PCC)를 기록하며 서로 마주 보는 방향의 CTCF 결합 부위를 경계로 하는 TAD 구조를 구분해 내고 발달 및 암 genome에서 구조적 결실이나 재배열이 인접 도메인을 융합해 이소성 인핸서–프로모터 접촉(ectopic enhancer–promoter contact)을 만드는 과정을 예측했습니다. Orca와 Akita를 DNALONGBENCH(**그림14-2a**)와 대비하면 결정적 교훈이 얻어집니다. 비지도 1-Mb HyenaDNA나 131-kb Caduceus 백본에 쌍별 접촉 헤드를 붙여 1-Mb Hi-C 행렬로 파인튜닝해도 층화 보정 상관계수가 0.115–0.133에 그쳐 지도학습 모델 Akita(0.230)와 다중 척도 지도학습 모델 Orca에 크게 뒤처집니다(Cheng et al. 2025). 반면 코딩 및 비코딩 삽입과 결실 점수화에서는 causal 단일 뉴클레오타이드 Mb 하이브리드가 단일 마스크 BERT 모델에 비해 뚜렷한 강점을 발휘합니다. Evo 2(Brixi et al. 2026)에서 제로샷 전체 입력 서열 우도 변화는 ClinVar 코딩 비-SNV 1,236개, 비코딩 비-SNV 3,894개, *BRCA1* 비코딩 SNV 1,125개에서 시험된 모든 모델을 선도했고 Evo 2 40B 임베딩 기반 경량 ridge classifier는 789개 벤치마크 변이에서 *BRCA1* AUROC 0.95와 AUPRC 0.88을 달성했습니다. 희소 오토인코더 probing은 병원성(pathogenic) indel이 해독틀이나 스플라이스 접합부(splice junction)를 교란할 때 Evo 2의 프레임시프트와 조기 종결 SAE feature(`f/24278`)와 엑손 경계 feature(`f/1050`, `f/25666`)가 선택적으로 활성화됨을 입증했고(**그림14-1c**) Enformer와 Borzoi의 추론 시 가이드(guidance)는 세포 유형 특이적 chromatin accessibility에서 실험 AUROC 0.92–0.95로 검증된 합성 서열을 산출했습니다(Brixi et al. 2026). 임상 코호트 전반에서 자폐스펙트럼장애(autism spectrum disorder, ASD)의 희귀 코딩 및 구조 mutation 스펙트럼이 확립된 *SHANK3* 같은 복잡한 신경발달 관련 locus에서는([Leblond et al. 2014, PLoS Genetics](https://doi.org/10.1371/journal.pgen.1004580)) 임상 해석 시 Mb 규모의 causal DNA 모델에서 얻은 indel 평가용 사전 정보(prior)와 세포 유형 특이적 지도학습 기반 후성유전체(epigenome) 모델, 가족 내 변이 분리 양상(family segregation), 기능 검증(functional validation)을 함께 통합합니다.
+단일 염기 치환과 *BRCA1* `c.5266dupC` 같은 프레임시프트 indel을 대조해 보면 SNV는 GPN-MSA나 GPN-Star처럼 단일 통과 양방향 `[MASK]` 점수화가 가능한 반면 길이가 바뀌는 indel은 Evo 2(16장) 같은 자기회귀 인과 모델에서 전체 서열 우도를 두 번 계산해야 하는 이유가 분명해집니다.
 
 ---
 
-## 남은 과제와 전망
+## 실제 분석 워크플로, 실증 사례 연구와 아키텍처 한계
 
-네 가지 공학적 및 생물학적 과제가 차세대 긴 문맥(long-context) 유전체 모델링의 방향을 규정합니다. 첫째, 선형 `O(L)` 또는 선형 로그 `O(L log L)`의 계산 복잡도에도 불구하고 수십억 매개변수 1-Mb 모델 학습에는 여전히 막대한 연산이 필요합니다. Evo 2는 9조 뉴클레오타이드에 H100 GPU 2,000장 이상을 수개월 투입한 반면 NTv3는 8M–650M 매개변수로 강력한 기능 예측을 냈고 GPN-MSA(13장)는 A100 GPU 4장으로 3.5시간 만에 학습했습니다. 이러한 모델 간 계산 자원 요구량의 격차 때문에 광범위한 학계 채택을 위해서는 매개변수 효율적 적응(parameter-efficient adaptation), 지식 증류(distillation), 투명한 생물안전 제외 기준을 갖춘 공개 가중치(open weight) 관리, 소형 후학습 하이브리드가 필수적입니다. 둘째, DNA 서열만으로는 세포 문맥이 부족합니다. 동일한 1-Mb genome 영역이 뇌, 면역, 발달 계통(developmental lineage)에서 어떻게 다르게 작동하는지 예측하려면 DNA 인코더를 후성유전체 트랙, 단일세포(single-cell) 전사체(transcriptome), 능동 학습(active learning) 실험 선별(예: *BCL11A*나 *FTO*–*IRX3*/*IRX5* 같은 원거리 인핸서의 CRISPRi 또는 MPRA 검증)과 결합해야 합니다. 셋째, 기전적 해석 가능성은 여전히 활발한 연구 영역입니다. 합성곱 필터와 상태 공간 점화 연산은 어텐션 지도보다 직관적 시각화가 어렵지만 Evo 2의 희소 오토인코더(HOCOMOCO v12 motif 검출률 70%)는 임상 적용 전 *in silico* mutagenesis(ISM)와 함께 구조화된 딕셔너리 학습(dictionary learning)이 단일 개념에 대응하는 유전체 feature를 드러낼 수 있음을 보여 주었습니다. 넷째, 1-Mb 입력 문맥 구간조차 단일 통과로 3.2 Gb(32억 bp) 인간 genome의 최대 약 0.03%만 다루므로 염색체 규모 모델링(50–250 Mb)으로 나아가려면 더 긴 입력 문맥 구간을 다루는 모델이 국소 서열 조성에 기반한 간접 지표가 아니라 실제 물리적 염색질 루프 형성을 포착하는지 DNALONGBENCH 같은 엄격한 학습에 사용하지 않은 독립 평가 벤치마크(held-out benchmark)로 검증해야 합니다.
+생물학 문제에 맞는 인코더를 고르려면 토큰화, 학습 목적, 문맥 길이와 진화적 감독 신호의 균형을 맞추어야 합니다(**표14-1**과 **표14-2**). 소형 BPE 및 JEPA 인코더(DNAGrinder, GenoJEPA, ModernGENA, NT-v2)는 파인튜닝과 고정 프로빙 모음을 선도하고 변이 인식 모델(MutBERT, BMFM-DNA, UKBioFormer)은 인간 eQTL 민감도를 높이며 MSA나 검색 트랜스포머(GPN-MSA, GPN-Star, RAGenome)는 제로샷 인간 SNV 우선순위 결정을 이끕니다. Python 분석 워크플로에서는 HuggingFace `transformers`로 체크포인트를 불러와 평균 풀링 임베딩 분석(코사인 유사도 또는 UMAP)이나 염색체 분리 파인튜닝을 수행합니다. NT-v2와 ModernGENA 같은 표준 층 모델은 최신 PyTorch 환경에서 매끄럽게 불러와지지만 `zhihan1996/DNABERT-2-117M` 같은 사용자 정의 어텐션 모델은 `trust_remote_code=True`가 필요하고 튜플 출력 `(hidden_states, ...)`을 반환하거나 Triton 및 FlashAttention 버전 제약에 걸릴 수 있습니다(Aspidova et al. 2026). 엄밀한 변이 점수화는 allele을 동일한 인접 서열 중앙에 배치하고 정방향과 역상보 가닥을 평균하며 paralog와 반복 서열의 정보 누출을 막기 위해 염색체 중복 없는 테스트 분할을 지켜야 합니다.
 
-HyenaDNA의 causal `O(L log L)` FFT 합성곱, Mamba의 `O(L)` 선택적 상태 공간 점화 연산, Caduceus의 양방향 역상보 등변 블록, Evo 2와 NTv3 같은 멀티 하이브리드 모델에 이르는 sub-quadratic 서열 연산자는 kb에서 Mb 규모에 이르는 genome 영역 전반의 `O(L²)` 어텐션 메모리 장벽을 영구히 제거했습니다. 그러나 DNALONGBENCH, DART-Eval, TraitGym의 통제 평가는 서열 도달 거리만으로는 결코 충분하지 않음을 입증합니다. 비지도 긴 문맥(long-context) 사전학습은 비-SNV indel 점수화와 가이드 기반 서열 설계에 강하고 진화적 정렬은 멘델 유전 질환 관련 SNV의 evolutionary constraint 평가에서 중심축을 이루며 세포 유형 특이적 chromatin accessibility, eQTL, 3차원 염색질 접촉에는 기능 데이터 기반 지도학습이나 후학습이 여전히 필수적입니다. 4부 전반에 걸쳐 자연어 트랜스포머(11장)와 전이 학습의 기초(12장)에서 BERT 계열 및 MSA 조건부 인코더(13장)와 Mb 규모 sub-quadratic 하이브리드(14장)까지 정적 DNA 서열 모델링을 살펴보았으므로 이제 5부에서는 정적 genome에서 개별 세포 단위로 측정하는 동적 세포 상태 유전자 발현으로 넘어가 15장의 단일세포 오믹스(single-cell omics)부터 탐구합니다.
+```python
+import torch
+from transformers import AutoTokenizer, AutoModel, AutoModelForSequenceClassification
+
+model_name = "InstaDeepAI/nucleotide-transformer-v2-250m-multi-species"
+tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
+model = AutoModel.from_pretrained(model_name, trust_remote_code=True)
+
+sequence = "ACGTAACGGTACGTATATAAAAGGCCTAGCTAG"
+inputs = tokenizer(sequence, return_tensors="pt", truncation=True)
+
+with torch.no_grad():
+    outputs = model(**inputs)
+    # Extract token embeddings; custom modules such as DNABERT-2 may return outputs[0]
+    embeddings = outputs.last_hidden_state
+    pooled = embeddings.mean(dim=1)  # Sequence-level representation
+
+# For supervised fine-tuning on labeled regulatory sequences:
+classifier = AutoModelForSequenceClassification.from_pretrained(
+    model_name,
+    num_labels=2,
+    trust_remote_code=True,
+)
+```
+
+인간 질환 유전학은 인코더 점수가 즉각적인 가치를 더하는 지점과 실험 검증이 필수인 경계를 뚜렷이 보여 줍니다. 자폐스펙트럼장애에서는 35,584명 전장 엑솜 시퀀싱이 주로 희귀 단백질 변화 변이를 통해 위험 유전자 102개를 규명한 반면([Satterstrom et al. 2020, Cell](https://doi.org/10.1016/j.cell.2019.12.036)) 환자 18,381명과 대조군 27,969명의 GWAS는 전장 유전체 유의 비코딩 locus 5개와 다중 형질 locus 7개를 확인했습니다([Grove et al. 2019, Nature Genetics](https://doi.org/10.1038/s41588-019-0344-8)). 파인튜닝 DNABERT는 *MYO7A* 부근 CTCF 4-bp 결실과 *SUMF1* 부근 YY1 치환 같은 조절 변이를 상위로 선별했습니다(Ji et al. 2021). TraitGym의 멘델 비코딩 형질 113개(**그림14-3b**)에서 GPN-MSA는 0.694 AUPRC로 NT-2.5B-multi(0.188)와 HyenaDNA-160k(0.165)의 세 배를 넘겼고 *SHH* ZRS `rs606231231`(축전성 다지증)과 응고인자 VII(*F7*) `rs1367115848` 같은 대표적 병원성 인핸서를 정확히 짚어냈습니다(Benegas et al. 2025). 복합 형질에서는 제로샷 AUPRC가 급감해(GPN-MSA 0.212, 비정렬 모델 0.11–0.14) 다유전자 allele에 작용하는 약한 선택압을 반영합니다. 흔한 발현 형질에서는 UKBioFormer의 *JUP* 인핸서 `GH17J041791` 대상 *in silico* 돌연변이 유발이 Enformer가 방향을 놓친 `rs9910080`과 `rs9903086`의 관측 eQTL 부호와 일치했고(Liu et al. 2026) GPN-Star는 UK Biobank DeepRVAT 발견을 383개에서 402개 유전자로 넓혔습니다(Ye et al. 2026). 그래도 서열 사전 점수는 임상적 인과성을 입증하는 대신 후보를 추천할 뿐이므로 allele 빈도, 가족 분리, colocalization, 조직 후성유전체와 대규모 병렬 리포터 분석(massively parallel reporter assay, MPRA) 또는 CRISPR perturbation 검증을 반드시 통합해야 합니다.
+
+종간 조절 서열 발견은 ENCODE 규모의 ChIP-seq, ATAC-seq, CAGE 지도가 없는 비모델 생물에서 두 번째 강점을 발휘합니다. 1,500개 진균 유전체(806종)에서 SpeciesLM은 *Saccharomyces* 속 밖에서 쌍별 서열 상동성이 사라지는데도 평가용으로 제외된 *Saccharomyces cerevisiae*의 3′ UTR에서 Puf3 RNA 결합 motif를 복원했습니다(Karollus et al. 2024). 후생동물에서는 인간 서열만으로 파인튜닝한 GENA-LM 프로모터 분류기가 마카크, 생쥐, 랫드, 개에서 F1 약 0.95, 닭과 제브라피시에서 0.85, 초파리와 선충에서 0.70을 기록했고(Fishman et al. 2024) U-Net을 결합한 SegmentNT는 미학습 동식물 20종으로 1-bp 주석화를 확장했습니다(15장). 이처럼 다종 사전학습은 보존된 프로모터, 스플라이스, UTR 문법을 안정적으로 전이하지만 계통 특이적 *cis* 조절 회로가 분화함에 따라 정확도가 예측 가능하게 낮아지므로 척추동물 밖에서는 소규모 표적 종 RNA-seq이나 ATAC-seq 파인튜닝 세트가 여전히 유용합니다.
+
+다섯 가지 구조적 경계가 인코더 전용 및 정렬 조건부 트랜스포머를 제약합니다. 첫째, 이차 `O(L²)` 셀프 어텐션이 대다수 인코더를 512 bp–36 kb에 묶어 두어(GPN-MSA와 GPN-Star 128 bp, RAGenome 13.3 kb, Gene42는 웨이퍼 규모 하드웨어에서만 192 kb) Mb 규모의 공간적 상호작용 도메인(topologically associating domain, TAD)과 원거리 인핸서–프로모터 루프를 배제합니다. 둘째, 서열 전용 모델은 세포 상태를 알지 못해 같은 locus가 신경 전구세포에서는 활성 인핸서로, 간세포에서는 후성유전적으로 침묵 상태로 작동하는 차이를 염색질이나 단일 세포 조건화 없이 구별하지 못합니다. 셋째, 단일 위치 `[MASK]` 우도비는 토큰 경계를 밀어내는 indel, 역위, 구조 변이에서 무너집니다. 넷째, 해석 가능성은 여전히 부분적이어서 GROVER의 87% TF-IDF 프로모터 대조가 보여 주듯 perturbation이나 희소 오토인코더(sparse autoencoder) 감사가 없으면 조성 지름길이 남습니다. 다섯째, 비정렬 모델은 참조 편향을 물려받고 반복 서열에 용량을 소모하는 반면 MSA 및 검색 모델은 막대한 연산 절감(NT-2.5B의 A100 GPU 128장 28일 vs GPN-MSA의 A100 GPU 4장 약 3.5시간) 대신 계통 특이적 요소에서 실패하는 정렬 피복도 의존성을 감수합니다.
+
+중첩 6-mer DNABERT에서 BPE, RoPE, 변이 인식, 잠재 예측 인코더를 거쳐 비교 MSA와 검색 모델에 이른 여정은 모델 구조, 사전학습 목적과 진화적 감독 신호가 유전체학에서 역할을 분담하는 원리를 분명히 했습니다. 단일 뉴클레오타이드 정밀도를 포기하지 않으면서 남은 `O(L²)` 문맥 상한과 세포 상태 맹점을 넘어서는 과제는 두 가지 아키텍처 도약으로 이어집니다. 1-bp 건너뛰기 디코더와 기능 사후학습을 결합한 다중 해상도 U-Net 하이브리드(15장), 그리고 선형 시간 선택적 상태 공간 모델, long convolution과 sub-quadratic 멀티 하이브리드(16장)입니다.

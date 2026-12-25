@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evolutionary MSA gap stripping and cross-species attention</title>
+</head>
+<body>
+<noscript><img src="msa-retrieval-cross-attention.png" alt="An illustrative 12-bp 8-species whole-genome alignment showing primate exclusion, RAGenome gap stripping with preserved RoPE column coordinates, and phylogenetic cross-species attention sharpening variant LLR" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 14. Multi-species MSA retrieval, gap stripping with RoPE, and cross-species attention.
+ *
+ * Illustrative 12-bp regulatory motif (E-box CACGTG centered at col 7 = G) across 8 species:
+ *   Human (target, col 7 masked), Chimp & Gorilla (close primates excluded to stop trivial
+ *   copying), and 5 distant vertebrates (Mouse, Dog, Opossum, Chicken, Zebrafish) containing
+ *   alignment gaps (-). Stripping gaps compacts distant rows while RoPE preserves original
+ *   alignment column indices (col 7), allowing phylogenetic branch-length weighted cross-
+ *   species attention to compute P(G) = 0.91, P(A) = 0.03, LLR = -3.41 live vs unaligned -0.35.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const CORAL = [214, 106, 84]
+  const MARK = [255, 205, 72]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MINUS = '\u2212'
+
+  /* ---- Illustrative 12-bp 8-species WGA (target column = index 6 = col 7, ref G) ---- */
+  const NCOLS = 12
+  const TARGET_COL = 6 // 0-indexed (1-indexed col 7)
+  const SPECIES = [
+    { en: 'Human',     ko: '인간',     kind: 'target',  branch: 0.00, seq: 'ATGCACGTGTAC' },
+    { en: 'Chimp',     ko: '침팬지',   kind: 'primate', branch: 0.01, seq: 'ATGCACGTGTAC' },
+    { en: 'Gorilla',   ko: '고릴라',   kind: 'primate', branch: 0.02, seq: 'ATGCACGTGTAT' },
+    { en: 'Mouse',     ko: '마우스',   kind: 'distant', branch: 0.48, seq: '-TGCACGTG-A-' },
+    { en: 'Dog',       ko: '개',       kind: 'distant', branch: 0.36, seq: '--GCACGTG--C' },
+    { en: 'Opossum',   ko: '주머니쥐', kind: 'distant', branch: 0.72, seq: '---CACGTG---' },
+    { en: 'Chicken',   ko: '닭',       kind: 'distant', branch: 0.96, seq: '----ACGTG---' },
+    { en: 'Zebrafish', ko: '제브라피시', kind: 'distant', branch: 1.48, seq: '-----CGT----' },
+  ]
+  const DISTANT = SPECIES.filter((s) => s.kind === 'distant')
+  const TOTAL_BRANCH = DISTANT.reduce((s, sp) => s + sp.branch, 0)
+  // Precompute packed positions (after gap stripping) and phylogenetic attention weights
+  SPECIES.forEach((sp) => {
+    sp.weight = sp.kind === 'distant' ? sp.branch / TOTAL_BRANCH : 0
+    sp.packed = []
+    let p = 0
+    for (let c = 0; c < NCOLS; c++) {
+      const ch = sp.seq[c]
+      if (ch !== '-') sp.packed.push({ ch, col: c, packedIdx: p++ })
+    }
+    sp.targetPacked = sp.packed.find((t) => t.col === TARGET_COL) || null
+  })
+  const LOCAL_GAPS = DISTANT.reduce((s, sp) => s + [...sp.seq].filter((c) => c === '-').length, 0)
+  const LOCAL_CELLS = DISTANT.length * NCOLS
+
+  /* ---- Live softmax base probabilities & LLR ---- */
+  // Unaligned single-seq prior: P_0 = { G: 0.330, A: 0.233, C: 0.219, T: 0.218 }
+  // -> unaligned LLR(G->A) = ln(0.233 / 0.330) = -0.348 -> -0.35
+  // Phylogenetic cross-attention boost beta = 3.064 weighted by branch weights w_s:
+  // -> aligned P(G) = 0.913 -> 0.91, P(A) = 0.030 -> 0.03, LLR = -3.412 -> -3.41
+  const PRIOR = { G: 0.330, A: 0.233, C: 0.219, T: 0.218 }
+  const BASES = ['G', 'A', 'C', 'T']
+  const BETA = 3.064
+  const UNALIGNED_LLR = Math.log(PRIOR.A / PRIOR.G) // -0.348 -> -0.35
+
+  function computeDistribution(attnWeights) {
+    const activeMass = DISTANT.reduce((s, sp, i) => s + sp.weight * attnWeights[i], 0)
+    const raw = {}
+    let Z = 0
+    for (const b of BASES) {
+      const boost = b === 'G' ? BETA * activeMass : 0
+      raw[b] = PRIOR[b] * Math.exp(boost)
+      Z += raw[b]
+    }
+    const probs = {}
+    for (const b of BASES) probs[b] = raw[b] / Z
+    const llr = Math.log(probs.A / probs.G)
+    return { probs, llr }
+  }
+  const fmtSigned = (v) => (v < 0 ? `${MINUS}${Math.abs(v).toFixed(2)}` : `+${v.toFixed(2)}`)
+
+  const END = 32
+  let P
+
+  function setup({ narrow }) {
+    P = narrow
+      ? {
+          W: 350, H: 716, narrow: true,
+          msa: { x: 10, y: 12, w: 330, h: 376 },
+          gx: 76, u: 20.4, rowY: 74, rowStep: 35, tileH: 17,
+          pred: { x: 10, y: 400, w: 330, h: 268 },
+          footY: 690,
+        }
+      : {
+          W: 722, H: 484, narrow: false,
+          msa: { x: 16, y: 14, w: 440, h: 434 },
+          gx: 96, u: 26.2, rowY: 78, rowStep: 42, tileH: 20,
+          pred: { x: 468, y: 14, w: 238, h: 434 },
+          footY: 466,
+        }
+  }
+
+  // Build obstacle-free cross-species attention path from distant G(7) through its
+  // private horizontal gutter -> open right bus channel -> Human masked col 7.
+  // Never crosses any RoPE coordinate number (1..12) or the "Primates excluded" badge.
+  function buildAttnPath(sx, sy, tx, ty, dIdx, narrow) {
+    const gutterY = sy - (narrow ? 4.3 : 5.5)
+    const busX = narrow ? 270 + dIdx * 11 : 340 + dIdx * 8
+    const txOff = tx + (dIdx - 2) * (narrow ? 2.1 : 2.6)
+    const yJoin = ty + (narrow ? 42 + dIdx * 5 : 52 + dIdx * 6)
+    const r1 = narrow ? 3.5 : 4.5
+    const r2 = narrow ? 9 : 12
+    const pts = []
+    // 1. Short vertical rise + rounded turn right into private horizontal gutter
+    pts.push([sx, sy])
+    const q1N = 6
+    for (let k = 1; k <= q1N; k++) {
+      const t = k / q1N
+      const mt = 1 - t
+      const x = mt * mt * sx + 2 * mt * t * sx + t * t * (sx + r1)
+      const y = mt * mt * sy + 2 * mt * t * gutterY + t * t * gutterY
+      pts.push([x, y])
+    }
+    // 2. Straight horizontal glide along gutter to open right bus channel
+    pts.push([busX - r2, gutterY])
+    // 3. Rounded turn upward onto bus lane x = busX
+    const q2N = 8
+    for (let k = 1; k <= q2N; k++) {
+      const t = k / q2N
+      const mt = 1 - t
+      const x = mt * mt * (busX - r2) + 2 * mt * t * busX + t * t * busX
+      const y = mt * mt * gutterY + 2 * mt * t * gutterY + t * t * (gutterY - r2)
+      pts.push([x, y])
+    }
+    // 4. Vertical rise in open bus lane up to primate zone
+    if (gutterY - r2 > yJoin) pts.push([busX, yJoin])
+    const startX = busX
+    const startY = Math.min(gutterY - r2, yJoin)
+    // 5. Smooth cubic Bezier from bus lane directly into bottom of Human '?' (col 7)
+    const c1x = busX
+    const c1y = ty + (narrow ? 14 + dIdx * 4 : 18 + dIdx * 5)
+    const c2x = txOff + (narrow ? 6 + dIdx * 3 : 8 + dIdx * 4)
+    const c2y = ty + (narrow ? 20 + dIdx * 3 : 26 + dIdx * 4)
+    const bN = 20
+    for (let k = 1; k <= bN; k++) {
+      const t = k / bN
+      const mt = 1 - t
+      const x = mt ** 3 * startX + 3 * mt ** 2 * t * c1x + 3 * mt * t ** 2 * c2x + t ** 3 * txOff
+      const y = mt ** 3 * startY + 3 * mt ** 2 * t * c1y + 3 * mt * t ** 2 * c2y + t ** 3 * ty
+      pts.push([x, y])
+    }
+    return pts
+  }
+
+  function samplePolyline(pts, frac) {
+    const lens = [0]
+    let total = 0
+    for (let i = 1; i < pts.length; i++) {
+      total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+      lens.push(total)
+    }
+    const target = clamp(frac) * total
+    for (let i = 1; i < pts.length; i++) {
+      if (lens[i] >= target) {
+        const seg = lens[i] - lens[i - 1]
+        const u = seg > 1e-6 ? (target - lens[i - 1]) / seg : 0
+        return [mix(pts[i - 1][0], pts[i][0], u), mix(pts[i - 1][1], pts[i][1], u)]
+      }
+    }
+    return pts[pts.length - 1]
+  }
+
+  function say(pen, str, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', base = 'middle', font = P.font } = {}) {
+    pen.font = `${weight} ${size}px ${font}`
+    pen.textAlign = align
+    pen.textBaseline = base
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+
+  function card(pen, x, y, w, h, { stroke = rgba(INK, 0.14), lw = 1, fill = '#fff' } = {}) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.14)'
+    pen.shadowBlur = 12
+    pen.shadowOffsetY = 3
+    pen.fillStyle = fill
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 8)
+    pen.fill()
+    pen.restore()
+    if (lw > 0) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.beginPath()
+      pen.roundRect(x, y, w, h, 8)
+      pen.stroke()
+    }
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    const { W, H, narrow, msa, gx, u, rowY, rowStep, tileH, pred, footY } = P
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    // Phase envelopes (MARK yellow strictly zero for t >= 23.8, well before END-3 = 29)
+    const pPrimateInspect = phase(time, 2.2, 3.2) * (1 - phase(time, 7.2, 7.9))
+    const pMask = phase(time, 8.0, 9.0)
+    const pExclude = phase(time, 8.2, 9.4)
+    const pStrip = phase(time, 9.6, 11.8)
+    const pRopeLit = phase(time, 10.2, 11.0) * (1 - phase(time, 14.2, 14.9))
+    const attnProg = DISTANT.map((_, i) => phase(time, 15.2 + i * 0.95, 16.5 + i * 0.95))
+    const pAttnLit = phase(time, 15.4, 16.2) * (1 - phase(time, 22.8, 23.7))
+    const pFinalCard = phase(time, 23.8, 25.0)
+
+    const { probs, llr } = computeDistribution(attnProg)
+
+    // ---- Left / Top Card: 8-species WGA -> RoPE MSA ----
+    card(pen, msa.x, msa.y, msa.w, msa.h)
+    say(
+      pen,
+      L('8종 척추동물 정렬 (12 bp 예시)', '8-species vertebrate WGA (12-bp motif)'),
+      msa.x + 12,
+      msa.y + 18,
+      { size: narrow ? 12 : 13.5, weight: 700 }
+    )
+    const subText = pStrip > 0.5
+      ? L('근연 영장류 제외, 갭 제거 후 RoPE 열 번호 유지', 'Close primates excluded · Gaps stripped, RoPE coords kept')
+      : L('갭(-) 다수 및 인간과 거의 동일한 근연 영장류 포함', 'Many gap (-) tokens and near-identical close primate rows')
+    say(pen, subText, msa.x + 12, msa.y + 34, {
+      size: 11, weight: 400, color: pStrip > 0.5 ? rgba(TEAL) : rgba(INK, 0.68),
+    })
+
+    // Column coordinate header (1..12)
+    for (let c = 0; c < NCOLS; c++) {
+      const cx = gx + (c + 0.5) * u
+      const isT = c === TARGET_COL
+      say(pen, String(c + 1), cx, rowY - 12, {
+        size: 11,
+        weight: isT ? 700 : 400,
+        color: isT ? rgba(TEAL) : rgba(INK, 0.52),
+        align: 'center',
+      })
+    }
+
+    // Target column subtle vertical highlight before stripping
+    pen.fillStyle = rgba(TEAL, 0.08 * (1 - 0.5 * pStrip))
+    pen.fillRect(gx + TARGET_COL * u, rowY - 4, u, rowStep * 8 - 8)
+
+    // Precompute obstacle-free cross-species attention routes
+    const humanMaskPos = { x: gx + (TARGET_COL + 0.5) * u, y: rowY + tileH }
+    const distantAnchors = DISTANT.map((sp, dIdx) => {
+      const ri = SPECIES.indexOf(sp)
+      const ry = rowY + ri * rowStep
+      const slot = mix(sp.targetPacked.col, sp.targetPacked.packedIdx, pStrip)
+      const sx = gx + (slot + 0.5) * u
+      const sy = ry
+      const pts = buildAttnPath(sx, sy, humanMaskPos.x, humanMaskPos.y + 1, dIdx, narrow)
+      return { sp, dIdx, x: sx, y: sy, pts }
+    })
+
+    distantAnchors.forEach(({ sp, dIdx, pts }) => {
+      const ap = attnProg[dIdx]
+      if (ap <= 0.01) return
+      pen.save()
+      const lw = 1.2 + sp.weight * (narrow ? 4.8 : 6.8)
+      pen.strokeStyle = rgba(TEAL, (0.36 + 0.44 * sp.weight / 0.37) * ap)
+      pen.lineWidth = lw
+      pen.lineCap = 'round'
+      pen.lineJoin = 'round'
+      pen.beginPath()
+      pts.forEach(([px, py], k) => {
+        if (k === 0) pen.moveTo(px, py)
+        else pen.lineTo(px, py)
+      })
+      pen.stroke()
+      pen.restore()
+    })
+
+    SPECIES.forEach((sp, ri) => {
+      const ry = rowY + ri * rowStep
+      const isPrimate = sp.kind === 'primate'
+      const isDistant = sp.kind === 'distant'
+      const isHuman = sp.kind === 'target'
+
+      // Species name
+      pen.save()
+      pen.globalAlpha = isPrimate ? mix(1, 0.42, pExclude) : 1
+      say(pen, L(sp.ko, sp.en), msa.x + 12, ry + tileH / 2, {
+        size: narrow ? 11 : 12,
+        weight: isHuman ? 700 : 600,
+        color: isHuman ? rgba(TEAL) : rgba(INK, isPrimate ? 0.68 : 0.88),
+      })
+      pen.restore()
+
+      // Highlight identical primate rows during Step 1 inspection ONLY
+      if (isPrimate && pPrimateInspect > 0.01) {
+        pen.fillStyle = rgba(MARK, 0.36 * pPrimateInspect)
+        pen.beginPath()
+        pen.roundRect(gx - 2, ry - 2, NCOLS * u + 4, tileH + 4, 4)
+        pen.fill()
+      }
+
+      // Draw gap tiles (-) fading out during RAGenome gap stripping
+      if (isDistant && pStrip < 0.99) {
+        pen.save()
+        pen.globalAlpha = 1 - pStrip
+        for (let c = 0; c < NCOLS; c++) {
+          if (sp.seq[c] !== '-') continue
+          const x = gx + c * u
+          pen.fillStyle = '#e7ecec'
+          pen.strokeStyle = rgba(INK, 0.22)
+          pen.lineWidth = 0.8
+          pen.beginPath()
+          pen.roundRect(x + 1.2, ry + 1, u - 2.4, tileH - 2, 3)
+          pen.fill()
+          pen.stroke()
+          say(pen, MINUS, x + u / 2, ry + tileH / 2, { size: 11.5, weight: 600, color: rgba(INK, 0.42), align: 'center', font: MONO })
+        }
+        pen.restore()
+      }
+
+      // Draw actual nucleotides (interpolating x from original col -> packedIdx during gap stripping!)
+      sp.packed.forEach((tok) => {
+        const slot = isDistant ? mix(tok.col, tok.packedIdx, pStrip) : tok.col
+        const x = gx + slot * u
+        const isTarget = tok.col === TARGET_COL
+
+        if (isHuman && isTarget && pMask > 0.01) {
+          // Masked human target base [M] / ?
+          const maskLit = Math.max(pRopeLit * 0.6, pAttnLit * 0.75)
+          if (maskLit > 0.01) {
+            pen.fillStyle = rgba(MARK, 0.85 * maskLit)
+            pen.beginPath()
+            pen.roundRect(x - 2, ry - 2, u + 4, tileH + 4, 4.5)
+            pen.fill()
+          }
+          pen.fillStyle = rgba(INK)
+          pen.beginPath()
+          pen.roundRect(x + 0.8, ry, u - 1.6, tileH, 3.5)
+          pen.fill()
+          say(pen, pMask > 0.5 ? '?' : tok.ch, x + u / 2, ry + tileH / 2 + 0.5, {
+            size: narrow ? 12 : 13.5, weight: 700, color: '#fff', align: 'center', font: MONO,
+          })
+          return
+        }
+
+        pen.save()
+        const alpha = isPrimate ? mix(1, 0.28, pExclude) : 1
+        pen.globalAlpha = alpha
+
+        // Active yellow glow on RoPE col 7 tokens ONLY during Step 2/3
+        const dIdx = isDistant ? DISTANT.indexOf(sp) : -1
+        const activeArcLit = isDistant && isTarget ? Math.max(pRopeLit, pAttnLit * attnProg[dIdx]) : 0
+        if (activeArcLit > 0.01) {
+          pen.fillStyle = rgba(MARK, 0.9 * activeArcLit)
+          pen.beginPath()
+          pen.roundRect(x - 2, ry - 2, u + 4, tileH + 4, 4.5)
+          pen.fill()
+        }
+
+        pen.fillStyle = rgba(BASE[tok.ch], isDistant && !isTarget && pStrip > 0.5 ? 0.72 : 1)
+        pen.beginPath()
+        pen.roundRect(x + 0.8, ry, u - 1.6, tileH, 3)
+        pen.fill()
+        if (isDistant && isTarget && pStrip > 0.5) {
+          pen.strokeStyle = rgba(TEAL, 0.95)
+          pen.lineWidth = 1.6
+          pen.stroke()
+        }
+        say(pen, tok.ch, x + u / 2, ry + tileH / 2 + 0.5, {
+          size: narrow ? 11.5 : 13, weight: 700, color: '#fff', align: 'center', font: MONO,
+        })
+
+        // RoPE coordinate badge below each packed distant base
+        if (isDistant && pStrip > 0.15) {
+          pen.globalAlpha = pStrip
+          say(pen, String(tok.col + 1), x + u / 2, ry + tileH + (narrow ? 6.2 : 7.0), {
+            size: 11,
+            weight: isTarget ? 700 : 400,
+            color: isTarget ? rgba(TEAL) : rgba(INK, 0.58),
+            align: 'center',
+          })
+        }
+        pen.restore()
+      })
+
+      // Diagonal exclusion hatch + pill over close primates (Chimp, Gorilla),
+      // placed on the LEFT cols 1-4 so no cross-species attention arc ever touches it.
+      if (isPrimate && pExclude > 0.01) {
+        pen.save()
+        pen.globalAlpha = pExclude
+        pen.strokeStyle = rgba(INK, 0.35)
+        pen.lineWidth = 1.2
+        pen.beginPath()
+        pen.moveTo(gx, ry + tileH / 2)
+        pen.lineTo(gx + NCOLS * u, ry + tileH / 2)
+        pen.stroke()
+        if (ri === 1) {
+          const bw = narrow ? 94 : 112
+          const bx = gx + 2
+          const by = ry + tileH / 2 + rowStep / 2 - 10
+          pen.fillStyle = 'rgba(233,238,238,0.96)'
+          pen.strokeStyle = rgba(INK, 0.45)
+          pen.lineWidth = 1
+          pen.beginPath()
+          pen.roundRect(bx, by, bw, 20, 4)
+          pen.fill()
+          pen.stroke()
+          say(pen, L('근연 영장류 제외', narrow ? 'Primates masked' : 'Primates excluded'), bx + bw / 2, by + 10.5, {
+            size: 11, weight: 600, color: rgba(INK, 0.85), align: 'center',
+          })
+        }
+        pen.restore()
+      }
+
+      // Branch-length weight badge on right freed space of each distant row (desktop only)
+      if (isDistant && !narrow) {
+        const dIdx = DISTANT.indexOf(sp)
+        const ap = attnProg[dIdx]
+        if (ap > 0.01) {
+          pen.save()
+          pen.globalAlpha = ap
+          const wx = msa.x + msa.w - 72
+          const wy = ry + tileH / 2
+          const barW = 30 * (sp.weight / 0.38)
+          pen.fillStyle = 'rgba(45,106,106,0.12)'
+          pen.fillRect(wx, wy - 5, 30, 10)
+          pen.fillStyle = rgba(TEAL, 0.82)
+          pen.fillRect(wx, wy - 5, barW * ap, 10)
+          say(pen, sp.weight.toFixed(2), wx + 34, wy, { size: 11, weight: 600, color: rgba(TEAL), font: MONO })
+          pen.restore()
+        }
+      }
+    })
+
+    // Small anchor dots on top border of distant G(7) tiles so arc origin is unmistakable
+    distantAnchors.forEach(({ dIdx, x, y }) => {
+      const ap = attnProg[dIdx]
+      if (ap <= 0.01) return
+      pen.save()
+      pen.globalAlpha = ap
+      pen.fillStyle = rgba(TEAL, 0.95)
+      pen.beginPath()
+      pen.arc(x, y, 2.6, 0, Math.PI * 2)
+      pen.fill()
+      pen.restore()
+    })
+
+    // Column header for branch weights on desktop once attention begins
+    if (!narrow && attnProg[0] > 0.01) {
+      pen.save()
+      pen.globalAlpha = attnProg[0]
+      say(pen, L('분지 가중치', 'Branch wt'), msa.x + msa.w - 42, rowY + 2 * rowStep + tileH + 10, {
+        size: 11, weight: 600, color: rgba(TEAL, 0.85), align: 'center',
+      })
+      pen.restore()
+    }
+
+    // ---- Active attention pulses (drawn above tiles ONLY during Step 3) ----
+    if (pAttnLit > 0.01) {
+      distantAnchors.forEach(({ dIdx, pts }) => {
+        const pulse = clamp((time - (15.2 + dIdx * 0.95)) / 1.3)
+        if (pulse <= 0.03 || pulse >= 0.97) return
+        const [px, py] = samplePolyline(pts, pulse)
+        pen.fillStyle = rgba(MARK, pAttnLit)
+        pen.beginPath()
+        pen.arc(px, py, 3.8, 0, Math.PI * 2)
+        pen.fill()
+      })
+    }
+
+    // RAGenome gap stripping summary pill at bottom of MSA card
+    if (pStrip > 0.05) {
+      pen.save()
+      pen.globalAlpha = pStrip
+      const py = msa.y + msa.h - 21
+      pen.fillStyle = 'rgba(45,106,106,0.09)'
+      pen.beginPath()
+      pen.roundRect(msa.x + 12, py - 11, msa.w - 24, 22, 5)
+      pen.fill()
+      say(
+        pen,
+        L(
+          narrow
+            ? `예시 갭 ${LOCAL_GAPS}/${LOCAL_CELLS} 제거 (전장 ~73%), RoPE 유지`
+            : `RAGenome: 예시 갭 ${LOCAL_GAPS}/${LOCAL_CELLS} 제거 (전장 WGA ~73%), RoPE 열 유지`,
+          narrow
+            ? `${LOCAL_GAPS}/${LOCAL_CELLS} motif gaps stripped (full WGA ~73%)`
+            : `RAGenome: ${LOCAL_GAPS}/${LOCAL_CELLS} motif gaps stripped (full WGA ~73%); RoPE kept`
+        ),
+        msa.x + msa.w / 2,
+        py,
+        { size: 11, weight: 600, color: rgba(TEAL), align: 'center' }
+      )
+      pen.restore()
+    }
+
+    // ---- Right / Bottom Card: Live Cross-Attention Output & LLR ----
+    card(pen, pred.x, pred.y, pred.w, pred.h, {
+      stroke: pFinalCard > 0.5 ? rgba(TEAL, 0.85) : rgba(INK, 0.14),
+      lw: pFinalCard > 0.5 ? 1.8 : 1,
+    })
+    say(
+      pen,
+      L('표적 열 7 예측 (G → A)', 'Target col 7 output (G \u2192 A)'),
+      pred.x + 12,
+      pred.y + 18,
+      { size: narrow ? 12 : 13.5, weight: 700 }
+    )
+    say(
+      pen,
+      attnProg[0] > 0.05
+        ? L('원연 척추동물 교차 어텐션 반영', 'Conditioned on distant vertebrates')
+        : L('비정렬 단일 서열 사전 분포', 'Unaligned single-sequence baseline'),
+      pred.x + 12,
+      pred.y + 34,
+      { size: 11, weight: 400, color: attnProg[0] > 0.05 ? rgba(TEAL) : rgba(INK, 0.65) }
+    )
+
+    // Base probability bars
+    const pStart = pred.y + (narrow ? 56 : 64)
+    const pStep = narrow ? 22 : 31
+    const pBarX = pred.x + 56
+    const pBarW = pred.w - 110
+    const pValX = pred.x + pred.w - 12
+
+    BASES.forEach((b, bi) => {
+      const by = pStart + bi * pStep
+      const bh = narrow ? 15 : 19
+      const val = probs[b]
+      const tag = b === 'G' ? 'G ref' : b === 'A' ? 'A alt' : b
+
+      // Base color chip
+      pen.fillStyle = rgba(BASE[b])
+      pen.beginPath()
+      pen.roundRect(pred.x + 12, by - bh / 2, 16, bh, 3)
+      pen.fill()
+      say(pen, b, pred.x + 20, by + 0.5, { size: 11.5, weight: 700, color: '#fff', align: 'center', font: MONO })
+      if (b === 'G' || b === 'A') {
+        say(pen, b === 'G' ? 'ref' : 'alt', pred.x + 31, by, { size: 11, weight: 600, color: rgba(INK, 0.72) })
+      }
+
+      // Track + bar
+      pen.fillStyle = 'rgba(233,238,238,0.85)'
+      pen.beginPath()
+      pen.roundRect(pBarX, by - bh / 2, pBarW, bh, 3)
+      pen.fill()
+
+      pen.fillStyle = rgba(BASE[b], b === 'G' || b === 'A' ? 0.92 : 0.55)
+      pen.beginPath()
+      pen.roundRect(pBarX, by - bh / 2, Math.max(2, val * pBarW), bh, 3)
+      pen.fill()
+
+      say(pen, val.toFixed(2), pValX, by, { size: 11.5, weight: 700, color: rgba(INK), align: 'right', font: MONO })
+    })
+
+    // Divider
+    const divY = pStart + 4 * pStep + (narrow ? 2 : 10)
+    pen.fillStyle = rgba(INK, 0.14)
+    pen.fillRect(pred.x + 12, divY, pred.w - 24, 1)
+
+    // LLR comparison (0 to -4.0 scale, bars extend leftward from right origin 0 or rightward by magnitude)
+    const llrHeadY = divY + (narrow ? 15 : 22)
+    say(
+      pen,
+      L(`변이 점수 LLR = ln P(A) ${MINUS} ln P(G)`, `LLR = ln P(A) ${MINUS} ln P(G)`),
+      pred.x + 12,
+      llrHeadY,
+      { size: narrow ? 11.5 : 12, weight: 700 }
+    )
+
+    const scaleX = pred.x + 12
+    const scaleW = pred.w - 24
+    const maxMag = 4.0
+    const llrRows = [
+      {
+        label: L('MSA 교차 어텐션', 'MSA cross-attention'),
+        val: llr,
+        col: TEAL,
+        lit: pAttnLit,
+      },
+      {
+        label: L('비정렬 단일 서열', 'Unaligned single-seq'),
+        val: UNALIGNED_LLR,
+        col: [130, 146, 150],
+        lit: 0,
+      },
+    ]
+
+    const lrStart = llrHeadY + (narrow ? 18 : 26)
+    const lrStep = narrow ? 36 : 52
+
+    llrRows.forEach((row, idx) => {
+      const y = lrStart + idx * lrStep
+      const bh = narrow ? 14 : 18
+      say(pen, row.label, scaleX, y, { size: 11, weight: 600, color: idx === 0 ? rgba(TEAL) : rgba(INK, 0.72) })
+      say(pen, fmtSigned(row.val), scaleX + scaleW, y, {
+        size: 12, weight: 700, color: idx === 0 ? rgba(TEAL) : rgba(INK, 0.75), align: 'right', font: MONO,
+      })
+      const by = y + (narrow ? 10 : 14)
+      pen.fillStyle = 'rgba(233,238,238,0.85)'
+      pen.beginPath()
+      pen.roundRect(scaleX, by, scaleW, bh, 3.5)
+      pen.fill()
+
+      // Negative bar extending leftward from 0 (right edge) to emphasize deleterious negative LLR
+      const magFrac = clamp(Math.abs(row.val) / maxMag)
+      const bw = magFrac * scaleW
+      if (row.lit > 0.01) {
+        pen.fillStyle = rgba(MARK, 0.7 * row.lit)
+        pen.beginPath()
+        pen.roundRect(scaleX + scaleW - bw - 2, by - 2, bw + 4, bh + 4, 4.5)
+        pen.fill()
+      }
+      pen.fillStyle = rgba(row.col, idx === 0 ? 0.9 : 0.72)
+      pen.beginPath()
+      pen.roundRect(scaleX + scaleW - bw, by, Math.max(4, bw), bh, 3.5)
+      pen.fill()
+    })
+
+    // Axis ticks (-4 .. 0 with Unicode minus)
+    const axisY = lrStart + 2 * lrStep - (narrow ? 2 : 6)
+    pen.fillStyle = rgba(INK, 0.25)
+    pen.fillRect(scaleX, axisY, scaleW, 1)
+    for (let v = 0; v <= 4; v++) {
+      const tx = scaleX + scaleW - (v / maxMag) * scaleW
+      pen.fillRect(tx - 0.5, axisY - 3, 1, 5)
+      say(pen, v === 0 ? '0' : `${MINUS}${v}`, tx, axisY + 11, {
+        size: 11,
+        weight: 400,
+        color: rgba(INK, 0.62),
+        align: v === 0 ? 'right' : v === 4 ? 'left' : 'center',
+        font: MONO,
+      })
+    }
+
+    // Bottom takeaway pill inside desktop right card
+    if (!narrow) {
+      const ty = pred.y + pred.h - 48
+      const strong = llr < -2.0
+      const active = attnProg[0] > 0.05
+      pen.fillStyle = strong ? 'rgba(45,106,106,0.1)' : 'rgba(130,146,150,0.12)'
+      pen.strokeStyle = strong ? rgba(TEAL, 0.38) : rgba(INK, 0.2)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.roundRect(pred.x + 10, ty, pred.w - 20, 36, 5)
+      pen.fill()
+      pen.stroke()
+      const statusText = strong
+        ? L('강한 정화선택 신호 포착', 'Strong purifying selection')
+        : active
+        ? L('원연 척추동물 어텐션 집계 중', 'Aggregating distant vertebrates')
+        : L('비정렬 기준선 (약한 신호)', 'Unaligned baseline (weak signal)')
+      say(pen, statusText, pred.x + pred.w / 2, ty + 11.5, {
+        size: 11.5, weight: 700, color: strong ? rgba(TEAL) : rgba(INK, 0.76), align: 'center',
+      })
+      say(
+        pen,
+        `G ${probs.G.toFixed(2)}, A ${probs.A.toFixed(2)}, LLR ${fmtSigned(llr)}`,
+        pred.x + pred.w / 2,
+        ty + 26.5,
+        { size: 11, weight: 600, color: rgba(INK, 0.84), align: 'center', font: MONO }
+      )
+    }
+
+    // Footer illustrative note
+    if (!narrow) {
+      say(
+        pen,
+        L(
+          '원리 설명용 12 bp 조절 motif와 예시 계통 가중 확률 (GPN-MSA, GPN-Star, RAGenome 원리 요약)',
+          'Illustrative 12-bp regulatory motif and toy branch-weighted scores modeling GPN-MSA, GPN-Star, and RAGenome'
+        ),
+        W / 2,
+        footY,
+        { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
+      )
+    } else {
+      say(
+        pen,
+        L('원리 설명용 12 bp 예시 motif와', 'Illustrative 12-bp regulatory motif'),
+        W / 2,
+        footY - 4,
+        { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
+      )
+      say(
+        pen,
+        L('계통 가중 모의 확률 및 LLR', 'and toy branch-weighted LLR scores'),
+        W / 2,
+        footY + 11,
+        { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
+      )
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 716] : [722, 484]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 8)
+        return L(
+          '척추동물 전장유전체 정렬은 인간 표적 서열 옆에 다수의 갭 열과 거의 동일한 근연 영장류 행을 함께 담고 있다.',
+          'A vertebrate whole-genome alignment contains many gap columns and nearly identical primate rows beside the human target.'
+        )
+      if (time < 15)
+        return L(
+          '근연 영장류를 제외하면 가려진 인간 염기의 단순 복사가 차단되고 RAGenome은 갭 토큰을 걷어내면서 RoPE로 원래 정렬 좌표를 보존한다.',
+          'Excluding close primates blocks trivial copying at the masked human base, while RAGenome strips gap tokens and preserves alignment coordinates via RoPE.'
+        )
+      if (time < 24)
+        return L(
+          '종간 교차 어텐션은 진화적 분지 길이를 반영해 원연 척추동물의 보존 염기 정보를 표적 위치로 모은다.',
+          'Cross-species attention aggregates conserved nucleotides from distant vertebrates weighted by evolutionary branch length.'
+        )
+      return L(
+        `이 예시 motif에서 진화적 조건화는 비정렬 단일 서열의 모의 점수 ${MINUS}0.35보다 훨씬 뚜렷한 유해 LLR ${MINUS}3.41을 산출한다.`,
+        `In this illustrative motif, evolutionary conditioning sharpens the deleterious LLR to ${MINUS}3.41 compared with ${MINUS}0.35 from an unaligned single sequence.`
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        `8종 척추동물 12 bp 예시 정렬에서 근연 영장류를 제외하고 갭을 제거한 뒤 RoPE 좌표를 유지한 채 종간 교차 어텐션으로 보존 G를 집계해 LLR을 ${MINUS}0.35에서 ${MINUS}3.41로 또렷하게 만든다.`,
+        `In an illustrative 12-bp 8-species alignment, excluding close primates, stripping gaps while keeping RoPE coordinates, and applying cross-species attention over distant vertebrates sharpens the deleterious LLR from ${MINUS}0.35 to ${MINUS}3.41.`
+      ),
+  })
+})()
+</script>
+</body>
+</html>

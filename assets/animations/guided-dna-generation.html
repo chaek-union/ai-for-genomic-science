@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unconstrained sampling versus oracle-guided DNA generation</title>
+</head>
+<body>
+<noscript><img src="guided-dna-generation.png" alt="Comparison of unconstrained Evo 2 sampling showing k-mer homogenization and low 0.18 HepG2 activity versus guided generation rewarding HepG2 HNF4A motifs and penalizing K562 GATA1::TAL1 to reach 0.89 HepG2 versus 0.12 K562 before MPRA and STARR-seq verification" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 17 (sec. 4.8): guided-dna-generation
+ *
+ * Uses real cell lines and motifs from Duncan et al. (2026) EnhancAR:
+ *   Target:     HepG2  (HNF4A DR1 motif: AGGTCAAAGGTCA)
+ *   Off-target: K562   (GATA1::TAL1 motif: AGATAAG)
+ * Contrasts unconstrained Evo 2 sampling drift documented by Tzanakakis et al. (2026)
+ * (homogenized k-mer spectra, depleted non-B/repeat motifs, weakened TFBS clustering;
+ * illustrative HepG2 activity 0.18) with oracle-guided beam search / evolutionary
+ * prompting (objective: log P_gLM + gamma*HepG2 - gamma*K562 -> illustrative
+ * HepG2 0.89 vs K562 0.12), followed by MPRA / STARR-seq verification.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const CORAL = [214, 106, 84]
+  const BLUE = [92, 126, 178]
+  const GREEN = [58, 142, 128]
+  const PURPLE = [150, 112, 168]
+  const SLATE = [148, 164, 166]
+  const BASE = {
+    A: [58, 142, 128],
+    C: [92, 126, 178],
+    G: [214, 150, 20],
+    T: [214, 106, 84],
+  }
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+
+  // Shared 5-bp seed -> 18-bp illustrative sequences
+  const SEED = 'AGCTA'
+  // Unconstrained: balanced mid-frequency dinucleotides, no HNF4A cluster, no non-B/repeat
+  const UNCON_SEQ = 'AGCTACGATCGATCGTAC'
+  // Guided winner: canonical HNF4A DR1 motif (AGGTCAAAGGTCA) assembled across positions 6..18
+  const GUIDE_SEQ = 'AGCTAAGGTCAAAGGTCA'
+
+  // Step-by-step illustrative activity trajectories across 6 generation steps (0 = seed)
+  const UNCON_HEPG2 = [0.14, 0.16, 0.19, 0.17, 0.19, 0.18, 0.18]
+  const UNCON_K562  = [0.14, 0.15, 0.16, 0.15, 0.14, 0.15, 0.15]
+  const GUIDE_HEPG2 = [0.14, 0.28, 0.45, 0.62, 0.74, 0.83, 0.89]
+  const GUIDE_K562  = [0.14, 0.19, 0.16, 0.14, 0.13, 0.12, 0.12]
+
+  // Illustrative beam search paths (y normalized 0..1 across 6 steps; status: 'win' | 'prune')
+  const BEAMS = [
+    { ys: [0.54, 0.28, 0.24, 0.23, 0.23, 0.23, 0.23], dieAt: 7, tag: 'win' },
+    { ys: [0.54, 0.48, 0.51, 0.54, 0.54, 0.54, 0.54], dieAt: 4, tag: 'low' },
+    { ys: [0.54, 0.72, 0.78, 0.78, 0.78, 0.78, 0.78], dieAt: 3, tag: 'k562' },
+    { ys: [0.54, 0.89, 0.92, 0.92, 0.92, 0.92, 0.92], dieAt: 2, tag: 'low' },
+  ]
+
+  function interp(arr, s) {
+    const idx = clamp(s / 6) * 6
+    const lo = Math.floor(idx)
+    const hi = Math.min(6, lo + 1)
+    return mix(arr[lo], arr[hi], idx - lo)
+  }
+
+  const END = 30
+
+  let P
+  function setup(view) {
+    P = view.narrow
+      ? { W: 350, H: 718, narrow: true, font: view.font }
+      : { W: 722, H: 536, narrow: false, font: view.font }
+  }
+
+  function card(pen, x, y, w, h, border = null, borderW = 1) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.14)'
+    pen.shadowBlur = 10
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 8)
+    pen.fill()
+    pen.restore()
+    if (border) {
+      pen.strokeStyle = border
+      pen.lineWidth = borderW
+      pen.beginPath()
+      pen.roundRect(x, y, w, h, 8)
+      pen.stroke()
+    }
+  }
+
+  function text(pen, str, x, y, size, color, align = 'left', weight = 600, family = null) {
+    pen.font = `${weight} ${size}px ${family || P.font}`
+    pen.textAlign = align
+    pen.textBaseline = 'alphabetic'
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+
+  function pill(pen, str, x, y, size, bg, fg, align = 'left', weight = 600) {
+    pen.font = `${weight} ${size}px ${P.font}`
+    const tw = pen.measureText(str).width
+    const pw = tw + 14
+    const ph = size + 8
+    const rx = align === 'right' ? x - pw : align === 'center' ? x - pw / 2 : x
+    const ry = y - ph + 5
+    pen.fillStyle = bg
+    pen.beginPath()
+    pen.roundRect(rx, ry, pw, ph, 4)
+    pen.fill()
+    pen.fillStyle = fg
+    pen.textAlign = 'center'
+    pen.fillText(str, rx + pw / 2, y)
+  }
+
+  function baseSeq(pen, seq, count, x, y, tw, th, gap, activeIdx, activeGlow) {
+    for (let i = 0; i < seq.length; i++) {
+      const bx = x + i * (tw + gap)
+      if (i >= count) {
+        pen.fillStyle = rgba(SLATE, 0.16)
+        pen.beginPath()
+        pen.roundRect(bx, y, tw, th, 2.5)
+        pen.fill()
+        continue
+      }
+      if (i === activeIdx && activeGlow > 0.01) {
+        pen.fillStyle = rgba(MARK, activeGlow)
+        pen.beginPath()
+        pen.roundRect(bx - 2, y - 2.5, tw + 4, th + 5, 3.5)
+        pen.fill()
+      }
+      const c = seq[i]
+      pen.fillStyle = rgba(BASE[c])
+      pen.beginPath()
+      pen.roundRect(bx, y, tw, th, 2.5)
+      pen.fill()
+      pen.fillStyle = '#fff'
+      pen.font = `700 ${Math.max(11, Math.min(13, th * 0.62))}px ${MONO}`
+      pen.textAlign = 'center'
+      pen.textBaseline = 'middle'
+      pen.fillText(c, bx + tw / 2, y + th / 2 + 0.5)
+    }
+    pen.textBaseline = 'alphabetic'
+  }
+
+  function activityBar(pen, labelStr, val, x, y, w, color, valueColor = null) {
+    text(pen, labelStr, x, y, 11.5, rgba(INK), 'left', 600)
+    text(pen, val.toFixed(2), x + w, y, 11.5, rgba(valueColor || color), 'right', 700, MONO)
+    const by = y + 5
+    pen.fillStyle = rgba(SLATE, 0.22)
+    pen.beginPath()
+    pen.roundRect(x, by, w, 10, 3)
+    pen.fill()
+    pen.fillStyle = rgba(color)
+    pen.beginPath()
+    pen.roundRect(x, by, Math.max(3, w * clamp(val)), 10, 3)
+    pen.fill()
+  }
+
+  function drawBeamTree(pen, x, y, w, h, stepFloat, beamGlow, L, narrow) {
+    const colW = w / 6
+    // Subtle vertical step guides
+    for (let s = 0; s <= 6; s++) {
+      const gx = x + s * colW
+      pen.strokeStyle = rgba(SLATE, 0.25)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(gx, y + 6)
+      pen.lineTo(gx, y + h - 6)
+      pen.stroke()
+    }
+    // Draw each beam
+    BEAMS.forEach((b) => {
+      const maxS = Math.min(stepFloat, b.dieAt)
+      if (maxS <= 0.02) return
+      const win = b.tag === 'win'
+      pen.strokeStyle = win ? rgba(TEAL, 0.92) : b.tag === 'k562' ? rgba(CORAL, 0.72) : rgba(SLATE, 0.65)
+      pen.lineWidth = win ? 2.6 : 1.6
+      if (!win) pen.setLineDash([4, 3])
+      pen.beginPath()
+      const segs = Math.ceil(maxS)
+      for (let s = 0; s <= segs; s++) {
+        const frac = s === segs ? maxS - Math.floor(maxS - 1e-6) : 1
+        const prev = Math.max(0, s - 1)
+        const sx = s === 0 ? x : x + mix(prev, s, frac) * colW
+        const sy = s === 0 ? y + b.ys[0] * h : y + mix(b.ys[prev], b.ys[s], frac) * h
+        pen[s === 0 ? 'moveTo' : 'lineTo'](sx, sy)
+      }
+      pen.stroke()
+      pen.setLineDash([])
+
+      // Nodes at integer steps
+      const reached = Math.floor(maxS + 1e-6)
+      for (let s = 1; s <= reached; s++) {
+        const nx = x + s * colW
+        const ny = y + b.ys[s] * h
+        const isFront = s === reached && stepFloat < 5.95 && beamGlow > 0.01
+        if (isFront) {
+          pen.fillStyle = rgba(MARK, beamGlow)
+          pen.beginPath()
+          pen.arc(nx, ny, 7.5, 0, Math.PI * 2)
+          pen.fill()
+        }
+        const dead = !win && s === b.dieAt
+        pen.fillStyle = win ? rgba(TEAL) : dead ? rgba(CORAL) : rgba(SLATE)
+        pen.beginPath()
+        pen.arc(nx, ny, win ? 4 : 3.2, 0, Math.PI * 2)
+        pen.fill()
+        if (dead) {
+          // Pruned cross mark
+          pen.strokeStyle = rgba(CORAL)
+          pen.lineWidth = 1.6
+          pen.beginPath()
+          pen.moveTo(nx + 6, ny - 4)
+          pen.lineTo(nx + 13, ny + 3)
+          pen.moveTo(nx + 13, ny - 4)
+          pen.lineTo(nx + 6, ny + 3)
+          pen.stroke()
+        }
+      }
+      // Label winning and K562 pruned branch cleanly
+      if (win && stepFloat > 2.2) {
+        const a = clamp((stepFloat - 2.2) / 0.8)
+        text(pen, L('+HepG2 (HNF4A) 선택', '+HepG2 (HNF4A) kept'), x + colW * 1.15, y + b.ys[2] * h - 10, 11, rgba(TEAL, a), 'left', 700)
+      }
+      if (b.tag === 'k562' && stepFloat >= 3.0) {
+        const a = clamp((stepFloat - 3.0) / 0.7)
+        const tagText = narrow ? L('−K562 가지치기', '−K562 pruned') : L('−K562 (GATA1::TAL1) 가지치기', '−K562 (GATA1::TAL1) pruned')
+        text(pen, tagText, x + colW * 3.35, y + b.ys[3] * h + 4, 11, rgba(CORAL, a), 'left', 700)
+      }
+    })
+  }
+
+  function paintWide(pen, time, view) {
+    const { L } = view
+    const { W } = P
+    const mx = 18
+    const cw = W - 2 * mx // 686
+
+    // Strictly bounded yellow active windows (ZERO yellow after t = 20.5 s)
+    const seedGlow = phase(time, 1.0, 1.5) * (1 - phase(time, 3.6, 4.2))
+    const unconStep = phase(time, 7.2, 11.8) * 6 // 0..6
+    const unconGlow = phase(time, 7.1, 7.5) * (1 - phase(time, 11.7, 12.2))
+    const unconBases = Math.min(18, 5 + Math.round((unconStep / 6) * 13))
+    const unconActiveIdx = unconGlow > 0.01 && unconBases > 5 && unconBases <= 18 ? unconBases - 1 : -1
+
+    const guideStep = phase(time, 15.2, 19.9) * 6 // 0..6
+    const guideGlow = phase(time, 15.1, 15.5) * (1 - phase(time, 19.8, 20.4))
+    const guideBases = Math.min(18, 5 + Math.round((guideStep / 6) * 13))
+    const guideActiveIdx = guideGlow > 0.01 && guideBases > 5 && guideBases <= 18 ? guideBases - 1 : -1
+
+    const verifyShow = phase(time, 23.0, 24.8)
+
+    // ---- Top Seed Strip ----
+    const c0y = 12, c0h = 44
+    card(pen, mx, c0y, cw, c0h)
+    text(pen, L('공통 시드:', 'Shared seed:'), mx + 14, c0y + 27, 12.5, rgba(INK), 'left', 700)
+    baseSeq(pen, SEED, 5, mx + 104, c0y + 12, 18, 20, 2, seedGlow > 0.01 ? 2 : -1, 0)
+    if (seedGlow > 0.01) {
+      pen.strokeStyle = rgba(MARK, seedGlow)
+      pen.lineWidth = 3
+      pen.beginPath()
+      pen.roundRect(mx + 101, c0y + 9, 5 * 20 + 4, 26, 4)
+      pen.stroke()
+    }
+    pill(pen, L('표적: HepG2 (HNF4A)', 'Target: HepG2 (HNF4A)'), mx + cw - 208, c0y + 26, 11, rgba(TEAL, 0.14), rgba(TEAL), 'right', 700)
+    pill(pen, L('비표적: K562 (GATA1::TAL1)', 'Off-target: K562 (GATA1::TAL1)'), mx + cw - 12, c0y + 26, 11, rgba(CORAL, 0.14), rgba(CORAL), 'right', 700)
+
+    // ---- Card 1: Unconstrained Evo 2 sampling ----
+    const c1y = 66, c1h = 152
+    const showC1 = phase(time, 4.0, 4.8)
+    pen.save()
+    pen.globalAlpha = mix(0.32, 1, showC1)
+    card(pen, mx, c1y, cw, c1h)
+    text(pen, L('비제약 Evo 2 자기회귀 생성', 'Unconstrained Evo 2 sampling'), mx + 14, c1y + 21, 13, rgba(INK), 'left', 700)
+    text(pen, L('Tzanakakis 2026 분포 표류 경향', 'Empirical drift (Tzanakakis 2026)'), mx + cw - 14, c1y + 21, 11, rgba(INK, 0.62), 'right', 400)
+
+    // 18-bp sequence
+    const sx = mx + 16
+    baseSeq(pen, UNCON_SEQ, unconBases, sx, c1y + 33, 19.5, 22, 1.5, unconActiveIdx, unconGlow)
+
+    // 3 drift metric tiles under sequence
+    const driftA = phase(time, 9.2, 11.4)
+    const mW = 118, mGap = 11, my = c1y + 68, mh = 70
+    const drifts = [
+      { title: L('k-mer 스펙트럼', 'k-mer spectrum'), status: L('균질화', 'Homogenized'), type: 'flat' },
+      { title: L('non-B, 반복 motif', 'non-B / repeats'), status: L('고갈됨', 'Depleted'), type: 'low' },
+      { title: L('TFBS 군집도', 'TFBS clustering'), status: L('약화됨', 'Weakened'), type: 'sparse' },
+    ]
+    drifts.forEach((d, idx) => {
+      const dx = sx + idx * (mW + mGap)
+      pen.fillStyle = rgba(SLATE, 0.1)
+      pen.beginPath()
+      pen.roundRect(dx, my, mW, mh, 5)
+      pen.fill()
+      text(pen, d.title, dx + 8, my + 16, 11, rgba(INK, 0.8), 'left', 600)
+      const gy = my + 48
+      if (d.type === 'flat') {
+        const hs = [15, 16, 15, 16, 15, 15, 16]
+        hs.forEach((v, k) => {
+          const hv = v * driftA
+          pen.fillStyle = rgba(SLATE, 0.72)
+          pen.fillRect(dx + 10 + k * 14, gy - hv, 10, hv)
+        })
+      } else if (d.type === 'low') {
+        // Real vs Unconstrained depleted bar
+        pen.fillStyle = rgba(SLATE, 0.3)
+        pen.fillRect(dx + 10, gy - 20, 40, 20)
+        pen.fillStyle = rgba(CORAL, 0.82)
+        pen.fillRect(dx + 58, gy - 4 * driftA, 40, 4 * driftA)
+      } else {
+        // Weak scattered TFBS marks
+        const xs = [16, 54, 92]
+        pen.fillStyle = rgba(SLATE, 0.35)
+        pen.fillRect(dx + 10, gy - 8, mW - 20, 3)
+        xs.forEach((px) => {
+          pen.fillStyle = rgba(SLATE, 0.85 * driftA)
+          pen.beginPath()
+          pen.arc(dx + px, gy - 6.5, 3, 0, Math.PI * 2)
+          pen.fill()
+        })
+      }
+      text(pen, d.status, dx + 8, my + 63, 11, rgba(CORAL, mix(0.25, 1, driftA)), 'left', 700)
+    })
+
+    // Right readout panel (Unconstrained)
+    const rx = mx + 414, rw = cw - 428 // 258
+    pen.fillStyle = rgba(SLATE, 0.08)
+    pen.beginPath()
+    pen.roundRect(rx, c1y + 33, rw, 105, 6)
+    pen.fill()
+    pen.strokeStyle = rgba(SLATE, 0.32)
+    pen.lineWidth = 1
+    pen.stroke()
+    text(pen, L('예측 활성 (모의 예시)', 'Predicted activity (illustrative)'), rx + 12, c1y + 50, 11, rgba(INK, 0.7), 'left', 600)
+    const uH = interp(UNCON_HEPG2, unconStep)
+    const uK = interp(UNCON_K562, unconStep)
+    activityBar(pen, 'HepG2', uH, rx + 12, c1y + 70, rw - 24, SLATE, INK)
+    activityBar(pen, 'K562', uK, rx + 12, c1y + 104, rw - 24, SLATE, INK)
+    pen.restore()
+
+    // ---- Card 2: Guided design (Oracle beam / evolutionary prompting) ----
+    const c2y = 228, c2h = 200
+    const showC2 = phase(time, 14.6, 15.2)
+    pen.save()
+    pen.globalAlpha = mix(0.32, 1, showC2)
+    card(pen, mx, c2y, cw, c2h, showC2 > 0.5 ? rgba(TEAL, 0.5) : null, 1.3)
+    text(pen, L('오라클 유도 빔 서치 / 진화 프롬프트', 'Guided beam search / evolutionary prompting'), mx + 14, c2y + 21, 13, rgba(TEAL), 'left', 700)
+    text(pen, 'score = log P + γ(HepG2 \u2212 K562)', mx + cw - 14, c2y + 21, 11, rgba(INK, 0.75), 'right', 600, MONO)
+
+    // Beam search panel
+    drawBeamTree(pen, sx + 4, c2y + 32, 368, 92, guideStep, guideGlow, L, false)
+
+    // Winning 18-bp sequence
+    const gsy = c2y + 136
+    baseSeq(pen, GUIDE_SEQ, guideBases, sx, gsy, 19.5, 22, 1.5, guideActiveIdx, guideGlow)
+    // Bracket highlighting HNF4A DR1 motif (indices 5..17)
+    const motifA = phase(time, 18.2, 19.8)
+    if (motifA > 0) {
+      const mx0 = sx + 5 * 21
+      const mx1 = sx + 17 * 21 + 19.5
+      pen.strokeStyle = rgba(TEAL, motifA)
+      pen.lineWidth = 1.6
+      pen.beginPath()
+      pen.moveTo(mx0, gsy + 25)
+      pen.lineTo(mx0, gsy + 29)
+      pen.lineTo(mx1, gsy + 29)
+      pen.lineTo(mx1, gsy + 25)
+      pen.stroke()
+      text(pen, L('HNF4A motif 군집 (HepG2 특이)', 'HNF4A motif cluster (HepG2)'), (mx0 + mx1) / 2, gsy + 44, 11.5, rgba(TEAL, motifA), 'center', 700)
+    }
+
+    // Right readout panel (Guided)
+    pen.fillStyle = rgba(TEAL, 0.06)
+    pen.beginPath()
+    pen.roundRect(rx, c2y + 34, rw, 148, 6)
+    pen.fill()
+    pen.strokeStyle = rgba(TEAL, 0.42)
+    pen.lineWidth = 1.2
+    pen.stroke()
+    text(pen, L('유도 특이도 (모의 예시)', 'Guided specificity (illustrative)'), rx + 12, c2y + 52, 11, rgba(TEAL), 'left', 700)
+    const gH = interp(GUIDE_HEPG2, guideStep)
+    const gK = interp(GUIDE_K562, guideStep)
+    activityBar(pen, 'HepG2 (HNF4A)', gH, rx + 12, c2y + 74, rw - 24, TEAL)
+    activityBar(pen, 'K562 (GATA1::TAL1)', gK, rx + 12, c2y + 114, rw - 24, CORAL)
+    const specA = phase(time, 19.0, 20.2)
+    if (specA > 0) {
+      pill(pen, L('HepG2 0.89 대 K562 0.12', 'HepG2 0.89 vs K562 0.12'), rx + rw / 2, c2y + 167, 11.5, rgba(TEAL, 0.14 * specA), rgba(TEAL, specA), 'center', 700)
+    }
+    pen.restore()
+
+    // ---- Bottom Bar: Summary + MPRA / STARR-seq Verification ----
+    if (verifyShow > 0.01) {
+      pen.save()
+      pen.globalAlpha = verifyShow
+      const c3y = 438, c3h = 86
+      card(pen, mx, c3y, cw, c3h)
+      text(pen, L('최종 후보 대비 (모의)', 'Candidate summary (illustrative)'), mx + 14, c3y + 20, 12, rgba(INK), 'left', 700)
+
+      // 3 compact summary bars on the left
+      const bx = mx + 14, barW = 240
+      const rows = [
+        { lbl: L('비제약 HepG2', 'Unconstrained HepG2'), val: 0.18, col: SLATE },
+        { lbl: L('유도 HepG2', 'Guided HepG2'), val: 0.89, col: TEAL },
+        { lbl: L('유도 K562', 'Guided K562'), val: 0.12, col: CORAL },
+      ]
+      rows.forEach((r, idx) => {
+        const ry = c3y + 32 + idx * 17
+        text(pen, r.lbl, bx, ry + 9, 11, rgba(INK, 0.85), 'left', 600)
+        const trackX = bx + 128
+        pen.fillStyle = rgba(SLATE, 0.2)
+        pen.beginPath()
+        pen.roundRect(trackX, ry, barW - 44, 10, 3)
+        pen.fill()
+        pen.fillStyle = rgba(r.col)
+        pen.beginPath()
+        pen.roundRect(trackX, ry, (barW - 44) * r.val, 10, 3)
+        pen.fill()
+        text(pen, r.val.toFixed(2), trackX + barW - 38, ry + 9, 11, rgba(r.col === SLATE ? INK : r.col), 'left', 700, MONO)
+      })
+
+      // Arrow to wet-lab gate
+      const ax0 = mx + 402, ax1 = mx + 438, amid = c3y + 44
+      pen.strokeStyle = rgba(TEAL, 0.85)
+      pen.lineWidth = 2.2
+      pen.beginPath()
+      pen.moveTo(ax0, amid)
+      pen.lineTo(ax1 - 6, amid)
+      pen.stroke()
+      pen.fillStyle = rgba(TEAL)
+      pen.beginPath()
+      pen.moveTo(ax1, amid)
+      pen.lineTo(ax1 - 8, amid - 5)
+      pen.lineTo(ax1 - 8, amid + 5)
+      pen.closePath()
+      pen.fill()
+
+      // Verification box
+      const vx = mx + 448, vy = c3y + 12, vw = cw - 462, vh = 62
+      pen.fillStyle = rgba(TEAL, 0.07)
+      pen.beginPath()
+      pen.roundRect(vx, vy, vw, vh, 6)
+      pen.fill()
+      pen.strokeStyle = rgba(TEAL, 0.75)
+      pen.lineWidth = 1.5
+      pen.setLineDash([5, 3])
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, L('실험실 기능 검증 단계', 'Wet-lab verification'), vx + vw / 2, vy + 22, 12.5, rgba(TEAL), 'center', 700)
+      text(pen, 'MPRA / STARR-seq', vx + vw / 2, vy + 40, 12, rgba(INK), 'center', 700, MONO)
+      text(pen, L('HepG2 대 K562 세포주 검증', 'Tested in HepG2 vs K562'), vx + vw / 2, vy + 55, 11, rgba(INK, 0.7), 'center', 400)
+      pen.restore()
+    }
+  }
+
+  function paintNarrow(pen, time, view) {
+    const { L } = view
+    const { W } = P
+    const mx = 10
+    const cw = W - 2 * mx // 330
+
+    const seedGlow = phase(time, 1.0, 1.5) * (1 - phase(time, 3.6, 4.2))
+    const unconStep = phase(time, 7.2, 11.8) * 6
+    const unconGlow = phase(time, 7.1, 7.5) * (1 - phase(time, 11.7, 12.2))
+    const unconBases = Math.min(18, 5 + Math.round((unconStep / 6) * 13))
+    const unconActiveIdx = unconGlow > 0.01 && unconBases > 5 && unconBases <= 18 ? unconBases - 1 : -1
+
+    const guideStep = phase(time, 15.2, 19.9) * 6
+    const guideGlow = phase(time, 15.1, 15.5) * (1 - phase(time, 19.8, 20.4))
+    const guideBases = Math.min(18, 5 + Math.round((guideStep / 6) * 13))
+    const guideActiveIdx = guideGlow > 0.01 && guideBases > 5 && guideBases <= 18 ? guideBases - 1 : -1
+    const verifyShow = phase(time, 23.0, 24.8)
+
+    // ---- Top Seed Card ----
+    const c0y = 10, c0h = 56
+    card(pen, mx, c0y, cw, c0h)
+    text(pen, L('시드:', 'Seed:'), mx + 10, c0y + 23, 11.5, rgba(INK), 'left', 700)
+    baseSeq(pen, SEED, 5, mx + 52, c0y + 9, 17, 18, 2, -1, 0)
+    if (seedGlow > 0.01) {
+      pen.strokeStyle = rgba(MARK, seedGlow)
+      pen.lineWidth = 2.5
+      pen.beginPath()
+      pen.roundRect(mx + 49, c0y + 6, 5 * 19 + 4, 24, 4)
+      pen.stroke()
+    }
+    text(pen, L('표적 HepG2 (HNF4A), 억제 K562 (GATA1::TAL1)', 'Target HepG2 (HNF4A) · Pen. K562 (GATA1::TAL1)'), mx + 10, c0y + 46, 11, rgba(TEAL), 'left', 600)
+
+    // ---- Card 1: Unconstrained ----
+    const c1y = 74, c1h = 196
+    const showC1 = phase(time, 4.0, 4.8)
+    pen.save()
+    pen.globalAlpha = mix(0.32, 1, showC1)
+    card(pen, mx, c1y, cw, c1h)
+    text(pen, L('비제약 Evo 2 생성', 'Unconstrained Evo 2'), mx + 10, c1y + 20, 12.5, rgba(INK), 'left', 700)
+    text(pen, 'Tzanakakis 2026', mx + cw - 10, c1y + 20, 11, rgba(INK, 0.6), 'right', 400)
+
+    const sx = mx + 10
+    baseSeq(pen, UNCON_SEQ, unconBases, sx, c1y + 30, 16.2, 19, 1, unconActiveIdx, unconGlow)
+
+    const driftA = phase(time, 9.2, 11.4)
+    const tags = [L('k-mer 균질화', 'Flat k-mers'), L('non-B 고갈', 'Depleted non-B'), L('TFBS 약화', 'Weak TFBS')]
+    tags.forEach((t, idx) => {
+      const tx = sx + idx * 104
+      pen.fillStyle = rgba(CORAL, 0.1 * driftA + 0.04)
+      pen.beginPath()
+      pen.roundRect(tx, c1y + 58, 98, 22, 4)
+      pen.fill()
+      text(pen, t, tx + 49, c1y + 73, 11, rgba(CORAL, mix(0.35, 1, driftA)), 'center', 700)
+    })
+
+    const uH = interp(UNCON_HEPG2, unconStep)
+    const uK = interp(UNCON_K562, unconStep)
+    activityBar(pen, L('HepG2 예측 활성 (모의)', 'HepG2 activity (illustrative)'), uH, sx, c1y + 104, cw - 20, SLATE, INK)
+    activityBar(pen, L('K562 예측 활성 (모의)', 'K562 activity (illustrative)'), uK, sx, c1y + 144, cw - 20, SLATE, INK)
+    pen.restore()
+
+    // ---- Card 2: Guided ----
+    const c2y = 280, c2h = 294
+    const showC2 = phase(time, 14.6, 15.2)
+    pen.save()
+    pen.globalAlpha = mix(0.32, 1, showC2)
+    card(pen, mx, c2y, cw, c2h, showC2 > 0.5 ? rgba(TEAL, 0.5) : null, 1.3)
+    text(pen, L('오라클 유도 / 진화 프롬프트', 'Guided beam / evo. prompt'), mx + 10, c2y + 20, 12.5, rgba(TEAL), 'left', 700)
+    text(pen, 'log P + γ(HepG2 \u2212 K562)', mx + 10, c2y + 37, 11, rgba(INK, 0.72), 'left', 600, MONO)
+
+    drawBeamTree(pen, sx + 4, c2y + 44, cw - 28, 76, guideStep, guideGlow, L, true)
+
+    const gsy = c2y + 128
+    baseSeq(pen, GUIDE_SEQ, guideBases, sx, gsy, 16.2, 19, 1, guideActiveIdx, guideGlow)
+    const motifA = phase(time, 18.2, 19.8)
+    if (motifA > 0) {
+      const mx0 = sx + 5 * 17.2
+      const mx1 = sx + 17 * 17.2 + 16.2
+      pen.strokeStyle = rgba(TEAL, motifA)
+      pen.lineWidth = 1.5
+      pen.beginPath()
+      pen.moveTo(mx0, gsy + 22)
+      pen.lineTo(mx0, gsy + 26)
+      pen.lineTo(mx1, gsy + 26)
+      pen.lineTo(mx1, gsy + 22)
+      pen.stroke()
+      text(pen, L('HNF4A motif 군집 (HepG2)', 'HNF4A motif cluster (HepG2)'), (mx0 + mx1) / 2, gsy + 40, 11, rgba(TEAL, motifA), 'center', 700)
+    }
+
+    const gH = interp(GUIDE_HEPG2, guideStep)
+    const gK = interp(GUIDE_K562, guideStep)
+    activityBar(pen, 'HepG2 (HNF4A)', gH, sx, c2y + 194, cw - 20, TEAL)
+    activityBar(pen, 'K562 (GATA1::TAL1)', gK, sx, c2y + 236, cw - 20, CORAL)
+    pen.restore()
+
+    // ---- Card 3: Verification ----
+    if (verifyShow > 0.01) {
+      pen.save()
+      pen.globalAlpha = verifyShow
+      const c3y = 584, c3h = 124
+      card(pen, mx, c3y, cw, c3h)
+      text(pen, L('특이도 대비 → 실험실 검증', 'Specificity → Wet-lab verification'), mx + 10, c3y + 20, 12, rgba(INK), 'left', 700)
+      text(pen, L('비제약 HepG2: 0.18   |   유도 HepG2: 0.89   |   K562: 0.12', 'Uncon. 0.18  |  Guided HepG2 0.89  |  K562 0.12'), mx + 10, c3y + 42, 11, rgba(TEAL), 'left', 700)
+      const vx = sx, vy = c3y + 54, vw = cw - 20, vh = 58
+      pen.fillStyle = rgba(TEAL, 0.07)
+      pen.beginPath()
+      pen.roundRect(vx, vy, vw, vh, 6)
+      pen.fill()
+      pen.strokeStyle = rgba(TEAL, 0.75)
+      pen.lineWidth = 1.4
+      pen.setLineDash([5, 3])
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, 'MPRA / STARR-seq', vx + vw / 2, vy + 24, 12.5, rgba(TEAL), 'center', 700, MONO)
+      text(pen, L('HepG2 대 K562 세포주 실험 검증 단계', 'Experimental assay in HepG2 vs K562'), vx + vw / 2, vy + 44, 11, rgba(INK, 0.78), 'center', 600)
+      pen.restore()
+    }
+  }
+
+  function paint(pen, time, view) {
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, P.W, P.H)
+    if (P.narrow) paintNarrow(pen, time, view)
+    else paintWide(pen, time, view)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 718] : [722, 536]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < 7) {
+        return L(
+          '같은 시드에서 출발하더라도 비제약 자기회귀 샘플링은 K562 대신 HepG2를 표적으로 삼는 유도 설계와 다른 경로를 밟는다.',
+          'From the same seed, unconstrained autoregressive sampling diverges from guided design aimed at HepG2 over K562.'
+        )
+      }
+      if (time < 15) {
+        return L(
+          '비제약 생성은 non-B DNA와 반복 motif가 고갈되고 TFBS 군집이 약화된 균질 k-mer 분포로 흘러 예시 HepG2 활성이 0.18에 머문다.',
+          'Unconstrained sampling tends toward homogenized k-mer spectra with depleted non-B motifs and weakened TFBS clustering, leaving illustrative HepG2 activity at 0.18.'
+        )
+      }
+      if (time < 23) {
+        return L(
+          '오라클 유도나 진화 프롬프트는 매 생성 단계에서 HepG2의 HNF4A motif를 보상하고 K562의 GATA1::TAL1 활성을 억제한다.',
+          'Oracle guidance or evolutionary prompting rewards HepG2 HNF4A motifs while penalizing K562 GATA1::TAL1 activity at each generation step.'
+        )
+      }
+      return L(
+        '이 예시 탐색에서 유도 생성은 HepG2 0.89 대 K562 0.12의 특이도를 달성하며 실험실 MPRA나 STARR-seq 검증 단계로 이어진다.',
+        'In this illustrative search, guided generation reaches 0.89 in HepG2 versus 0.12 in K562, ready for wet-lab MPRA or STARR-seq verification.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '같은 시작 시드에서 출발한 비제약 Evo 2 생성과 오라클 유도 생성을 비교한다. 비제약 생성은 k-mer가 균질화되고 non-B DNA와 반복 motif가 고갈되며 TFBS 군집이 약화되어 예시 HepG2 활성이 0.18에 머문다. 오라클 유도와 진화 프롬프트는 HepG2의 HNF4A motif를 보상하고 K562의 GATA1::TAL1을 억제해 예시 HepG2 0.89 대 K562 0.12에 도달하고 MPRA와 STARR-seq 검증으로 이어진다.',
+        'Unconstrained Evo 2 sampling and guided generation start from the same seed. Unconstrained sampling drifts toward homogenized k-mers, depleted non-B and repeat motifs, and weakened TFBS clustering with 0.18 illustrative HepG2 activity. Guided search rewards HepG2 HNF4A motifs while penalizing K562 GATA1::TAL1, reaching 0.89 HepG2 versus 0.12 K562 before MPRA or STARR-seq verification.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

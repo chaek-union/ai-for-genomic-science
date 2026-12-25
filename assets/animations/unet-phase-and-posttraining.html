@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>24-nt U-Net grid oscillation versus single-nucleotide two-stage post-training</title>
+</head>
+<body>
+<noscript><img src="unet-phase-and-posttraining.png" alt="Left: combining 6-mer tokens with two stride-2 U-Net pooling stages creates a 24-nt grid with an illustrative periodic oscillation modeled on SegmentNT's observed 7.9% to 31.0% intron swing. Right: NTv3 removes fixed k-mer grids by pretraining a single-nucleotide U-Net on OpenGenome2 and post-training its 1-bp skip decoder on 15,889 functional tracks across 24 species." style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 15. U-Net phase oscillation (Ebbert et al. 2026) and NTv3 two-stage unified
+ * single-nucleotide U-Net pretraining -> post-training (Boshar et al. 2025).
+ */
+(() => {
+  const { clamp, phase } = motion
+  const BG = '#e9eeee'
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const CORAL = [214, 106, 84]
+  const BLUE = [92, 126, 178]
+  const JADE = [58, 142, 128]
+  const PURPLE = [150, 112, 168]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+
+  const END = 32
+  const SEQ24 = 'GCTGAACAGGTAAGTCCATGAACT'
+  const SEQ18 = 'CTGAGGTAAGTCATGACA'
+  const MASKED = [3, 7, 13]
+
+  const RAW_OSC = Array.from({ length: 24 }, (_, o) => {
+    const main = -Math.cos((2 * Math.PI * (o - 2)) / 24)
+    const harmonic6 = -0.22 * Math.cos((2 * Math.PI * (o - 1)) / 6)
+    return main + harmonic6
+  })
+  const rawMin = Math.min(...RAW_OSC)
+  const rawMax = Math.max(...RAW_OSC)
+  const OSC = RAW_OSC.map((v) => 7.9 + ((v - rawMin) / (rawMax - rawMin)) * (31.0 - 7.9))
+  const MIN_IDX = OSC.indexOf(Math.min(...OSC))
+  const MAX_IDX = OSC.indexOf(Math.max(...OSC))
+
+  const TRACKS = [
+    {
+      nameKo: 'DNase', nameEn: 'DNase', color: JADE,
+      vals: [0.18, 0.34, 0.62, 0.88, 0.94, 0.72, 0.44, 0.28, 0.22, 0.16, 0.15, 0.22, 0.38, 0.46, 0.3, 0.2, 0.16, 0.14],
+    },
+    {
+      nameKo: 'RNA-seq', nameEn: 'RNA-seq', color: BLUE,
+      vals: [0.84, 0.88, 0.82, 0.9, 0.86, 0.12, 0.08, 0.09, 0.1, 0.08, 0.11, 0.72, 0.8, 0.84, 0.78, 0.75, 0.72, 0.7],
+    },
+    {
+      nameKo: '스플라이싱', nameEn: 'Splicing', color: CORAL,
+      vals: [0.05, 0.05, 0.06, 0.07, 0.1, 0.96, 0.86, 0.09, 0.06, 0.05, 0.08, 0.78, 0.12, 0.06, 0.05, 0.05, 0.05, 0.05],
+    },
+  ]
+
+  let P
+  function setup(view) {
+    const { narrow, font } = view
+    if (narrow) {
+      P = {
+        narrow: true, font,
+        W: 350, H: 704,
+        leftCard: { x: 10, y: 10, w: 330, h: 330 },
+        rightCard: { x: 10, y: 350, w: 330, h: 344 },
+      }
+    } else {
+      P = {
+        narrow: false, font,
+        W: 722, H: 476,
+        leftCard: { x: 14, y: 12, w: 341, h: 452 },
+        rightCard: { x: 367, y: 12, w: 341, h: 452 },
+      }
+    }
+  }
+
+  function card(pen, c) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.14)'
+    pen.shadowBlur = 10
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(c.x, c.y, c.w, c.h, 8)
+    pen.fill()
+    pen.restore()
+    pen.strokeStyle = rgba(INK, 0.1)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.roundRect(c.x, c.y, c.w, c.h, 8)
+    pen.stroke()
+  }
+
+  function txt(pen, str, x, y, size, color, align = 'left', weight = 600, family = null) {
+    pen.font = `${weight} ${Math.max(11, size)}px ${family || P.font}`
+    pen.textAlign = align
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+
+  function drawBaseRow(pen, seq, x, y, totalW, h, opts = {}) {
+    const { highlightIdx = -1, highlightAlpha = 0, maskedSet = null, revealMask = 0, group6 = 0, alpha = 1 } = opts
+    const n = seq.length
+    const bw = totalW / n
+    pen.save()
+    pen.globalAlpha = alpha
+    for (let i = 0; i < n; i++) {
+      const bx = x + i * bw
+      const isMasked = maskedSet && maskedSet.includes(i)
+      if (i === highlightIdx && highlightAlpha > 0.01) {
+        pen.fillStyle = rgba(MARK, highlightAlpha)
+        pen.beginPath()
+        pen.roundRect(bx - 1.5, y - 2.5, bw + 3, h + 5, 3)
+        pen.fill()
+      }
+      if (isMasked && revealMask < 0.5) {
+        pen.fillStyle = rgba(INK, 0.85)
+        pen.beginPath()
+        pen.roundRect(bx + 0.5, y, bw - 1, h, 2)
+        pen.fill()
+        pen.fillStyle = '#fff'
+        pen.font = `700 11px ${MONO}`
+        pen.textAlign = 'center'
+        pen.fillText('M', bx + bw / 2, y + h / 2 + 4)
+      } else {
+        pen.fillStyle = rgba(BASE[seq[i]], 1)
+        pen.beginPath()
+        pen.roundRect(bx + 0.5, y, bw - 1, h, 2)
+        pen.fill()
+        if (isMasked && revealMask >= 0.5) {
+          pen.strokeStyle = rgba(TEAL, 0.95)
+          pen.lineWidth = 1.6
+          pen.strokeRect(bx + 0.5, y, bw - 1, h)
+        }
+        pen.fillStyle = '#fff'
+        pen.font = `700 11px ${MONO}`
+        pen.textAlign = 'center'
+        pen.fillText(seq[i], bx + bw / 2, y + h / 2 + 4)
+      }
+    }
+    if (group6 > 0.01) {
+      pen.strokeStyle = rgba(INK, 0.85 * group6)
+      pen.lineWidth = 1.4
+      for (let g = 0; g < 4; g++) {
+        pen.beginPath()
+        pen.roundRect(x + g * 6 * bw + 0.5, y - 1, 6 * bw - 1, h + 2, 3)
+        pen.stroke()
+      }
+    }
+    pen.restore()
+  }
+
+  /* ---- LEFT / TOP CARD: 6-mer x 4x U-Net pooling = 24-nt grid oscillation ---- */
+  function drawPhaseCard(pen, time, view) {
+    const { L } = view
+    const c = P.leftCard
+    card(pen, c)
+
+    const padX = 14
+    const x0 = c.x + padX
+    const w = c.w - 2 * padX
+    const bw = w / 24
+
+    txt(pen, L('고정 6-mer + 4× U-Net 풀링', 'Fixed 6-mer + 4× U-Net pooling'), x0, c.y + 22, 13, rgba(INK), 'left', 700)
+    txt(pen, L('24 nt 격자 위상 진동', '24-nt grid artifact'), c.x + c.w - padX, c.y + 22, 11, rgba(CORAL.map((v) => Math.round(v * 0.88))), 'right', 700)
+
+    const seqY = c.y + 38
+    const seqH = 20
+    const shiftProg = phase(time, 8.2, 13.0)
+    const activeShift = time >= 8.2 && time < 13.5 ? 1 - phase(time, 13.0, 13.5) : 0
+    const curOffset = Math.min(23, Math.floor(shiftProg * 23.99))
+    const trackedPos = time < 8.2 ? 2 : curOffset
+
+    const groupShow = phase(time, 1.0, 2.2)
+    drawBaseRow(pen, SEQ24, x0, seqY, w, seqH, {
+      highlightIdx: trackedPos,
+      highlightAlpha: activeShift * 0.95,
+      group6: groupShow,
+    })
+
+    if (activeShift < 0.05) {
+      const pinIdx = time < 8.2 ? 2 : MAX_IDX
+      pen.strokeStyle = rgba(CORAL, 0.9)
+      pen.lineWidth = 1.8
+      pen.beginPath()
+      pen.roundRect(x0 + pinIdx * bw - 0.5, seqY - 2, bw + 1, seqH + 4, 2.5)
+      pen.stroke()
+    }
+
+    const tokY = seqY + seqH + 14
+    const tokH = 16
+    const pool1Y = tokY + tokH + 10
+    const pool1H = 16
+    const pool2Y = pool1Y + pool1H + 10
+    const pool2H = 18
+
+    const tokRev = phase(time, 1.6, 2.8)
+    const p1Rev = phase(time, 3.2, 4.6)
+    const p2Rev = phase(time, 5.0, 6.4)
+    const gridHot1 = time >= 3.2 && time < 4.9 ? phase(time, 3.2, 3.6) * (1 - phase(time, 4.4, 4.9)) : 0
+    const gridHot2 = time >= 5.0 && time < 6.8 ? phase(time, 5.0, 5.4) * (1 - phase(time, 6.3, 6.8)) : 0
+
+    if (tokRev > 0.01) {
+      pen.save()
+      pen.globalAlpha = tokRev
+      const gW = w / 4
+      for (let g = 0; g < 4; g++) {
+        pen.fillStyle = rgba(BLUE, 0.14)
+        pen.beginPath()
+        pen.roundRect(x0 + g * gW + 2, tokY, gW - 4, tokH, 3)
+        pen.fill()
+        pen.strokeStyle = rgba(BLUE, 0.55)
+        pen.lineWidth = 1
+        pen.stroke()
+        txt(pen, '6-mer', x0 + (g + 0.5) * gW, tokY + 12, 11, rgba(INK, 0.85), 'center', 600)
+      }
+      pen.restore()
+    }
+
+    if (p1Rev > 0.01) {
+      pen.save()
+      pen.globalAlpha = p1Rev
+      const hW = w / 2
+      for (let k = 0; k < 2; k++) {
+        pen.fillStyle = gridHot1 > 0.05 ? rgba(MARK, 0.45 * gridHot1) : rgba(PURPLE, 0.14)
+        pen.beginPath()
+        pen.roundRect(x0 + k * hW + 2, pool1Y, hW - 4, pool1H, 3)
+        pen.fill()
+        pen.strokeStyle = gridHot1 > 0.05 ? rgba(MARK, 0.95) : rgba(PURPLE, 0.55)
+        pen.lineWidth = gridHot1 > 0.05 ? 2 : 1
+        pen.stroke()
+        txt(pen, L('풀링 1 (12 nt)', 'Pool 1 (12 nt)'), x0 + (k + 0.5) * hW, pool1Y + 12, 11, rgba(INK, 0.85), 'center', 600)
+      }
+      pen.restore()
+    }
+
+    if (p2Rev > 0.01) {
+      pen.save()
+      pen.globalAlpha = p2Rev
+      pen.fillStyle = gridHot2 > 0.05 ? rgba(MARK, 0.5 * gridHot2) : rgba(CORAL, 0.15)
+      pen.beginPath()
+      pen.roundRect(x0 + 2, pool2Y, w - 4, pool2H, 4)
+      pen.fill()
+      pen.strokeStyle = gridHot2 > 0.05 ? rgba(MARK, 0.95) : rgba(CORAL, 0.72)
+      pen.lineWidth = gridHot2 > 0.05 ? 2.2 : 1.3
+      pen.stroke()
+      txt(pen, L('6-mer × 4× 풀링 = 24 nt 고정 격자', '6-mer × 4× pooling = 24-nt grid'), x0 + w / 2, pool2Y + 13, 11, rgba(CORAL.map((v) => Math.round(v * 0.82))), 'center', 700)
+      pen.restore()
+    }
+
+    const plotTop = P.narrow ? pool2Y + pool2H + 26 : pool2Y + pool2H + 40
+    const plotBot = c.y + c.h - (P.narrow ? 52 : 54)
+    const plotLeft = x0 + 34
+    const plotRight = x0 + w - 8
+    const plotW = plotRight - plotLeft
+    const plotH = plotBot - plotTop
+
+    const plotRev = phase(time, 7.6, 8.4)
+    if (plotRev > 0.01) {
+      pen.save()
+      pen.globalAlpha = plotRev
+
+      txt(pen, L('동일 엑손 염기의 모의 인트론 확률 (%)', 'Illustrative intron probability (%)'), x0, plotTop - 8, 11, rgba(INK, 0.85), 'left', 700)
+
+      for (const pct of [0, 10, 20, 30]) {
+        const gy = plotBot - (pct / 36) * plotH
+        pen.strokeStyle = rgba(INK, pct === 0 ? 0.4 : 0.12)
+        pen.lineWidth = pct === 0 ? 1.2 : 1
+        pen.beginPath()
+        pen.moveTo(plotLeft, gy)
+        pen.lineTo(plotRight, gy)
+        pen.stroke()
+        txt(pen, `${pct}%`, plotLeft - 5, gy + 4, 11, rgba(INK, 0.65), 'right', 400)
+      }
+
+      for (const off of [0, 6, 12, 18, 23]) {
+        const gx = plotLeft + (off / 23) * plotW
+        if (off > 0 && off < 23) {
+          pen.strokeStyle = rgba(BLUE, 0.2)
+          pen.setLineDash([3, 3])
+          pen.beginPath()
+          pen.moveTo(gx, plotTop)
+          pen.lineTo(gx, plotBot)
+          pen.stroke()
+          pen.setLineDash([])
+        }
+        txt(pen, `${off}`, gx, plotBot + 15, 11, rgba(INK, 0.7), 'center', 400)
+      }
+      txt(pen, L('창 오프셋 (0–23 nt)', 'Window offset (0–23 nt)'), plotLeft + plotW / 2, plotBot + 31, 11, rgba(INK, 0.75), 'center', 600)
+
+      const yMinBand = plotBot - (7.9 / 36) * plotH
+      const yMaxBand = plotBot - (31.0 / 36) * plotH
+      const bandAlpha = phase(time, 12.6, 13.8)
+      if (bandAlpha > 0.01) {
+        pen.fillStyle = rgba(CORAL, 0.09 * bandAlpha)
+        pen.fillRect(plotLeft, yMaxBand, plotW, yMinBand - yMaxBand)
+      }
+
+      const maxDraw = Math.max(0, Math.floor(shiftProg * 23))
+      if (shiftProg > 0.01) {
+        pen.strokeStyle = rgba(CORAL, 0.95)
+        pen.lineWidth = 2.4
+        pen.lineJoin = 'round'
+        pen.beginPath()
+        for (let o = 0; o <= maxDraw; o++) {
+          const px = plotLeft + (o / 23) * plotW
+          const py = plotBot - (OSC[o] / 36) * plotH
+          pen[o === 0 ? 'moveTo' : 'lineTo'](px, py)
+        }
+        pen.stroke()
+
+        for (let o = 0; o <= maxDraw; o++) {
+          const px = plotLeft + (o / 23) * plotW
+          const py = plotBot - (OSC[o] / 36) * plotH
+          pen.fillStyle = '#fff'
+          pen.beginPath()
+          pen.arc(px, py, 2.6, 0, Math.PI * 2)
+          pen.fill()
+          pen.strokeStyle = rgba(CORAL, 0.9)
+          pen.lineWidth = 1.4
+          pen.stroke()
+        }
+
+        if (activeShift > 0.01) {
+          const px = plotLeft + (curOffset / 23) * plotW
+          const py = plotBot - (OSC[curOffset] / 36) * plotH
+          pen.fillStyle = rgba(MARK, activeShift)
+          pen.beginPath()
+          pen.arc(px, py, 6.5, 0, Math.PI * 2)
+          pen.fill()
+          pen.strokeStyle = rgba(INK, 0.85 * activeShift)
+          pen.lineWidth = 1.4
+          pen.stroke()
+        }
+
+        // Exact min (7.9%) and max (31.0%) annotations placed cleanly with zero curve collision
+        if (bandAlpha > 0.01) {
+          const mx = plotLeft + (MAX_IDX / 23) * plotW
+          const my = plotBot - (31.0 / 36) * plotH
+          const lx = plotLeft + (MIN_IDX / 23) * plotW
+          const ly = plotBot - (7.9 / 36) * plotH
+          pen.globalAlpha = plotRev * bandAlpha
+
+          pen.fillStyle = rgba(CORAL)
+          pen.beginPath()
+          pen.arc(mx, my, 4, 0, Math.PI * 2)
+          pen.fill()
+          txt(pen, '31.0%', mx, my - 7, 11, rgba(CORAL.map((v) => Math.round(v * 0.85))), 'center', 700)
+
+          pen.fillStyle = rgba(TEAL)
+          pen.beginPath()
+          pen.arc(lx, ly, 4, 0, Math.PI * 2)
+          pen.fill()
+          // Put 7.9% cleanly in open space below-right of the trough
+          txt(pen, '7.9%', lx + 26, Math.min(plotBot - 4, ly + 13), 11, rgba(TEAL), 'center', 700)
+        }
+      }
+
+      txt(
+        pen,
+        L('SegmentNT 관측(7.9%–31.0%) 반영 모의 곡선', 'Synthetic curve modeled on SegmentNT (7.9%–31.0%)'),
+        x0 + w / 2,
+        c.y + c.h - 9,
+        11,
+        rgba(INK, 0.62),
+        'center',
+        400
+      )
+      pen.restore()
+    }
+  }
+
+  /* ---- RIGHT / BOTTOM CARD: NTv3 2-stage unified single-nucleotide U-Net ---- */
+  function drawNTv3Card(pen, time, view) {
+    const { L } = view
+    const c = P.rightCard
+    card(pen, c)
+
+    const padX = 14
+    const x0 = c.x + padX
+    const w = c.w - 2 * padX
+    const cardRev = Math.max(0.22, phase(time, 15.6, 16.6))
+
+    pen.save()
+    pen.globalAlpha = cardRev
+
+    txt(pen, L('단일 뉴클레오타이드 U-Net (NTv3)', 'Single-nucleotide U-Net (NTv3)'), x0, c.y + 22, 13, rgba(TEAL), 'left', 700)
+    txt(pen, L('1 bp 격자, 2단계 학습', '1-bp · 2-stage'), c.x + c.w - padX, c.y + 22, 11, rgba(TEAL, 0.85), 'right', 700)
+
+    // ---- STAGE 1: Pretraining on OpenGenome2 ----
+    const s1Y = c.y + 34
+    const s1H = P.narrow ? 132 : 176
+    const s1Rev = phase(time, 16.0, 17.2)
+    const s1Hot = time >= 17.0 && time < 21.4 ? phase(time, 17.0, 17.6) * (1 - phase(time, 20.6, 21.4)) : 0
+    const unmask = phase(time, 18.8, 20.8)
+
+    pen.fillStyle = rgba(TEAL, 0.045)
+    pen.beginPath()
+    pen.roundRect(x0, s1Y, w, s1H, 6)
+    pen.fill()
+    pen.strokeStyle = s1Hot > 0.05 ? rgba(MARK, 0.9 * s1Hot) : rgba(TEAL, 0.28)
+    pen.lineWidth = s1Hot > 0.05 ? 2 : 1
+    pen.stroke()
+
+    txt(pen, L('1단계: 사전학습 (OpenGenome2 비라벨 다종 유전체)', 'Stage 1: Pretraining (OpenGenome2 multi-species)'), x0 + 8, s1Y + 18, 11, rgba(INK), 'left', 700)
+
+    const inY = s1Y + 26
+    const inH = 19
+    drawBaseRow(pen, SEQ18, x0 + 8, inY, w - 16, inH, {
+      maskedSet: MASKED,
+      revealMask: unmask,
+      alpha: Math.max(0.4, s1Rev),
+    })
+
+    // Compact unified U-Net schematic with clean headroom for "Skip" label & centered "Bottleneck" pill
+    const uTop = inY + inH + (P.narrow ? 14 : 20)
+    const uMid = x0 + w / 2
+    const levels = P.narrow
+      ? [
+          { y: uTop, w: 66, h: 10 },
+          { y: uTop + 17, w: 50, h: 10 },
+          { y: uTop + 34, w: 92, h: 17, bot: true },
+        ]
+      : [
+          { y: uTop, w: 82, h: 12 },
+          { y: uTop + 21, w: 64, h: 12 },
+          { y: uTop + 42, w: 48, h: 12 },
+          { y: uTop + 63, w: 104, h: 19, bot: true },
+        ]
+
+    const uRev = phase(time, 16.8, 18.4)
+    if (uRev > 0.01) {
+      pen.save()
+      pen.globalAlpha = cardRev * uRev
+      // Clean Skip label placed ABOVE the top skip line (zero crossing!)
+      txt(pen, L('건너뛰기 연결', 'Skip connections'), uMid, levels[0].y - 3, 11, rgba(TEAL), 'center', 700)
+
+      for (let k = 0; k < levels.length; k++) {
+        const lv = levels[k]
+        if (lv.bot) {
+          pen.fillStyle = s1Hot > 0.05 ? rgba(MARK, 0.65 * s1Hot) : rgba(TEAL, 0.88)
+          pen.beginPath()
+          pen.roundRect(uMid - lv.w / 2, lv.y, lv.w, lv.h, 4)
+          pen.fill()
+          txt(pen, L('병목 어텐션', 'Bottleneck'), uMid, lv.y + lv.h / 2 + 4, 11, s1Hot > 0.05 ? rgba(INK) : '#fff', 'center', 700)
+        } else {
+          const lx = x0 + 14 + k * 10
+          const rx = x0 + w - 14 - lv.w - k * 10
+          pen.fillStyle = rgba(BLUE, 0.72)
+          pen.beginPath()
+          pen.roundRect(lx, lv.y, lv.w, lv.h, 2.5)
+          pen.fill()
+          pen.fillStyle = rgba(TEAL, 0.78)
+          pen.beginPath()
+          pen.roundRect(rx, lv.y, lv.w, lv.h, 2.5)
+          pen.fill()
+          pen.strokeStyle = rgba(TEAL, 0.65)
+          pen.lineWidth = 1.4
+          pen.beginPath()
+          pen.moveTo(lx + lv.w + 3, lv.y + lv.h / 2)
+          pen.lineTo(rx - 3, lv.y + lv.h / 2)
+          pen.stroke()
+        }
+      }
+      txt(pen, L('가린 1 bp 염기 복원 (k-mer 격자 없음)', 'Masked 1-bp recovery (no k-mer grid)'), uMid, s1Y + s1H - 8, 11, rgba(INK, 0.78), 'center', 600)
+      pen.restore()
+    }
+
+    // ---- WEIGHT TRANSFER BRIDGE (Stage 1 -> Stage 2) ----
+    const bridgeY = s1Y + s1H + (P.narrow ? 16 : 20)
+    const s2Start = 24.0
+    const bridgeRev = phase(time, 23.4, 24.6)
+    const s2Y = bridgeY + (P.narrow ? 16 : 20)
+    const s2H = c.y + c.h - s2Y - 12
+
+    if (bridgeRev > 0.01) {
+      pen.save()
+      pen.globalAlpha = cardRev * bridgeRev
+      pen.strokeStyle = rgba(TEAL, 0.9)
+      pen.lineWidth = 2
+      pen.beginPath()
+      pen.moveTo(uMid, s1Y + s1H + 2)
+      pen.lineTo(uMid, s2Y - 4)
+      pen.stroke()
+      pen.fillStyle = rgba(TEAL, 0.9)
+      pen.beginPath()
+      pen.moveTo(uMid, s2Y - 2)
+      pen.lineTo(uMid - 5, s2Y - 9)
+      pen.lineTo(uMid + 5, s2Y - 9)
+      pen.closePath()
+      pen.fill()
+
+      const pillW = P.narrow ? 236 : 246
+      pen.fillStyle = '#fff'
+      pen.beginPath()
+      pen.roundRect(uMid - pillW / 2, bridgeY - 10, pillW, 20, 10)
+      pen.fill()
+      pen.strokeStyle = rgba(TEAL, 0.55)
+      pen.lineWidth = 1.2
+      pen.stroke()
+      txt(pen, L('사전학습 다중 해상도 가중치 계승 ↓', 'Pretrained multi-scale weights ↓'), uMid, bridgeY + 4, 11, rgba(TEAL), 'center', 700)
+      pen.restore()
+    }
+
+    // ---- STAGE 2: Post-training 1-bp Skip Decoder -> 15,889 tracks / 24 species ----
+    const s2Rev = phase(time, s2Start, s2Start + 1.2)
+    const s2Hot = time >= 24.4 && time < 27.6 ? phase(time, 24.4, 25.0) * (1 - phase(time, 27.0, 27.6)) : 0
+    const trackSweep = phase(time, 24.8, 27.4)
+
+    pen.save()
+    pen.globalAlpha = Math.max(0.2, cardRev * s2Rev)
+    pen.fillStyle = rgba(TEAL, 0.06)
+    pen.beginPath()
+    pen.roundRect(x0, s2Y, w, s2H, 6)
+    pen.fill()
+    pen.strokeStyle = s2Hot > 0.05 ? rgba(MARK, 0.95 * s2Hot) : rgba(TEAL, 0.45)
+    pen.lineWidth = s2Hot > 0.05 ? 2.2 : 1.2
+    pen.stroke()
+
+    txt(pen, L('2단계: 1 bp 건너뛰기 디코더 사후학습', 'Stage 2: 1-bp skip-decoder post-training'), x0 + 8, s2Y + 18, 11, rgba(TEAL), 'left', 700)
+
+    const trLeft = x0 + (P.narrow ? 68 : 74)
+    const trW = x0 + w - 10 - trLeft
+    const rowGap = P.narrow ? 29 : 41
+    const trH = P.narrow ? 20 : 28
+    const firstTrY = s2Y + (P.narrow ? 28 : 34)
+
+    for (let t = 0; t < TRACKS.length; t++) {
+      const tr = TRACKS[t]
+      const ry = firstTrY + t * rowGap
+      txt(pen, L(tr.nameKo, tr.nameEn), x0 + 8, ry + trH - 4, 11, rgba(INK, 0.9), 'left', 700)
+
+      pen.strokeStyle = rgba(INK, 0.25)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(trLeft, ry + trH)
+      pen.lineTo(trLeft + trW, ry + trH)
+      pen.stroke()
+
+      const n = tr.vals.length
+      const bw = trW / n
+      const activeCol = Math.floor(trackSweep * n)
+      for (let i = 0; i < n; i++) {
+        const localProg = clamp(trackSweep * n - i)
+        if (localProg <= 0) continue
+        const bh = tr.vals[i] * trH * localProg
+        const isTip = s2Hot > 0.05 && i === activeCol
+        pen.fillStyle = isTip ? rgba(MARK, 0.95) : rgba(tr.color, 0.88)
+        pen.fillRect(trLeft + i * bw + 0.6, ry + trH - bh, Math.max(1.5, bw - 1.2), bh)
+      }
+    }
+
+    const badgeY = s2Y + s2H - (P.narrow ? 28 : 32)
+    pen.fillStyle = rgba(TEAL, 0.92)
+    pen.beginPath()
+    pen.roundRect(x0 + 8, badgeY, w - 16, P.narrow ? 21 : 24, 5)
+    pen.fill()
+    txt(
+      pen,
+      L('24종, 15,889개 기능 트랙, 1 bp 해상도', '15,889 functional tracks · 24 species · 1-bp'),
+      x0 + w / 2,
+      badgeY + (P.narrow ? 14.5 : 16),
+      11,
+      '#fff',
+      'center',
+      700
+    )
+
+    pen.restore()
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    pen.globalAlpha = 1
+    pen.fillStyle = BG
+    pen.fillRect(0, 0, P.W, P.H)
+    drawPhaseCard(pen, time, view)
+    drawNTv3Card(pen, time, view)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 704] : [722, 476]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < 8) {
+        return L(
+          '6-mer 토큰과 두 단계의 스트라이드-2 U-Net 풀링이 결합하면 입력 창 위에 24 nt 격자가 형성된다.',
+          'Combining 6-mer tokens with two stride-2 U-Net pooling stages creates a 24-nucleotide grid across the input window.'
+        )
+      }
+      if (time < 16) {
+        return L(
+          '동일한 엑손 염기를 0에서 23 nt 오프셋으로 옮기면 SegmentNT의 관측 범위 7.9%–31.0%에 맞춘 모의 곡선에서 24 nt 주기의 확률 진동이 나타난다.',
+          'Shifting the same exon base across offsets 0 to 23 nt produces a synthetic 24-nt oscillation modeled on SegmentNT’s observed 7.9%–31.0% intron swing.'
+        )
+      }
+      if (time < 24) {
+        return L(
+          'NTv3 같은 단일 뉴클레오타이드 U-Net 모델은 고정 k-mer 격자를 없애고 먼저 비라벨 다종 유전체에서 다중 해상도 가중치를 사전학습한다.',
+          'Single-nucleotide U-Net models such as NTv3 remove fixed k-mer grids and first pretrain multi-resolution weights on unlabeled multi-species genomes.'
+        )
+      }
+      return L(
+        '이어 사후학습 단계가 1 bp 건너뛰기 디코더를 24종 15,889개 기능 트랙 예측에 직접 정렬한다.',
+        'Post-training then adapts the 1-bp skip-connected decoder directly to 15,889 functional tracks across 24 species.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '왼쪽은 6-mer 토큰과 두 단계 스트라이드-2 U-Net 풀링이 만드는 24 nt 격자와 0에서 23 nt 오프셋 이동에 따른 7.9%–31.0% 범위의 모의 확률 진동 곡선을 보여 준다. 오른쪽은 NTv3가 고정 k-mer 격자 없이 OpenGenome2 비라벨 다종 유전체에서 단일 뉴클레오타이드 U-Net을 사전학습한 뒤 1 bp 건너뛰기 디코더를 24종 15,889개 기능 트랙에 사후학습하는 두 단계를 보여 준다.',
+        'Left panel shows how 6-mer tokens plus two stride-2 U-Net pooling stages form a 24-nt grid and produce a synthetic 24-nt oscillation modeled on SegmentNT’s observed 7.9%–31.0% intron swing. Right panel shows NTv3 removing fixed k-mer grids by pretraining a single-nucleotide U-Net on OpenGenome2 and post-training its 1-bp skip decoder on 15,889 functional tracks across 24 species.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

@@ -16,7 +16,7 @@ The field of genomics has been rapidly transformed by machine learning, deep lea
 
 This book is written for **biology majors** who have a solid foundation in molecular biology and genetics, are curious about computational approaches, want to understand the **why** and **how** behind AI methods in genomics, and are comfortable with basic mathematics. Rather than assuming extensive programming background, we start from the basics and build up gradually, emphasizing conceptual understanding alongside practical applications.
 
-All 17 chapters are organized into 5 parts. Each chapter integrates **inline interactive widgets** and **concept animations** directly within the prose so readers can manipulate parameters, test biological intuition, and inspect model behavior in place without leaving the page.
+All 20 chapters are organized into 5 parts. Each chapter integrates **inline interactive widgets** and **concept animations** directly within the prose so readers can manipulate parameters, test biological intuition, and inspect model behavior in place without leaving the page.
 
 ---
 
@@ -56,11 +56,11 @@ Understand how sequencing technologies, evolutionary conservation, population co
 
 Explore how convolutional neural networks and transformers predict regulatory elements, 3D chromatin organization, splicing, and variant effects directly from DNA sequences.
 
-### Part 4: Language Models and Foundation Models (Chapters 11–14)
+### Part 4: Genomic Language Models and Foundation Models (Chapters 11–17)
 
-Discover how natural language processing techniques power biomedical language models, DNA language models, and next-generation long-context genomic foundation models.
+Discover how natural language processing techniques power biomedical language models, DNA tokenization, transformer encoders, multi-resolution U-Net hybrids, sub-quadratic state-space models, and generative genomic benchmarks.
 
-### Part 5: Single-Cell Genomics and Whole-Cell Modeling (Chapters 15–17)
+### Part 5: Single-Cell Genomics and Whole-Cell Modeling (Chapters 18–20)
 
 See how AI resolves cellular heterogeneity at single-cell resolution, powers single-cell foundation models, and drives progress toward whole-cell computational models.
 
@@ -111,18 +111,21 @@ See how AI resolves cellular heterogeneity at single-cell resolution, powers sin
 * [Chapter 9: CNN-Based Regulatory Sequence Analysis](chapters/chapter9.md)
 * [Chapter 10: Transformer-Based Models for Genomics](chapters/chapter10.md)
 
-**Part 4: Language Models and Foundation Models**
+**Part 4: Genomic Language Models and Foundation Models**
 
 * [Chapter 11: Introduction to Language Models](chapters/chapter11.md)
 * [Chapter 12: Foundation Models for Genomics](chapters/chapter12.md)
-* [Chapter 13: DNA Language Models](chapters/chapter13.md)
-* [Chapter 14: Next-Generation DNA Models](chapters/chapter14.md)
+* [Chapter 13: DNA Tokenization: Single-Nucleotide, k-Mer, BPE, and Learnable Representations](chapters/chapter13.md)
+* [Chapter 14: Transformer DNA Encoders, Variant-Aware Pretraining, and Evolutionary Conditioning](chapters/chapter14.md)
+* [Chapter 15: Multi-Resolution U-Net Hybrids for Base-Pair Genomic Prediction](chapters/chapter15.md)
+* [Chapter 16: State-Space Models, Long Convolutions, and Sub-Quadratic Hybrids](chapters/chapter16.md)
+* [Chapter 17: Generative Genomic Models, Benchmarks, and Evaluation Reliability](chapters/chapter17.md)
 
 **Part 5: Single-Cell Genomics and Whole-Cell Modeling**
 
-* [Chapter 15: Introduction to Single-Cell Omics](chapters/chapter15.md)
-* [Chapter 16: Single-Cell Foundation Models](chapters/chapter16.md)
-* [Chapter 17: Toward Whole-Cell Modeling](chapters/chapter17.md)
+* [Chapter 18: Introduction to Single-Cell Omics](chapters/chapter18.md)
+* [Chapter 19: Single-Cell Foundation Models](chapters/chapter19.md)
+* [Chapter 20: Toward Whole-Cell Modeling](chapters/chapter20.md)
 
 **Back Matter**
 

@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marginal decoding recovers 1-bp probabilities from 6-mer tokens</title>
+</head>
+<body>
+<noscript><img src="fns-marginal-decoding.png" alt="An 18-bp exon-intron boundary showing how factorized nucleotide-level supervision marginalizes 6-mer probabilities over slot j = 1 to restore single-nucleotide variant resolution" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 13. Factorized nucleotide-level supervision (FNS) and marginal decoding.
+ *
+ * 18-bp exon-intron boundary (pos 1-12 exon ...TTTCAG, pos 13-18 intron donor GTAAGT).
+ * Single-nucleotide tokenization isolates donor G at position 13 (18 tokens), whereas
+ * non-overlapping 6-mers pack it at slot j = 1 of token 3 (GTAAGT). A standard 6-mer
+ * head outputs one probability over 4,096 hexamers, mixing j = 1 with j = 2..6.
+ * FNS marginalizes p(v) over all hexamers with v_1 = b, P(b_1) = sum_{v: v_1=b} p(v),
+ * recovering single-base probabilities and LLR(G->A) live in code from an illustrative
+ * toy 6-mer distribution summing strictly to 1.00.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const CORAL = [214, 106, 84]
+  const MARK = [255, 205, 72]
+  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MINUS = '\u2212'
+
+  /* ---- Illustrative 18-bp exon-intron sequence & toy 6-mer probabilities ---- */
+  const SEQ = 'CCTGACTTTCAGGTAAGT' // 1-12 exon (...TTTCAG), 13-18 intron (GTAAGT)
+  const TOKENS6 = [SEQ.slice(0, 6), SEQ.slice(6, 12), SEQ.slice(12, 18)]
+  const DONOR = 12 // 0-indexed position 12 = 1-indexed position 13 (G, slot j=1 of GTAAGT)
+
+  // Representative 6-mer groups covering all 4,096 hexamers; exact sum = 1.00
+  const HEX_DIST = [
+    { label: 'GTAAGT', j1: 'G', p: 0.34, exact: true },
+    { label: 'GTGAGT', j1: 'G', p: 0.21, exact: true },
+    { label: 'GTAAGC', j1: 'G', p: 0.11, exact: true },
+    { label: 'GTACGT', j1: 'G', p: 0.08, exact: true },
+    { label: 'G\u00b7\u00b7\u00b7\u00b7\u00b7', j1: 'G', p: 0.10, exact: false },
+    { label: 'ATAAGT', j1: 'A', p: 0.02, exact: true },
+    { label: 'A\u00b7\u00b7\u00b7\u00b7\u00b7', j1: 'A', p: 0.02, exact: false },
+    { label: 'C\u00b7\u00b7\u00b7\u00b7\u00b7', j1: 'C', p: 0.06, exact: false },
+    { label: 'T\u00b7\u00b7\u00b7\u00b7\u00b7', j1: 'T', p: 0.06, exact: false },
+  ]
+  const BASES = ['G', 'A', 'C', 'T']
+  // Live marginalization P(b_1) = sum_{v: v_1 = b} p(v)
+  const MARG_PARTS = Object.fromEntries(BASES.map((b) => [b, HEX_DIST.filter((d) => d.j1 === b)]))
+  const MARG = Object.fromEntries(BASES.map((b) => [b, MARG_PARTS[b].reduce((s, d) => s + d.p, 0)]))
+  const LLR_GA = Math.log(MARG.A / MARG.G) // -3.0445 -> -3.04
+  const fmtSigned = (v) => (v < 0 ? `${MINUS}${Math.abs(v).toFixed(2)}` : `+${v.toFixed(2)}`)
+  const LLR_STR = fmtSigned(LLR_GA)
+
+  const END = 30
+  let P
+
+  function setup({ narrow }) {
+    P = narrow
+      ? {
+          W: 350, H: 726, narrow: true,
+          sx: 12, sw: 326, u: 326 / 18,
+          seqY: 36, seqH: 20, k6Y: 64, k6H: 22,
+          c1: { x: 12, y: 112, w: 326, h: 220 },
+          c2: { x: 12, y: 364, w: 326, h: 178 },
+          sumY: 554, sumH: 42, sumGap: 7, footY: 712,
+        }
+      : {
+          W: 722, H: 492, narrow: false,
+          sx: 108, sw: 594, u: 594 / 18,
+          seqY: 34, seqH: 24, k6Y: 66, k6H: 26,
+          c1: { x: 18, y: 126, w: 316, h: 248 },
+          c2: { x: 388, y: 126, w: 316, h: 248 },
+          sumY: 388, sumH: 76, sumGap: 12, footY: 482,
+        }
+  }
+
+  function say(pen, str, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', base = 'middle', font = P.font } = {}) {
+    pen.font = `${weight} ${size}px ${font}`
+    pen.textAlign = align
+    pen.textBaseline = base
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+
+  function card(pen, x, y, w, h, { stroke = rgba(INK, 0.14), lw = 1, fill = '#fff' } = {}) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.14)'
+    pen.shadowBlur = 12
+    pen.shadowOffsetY = 3
+    pen.fillStyle = fill
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 8)
+    pen.fill()
+    pen.restore()
+    if (lw > 0) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.beginPath()
+      pen.roundRect(x, y, w, h, 8)
+      pen.stroke()
+    }
+  }
+
+  function brace(pen, x0, x1, y, up = true) {
+    const d = up ? -4 : 4
+    pen.strokeStyle = rgba(INK, 0.65)
+    pen.lineWidth = 1.2
+    pen.beginPath()
+    pen.moveTo(x0, y - d)
+    pen.lineTo(x0, y)
+    pen.lineTo(x1, y)
+    pen.lineTo(x1, y - d)
+    pen.stroke()
+  }
+
+  function baseTile(pen, ch, x, y, w, h, { lit = 0, radius = 3, fontSize = 13, dim = 0 } = {}) {
+    pen.save()
+    if (lit > 0.01) {
+      pen.fillStyle = rgba(MARK, 0.92 * lit)
+      pen.beginPath()
+      pen.roundRect(x - 2, y - 2, w + 4, h + 4, radius + 1.5)
+      pen.fill()
+    }
+    pen.globalAlpha = 1 - 0.52 * dim
+    pen.fillStyle = rgba(BASE[ch])
+    pen.beginPath()
+    pen.roundRect(x + 0.8, y, w - 1.6, h, radius)
+    pen.fill()
+    say(pen, ch, x + w / 2, y + h / 2 + 0.5, { size: fontSize, weight: 700, color: '#fff', align: 'center', font: MONO })
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    const { W, H, narrow, sx, sw, u, seqY, seqH, k6Y, k6H, c1, c2, sumY, sumH, sumGap, footY } = P
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    // Phase envelopes (MARK yellow strictly zero for t >= 22.5, well before END-3 = 27)
+    const pK6 = phase(time, 1.4, 2.8)
+    const pDonorLit = phase(time, 2.2, 3.0) * (1 - phase(time, 6.2, 6.9))
+    const pCard1 = phase(time, 6.8, 7.9)
+    const pMixLit = phase(time, 8.2, 9.2) * (1 - phase(time, 13.4, 14.2))
+    const pFlow = phase(time, 14.2, 18.2)
+    const pCard2 = phase(time, 13.8, 14.8)
+    const pSumLit = phase(time, 14.8, 15.8) * (1 - phase(time, 21.2, 22.2))
+    const pLLR = phase(time, 18.2, 19.6)
+    const pSummary = phase(time, 22.2, 23.6)
+
+    // ---- Top sequence section ----
+    const juncX = sx + 12 * u
+    brace(pen, sx + 1, juncX - 2, seqY - 7, true)
+    brace(pen, juncX + 2, sx + sw - 1, seqY - 7, true)
+    say(pen, L('엑손 (1–12)', 'Exon (pos 1–12)'), sx + 6 * u, seqY - 19, { size: 12, color: rgba(INK, 0.85), align: 'center' })
+    say(pen, L('인트론 (13–18)', 'Intron (13–18)'), sx + 15 * u, seqY - 19, { size: 12, color: rgba(TEAL), align: 'center' })
+
+    // Track labels
+    if (!narrow) {
+      say(pen, L('단일 염기', '1-nt'), 18, seqY + seqH / 2 - 5, { size: 12.5, weight: 700 })
+      say(pen, L('18토큰', '18 tokens'), 18, seqY + seqH / 2 + 9, { size: 11, weight: 400, color: rgba(INK, 0.68) })
+    }
+
+    // 1-nt tiles
+    for (let i = 0; i < SEQ.length; i++) {
+      const isDonor = i === DONOR
+      baseTile(pen, SEQ[i], sx + i * u, seqY, u, seqH, {
+        lit: isDonor ? pDonorLit : 0,
+        fontSize: narrow ? 11.5 : 14,
+      })
+    }
+
+    // Splice junction dashed line
+    pen.save()
+    pen.strokeStyle = rgba(CORAL, 0.85)
+    pen.lineWidth = 1.4
+    pen.setLineDash([3, 2])
+    pen.beginPath()
+    pen.moveTo(juncX, seqY - 3)
+    pen.lineTo(juncX, k6Y + k6H + 4)
+    pen.stroke()
+    pen.restore()
+
+    // Non-overlapping 6-mer row
+    if (pK6 > 0) {
+      pen.save()
+      pen.globalAlpha = pK6
+      if (!narrow) {
+        say(pen, '6-mer', 18, k6Y + k6H / 2 - 5, { size: 12.5, weight: 700 })
+        say(pen, L('3토큰 (6×)', '3 tokens (6×)'), 18, k6Y + k6H / 2 + 9, { size: 11, weight: 400, color: rgba(INK, 0.68) })
+      }
+      TOKENS6.forEach((tok, ti) => {
+        const tx = sx + ti * 6 * u
+        const tw = 6 * u
+        const isThird = ti === 2
+        if (isThird && (pDonorLit > 0.01 || pMixLit > 0.01)) {
+          pen.fillStyle = rgba(MARK, 0.85 * Math.max(pDonorLit, pMixLit))
+          pen.beginPath()
+          pen.roundRect(tx - 2, k6Y - 2, tw + 4, k6H + 4, 6)
+          pen.fill()
+        }
+        pen.fillStyle = isThird ? '#fff' : 'rgba(255,255,255,0.85)'
+        pen.strokeStyle = isThird ? rgba(TEAL, 0.9) : rgba(INK, 0.3)
+        pen.lineWidth = isThird ? 1.8 : 1
+        pen.beginPath()
+        pen.roundRect(tx + 1.2, k6Y, tw - 2.4, k6H, 5)
+        pen.fill()
+        pen.stroke()
+        for (let j = 0; j < 6; j++) {
+          const ch = tok[j]
+          const cx = tx + (j + 0.5) * u
+          const isJ1 = isThird && j === 0
+          if (isJ1) {
+            pen.fillStyle = rgba(BASE[ch], 0.16)
+            pen.beginPath()
+            pen.roundRect(tx + 2.5, k6Y + 2, u - 3, k6H - 4, 3)
+            pen.fill()
+          }
+          say(pen, ch, cx, k6Y + k6H / 2 + 0.5, {
+            size: narrow ? 11.5 : 14,
+            weight: 700,
+            color: rgba(BASE[ch].map((v) => Math.round(v * 0.84))),
+            align: 'center',
+            font: MONO,
+          })
+        }
+      })
+      // Slot indices j=1..6 under GTAAGT
+      for (let j = 0; j < 6; j++) {
+        const cx = sx + (12 + j + 0.5) * u
+        const txt = j === 0 ? 'j=1' : String(j + 1)
+        say(pen, txt, cx, k6Y + k6H + 11, {
+          size: 11,
+          weight: j === 0 ? 700 : 400,
+          color: j === 0 ? rgba(TEAL) : rgba(INK, 0.62),
+          align: 'center',
+        })
+      }
+      if (narrow) {
+        say(pen, L('위: 1-nt(18), 아래: 6-mer(3)', 'Top: 1-nt (18) · Below: 6-mer (3)'), sx, k6Y + k6H + 11, {
+          size: 11, weight: 400, color: rgba(INK, 0.68),
+        })
+      } else {
+        say(pen, L('공여 부위 G = 3번 토큰의 첫째 자리 (j = 1)', 'Splice-donor G sits at slot j = 1 of token 3'), sx, k6Y + k6H + 12, {
+          size: 11.5, weight: 400, color: rgba(INK, 0.72),
+        })
+      }
+      pen.restore()
+    }
+
+    // ---- Card 1: Standard 6-mer head ----
+    const rowEndpoints = []
+    if (pCard1 > 0) {
+      pen.save()
+      pen.globalAlpha = pCard1
+      card(pen, c1.x, c1.y, c1.w, c1.h, {
+        stroke: pMixLit > 0.01 ? rgba(CORAL, 0.55) : rgba(INK, 0.14),
+        lw: pMixLit > 0.01 ? 1.5 : 1,
+      })
+      say(pen, L('표준 6-mer 출력 헤드 (4,096종)', 'Standard 6-mer head (4,096 tokens)'), c1.x + 12, c1.y + 18, { size: narrow ? 12.5 : 13.5, weight: 700 })
+      say(pen, L('여섯 자리 전체에 확률 1개: j=1과 j=2..6이 혼재', 'One probability per 6-mer: mixes j = 1 with j = 2..6'), c1.x + 12, c1.y + 34, {
+        size: 11, weight: 400, color: rgba(CORAL, 0.92),
+      })
+
+      const rStart = c1.y + 52
+      const rStep = narrow ? 18 : 20.5
+      const barX = c1.x + (narrow ? 82 : 84)
+      const maxBarW = c1.w - (narrow ? 126 : 132)
+      const valX = c1.x + c1.w - 10
+
+      HEX_DIST.forEach((item, idx) => {
+        const ry = rStart + idx * rStep
+        const appear = phase(time, 7.1 + idx * 0.16, 7.6 + idx * 0.16)
+        if (appear <= 0) return
+        pen.save()
+        pen.globalAlpha = pCard1 * appear
+
+        const isMixHighlight = pMixLit > 0.01 && item.exact && (item.j1 === 'G' || item.label === 'ATAAGT')
+        if (isMixHighlight) {
+          pen.fillStyle = rgba(MARK, 0.45 * pMixLit)
+          pen.beginPath()
+          pen.roundRect(c1.x + 6, ry - rStep * 0.46, c1.w - 12, rStep * 0.92, 4)
+          pen.fill()
+        }
+
+        // Colored first base j=1 + muted suffix j=2..6
+        const lx = c1.x + 12
+        const monoSize = narrow ? 11 : 12
+        say(pen, item.label[0], lx, ry, {
+          size: monoSize, weight: 700, color: rgba(BASE[item.j1].map((v) => Math.round(v * 0.85))), font: MONO,
+        })
+        say(pen, item.label.slice(1), lx + (narrow ? 7.5 : 8.5), ry, {
+          size: monoSize, weight: 400, color: rgba(INK, item.exact ? 0.78 : 0.55), font: MONO,
+        })
+
+        // Bar track + bar
+        const bw = (item.p / 0.36) * maxBarW * appear
+        const bh = narrow ? 11 : 13
+        pen.fillStyle = 'rgba(233,238,238,0.85)'
+        pen.beginPath()
+        pen.roundRect(barX, ry - bh / 2, maxBarW, bh, 3)
+        pen.fill()
+
+        pen.fillStyle = rgba(BASE[item.j1], item.exact ? 0.88 : 0.46)
+        pen.beginPath()
+        pen.roundRect(barX, ry - bh / 2, Math.max(3, bw), bh, 3)
+        pen.fill()
+
+        say(pen, item.p.toFixed(2), valX, ry, { size: 11, weight: 600, color: rgba(INK, 0.82), align: 'right', font: MONO })
+        pen.restore()
+
+        rowEndpoints.push({ idx, item, x: c1.x + c1.w, y: ry })
+      })
+      pen.restore()
+    }
+
+    // ---- Card 2: FNS Marginal Decoding ----
+    const bucketAnchors = {}
+    if (pCard2 > 0) {
+      pen.save()
+      pen.globalAlpha = pCard2
+      card(pen, c2.x, c2.y, c2.w, c2.h, {
+        stroke: pSumLit > 0.01 ? rgba(TEAL, 0.8) : rgba(TEAL, 0.45),
+        lw: 1.5,
+      })
+      say(pen, L('FNS 주변확률 분해 (자리 j = 1)', 'FNS marginal decoding (slot j = 1)'), c2.x + 12, c2.y + 18, { size: narrow ? 12.5 : 13.5, weight: 700, color: rgba(TEAL) })
+      // Clean typeset formula without raw TeX braces: P(b_1) = sum_{v: v_1 = b} p(v)
+      {
+        let fx = c2.x + 12
+        const fy = c2.y + 36
+        const fCol = rgba(INK, 0.84)
+        const parts = [
+          { t: 'P(b\u2081) = \u03a3', sz: 12.5, dy: 0 },
+          { t: 'v: v\u2081=b', sz: 11, dy: 4, sub: true },
+          { t: ' p(v)', sz: 12, dy: 0 },
+        ]
+        parts.forEach((pt) => {
+          pen.font = `600 ${pt.sz}px ${MONO}`
+          pen.textAlign = 'left'
+          pen.textBaseline = 'middle'
+          pen.fillStyle = pt.sub ? rgba(TEAL, 0.9) : fCol
+          pen.fillText(pt.t, fx, fy + pt.dy)
+          fx += pen.measureText(pt.t).width
+        })
+      }
+
+      const bStart = c2.y + (narrow ? 60 : 66)
+      const bStep = narrow ? 24 : 34
+      const barX = c2.x + 38
+      const maxBarW = c2.w - 92
+      const valX = c2.x + c2.w - 12
+
+      BASES.forEach((b, bi) => {
+        const by = bStart + bi * bStep
+        bucketAnchors[b] = { x: c2.x, y: by }
+        const parts = MARG_PARTS[b]
+        const barH = narrow ? 16 : 21
+
+        // Base letter badge
+        if (pSumLit > 0.01 && (b === 'G' || b === 'A')) {
+          pen.fillStyle = rgba(MARK, 0.78 * pSumLit)
+          pen.beginPath()
+          pen.roundRect(c2.x + 9, by - barH / 2 - 2, 22, barH + 4, 5)
+          pen.fill()
+        }
+        pen.fillStyle = rgba(BASE[b])
+        pen.beginPath()
+        pen.roundRect(c2.x + 11, by - barH / 2, 18, barH, 4)
+        pen.fill()
+        say(pen, b, c2.x + 20, by + 0.5, { size: 12, weight: 700, color: '#fff', align: 'center', font: MONO })
+
+        // Background track
+        pen.fillStyle = 'rgba(233,238,238,0.85)'
+        pen.beginPath()
+        pen.roundRect(barX, by - barH / 2, maxBarW, barH, 4)
+        pen.fill()
+
+        // Stacked segments from each contributing 6-mer
+        let cursor = barX
+        let running = 0
+        parts.forEach((part, pi) => {
+          const segStart = 14.5 + HEX_DIST.indexOf(part) * 0.34
+          const segProg = phase(time, segStart, segStart + 0.95)
+          if (segProg <= 0) return
+          const swSeg = (part.p / 0.92) * maxBarW * segProg
+          running += part.p * segProg
+          pen.fillStyle = rgba(BASE[b], part.exact ? 0.9 - pi * 0.07 : 0.52)
+          pen.fillRect(cursor, by - barH / 2, swSeg, barH)
+          if (pi > 0 && swSeg > 1) {
+            pen.fillStyle = '#fff'
+            pen.fillRect(cursor - 0.6, by - barH / 2, 1.2, barH)
+          }
+          cursor += swSeg
+        })
+        // Crisp border around stacked bar
+        if (cursor > barX + 1) {
+          pen.strokeStyle = rgba(BASE[b].map((v) => Math.round(v * 0.75)), 0.75)
+          pen.lineWidth = 1
+          pen.strokeRect(barX, by - barH / 2, cursor - barX, barH)
+        }
+
+        const shownVal = running > 0.001 ? running.toFixed(2) : '0.00'
+        say(pen, shownVal, valX, by, {
+          size: 12, weight: 700, color: b === 'G' || b === 'A' ? rgba(INK) : rgba(INK, 0.72), align: 'right', font: MONO,
+        })
+      })
+
+      // Live LLR readout pill
+      if (pLLR > 0) {
+        pen.save()
+        pen.globalAlpha = pCard2 * pLLR
+        const ly = c2.y + c2.h - (narrow ? 30 : 38)
+        const lh = narrow ? 22 : 28
+        pen.fillStyle = 'rgba(45,106,106,0.1)'
+        pen.strokeStyle = rgba(TEAL, 0.4)
+        pen.lineWidth = 1
+        pen.beginPath()
+        pen.roundRect(c2.x + 12, ly, c2.w - 24, lh, 5)
+        pen.fill()
+        pen.stroke()
+        const llrText = narrow
+          ? `1-bp LLR(G\u2192A) = ln(0.04/0.84) = ${LLR_STR}`
+          : `1-bp LLR (G\u2192A) = ln(0.04 / 0.84) = ${LLR_STR}`
+        say(pen, llrText, c2.x + c2.w / 2, ly + lh / 2 + 0.5, {
+          size: narrow ? 11 : 12, weight: 700, color: rgba(TEAL), align: 'center', font: MONO,
+        })
+        pen.restore()
+      }
+      pen.restore()
+    }
+
+    // ---- Connectors between Card 1 and Card 2 ----
+    if (pFlow > 0 && rowEndpoints.length > 0) {
+      pen.save()
+      if (!narrow) {
+        const midX = (c1.x + c1.w + c2.x) / 2
+        // Sigma badge in center gutter
+        pen.fillStyle = pSumLit > 0.01 ? rgba(MARK, 0.9 * pSumLit) : '#fff'
+        pen.strokeStyle = rgba(TEAL, 0.7)
+        pen.lineWidth = 1.2
+        pen.beginPath()
+        pen.arc(midX, c1.y + 24, 12, 0, Math.PI * 2)
+        pen.fill()
+        pen.stroke()
+        say(pen, '\u03a3', midX, c1.y + 24.5, { size: 14, weight: 700, color: rgba(TEAL), align: 'center' })
+
+        rowEndpoints.forEach((ep, idx) => {
+          const target = bucketAnchors[ep.item.j1]
+          if (!target) return
+          const lineProg = phase(time, 14.3 + idx * 0.34, 15.2 + idx * 0.34)
+          if (lineProg <= 0) return
+          pen.strokeStyle = rgba(BASE[ep.item.j1], 0.55 * lineProg)
+          pen.lineWidth = Math.max(1.2, ep.item.p * 7.5)
+          pen.beginPath()
+          pen.moveTo(ep.x + 1, ep.y)
+          pen.bezierCurveTo(midX, ep.y, midX, target.y, target.x - 1, target.y)
+          pen.stroke()
+
+          // Active yellow pulse traveling along curve ONLY during Step 3
+          const tPulse = clamp((time - (14.4 + idx * 0.34)) / 0.95)
+          if (pSumLit > 0.01 && tPulse > 0.02 && tPulse < 0.98) {
+            const mt = 1 - tPulse
+            const px = mt ** 3 * (ep.x + 1) + 3 * mt ** 2 * tPulse * midX + 3 * mt * tPulse ** 2 * midX + tPulse ** 3 * (target.x - 1)
+            const py = mt ** 3 * ep.y + 3 * mt ** 2 * tPulse * ep.y + 3 * mt * tPulse ** 2 * target.y + tPulse ** 3 * target.y
+            pen.fillStyle = rgba(MARK, pSumLit)
+            pen.beginPath()
+            pen.arc(px, py, 4, 0, Math.PI * 2)
+            pen.fill()
+          }
+        })
+      } else {
+        // Mobile vertical funnel indicator between Card 1 and Card 2
+        const my = (c1.y + c1.h + c2.y) / 2
+        pen.strokeStyle = rgba(TEAL, 0.7 * pFlow)
+        pen.lineWidth = 1.6
+        pen.beginPath()
+        pen.moveTo(W / 2, c1.y + c1.h + 2)
+        pen.lineTo(W / 2, c2.y - 4)
+        pen.stroke()
+        // Arrowhead
+        pen.fillStyle = rgba(TEAL, 0.85 * pFlow)
+        pen.beginPath()
+        pen.moveTo(W / 2, c2.y - 1)
+        pen.lineTo(W / 2 - 5, c2.y - 8)
+        pen.lineTo(W / 2 + 5, c2.y - 8)
+        pen.closePath()
+        pen.fill()
+        // Label pill
+        pen.fillStyle = pSumLit > 0.01 ? rgba(MARK, 0.85 * pSumLit) : '#fff'
+        pen.strokeStyle = rgba(TEAL, 0.65)
+        pen.lineWidth = 1.1
+        pen.beginPath()
+        pen.roundRect(W / 2 - 74, my - 10, 148, 20, 10)
+        pen.fill()
+        pen.stroke()
+        say(pen, L('j=1 염기별 확률 합산 (\u03a3)', 'Sum by j = 1 base (\u03a3)'), W / 2, my + 0.5, { size: 11, weight: 700, color: rgba(TEAL), align: 'center' })
+      }
+      pen.restore()
+    }
+
+    // ---- Step 4: Bottom comparison strip ----
+    if (pSummary > 0) {
+      pen.save()
+      pen.globalAlpha = pSummary
+      const items = [
+        {
+          title: L('단일 뉴클레오타이드', 'Single-nucleotide'),
+          meta: L('18토큰 (1×)', '18 tokens (1×)'),
+          detail: L('원천 1 bp 변이 해상도', 'Native 1-bp resolution'),
+          accent: rgba(INK, 0.16),
+          lw: 1,
+          badgeColor: rgba(INK, 0.75),
+        },
+        {
+          title: L('표준 6-mer', 'Standard 6-mer'),
+          meta: L('3토큰 (6× 압축)', '3 tokens (6×)'),
+          detail: L('6염기 확률 혼재', '6-base mixed logit'),
+          accent: rgba(CORAL, 0.45),
+          lw: 1.2,
+          badgeColor: rgba(CORAL),
+        },
+        {
+          title: L('6-mer + FNS 주변화', '6-mer + FNS marginal'),
+          meta: L('3토큰 (6× 압축)', '3 tokens (6×)'),
+          detail: L(`1 bp LLR 복원 (${LLR_STR})`, `1-bp LLR restored (${LLR_STR})`),
+          accent: rgba(TEAL, 0.9),
+          lw: 2,
+          badgeColor: rgba(TEAL),
+        },
+      ]
+      if (!narrow) {
+        const cw = (W - 36 - 2 * sumGap) / 3
+        items.forEach((it, idx) => {
+          const x = 18 + idx * (cw + sumGap)
+          card(pen, x, sumY, cw, sumH, { stroke: it.accent, lw: it.lw })
+          say(pen, it.title, x + 12, sumY + 18, { size: 12.5, weight: 700, color: idx === 2 ? rgba(TEAL) : rgba(INK) })
+          say(pen, it.meta, x + 12, sumY + 38, { size: 11.5, weight: 600, color: rgba(INK, 0.78) })
+          say(pen, it.detail, x + 12, sumY + 57, { size: 11.5, weight: 600, color: it.badgeColor })
+        })
+      } else {
+        items.forEach((it, idx) => {
+          const y = sumY + idx * (sumH + sumGap)
+          card(pen, 12, y, W - 24, sumH, { stroke: it.accent, lw: it.lw })
+          say(pen, it.title, 22, y + 14, { size: 12, weight: 700, color: idx === 2 ? rgba(TEAL) : rgba(INK) })
+          say(pen, it.meta, W - 22, y + 14, { size: 11, weight: 600, color: rgba(INK, 0.72), align: 'right' })
+          say(pen, it.detail, 22, y + 30, { size: 11, weight: 600, color: it.badgeColor })
+        })
+      }
+      pen.restore()
+    }
+
+    // Footer illustrative note
+    say(
+      pen,
+      L(
+        narrow ? '원리 설명용 18 bp 서열 및 예시 6-mer 분포' : '원리 설명용 18 bp 스플라이스 공여 서열과 예시 6-mer 확률 분포',
+        narrow ? 'Illustrative 18-bp locus and toy 6-mer probabilities' : 'Illustrative 18-bp splice-donor locus and toy 6-mer probability distribution'
+      ),
+      W / 2,
+      footY,
+      { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
+    )
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 726] : [722, 492]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 7)
+        return L(
+          '이 18 bp 예시 서열에서 단일 뉴클레오타이드 토큰화는 13번 스플라이스 공여 G를 독립시키지만 비중첩 6-mer는 GTAAGT 토큰의 첫째 자리(j = 1)에 함께 묶는다.',
+          'In this 18-bp example sequence, single-nucleotide tokenization isolates splice-donor G at position 13, whereas non-overlapping 6-mers pack it at slot j = 1 of GTAAGT.'
+        )
+      if (time < 14)
+        return L(
+          '표준 6-mer 출력 헤드는 여섯 염기 토큰 전체에 확률 하나를 부여하므로 단일 염기 G>A 변이 신호가 인접 다섯 자리와 뒤섞인다.',
+          'A standard 6-mer head assigns one probability to the entire six-base token, mixing a single-base G>A substitution with the five neighboring positions.'
+        )
+      if (time < 22)
+        return L(
+          '분해형 염기 수준 학습은 예시 6-mer 확률 분포에서 j = 1 자리가 각 염기인 토큰 확률을 모두 더해 단일 염기 확률 분포를 복원한다.',
+          'Factorized nucleotide-level supervision sums the toy 6-mer probabilities over all tokens carrying each base at j = 1, recovering a base-level distribution.'
+        )
+      return L(
+        '주변확률 복원은 6-mer의 6배 토큰 압축을 유지하면서도 단일 뉴클레오타이드 수준의 변이 해상도를 되찾는다.',
+        'Marginal decoding keeps the 6-fold token compression of 6-mers while restoring single-nucleotide variant resolution.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '18 bp 엑손-인트론 경계 예시 서열에서 비중첩 6-mer 확률을 첫째 자리(j = 1) 염기별로 합산하는 FNS 주변확률 분해가 6배 압축을 유지하면서 단일 염기 확률과 LLR을 복원한다.',
+        'On an illustrative 18-bp exon-intron boundary, factorized nucleotide-level supervision marginalizes toy 6-mer probabilities over slot j = 1, preserving 6-fold compression while restoring single-nucleotide probabilities and LLR.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

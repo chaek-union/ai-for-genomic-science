@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homology leakage and constructed-negative confounding in genomic benchmarks</title>
+</head>
+<body>
+<noscript><img src="benchmark-leakage-confounding.png" alt="Twenty-four illustrative genomic windows from six homologous families showing random-split leakage versus homology-clustered chromosome splitting and real genomic negatives, matching Tomar et al. 2026a scales" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 17 (sec. 4.9): benchmark-leakage-confounding
+ *
+ * 24 illustrative genomic windows from 6 homologous families (F1..F6, 4 members each)
+ * placed along 3 reference chromosomes (Chr 1: F1,F2; Chr 2: F3,F4; Chr 3: F5,F6).
+ *   - Random split scatters close relatives from every family across Train (16) & Test (8),
+ *     yielding nearest-neighbor lookup MCC 0.79 and modest model inflation +0.04 (0.74 vs 0.70,
+ *     matching Tomar et al. 2026a +0.016..+0.052 MCC).
+ *   - Homology-clustered chromosome split isolates F1..F4 on Chr 1-2 (Train) from F5..F6 on
+ *     Chr 3 (Test), removing 91.1% of lookup excess above MCC chance 0.00 (0.79 -> 0.07,
+ *     (0.79 - 0.07)/0.79 = 91.1%), while testing on real genomic negatives exposes a steep
+ *     0.90 -> 0.50 (-0.40 AUROC) collapse for models trained on constructed negatives
+ *     (matching Tomar et al. 2026a -0.408 AUROC).
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const CORAL = [214, 106, 84]
+  const BLUE = [92, 126, 178]
+  const GREEN = [58, 142, 128]
+  const PURPLE = [150, 112, 168]
+  const OCHRE = [188, 126, 36] // well separated in L1 (>180) from MARK
+  const SLATE = [148, 164, 166]
+  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+
+  // 6 homologous families, distinct palette colors
+  const FAM_COLS = [TEAL, BLUE, CORAL, GREEN, PURPLE, OCHRE]
+
+  // 24 windows: 3 chromosomes x 8 windows; F1,F2 on Chr1; F3,F4 on Chr2; F5,F6 on Chr3
+  const WINDOWS = []
+  const CHR_FAMS = [
+    [0, 1, 0, 1, 0, 1, 0, 1], // Chr 1: F1, F2 (4 each)
+    [2, 3, 2, 3, 2, 3, 2, 3], // Chr 2: F3, F4 (4 each)
+    [4, 5, 4, 5, 4, 5, 4, 5], // Chr 3: F5, F6 (4 each)
+  ]
+  for (let c = 0; c < 3; c++) {
+    for (let pos = 0; pos < 8; pos++) {
+      WINDOWS.push({ id: c * 8 + pos, chr: c, pos, fam: CHR_FAMS[c][pos] })
+    }
+  }
+
+  // Deterministic random split: 8 test windows spanning all 6 families -> every test window has Train relatives.
+  // Order Train row 2 (indices 8..15) so all 6 families appear cleanly along the bottom border of Train,
+  // letting leakage arcs span an unobstructed open channel straight to Test without crossing any tile or text.
+  const RAND_TEST_IDS = new Set([1, 4, 9, 12, 14, 17, 20, 23])
+  const _rtRaw = WINDOWS.filter((w) => !RAND_TEST_IDS.has(w.id)) // 16 windows
+  const RAND_TEST = [
+    WINDOWS[1],  // F2
+    WINDOWS[4],  // F1
+    WINDOWS[9],  // F4
+    WINDOWS[12], // F3
+    WINDOWS[14], // F3
+    WINDOWS[17], // F6
+    WINDOWS[20], // F5
+    WINDOWS[23], // F6
+  ]
+  const _pick = (fam, used) => {
+    const found = _rtRaw.find((w) => w.fam === fam && !used.has(w.id))
+    used.add(found.id)
+    return found
+  }
+  const _usedRow2 = new Set()
+  const _row2Fams = [1, 0, 3, 2, 2, 5, 4, 5] // aligned with Test families F2,F1,F4,F3,F3,F6,F5,F6
+  const _row2 = _row2Fams.map((f) => _pick(f, _usedRow2))
+  const _row1 = _rtRaw.filter((w) => !_usedRow2.has(w.id))
+  const RAND_TRAIN = [..._row1, ..._row2] // 16 windows: row 1 + row 2
+
+  // Homology-clustered chromosome split: Chr 1-2 (F1..F4) = Train (16), Chr 3 (F5..F6) = Test (8)
+  const CLUS_TRAIN = WINDOWS.filter((w) => w.chr < 2)
+  const CLUS_TEST  = WINDOWS.filter((w) => w.chr === 2)
+
+  // Benchmark scores matched to Tomar et al. (2026a) scale (illustrative)
+  const METRICS = [
+    {
+      koTitle: '최근접 조회',
+      enTitle: 'Nearest-neighbor lookup',
+      metric: 'MCC',
+      before: 0.79,
+      after: 0.07,
+      koDelta: '초과분 91.1% 제거',
+      enDelta: '91.1% excess removed',
+      deltaCol: TEAL,
+    },
+    {
+      koTitle: '파운데이션 모델',
+      enTitle: 'Foundation model',
+      metric: 'MCC',
+      before: 0.74,
+      after: 0.70,
+      koDelta: '+0.04 인플레이션',
+      enDelta: '+0.04 inflation',
+      deltaCol: BLUE,
+    },
+    {
+      koTitle: '구성 음성 학습 모델',
+      enTitle: 'Constructed-neg model',
+      metric: 'AUROC',
+      before: 0.90,
+      after: 0.50,
+      koDelta: '\u22120.40 붕괴',
+      enDelta: '\u22120.40 collapse',
+      deltaCol: CORAL,
+    },
+  ]
+
+  const END = 30
+
+  let P
+  function setup(view) {
+    P = view.narrow
+      ? { W: 350, H: 760, narrow: true, font: view.font }
+      : { W: 722, H: 552, narrow: false, font: view.font }
+  }
+
+  function card(pen, x, y, w, h, border = null, borderW = 1) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.14)'
+    pen.shadowBlur = 10
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 8)
+    pen.fill()
+    pen.restore()
+    if (border) {
+      pen.strokeStyle = border
+      pen.lineWidth = borderW
+      pen.beginPath()
+      pen.roundRect(x, y, w, h, 8)
+      pen.stroke()
+    }
+  }
+
+  function text(pen, str, x, y, size, color, align = 'left', weight = 600, family = null) {
+    pen.font = `${weight} ${size}px ${family || P.font}`
+    pen.textAlign = align
+    pen.textBaseline = 'alphabetic'
+    pen.fillStyle = color
+    pen.fillText(str, x, y)
+  }
+
+  function pill(pen, str, x, y, size, bg, fg, align = 'left', weight = 600) {
+    pen.font = `${weight} ${size}px ${P.font}`
+    const tw = pen.measureText(str).width
+    const pw = tw + 14
+    const ph = size + 8
+    const rx = align === 'right' ? x - pw : align === 'center' ? x - pw / 2 : x
+    const ry = y - ph + 5
+    pen.fillStyle = bg
+    pen.beginPath()
+    pen.roundRect(rx, ry, pw, ph, 4)
+    pen.fill()
+    pen.fillStyle = fg
+    pen.textAlign = 'center'
+    pen.fillText(str, rx + pw / 2, y)
+  }
+
+  function winChip(pen, fam, x, y, w, h, glow = 0) {
+    if (glow > 0.01) {
+      pen.fillStyle = rgba(MARK, glow)
+      pen.beginPath()
+      pen.roundRect(x - 2.5, y - 2.5, w + 5, h + 5, 4)
+      pen.fill()
+    }
+    const col = FAM_COLS[fam]
+    pen.fillStyle = rgba(col, 0.16)
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 3)
+    pen.fill()
+    pen.strokeStyle = rgba(col, 0.95)
+    pen.lineWidth = 1.6
+    pen.stroke()
+    text(pen, `F${fam + 1}`, x + w / 2, y + h / 2 + 4, 11, rgba(col), 'center', 700, MONO)
+  }
+
+  function drawSplitCard(pen, x, y, w, h, trainList, testList, isRandom, leakProg, scanGlow, L) {
+    const border = isRandom ? rgba(CORAL, 0.45) : rgba(TEAL, 0.55)
+    card(pen, x, y, w, h, border, 1.3)
+    text(pen, isRandom ? L('무작위 분할', 'Random split') : L('상동 군집, 염색체 분리', 'Homology-clustered chr split'), x + 12, y + 20, 12.5, isRandom ? rgba(CORAL) : rgba(TEAL), 'left', 700)
+    pill(
+      pen,
+      isRandom ? L('상동 누출', 'Leakage') : L('누출 0', '0 links'),
+      x + w - 10,
+      y + 20,
+      11,
+      isRandom ? rgba(CORAL, 0.16) : rgba(TEAL, 0.16),
+      isRandom ? rgba(CORAL) : rgba(TEAL),
+      'right',
+      700
+    )
+
+    const pad = 12
+    const innerW = w - 2 * pad
+    const cols = 8
+    const gap = 5
+    const tileW = (innerW - (cols - 1) * gap) / cols
+    const tileH = 18
+
+    // Train label + 2 rows of 8
+    text(pen, isRandom ? L('학습 세트 (16창, F1–F6 혼재)', 'Train (16 windows · F1–F6 mixed)') : L('학습 세트 (Chr 1–2, F1–F4만 포함)', 'Train (Chr 1–2 · F1–F4 only)'), x + pad, y + 38, 11, rgba(INK, 0.78), 'left', 600)
+
+    const row2Centers = []
+    trainList.forEach((win, idx) => {
+      const r = Math.floor(idx / 8)
+      const c = idx % 8
+      const tx = x + pad + c * (tileW + gap)
+      const ty = y + 44 + r * (tileH + 5)
+      winChip(pen, win.fam, tx, ty, tileW, tileH, scanGlow > 0.01 && !isRandom && r === 1 ? scanGlow * 0.7 : 0)
+      if (r === 1) row2Centers.push({ fam: win.fam, x: tx + tileW / 2, y: ty + tileH + 1 })
+    })
+
+    // Unobstructed open channel between Train row 2 (y+85) and Test row (y+125)
+    const divY = y + 105
+    pen.strokeStyle = isRandom ? rgba(CORAL, 0.3) : rgba(TEAL, 0.7)
+    pen.lineWidth = isRandom ? 1.1 : 1.6
+    pen.setLineDash([5, 3])
+    pen.beginPath()
+    pen.moveTo(x + pad, divY)
+    pen.lineTo(x + w - pad, divY)
+    pen.stroke()
+    pen.setLineDash([])
+    if (!isRandom) {
+      pill(pen, L('상동 경계 차단', 'Homology barrier'), x + w / 2, divY + 4, 11, '#fff', rgba(TEAL), 'center', 700)
+    }
+
+    // Test row (top of Test tiles at y + 125; Test label cleanly BELOW tiles so zero curves touch text)
+    const testY = y + 125
+    testList.forEach((win, idx) => {
+      const tx = x + pad + idx * (tileW + gap)
+      const glow = isRandom ? scanGlow : 0
+      winChip(pen, win.fam, tx, testY, tileW, tileH, glow)
+      // Draw unobstructed leakage arc across the open channel from aligned row-2 relative
+      if (isRandom && leakProg > 0.01) {
+        const src = row2Centers[idx] && row2Centers[idx].fam === win.fam
+          ? row2Centers[idx]
+          : row2Centers.find((p) => p.fam === win.fam)
+        if (src) {
+          const dstX = tx + tileW / 2
+          const dstY = testY - 1
+          const midY = (src.y + dstY) / 2
+          const ctrlX = mix(src.x, dstX, 0.5) + (idx % 2 === 0 ? -9 : 9)
+          const ex = mix(src.x, dstX, leakProg)
+          const ey = mix(src.y, dstY, leakProg)
+          pen.strokeStyle = scanGlow > 0.01 ? rgba(MARK, 0.95) : rgba(CORAL, 0.75 * leakProg)
+          pen.lineWidth = scanGlow > 0.01 ? 2.3 : 1.7
+          pen.beginPath()
+          pen.moveTo(src.x, src.y)
+          pen.quadraticCurveTo(ctrlX, midY, ex, ey)
+          pen.stroke()
+        }
+      }
+    })
+
+    text(pen, isRandom ? L('테스트 세트 (8창, 근연 서열 공유)', 'Test (8 windows · shares relatives)') : L('테스트 세트 (Chr 3, F5–F6 분리)', 'Test (Chr 3 · F5–F6 held out)'), x + pad, testY + tileH + 15, 11, rgba(INK, 0.78), 'left', 600)
+
+    // Negative set badge at bottom of card
+    const negY = y + h - 12
+    const negText = isRandom
+      ? L('음성 대조: 구성 음성 (이염기 셔플)', 'Negatives: Constructed (dinuc. shuffle)')
+      : L('음성 대조: 실제 유전체 음성', 'Negatives: Real genomic regions')
+    pill(
+      pen,
+      negText,
+      x + w / 2,
+      negY,
+      11,
+      isRandom ? rgba(SLATE, 0.16) : rgba(TEAL, 0.13),
+      isRandom ? rgba(INK, 0.8) : rgba(TEAL),
+      'center',
+      600
+    )
+  }
+
+  function paintWide(pen, time, view) {
+    const { L } = view
+    const { W } = P
+    const mx = 18
+    const cw = W - 2 * mx // 686
+
+    // Active yellow strictly confined to active intervals (ZERO yellow after t = 19.8 s)
+    const famGlow = phase(time, 1.4, 2.0) * (1 - phase(time, 5.6, 6.3))
+    const activeFam = Math.floor(clamp((time - 1.4) / 4.2) * 6)
+
+    const splitT = phase(time, 7.0, 8.2) // 0 = reference chromosomes, 1 = random split card
+    const leakProg = phase(time, 8.2, 10.6)
+    const randGlow = phase(time, 8.2, 8.8) * (1 - phase(time, 10.8, 11.4))
+
+    const clusShow = phase(time, 15.0, 16.4)
+    const clusGlow = phase(time, 15.8, 16.4) * (1 - phase(time, 18.8, 19.5))
+
+    const beforeBarP = phase(time, 8.6, 10.8)
+    const afterBarP = phase(time, 17.0, 19.4)
+    const summaryP = phase(time, 23.0, 24.6)
+
+    // ---- Top Stage (y = 12..214, h = 202) ----
+    const topY = 12, topH = 202
+    if (splitT < 0.99) {
+      // Reference chromosomes overview (fades out cleanly as split cards appear)
+      pen.save()
+      pen.globalAlpha = 1 - splitT
+      card(pen, mx, topY, cw, topH)
+      text(pen, L('참조 염색체 위의 24개 예시 유전체 창 (6개 상동 유전자군)', '24 illustrative genomic windows from 6 homologous families on reference chromosomes'), mx + 14, topY + 22, 13, rgba(INK), 'left', 700)
+      const chrs = ['Chr 1', 'Chr 2', 'Chr 3']
+      const rowStart = topY + 42
+      const rowStep = 44
+      const bx0 = mx + 74
+      const tileW = 64, gap = 10, tileH = 26
+      chrs.forEach((cname, c) => {
+        const ry = rowStart + c * rowStep
+        text(pen, cname, mx + 16, ry + 17, 12, rgba(INK), 'left', 700)
+        // Chromosome backbone line
+        pen.strokeStyle = rgba(SLATE, 0.5)
+        pen.lineWidth = 3
+        pen.beginPath()
+        pen.moveTo(bx0 - 6, ry + tileH / 2)
+        pen.lineTo(bx0 + 8 * tileW + 7 * gap + 6, ry + tileH / 2)
+        pen.stroke()
+        for (let pos = 0; pos < 8; pos++) {
+          const wObj = WINDOWS[c * 8 + pos]
+          const glow = famGlow > 0.01 && wObj.fam === activeFam ? famGlow : 0
+          winChip(pen, wObj.fam, bx0 + pos * (tileW + gap), ry, tileW, tileH, glow)
+        }
+      })
+      // Family legend at bottom of reference card
+      for (let f = 0; f < 6; f++) {
+        const lx = mx + 74 + f * 98
+        const ly = topY + topH - 16
+        pen.fillStyle = rgba(FAM_COLS[f])
+        pen.beginPath()
+        pen.arc(lx, ly - 4, 5, 0, Math.PI * 2)
+        pen.fill()
+        text(pen, L(`상동군 F${f + 1}`, `Family F${f + 1}`), lx + 10, ly, 11, rgba(INK, 0.8), 'left', 600)
+      }
+      pen.restore()
+    }
+
+    if (splitT > 0.01) {
+      const cardW = (cw - 14) / 2 // 336
+      pen.save()
+      pen.globalAlpha = splitT
+      drawSplitCard(pen, mx, topY, cardW, topH, RAND_TRAIN, RAND_TEST, true, leakProg, randGlow, L)
+      pen.restore()
+
+      if (clusShow > 0.01) {
+        pen.save()
+        pen.globalAlpha = clusShow
+        drawSplitCard(pen, mx + cardW + 14, topY, cardW, topH, CLUS_TRAIN, CLUS_TEST, false, 0, clusGlow, L)
+        pen.restore()
+      } else {
+        // Subtle placeholder outline on right until Step 3
+        pen.save()
+        pen.globalAlpha = splitT * 0.45
+        card(pen, mx + cardW + 14, topY, cardW, topH, rgba(SLATE, 0.35), 1)
+        text(pen, L('상동 군집과 염색체 분리 검증 대기', 'Audited split pending'), mx + cardW + 14 + cardW / 2, topY + topH / 2, 12, rgba(INK, 0.5), 'center', 600)
+        pen.restore()
+      }
+    }
+
+    // ---- Bottom Card: 3-Metric Scale Comparison ----
+    const c2y = 224, c2h = 316
+    const showChart = phase(time, 8.2, 9.0)
+    pen.save()
+    pen.globalAlpha = mix(0.28, 1, showChart)
+    card(pen, mx, c2y, cw, c2h)
+    text(pen, L('모의 벤치마크 점수 대비 (Tomar 2026a 실측 규모)', 'Illustrative benchmark scores (Tomar 2026a scale)'), mx + 14, c2y + 22, 13, rgba(INK), 'left', 700)
+
+    // 3-swatch legend matching all bar colors explicitly
+    const legY = c2y + 42
+    const legItems = [
+      { col: rgba(CORAL, 0.85), lbl: L('무작위 분할', 'Random split') },
+      { col: rgba(PURPLE, 0.82), lbl: L('구성 음성', 'Constructed neg.') },
+      { col: rgba(TEAL), lbl: L('상동 분리 / 실제 유전체 음성', 'Clustered / real genomic') },
+    ]
+    let lxCur = mx + 14
+    legItems.forEach((it) => {
+      pen.fillStyle = it.col
+      pen.fillRect(lxCur, legY - 9, 10, 10)
+      text(pen, it.lbl, lxCur + 14, legY, 11, rgba(INK, 0.82), 'left', 600)
+      pen.font = `600 11px ${P.font}`
+      lxCur += 14 + pen.measureText(it.lbl).width + 18
+    })
+
+    // Plot grid (0.0 to 1.0)
+    const gx0 = mx + 54, gx1 = mx + cw - 22
+    const gyTop = c2y + 82, gyBot = c2y + 234 // height 152
+    const gyH = gyBot - gyTop
+    for (const tick of [0, 0.25, 0.5, 0.75, 1.0]) {
+      const ty = gyBot - tick * gyH
+      pen.strokeStyle = tick === 0.5 ? rgba(INK, 0.28) : rgba(SLATE, 0.28)
+      pen.lineWidth = tick === 0 ? 1.3 : 1
+      if (tick === 0.5) pen.setLineDash([4, 3])
+      pen.beginPath()
+      pen.moveTo(gx0, ty)
+      pen.lineTo(gx1, ty)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, tick.toFixed(2), gx0 - 8, ty + 4, 11, rgba(INK, 0.65), 'right', 600, MONO)
+    }
+    text(pen, L('AUROC 우연 (0.50)', 'AUROC chance'), gx0 + 408, gyBot - 0.5 * gyH - 6, 11, rgba(INK, 0.55), 'center', 600)
+
+    // 3 paired bar groups
+    const centers = [gx0 + 102, gx0 + 306, gx0 + 510]
+    const barW = 46, pairGap = 14
+    METRICS.forEach((m, idx) => {
+      const cx = centers[idx]
+      const x1 = cx - pairGap / 2 - barW
+      const x2 = cx + pairGap / 2
+
+      // Group 3 appears with Step 3 (or its "before" constructed score appears at Step 2-3 transition)
+      const bProg = idx < 2 ? beforeBarP : phase(time, 15.8, 17.4)
+      const aProg = afterBarP
+
+      // Before bar (Random / Constructed)
+      if (bProg > 0.01) {
+        const h1 = m.before * gyH * bProg
+        pen.fillStyle = idx === 2 ? rgba(PURPLE, 0.78) : rgba(CORAL, 0.82)
+        pen.beginPath()
+        pen.roundRect(x1, gyBot - h1, barW, h1, [4, 4, 0, 0])
+        pen.fill()
+        if (bProg > 0.75) {
+          text(pen, m.before.toFixed(2), x1 + barW / 2, gyBot - h1 - 6, 11.5, idx === 2 ? rgba(PURPLE) : rgba(CORAL), 'center', 700, MONO)
+        }
+      }
+
+      // After bar (Clustered / Real genomic)
+      if (aProg > 0.01) {
+        const h2 = m.after * gyH * aProg
+        pen.fillStyle = rgba(TEAL)
+        pen.beginPath()
+        pen.roundRect(x2, gyBot - h2, barW, h2, [4, 4, 0, 0])
+        pen.fill()
+        if (aProg > 0.75) {
+          text(pen, m.after.toFixed(2), x2 + barW / 2, gyBot - h2 - 6, 11.5, rgba(TEAL), 'center', 700, MONO)
+        }
+      }
+
+      // Delta badge above pair
+      const deltaA = idx === 1 && summaryP < 0.01 ? phase(time, 11.2, 12.2) : phase(time, 19.2, 20.4)
+      if (deltaA > 0.01) {
+        pill(pen, L(m.koDelta, m.enDelta), cx, gyTop - 14, 11, rgba(m.deltaCol, 0.14 * deltaA), rgba(m.deltaCol, deltaA), 'center', 700)
+      }
+
+      // X-axis group titles
+      text(pen, L(m.koTitle, m.enTitle), cx, gyBot + 20, 12, rgba(INK), 'center', 700)
+      const sub = idx === 0
+        ? L(`무작위 → 상동 분리 (${m.metric})`, `Random → clustered (${m.metric})`)
+        : idx === 1
+          ? L(`소폭이나 순위 역전 가능 (${m.metric})`, `Modest yet flips rank (${m.metric})`)
+          : L(`구성 → 실제 유전체 음성 (${m.metric})`, `Constructed → real neg (${m.metric})`)
+      text(pen, sub, cx, gyBot + 37, 11, rgba(INK, 0.65), 'center', 400)
+    })
+
+    // Footnote at bottom of chart card
+    const foot = L(
+      'Tomar et al. (2026a) 실측 규모(조회 초과분 91.1% 제거, +0.016~+0.052 MCC, \u22120.151~\u22120.408 AUROC)에 맞춘 모의 분할 예시 수치다.',
+      'Illustrative split scores matched to Tomar et al. (2026a): 91.1% lookup excess removed, +0.016 to +0.052 MCC, \u22120.151 to \u22120.408 AUROC.'
+    )
+    text(pen, foot, mx + cw / 2, c2y + c2h - 14, 11, rgba(INK, 0.62), 'center', 400)
+    pen.restore()
+  }
+
+  function paintNarrow(pen, time, view) {
+    const { L } = view
+    const { W } = P
+    const mx = 10
+    const cw = W - 2 * mx // 330
+
+    const famGlow = phase(time, 1.4, 2.0) * (1 - phase(time, 5.6, 6.3))
+    const activeFam = Math.floor(clamp((time - 1.4) / 4.2) * 6)
+
+    const splitT = phase(time, 7.0, 8.2)
+    const leakProg = phase(time, 8.2, 10.6)
+    const randGlow = phase(time, 8.2, 8.8) * (1 - phase(time, 10.8, 11.4))
+
+    const clusShow = phase(time, 15.0, 16.4)
+    const clusGlow = phase(time, 15.8, 16.4) * (1 - phase(time, 18.8, 19.5))
+
+    const beforeBarP = phase(time, 8.6, 10.8)
+    const afterBarP = phase(time, 17.0, 19.4)
+
+    // ---- Top Card 1: Reference chromosomes -> Random split ----
+    const c1y = 10, c1h = 198
+    if (splitT < 0.99) {
+      pen.save()
+      pen.globalAlpha = 1 - splitT
+      card(pen, mx, c1y, cw, c1h)
+      text(pen, L('24개 예시 창 (6개 상동군)', '24 windows (6 families)'), mx + 10, c1y + 20, 12.5, rgba(INK), 'left', 700)
+      const tileW = 30, gap = 3, tileH = 22
+      for (let c = 0; c < 3; c++) {
+        const ry = c1y + 34 + c * 42
+        text(pen, `Chr${c + 1}`, mx + 10, ry + 15, 11, rgba(INK), 'left', 700)
+        for (let pos = 0; pos < 8; pos++) {
+          const wObj = WINDOWS[c * 8 + pos]
+          const glow = famGlow > 0.01 && wObj.fam === activeFam ? famGlow : 0
+          winChip(pen, wObj.fam, mx + 52 + pos * (tileW + gap), ry, tileW, tileH, glow)
+        }
+      }
+      text(pen, L('같은 색 테두리 = 같은 상동 유전자군 (F1–F6)', 'Matching color = same homologous family (F1–F6)'), mx + cw / 2, c1y + c1h - 14, 11, rgba(INK, 0.7), 'center', 400)
+      pen.restore()
+    }
+    if (splitT > 0.01) {
+      pen.save()
+      pen.globalAlpha = splitT
+      drawSplitCard(pen, mx, c1y, cw, c1h, RAND_TRAIN, RAND_TEST, true, leakProg, randGlow, L)
+      pen.restore()
+    }
+
+    // ---- Card 2: Homology-clustered chromosome split ----
+    const c2y = 216, c2h = 198
+    if (clusShow > 0.01) {
+      pen.save()
+      pen.globalAlpha = clusShow
+      drawSplitCard(pen, mx, c2y, cw, c2h, CLUS_TRAIN, CLUS_TEST, false, 0, clusGlow, L)
+      pen.restore()
+    } else {
+      pen.save()
+      pen.globalAlpha = 0.45
+      card(pen, mx, c2y, cw, c2h, rgba(SLATE, 0.35), 1)
+      text(pen, L('상동 군집, 염색체 분리 대기', 'Clustered split pending'), mx + cw / 2, c2y + c2h / 2, 12, rgba(INK, 0.55), 'center', 600)
+      pen.restore()
+    }
+
+    // ---- Card 3: Horizontal Paired Comparison Bars ----
+    const c3y = 424, c3h = 326
+    const showChart = phase(time, 8.2, 9.0)
+    pen.save()
+    pen.globalAlpha = mix(0.28, 1, showChart)
+    card(pen, mx, c3y, cw, c3h)
+    text(pen, L('모의 벤치마크 대비 (Tomar 2026a)', 'Benchmark impact (Tomar 2026a)'), mx + 10, c3y + 20, 12.5, rgba(INK), 'left', 700)
+
+    // 3-swatch compact legend
+    const nLeg = [
+      { col: rgba(CORAL, 0.85), lbl: L('무작위', 'Random') },
+      { col: rgba(PURPLE, 0.82), lbl: L('구성음성', 'Constr.') },
+      { col: rgba(TEAL), lbl: L('분리/실제음성', 'Clustered/real') },
+    ]
+    let nlx = mx + 10
+    nLeg.forEach((it) => {
+      pen.fillStyle = it.col
+      pen.fillRect(nlx, c3y + 29, 10, 10)
+      text(pen, it.lbl, nlx + 14, c3y + 38, 11, rgba(INK, 0.82), 'left', 600)
+      pen.font = `600 11px ${P.font}`
+      nlx += 14 + pen.measureText(it.lbl).width + 12
+    })
+
+    const bx = mx + 10, barMax = cw - 72
+    METRICS.forEach((m, idx) => {
+      const ry = c3y + 64 + idx * 78
+      const narrowTitle = idx === 0
+        ? L('최근접 조회 (MCC)', 'Nearest-neighbor (MCC)')
+        : `${L(m.koTitle, m.enTitle)} (${m.metric})`
+      text(pen, narrowTitle, bx, ry, 11.5, rgba(INK), 'left', 700)
+      const bProg = idx < 2 ? beforeBarP : phase(time, 15.8, 17.4)
+      const aProg = afterBarP
+      const deltaA = idx === 1 ? phase(time, 10.6, 11.4) : phase(time, 19.0, 20.0)
+      if (deltaA > 0.01) {
+        const dTxt = idx === 0 ? L('초과분 91.1% 제거', '\u221291.1% excess') : L(m.koDelta, m.enDelta)
+        text(pen, dTxt, mx + cw - 10, ry, 11, rgba(m.deltaCol, deltaA), 'right', 700)
+      }
+
+      // Before bar
+      const y1 = ry + 9
+      pen.fillStyle = rgba(SLATE, 0.18)
+      pen.beginPath()
+      pen.roundRect(bx, y1, barMax, 13, 3)
+      pen.fill()
+      if (bProg > 0.01) {
+        pen.fillStyle = idx === 2 ? rgba(PURPLE, 0.78) : rgba(CORAL, 0.82)
+        pen.beginPath()
+        pen.roundRect(bx, y1, barMax * m.before * bProg, 13, 3)
+        pen.fill()
+        text(pen, m.before.toFixed(2), bx + barMax + 8, y1 + 11, 11, idx === 2 ? rgba(PURPLE) : rgba(CORAL), 'left', 700, MONO)
+      }
+
+      // After bar
+      const y2 = ry + 27
+      pen.fillStyle = rgba(SLATE, 0.18)
+      pen.beginPath()
+      pen.roundRect(bx, y2, barMax, 13, 3)
+      pen.fill()
+      if (aProg > 0.01) {
+        pen.fillStyle = rgba(TEAL)
+        pen.beginPath()
+        pen.roundRect(bx, y2, barMax * m.after * aProg, 13, 3)
+        pen.fill()
+        text(pen, m.after.toFixed(2), bx + barMax + 8, y2 + 11, 11, rgba(TEAL), 'left', 700, MONO)
+      }
+    })
+
+    text(pen, L('모의 분할 수치 (Tomar 2026a 실측 규모 정합)', 'Illustrative scores · Tomar 2026a scale'), mx + cw / 2, c3y + c3h - 14, 11, rgba(INK, 0.62), 'center', 400)
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, P.W, P.H)
+    if (P.narrow) paintNarrow(pen, time, view)
+    else paintWide(pen, time, view)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 760] : [722, 552]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < 7) {
+        return L(
+          '이 예시 패널은 여섯 상동 유전자군에 속한 24개 유전체 창을 참조 염색체 위에 배치한다.',
+          'This illustrative panel arranges 24 genomic windows from six homologous gene families along reference chromosomes.'
+        )
+      }
+      if (time < 15) {
+        return L(
+          '무작위 분할은 근연 서열을 학습과 테스트에 흩어 놓아 최근접 조회가 0.79를 기록하고 모델 점수도 +0.04만큼 부풀려진다.',
+          'Random splitting scatters close relatives across train and test sets, letting nearest-neighbor lookup score 0.79 and adding a modest +0.04 inflation to the model.'
+        )
+      }
+      if (time < 23) {
+        return L(
+          '상동 군집과 염색체 분리 분할은 최근접 조회를 0.07로 낮춰 초과분의 91.1%를 제거하고, 실제 유전체 음성 평가는 구성 음성 학습 모델의 점수가 0.90에서 0.50으로 급락함을 드러낸다.',
+          'Homology-clustered splits drop lookup MCC to 0.07 (91.1% excess removed), while real genomic negatives expose a steep 0.90 to 0.50 drop for models trained on constructed negatives.'
+        )
+      }
+      return L(
+        '누출 감사 분할과 실제 유전체 음성은 소폭의 상동성 인플레이션과 치명적인 구성 음성 지름길을 정확히 가려낸다.',
+        'Leakage-audited splits and genomic negatives separate modest homology inflation from severe construction shortcuts.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '여섯 상동 유전자군에 속한 24개 예시 유전체 창을 무작위 분할과 상동 군집과 염색체 분리 분할로 비교한다. 무작위 분할에서는 근연 서열이 학습과 테스트에 흩어져 누출 연결선이 생기고 최근접 조회가 0.79, 모델이 +0.04(0.74 대 0.70) 부풀려진다. 상동 군집과 염색체 분리와 실제 유전체 음성 평가로 바꾸면 조회 점수는 0.07로 초과분의 91.1%가 제거되고 구성 음성 학습 모델은 0.90에서 0.50으로 급락한다.',
+        'Twenty-four illustrative genomic windows from six homologous families compare random splitting against homology-clustered chromosome splitting with real genomic negatives. Random splitting leaks relatives across train and test, giving 0.79 nearest-neighbor lookup MCC and +0.04 model inflation (0.74 vs 0.70). Clustered splitting drops lookup MCC to 0.07 (91.1% excess removed), and real genomic negatives expose a 0.90 to 0.50 drop for models trained on constructed negatives.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>
