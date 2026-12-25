@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Permuting gene counts across cells collapses regulatory correlation while leaving rank co-occurrence intact</title>
+</head>
+<body>
+<noscript><img src="rank-pmi-vs-regulation.png" alt="A twelve-cell expression matrix of T and B cells beside a TBX21-IFNG scatter plot and Rank-PMI bar showing correlation dropping from 0.91 to −0.04 after permutation while Rank-PMI stays 0.69, paired with Xue et al. 2026 AUROC comparisons" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Chapter 19: Rank co-occurrence (Rank-PMI) versus cell-by-cell regulatory co-variation.
+ *
+ * Twelve simulated immune cells (6 T cells, 6 B cells) x 6 genes.
+ * Permuting IFNG counts across the 6 T cells collapses Pearson r(TBX21, IFNG)
+ * from 0.91 (0.9089) to −0.04 (−0.0413), while Rank-PMI remains fixed at ln(2) = 0.69 (0.6931).
+ * All correlations, regression lines, rank orders, and PMI values are computed live in JS.
+ * Empirical audit bars: Xue et al. (2026) bioRxiv 10.64898/2026.12.16.774671.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const MARK = [255, 205, 72]
+  const TEAL = [45, 106, 106]
+  const CORAL = [214, 106, 84]
+  const BLUE = [92, 126, 178]
+  const GREEN = [58, 142, 128]
+  const PURPLE = [150, 112, 168]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  const GENES = ['TBX21', 'IFNG', 'PAX5', 'CD19', 'ACTB', 'B2M']
+  const CELLS = [
+    { id: 'T1', type: 'T', counts: [2, 4, 0, 0, 22, 15] },
+    { id: 'T2', type: 'T', counts: [4, 12, 0, 0, 18, 20] },
+    { id: 'T3', type: 'T', counts: [6, 9, 0, 0, 25, 17] },
+    { id: 'T4', type: 'T', counts: [8, 19, 0, 0, 21, 14] },
+    { id: 'T5', type: 'T', counts: [10, 16, 0, 0, 19, 22] },
+    { id: 'T6', type: 'T', counts: [12, 26, 0, 0, 24, 18] },
+    { id: 'B1', type: 'B', counts: [0, 0, 3, 5, 20, 16] },
+    { id: 'B2', type: 'B', counts: [0, 0, 5, 11, 23, 14] },
+    { id: 'B3', type: 'B', counts: [0, 0, 7, 10, 19, 21] },
+    { id: 'B4', type: 'B', counts: [0, 0, 9, 17, 24, 19] },
+    { id: 'B5', type: 'B', counts: [0, 0, 11, 18, 21, 17] },
+    { id: 'B6', type: 'B', counts: [0, 0, 13, 25, 18, 23] },
+  ]
+  // Permutation mapping for IFNG within T1..T6: [4, 12, 9, 19, 16, 26] -> [4, 19, 26, 16, 12, 9]
+  // srcToDst[oldRow] = newRow so each count physically travels to its permuted row
+  const SRC_TO_DST = [0, 4, 5, 1, 3, 2]
+  const IFNG_ORIG = CELLS.slice(0, 6).map((c) => c.counts[1])
+  const IFNG_PERM = [4, 19, 26, 16, 12, 9]
+  const TBX_T = CELLS.slice(0, 6).map((c) => c.counts[0])
+
+  function pearson(xs, ys) {
+    const n = xs.length
+    const mx = xs.reduce((a, b) => a + b, 0) / n
+    const my = ys.reduce((a, b) => a + b, 0) / n
+    let num = 0
+    let sx = 0
+    let sy = 0
+    for (let i = 0; i < n; i++) {
+      const dx = xs[i] - mx
+      const dy = ys[i] - my
+      num += dx * dy
+      sx += dx * dx
+      sy += dy * dy
+    }
+    return num / Math.sqrt(sx * sy)
+  }
+
+  function ols(xs, ys) {
+    const n = xs.length
+    const mx = xs.reduce((a, b) => a + b, 0) / n
+    const my = ys.reduce((a, b) => a + b, 0) / n
+    let num = 0
+    let den = 0
+    for (let i = 0; i < n; i++) {
+      const dx = xs[i] - mx
+      num += dx * (ys[i] - my)
+      den += dx * dx
+    }
+    const slope = num / den
+    return { slope, intercept: my - slope * mx }
+  }
+
+  function computePMI(rows, colA, colB) {
+    const n = rows.length
+    let cA = 0
+    let cB = 0
+    let cAB = 0
+    for (const r of rows) {
+      const a = r[colA] > 0
+      const b = r[colB] > 0
+      if (a) cA++
+      if (b) cB++
+      if (a && b) cAB++
+    }
+    return Math.log((cAB / n) / ((cA / n) * (cB / n)))
+  }
+
+  function rankList(counts) {
+    return GENES.map((g, idx) => ({ g, idx, v: counts[idx] }))
+      .filter((d) => d.v > 0)
+      .sort((a, b) => b.v - a.v || a.idx - b.idx)
+  }
+
+  function fmtSigned(v, digits = 2) {
+    const abs = Math.abs(v).toFixed(digits)
+    return v < -0.0005 ? `\u2212${abs}` : abs
+  }
+
+  const R_ORIG = pearson(TBX_T, IFNG_ORIG)
+  const OLS_ORIG = ols(TBX_T, IFNG_ORIG)
+  const R_PERM = pearson(TBX_T, IFNG_PERM)
+
+  // Timeline (seconds)
+  const T_SCAN = [1.5, 7.5]
+  const T_RANK = [7.5, 13.5]
+  const T_PAUSE1 = [13.5, 17.0]
+  const T_SHUF = [17.0, 22.5]
+  const T_PAUSE2 = [22.5, 26.0]
+  const T_EMP = [26.0, 32.0]
+  const END = 32
+
+  let P
+
+  function setup({ narrow }) {
+    P = narrow
+      ? {
+          narrow,
+          W: 350,
+          H: 660,
+          mat: [10, 26, 330, 200],
+          matX0: 46,
+          matColW: 48,
+          matY0: 47,
+          matRowH: 12.6,
+          matGap: 4,
+          scat: [10, 252, 330, 130],
+          plot: [48, 272, 152, 80],
+          readX: 214,
+          rank: [10, 408, 330, 118],
+          emp: [10, 550, 330, 102],
+        }
+      : {
+          narrow,
+          W: 722,
+          H: 436,
+          mat: [14, 28, 340, 214],
+          matX0: 58,
+          matColW: 48.5,
+          matY0: 50,
+          matRowH: 13.4,
+          matGap: 5,
+          scat: [14, 268, 340, 158],
+          plot: [56, 288, 174, 102],
+          readX: 244,
+          rank: [368, 28, 340, 198],
+          emp: [368, 252, 340, 174],
+        }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 4, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function rowTop(i) {
+    return P.matY0 + i * P.matRowH + (i >= 6 ? P.matGap : 0)
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, mat, matX0, matColW, matRowH, scat, plot, readX, rank, emp, narrow } = P
+    const { L } = view
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    const shufU = phase(time, T_SHUF[0] + 0.6, T_SHUF[1] - 0.6)
+    // Live interpolated IFNG array for scatter and correlation
+    const ifngNow = IFNG_ORIG.map((v, i) => mix(v, IFNG_PERM[i], shufU))
+    const rNow = pearson(TBX_T, ifngNow)
+    const olsNow = ols(TBX_T, ifngNow)
+    const matrixNow = CELLS.map((c, i) => {
+      const arr = [...c.counts]
+      if (i < 6) arr[1] = Math.round(ifngNow[i])
+      return arr
+    })
+    const pmiNow = computePMI(matrixNow, 0, 1)
+
+    // Active yellow highlight windows (strictly 0 by t = 25.5, well before END = 32)
+    const scanPhase = time >= T_SCAN[0] && time < T_SCAN[1] ? (time - T_SCAN[0]) / (T_SCAN[1] - T_SCAN[0]) : -1
+    const scanIdx = scanPhase >= 0 ? Math.min(5, Math.floor(scanPhase * 6)) : -1
+    const scanHi = scanPhase >= 0 ? Math.sin(Math.PI * ((scanPhase * 6) % 1)) : 0
+    const rankHi = phase(time, T_RANK[0] + 0.2, T_RANK[0] + 1.0) * (1 - phase(time, T_RANK[1] - 0.8, T_RANK[1]))
+    const shufHi = phase(time, T_SHUF[0], T_SHUF[0] + 0.5) * (1 - phase(time, T_SHUF[1] - 0.4, T_SHUF[1] + 0.3))
+
+    /* ==== 1. TOP-LEFT: 12x6 Expression Count Matrix ==== */
+    text(
+      pen,
+      mat[0] + 2,
+      mat[1] - 8,
+      L('발현 카운트 행렬 (모의 면역 세포 12개)', narrow ? 'Count matrix (12 sim. cells)' : 'Count matrix (12 simulated immune cells)'),
+      1,
+      { size: narrow ? 12 : 12.5, weight: 600 }
+    )
+    paper(pen, ...mat)
+
+    // Gene column headers
+    GENES.forEach((g, j) => {
+      const cx = matX0 + j * matColW + matColW / 2
+      const isPair = j === 0 || j === 1
+      text(pen, cx, mat[1] + (narrow ? 14 : 16), g, 1, {
+        size: 11,
+        weight: 600,
+        align: 'center',
+        color: isPair ? CORAL.map((v) => v * 0.82) : j < 4 ? BLUE.map((v) => v * 0.82) : TEAL,
+      })
+    })
+
+    // Subtle highlight column for IFNG during permutation
+    if (shufHi > 0) {
+      pen.fillStyle = rgba(MARK, 0.45 * shufHi)
+      pen.beginPath()
+      pen.roundRect(matX0 + matColW + 2, rowTop(0) - 1, matColW - 4, matRowH * 6 + 2, 4)
+      pen.fill()
+    }
+    // Subtle permanent coral outline around IFNG T-cell column after shuffle
+    const permDone = phase(time, T_SHUF[1] - 0.6, T_SHUF[1] + 0.3)
+    if (permDone > 0) {
+      pen.strokeStyle = rgba(CORAL, 0.65 * permDone)
+      pen.lineWidth = 1.4
+      pen.setLineDash([3, 2])
+      pen.beginPath()
+      pen.roundRect(matX0 + matColW + 2, rowTop(0) - 1, matColW - 4, matRowH * 6 + 2, 4)
+      pen.stroke()
+      pen.setLineDash([])
+    }
+
+    // Group labels on far left edge + cell rows
+    for (let i = 0; i < 12; i++) {
+      const c = CELLS[i]
+      const y = rowTop(i)
+      const isT = c.type === 'T'
+      // Row background band
+      pen.fillStyle = isT ? 'rgba(214,106,84,0.06)' : 'rgba(92,126,178,0.06)'
+      pen.fillRect(mat[0] + 6, y, mat[2] - 12, matRowH - 1.2)
+
+      // Yellow scan highlight on T cell TBX21 + IFNG
+      if (isT && i === scanIdx && scanHi > 0) {
+        pen.fillStyle = rgba(MARK, 0.62 * scanHi)
+        pen.fillRect(matX0 + 1, y, matColW * 2 - 2, matRowH - 1.2)
+      }
+
+      text(pen, matX0 - 7, y + matRowH - 3, c.id, 1, {
+        size: 11,
+        weight: 600,
+        align: 'right',
+        color: isT ? CORAL.map((v) => v * 0.8) : BLUE.map((v) => v * 0.8),
+      })
+
+      for (let j = 0; j < 6; j++) {
+        // Draw T-cell IFNG counts separately so they physically slide during shuffle
+        if (isT && j === 1) continue
+        const v = c.counts[j]
+        const cx = matX0 + j * matColW + matColW / 2
+        text(pen, cx, y + matRowH - 3, `${v}`, v === 0 ? 0.34 : 0.92, {
+          size: 11,
+          weight: v > 0 && j < 4 ? 600 : 400,
+          align: 'center',
+          color: v === 0 ? INK : j === 0 ? CORAL.map((u) => u * 0.78) : INK,
+        })
+      }
+    }
+
+    // Draw T-cell IFNG counts sliding from original row to permuted row
+    for (let oldRow = 0; oldRow < 6; oldRow++) {
+      const dstRow = SRC_TO_DST[oldRow]
+      const y0 = rowTop(oldRow)
+      const y1 = rowTop(dstRow)
+      const cy = mix(y0, y1, shufU)
+      const arcX = Math.sin(Math.PI * shufU) * (oldRow % 2 === 0 ? -9 : 9) * (oldRow === dstRow ? 0 : 1)
+      const cx = matX0 + matColW + matColW / 2 + arcX
+      const v = IFNG_ORIG[oldRow]
+      if (shufU > 0.02 && shufU < 0.98 && oldRow !== dstRow) {
+        pen.fillStyle = 'rgba(255,255,255,0.92)'
+        pen.beginPath()
+        pen.roundRect(cx - 12, cy + 0.5, 24, matRowH - 2, 3)
+        pen.fill()
+      }
+      text(pen, cx, cy + matRowH - 3, `${v}`, 1, {
+        size: 11,
+        weight: 600,
+        align: 'center',
+        color: CORAL.map((u) => u * 0.78),
+      })
+    }
+
+    // Divider line between T and B cells
+    const midY = rowTop(5) + matRowH + P.matGap / 2 - 0.5
+    pen.strokeStyle = rgba(INK, 0.22)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(mat[0] + 10, midY)
+    pen.lineTo(mat[0] + mat[2] - 10, midY)
+    pen.stroke()
+
+    // Permuted tag inside dedicated matrix footer strip (clear of row B6)
+    if (permDone > 0) {
+      const badge = L('T세포 IFNG 치환됨', 'IFNG permuted in T cells')
+      text(pen, mat[0] + mat[2] - 10, mat[1] + mat[3] - 7, badge, permDone, {
+        size: 11,
+        weight: 600,
+        align: 'right',
+        color: CORAL.map((u) => u * 0.8),
+      })
+    }
+
+    /* ==== 2. BOTTOM-LEFT: T-cell Regulatory Scatter Plot ==== */
+    text(
+      pen,
+      scat[0] + 2,
+      scat[1] - 8,
+      L('T세포 조절 상관 (TBX21 대 IFNG)', 'T-cell correlation (TBX21 vs IFNG)'),
+      1,
+      { size: narrow ? 12 : 12.5, weight: 600 }
+    )
+    paper(pen, ...scat)
+
+    const [px, py, pw, ph] = plot
+    const sx = (v) => px + (v / 14) * pw
+    const sy = (v) => py + ph - (v / 30) * ph
+
+    // Axes
+    pen.strokeStyle = rgba(INK, 0.42)
+    pen.lineWidth = 1.2
+    pen.beginPath()
+    pen.moveTo(px, py)
+    pen.lineTo(px, py + ph)
+    pen.lineTo(px + pw, py + ph)
+    pen.stroke()
+
+    text(pen, px - 6, py + 8, 'IFNG', 0.85, { size: 11, weight: 600, align: 'right', color: TEAL })
+    text(pen, px + pw, py + ph + 15, 'TBX21', 0.85, { size: 11, weight: 600, align: 'right', color: TEAL })
+
+    // Reference original dashed regression line once shuffling starts
+    const showLine = phase(time, T_SCAN[0] + 1.2, T_SCAN[1] - 0.5)
+    if (showLine > 0 && shufU > 0.02) {
+      pen.strokeStyle = rgba(TEAL, 0.35 * shufU)
+      pen.lineWidth = 1.4
+      pen.setLineDash([4, 3])
+      pen.beginPath()
+      pen.moveTo(sx(1.5), sy(OLS_ORIG.intercept + OLS_ORIG.slope * 1.5))
+      pen.lineTo(sx(12.8), sy(OLS_ORIG.intercept + OLS_ORIG.slope * 12.8))
+      pen.stroke()
+      pen.setLineDash([])
+    }
+
+    // Live regression line
+    if (showLine > 0) {
+      const lineCol = shufU > 0.5 ? CORAL : TEAL
+      pen.strokeStyle = rgba(lineCol, 0.9 * showLine)
+      pen.lineWidth = 2.2
+      pen.beginPath()
+      const x1 = 1.5
+      const x2 = 12.8
+      const y1 = clamp((olsNow.intercept + olsNow.slope * x1) / 30) * 30
+      const y2 = clamp((olsNow.intercept + olsNow.slope * x2) / 30) * 30
+      pen.moveTo(sx(x1), sy(y1))
+      pen.lineTo(sx(x2), sy(y2))
+      pen.stroke()
+    }
+
+    // Scatter points (6 T cells)
+    for (let i = 0; i < 6; i++) {
+      const appear = phase(time, T_SCAN[0] + i * 0.85, T_SCAN[0] + i * 0.85 + 0.55)
+      if (appear <= 0) continue
+      const x = sx(TBX_T[i])
+      const yOrig = sy(IFNG_ORIG[i])
+      const yCurr = sy(ifngNow[i])
+      // Vertical ghost displacement trail during/after permutation
+      if (shufU > 0.02 && Math.abs(yCurr - yOrig) > 2) {
+        pen.strokeStyle = rgba(CORAL, 0.32 * shufU)
+        pen.lineWidth = 1.1
+        pen.setLineDash([2, 2])
+        pen.beginPath()
+        pen.moveTo(x, yOrig)
+        pen.lineTo(x, yCurr)
+        pen.stroke()
+        pen.setLineDash([])
+        pen.fillStyle = rgba(TEAL, 0.25 * shufU)
+        pen.beginPath()
+        pen.arc(x, yOrig, 3, 0, Math.PI * 2)
+        pen.fill()
+      }
+      if (i === scanIdx && scanHi > 0) {
+        pen.fillStyle = rgba(MARK, 0.8 * scanHi)
+        pen.beginPath()
+        pen.arc(x, yCurr, 8.5, 0, Math.PI * 2)
+        pen.fill()
+      }
+      pen.fillStyle = rgba(shufU > 0.5 ? CORAL : TEAL, 0.92 * appear)
+      pen.beginPath()
+      pen.arc(x, yCurr, 4.4 * appear, 0, Math.PI * 2)
+      pen.fill()
+      pen.strokeStyle = '#fff'
+      pen.lineWidth = 1.2
+      pen.stroke()
+    }
+
+    // Live correlation readout box on right side of scatter card
+    const rx = readX
+    const ry = scat[1] + (narrow ? 28 : 34)
+    text(pen, rx, ry, L('세포별 조절 상관', 'Cell-level Pearson r'), 0.9, { size: 11, weight: 600, color: TEAL })
+    if (showLine > 0) {
+      text(pen, rx, ry + (narrow ? 20 : 24), L('원본', 'Original'), 0.78, { size: 11 })
+      text(pen, rx + (narrow ? 44 : 52), ry + (narrow ? 20 : 24), `r = ${fmtSigned(R_ORIG)}`, 1, {
+        size: 12.5,
+        weight: 600,
+        color: TEAL,
+      })
+      if (shufU > 0.02) {
+        const afterY = ry + (narrow ? 46 : 56)
+        text(pen, rx, afterY, L('치환 후', 'Permuted'), shufU, { size: 11, color: CORAL.map((u) => u * 0.8) })
+        text(pen, rx, afterY + (narrow ? 19 : 22), `r = ${fmtSigned(rNow)}`, shufU, {
+          size: narrow ? 14 : 15,
+          weight: 600,
+          color: CORAL.map((u) => u * 0.8),
+        })
+      }
+    }
+
+    // Mandatory cell-dot legend
+    pen.fillStyle = rgba(TEAL, 0.85)
+    pen.beginPath()
+    pen.arc(scat[0] + 15, scat[1] + scat[3] - 11, 3.2, 0, Math.PI * 2)
+    pen.fill()
+    text(pen, scat[0] + 23, scat[1] + scat[3] - 7, L('점 하나가 세포 하나', 'One dot = one cell'), 0.9, { size: 11 })
+
+    /* ==== 3. TOP-RIGHT: Nonzero Ranked Gene Lists & Rank-PMI ==== */
+    text(
+      pen,
+      rank[0] + 2,
+      rank[1] - 8,
+      L('순위 토큰 목록과 Rank-PMI', 'Nonzero rank lists and Rank-PMI'),
+      1,
+      { size: narrow ? 12 : 12.5, weight: 600 }
+    )
+    paper(pen, ...rank)
+
+    const rankShow = phase(time, T_RANK[0], T_RANK[0] + 1.2)
+    const sampleRows = narrow ? [0, 5, 6] : [0, 1, 5, 6] // T1, (T2), T6, B1
+    const listTop = rank[1] + (narrow ? 14 : 18)
+    const listStep = narrow ? 22 : 26
+    const pillStart = rank[0] + 38
+    const pillGap = 5
+    const pillW = (rank[2] - 48 - pillGap * 3) / 4
+
+    sampleRows.forEach((ci, idx) => {
+      const c = CELLS[ci]
+      const counts = matrixNow[ci]
+      const list = rankList(counts)
+      const y = listTop + idx * listStep
+      const a = phase(time, T_RANK[0] + idx * 0.35, T_RANK[0] + idx * 0.35 + 0.7)
+      if (a <= 0) return
+      const isT = c.type === 'T'
+      text(pen, rank[0] + 30, y + 14, c.id, a, {
+        size: 11,
+        weight: 600,
+        align: 'right',
+        color: isT ? CORAL.map((u) => u * 0.8) : BLUE.map((u) => u * 0.8),
+      })
+      list.forEach((item, k) => {
+        const px0 = pillStart + k * (pillW + pillGap)
+        const isTarget = item.g === 'TBX21' || item.g === 'IFNG'
+        pen.fillStyle = isTarget
+          ? rgba(CORAL, 0.14 * a)
+          : item.g === 'PAX5' || item.g === 'CD19'
+            ? rgba(BLUE, 0.12 * a)
+            : rgba(INK, 0.06 * a)
+        pen.beginPath()
+        pen.roundRect(px0, y, pillW, narrow ? 18 : 20, 3)
+        pen.fill()
+        if (isTarget && rankHi > 0) {
+          pen.fillStyle = rgba(MARK, 0.55 * rankHi)
+          pen.fill()
+        }
+        pen.strokeStyle = isTarget ? rgba(CORAL, 0.72 * a) : rgba(INK, 0.18 * a)
+        pen.lineWidth = isTarget ? 1.2 : 0.8
+        pen.stroke()
+        text(pen, px0 + pillW / 2, y + (narrow ? 13 : 14), item.g, a, {
+          size: 11,
+          weight: isTarget ? 600 : 400,
+          align: 'center',
+          color: isTarget ? CORAL.map((u) => u * 0.78) : INK,
+        })
+      })
+    })
+
+    // Rank-PMI live bar
+    const pmiShow = phase(time, T_RANK[0] + 2.2, T_RANK[1] - 0.5)
+    if (pmiShow > 0) {
+      const barY = rank[1] + rank[3] - (narrow ? 32 : 52)
+      if (!narrow) {
+        text(
+          pen,
+          rank[0] + 14,
+          barY - 12,
+          L('TBX21과 IFNG가 T세포 6/6개에 모두 함께 남음', 'TBX21 and IFNG co-occur in all 6/6 T cells'),
+          pmiShow,
+          { size: 11, color: TEAL, weight: 600 }
+        )
+      }
+      const bx = rank[0] + 14
+      const bw = rank[2] - (narrow ? 136 : 148)
+      const bh = 18
+      // Track
+      pen.fillStyle = '#edf2f2'
+      pen.beginPath()
+      pen.roundRect(bx, barY, bw, bh, 4)
+      pen.fill()
+      // Filled bar proportional to PMI / 1.0
+      const fillW = clamp(pmiNow / 1.0) * bw * pmiShow
+      pen.fillStyle = rgba(TEAL, 0.88)
+      pen.beginPath()
+      pen.roundRect(bx, barY, fillW, bh, 4)
+      pen.fill()
+      if (rankHi > 0) {
+        pen.fillStyle = rgba(MARK, 0.5 * rankHi)
+        pen.fill()
+      }
+      text(pen, bx + 8, barY + 13, 'Rank-PMI', pmiShow, { size: 11, weight: 600, color: [255, 255, 255] })
+      const pmiStr = `= ${pmiNow.toFixed(2)}`
+      const statusStr = shufU > 0.5 ? L(' (불변)', ' (fixed)') : ''
+      text(pen, bx + bw + 8, barY + 13, pmiStr + statusStr, pmiShow, {
+        size: 12,
+        weight: 600,
+        color: TEAL,
+      })
+      if (!narrow) {
+        text(pen, rank[0] + 14, barY + 34, 'PMI = ln(P(both) / (P(TBX21) × P(IFNG))) = ln(2)', 0.72 * pmiShow, {
+          size: 11,
+        })
+      }
+    }
+
+    /* ==== 4. BOTTOM-RIGHT: Xue et al. (2026) Empirical Audit ==== */
+    text(
+      pen,
+      emp[0] + 2,
+      emp[1] - 8,
+      L('실증 감사 (Xue et al. 2026)', 'Empirical audit (Xue et al. 2026)'),
+      1,
+      { size: narrow ? 12 : 12.5, weight: 600 }
+    )
+    paper(pen, ...emp)
+
+    const empShow = phase(time, T_EMP[0], T_EMP[0] + 1.5)
+    if (narrow) {
+      // Compact 2-column empirical summary for 350px width with generous right padding
+      const a = Math.max(0.2, empShow)
+      const ax = emp[0] + 10
+      text(pen, ax, emp[1] + 20, L('어텐션 정렬', 'Attn Rank-PMI'), a, {
+        size: 11,
+        weight: 600,
+        color: TEAL,
+      })
+      const drawMini = (y, label, val, col) => {
+        text(pen, ax, y, label, a, { size: 11 })
+        const bx = ax + 34
+        const bw = 66
+        pen.fillStyle = '#edf2f2'
+        pen.fillRect(bx, y - 9, bw, 10)
+        pen.fillStyle = rgba(col, 0.85 * a)
+        pen.fillRect(bx, y - 9, bw * val * empShow, 10)
+        text(pen, bx + bw + 5, y, val.toFixed(2), a, { size: 11, weight: 600, color: col.map((u) => u * 0.8) })
+      }
+      drawMini(emp[1] + 42, L('원본', 'Orig'), 0.53, TEAL)
+      drawMini(emp[1] + 62, L('치환', 'Perm'), 0.48, CORAL)
+      text(pen, ax, emp[1] + 86, L('조절 상관 ρ = 0.11', 'Reg. corr ρ = 0.11'), 0.82 * a, { size: 11 })
+
+      // Vertical divider
+      pen.strokeStyle = rgba(INK, 0.14)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(emp[0] + 150, emp[1] + 12)
+      pen.lineTo(emp[0] + 150, emp[1] + emp[3] - 12)
+      pen.stroke()
+
+      // Right sub-column: GRN AUROC
+      const gx = emp[0] + 158
+      text(pen, gx, emp[1] + 20, L('모의 GRN AUROC', 'Sim. GRN AUROC'), a, { size: 11, weight: 600, color: TEAL })
+      const rowsG = [
+        [L('순위', 'Rank'), 0.51, 0.54, '0.51–0.54', CORAL],
+        ['PCA', 0.67, 0.67, '0.67', BLUE],
+        ['VAE', 0.66, 0.71, '0.66–0.71', GREEN],
+      ]
+      rowsG.forEach(([lbl, lo, hi, str, col], k) => {
+        const y = emp[1] + 42 + k * 21
+        text(pen, gx, y, lbl, a, { size: 11 })
+        const bx = gx + 34
+        const bw = 54
+        const sc = (v) => bw * clamp((v - 0.4) / 0.4) * empShow
+        pen.fillStyle = '#edf2f2'
+        pen.fillRect(bx, y - 9, bw, 10)
+        pen.fillStyle = rgba(col, 0.85 * a)
+        pen.fillRect(bx, y - 9, sc(lo), 10)
+        if (hi > lo) {
+          // Reported range drawn as a lighter span, never as a single point
+          pen.fillStyle = rgba(col, 0.38 * a)
+          pen.fillRect(bx + sc(lo), y - 9, sc(hi) - sc(lo), 10)
+        }
+        text(pen, bx + bw + 4, y, str, a, { size: 11, weight: 600, color: col.map((u) => u * 0.8) })
+      })
+    } else {
+      // Desktop rich empirical panel
+      const a = Math.max(0.18, empShow)
+      const lx = emp[0] + 14
+      const barX = emp[0] + 114
+      const barMax = 144
+
+      // Top section: Attention Rank-PMI alignment
+      text(pen, lx, emp[1] + 20, L('순위 어텐션의 Rank-PMI 정렬', 'Rank-only attention vs Rank-PMI'), a, {
+        size: 11.5,
+        weight: 600,
+        color: TEAL,
+      })
+      text(pen, emp[0] + emp[2] - 14, emp[1] + 20, 'ρ = 0.11', 0.82 * a, { size: 11, align: 'right' })
+
+      const attnRows = [
+        [L('원본 행렬', 'Original'), 0.53, TEAL],
+        [L('세포 치환 후', 'Permuted'), 0.48, CORAL],
+      ]
+      attnRows.forEach(([lbl, val, col], k) => {
+        const y = emp[1] + 38 + k * 20
+        text(pen, barX - 8, y + 3, lbl, a, { size: 11, align: 'right' })
+        pen.fillStyle = '#edf2f2'
+        pen.beginPath()
+        pen.roundRect(barX, y - 8, barMax, 13, 3)
+        pen.fill()
+        pen.fillStyle = rgba(col, 0.86 * a)
+        pen.beginPath()
+        pen.roundRect(barX, y - 8, barMax * val * empShow, 13, 3)
+        pen.fill()
+        text(pen, barX + barMax + 8, y + 3, val.toFixed(2), a, { size: 11.5, weight: 600, color: col.map((u) => u * 0.8) })
+      })
+
+      // Divider
+      pen.strokeStyle = rgba(INK, 0.16)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(lx, emp[1] + 74)
+      pen.lineTo(emp[0] + emp[2] - 14, emp[1] + 74)
+      pen.stroke()
+
+      // Bottom section: Simulated GRN AUROC
+      text(pen, lx, emp[1] + 92, L('모의 GRN 복원 AUROC (발현값 보존 비교)', 'Simulated GRN recovery AUROC'), a, {
+        size: 11.5,
+        weight: 600,
+        color: TEAL,
+      })
+
+      // Chance line at 0.50 (scale 0.40 to 0.80)
+      const scaleAuroc = (v) => barX + clamp((v - 0.4) / 0.4) * barMax
+      const x50 = scaleAuroc(0.5)
+      pen.strokeStyle = rgba(INK, 0.35 * a)
+      pen.lineWidth = 1
+      pen.setLineDash([3, 2])
+      pen.beginPath()
+      pen.moveTo(x50, emp[1] + 98)
+      pen.lineTo(x50, emp[1] + 154)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, x50, emp[1] + 166, '0.50', 0.68 * a, { size: 11, align: 'center' })
+
+      const grnRows = [
+        [L('순위 전용', 'Rank-only'), 0.51, 0.54, '0.51–0.54', CORAL],
+        ['PCA', 0.67, 0.67, '0.67', BLUE],
+        ['VAE', 0.66, 0.71, '0.66–0.71', GREEN],
+      ]
+      grnRows.forEach(([lbl, lo, hi, str, col], k) => {
+        const y = emp[1] + 109 + k * 19
+        text(pen, barX - 8, y + 3, lbl, a, { size: 11, align: 'right' })
+        pen.fillStyle = '#edf2f2'
+        pen.beginPath()
+        pen.roundRect(barX, y - 7, barMax, 12, 3)
+        pen.fill()
+        const wLo = (scaleAuroc(lo) - barX) * empShow
+        const wHi = (scaleAuroc(hi) - barX) * empShow
+        pen.fillStyle = rgba(col, 0.86 * a)
+        pen.beginPath()
+        pen.roundRect(barX, y - 7, wLo, 12, hi > lo ? [3, 0, 0, 3] : 3)
+        pen.fill()
+        if (hi > lo) {
+          // Reported range drawn as a lighter span, never as a single point
+          pen.fillStyle = rgba(col, 0.38 * a)
+          pen.beginPath()
+          pen.roundRect(barX + wLo, y - 7, wHi - wLo, 12, [0, 3, 3, 0])
+          pen.fill()
+        }
+        text(pen, barX + barMax + 8, y + 3, str, a, { size: 11.5, weight: 600, color: col.map((u) => u * 0.8) })
+      })
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 660] : [722, 436]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < T_RANK[0]) {
+        return L(
+          'T세포 6개와 B세포 6개로 이루어진 모의 발현 행렬이 있다고 가정해 보자. T세포 안에서는 TBX21 발현이 높은 세포일수록 표적 유전자 IFNG도 함께 올라간다.',
+          'In a twelve-cell immune expression matrix, TBX21 and its target IFNG rise together across individual T cells (r = 0.91) while remaining zero in B cells.'
+        )
+      }
+      if (time < T_SHUF[0]) {
+        return L(
+          '검출된 유전자만 순위 목록으로 바꾸면 TBX21과 IFNG가 T세포마다 함께 나타나므로 순위 동시 출현 점수(Rank-PMI)도 0.69로 높게 나온다.',
+          'Converting detected genes into ranked lists places TBX21 and IFNG together in every T cell, producing a high rank co-occurrence score (Rank-PMI = 0.69).'
+        )
+      }
+      if (time < T_EMP[0]) {
+        return L(
+          '이제 T세포 안에서 IFNG 발현량만 세포 사이에 섞어 놓았다고 해 보자. 세포별 조절 상관 r은 −0.04로 무너지지만 두 유전자가 같은 세포 유형에 함께 남으므로 Rank-PMI는 0.69 그대로 유지된다.',
+          'Permuting IFNG counts across T cells collapses cell-level regulatory correlation to r = −0.04, yet Rank-PMI remains unchanged at 0.69 because both genes still co-occur within T cells.'
+        )
+      }
+      return L(
+        '순위 기반 트랜스포머는 세포 치환 뒤에도 Rank-PMI 패턴을 그대로 따르며(어텐션 정렬 0.53에서 0.48) 조절 네트워크 복원에서는 발현값을 보존하는 PCA(0.67)와 VAE(0.71)에 뒤처진다.',
+        'Rank-only transformers retain their Rank-PMI alignment even after cross-cell permutation (attention 0.53 vs 0.48) and trail expression-preserving PCA (0.67) and VAE (0.71) on regulatory network recovery.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        'T세포와 B세포 12개의 발현 행렬 옆에 TBX21과 IFNG의 세포별 상관 붕괴(r = 0.91에서 −0.04)와 Rank-PMI 불변(0.69)을 나란히 놓고 Xue et al. 2026의 AUROC 비교 막대를 함께 배치한 정지 그림',
+        'A twelve-cell expression matrix of T and B cells beside a TBX21-IFNG scatter plot and Rank-PMI bar showing correlation dropping from 0.91 to −0.04 after permutation while Rank-PMI stays 0.69, paired with Xue et al. 2026 AUROC comparisons'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

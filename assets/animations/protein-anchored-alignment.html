@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESM-2 protein embeddings align human, mouse, and zebrafish cells by cell type while excluding non-coding RNAs</title>
+</head>
+<body>
+<noscript><img src="protein-anchored-alignment.png" alt="Human, mouse, and zebrafish cells aligned by cell type in shared ESM-2 protein-embedding space alongside an excluded tray showing MALAT1 and XIST lacking protein sequences and verified TranscriptFormer and UCE cross-species macro-F1 scores" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Chapter 20: Protein-anchored cross-species cellular representations and the ncRNA blind spot.
+ *
+ * Human, mouse, and zebrafish cells fail to align under a fixed human gene dictionary (OOV).
+ * Projecting protein-coding genes through ESM-2 protein embeddings maps homologs to shared
+ * vectors so all three species cluster by cell type (Hepatocyte, T cell, Cardiomyocyte),
+ * while non-coding RNAs (MALAT1, XIST) lack protein sequences and drop into an excluded tray.
+ * Cell coordinates are computed from species-celltype ESM-2 cosine similarity matrices.
+ * Empirical benchmarks: Pearce et al. (2026), Rosen et al. (2026), Rosen et al. (2024).
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const MARK = [255, 205, 72]
+  const TEAL = [45, 106, 106]
+  const CORAL = [214, 106, 84] // Human
+  const BLUE = [92, 126, 178] // Mouse
+  const PURPLE = [150, 112, 168] // Zebrafish
+  const GREEN = [58, 142, 128] // Matched / cell-type contour accent
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  const SPECIES = [
+    { key: 'human', ko: '인간', en: 'Human', color: CORAL, genes: ['ALB', 'CD3E', 'MYH7', 'MALAT1', 'XIST'] },
+    { key: 'mouse', ko: '마우스', en: 'Mouse', color: BLUE, genes: ['Alb', 'Cd3e', 'Myh7', 'Cldn4'] },
+    { key: 'fish', ko: '제브라피시', en: 'Zebrafish', color: PURPLE, genes: ['alb', 'cd3e', 'myh7', 'cldn15a'] },
+  ]
+  const CELL_TYPES = [
+    { key: 'hep', ko: '간세포', en: 'Hepatocyte', anchor: [-0.62, -0.46], band: [CORAL, BLUE, PURPLE] },
+    { key: 'tcell', ko: 'T세포', en: 'T cell', anchor: [0.64, -0.34], band: [BLUE, GREEN, TEAL] },
+    { key: 'cardio', ko: '심근세포', en: 'Cardiomyocyte', anchor: [0.02, 0.56], band: [GREEN, CORAL, BLUE] },
+  ]
+  const SPECIES_ANCHOR = [
+    [-0.58, -0.48], // Human
+    [0.58, -0.42], // Mouse
+    [0.0, 0.56], // Zebrafish
+  ]
+  // Simulated ESM-2 ortholog cosine similarities (same function 0.86-0.94, cross-function 0.05-0.18)
+  const COS_SIM = [
+    [
+      [0.94, 0.09, 0.07],
+      [0.08, 0.93, 0.06],
+      [0.06, 0.09, 0.94],
+    ],
+    [
+      [0.91, 0.11, 0.08],
+      [0.10, 0.90, 0.07],
+      [0.08, 0.12, 0.92],
+    ],
+    [
+      [0.87, 0.15, 0.14],
+      [0.13, 0.86, 0.16],
+      [0.12, 0.17, 0.88],
+    ],
+  ]
+
+  // Deterministic 108 simulated cells (3 species x 3 cell types x 12 cells)
+  const CELLS = []
+  const rng = seeded(17)
+  for (let s = 0; s < 3; s++) {
+    for (let c = 0; c < 3; c++) {
+      // Aligned center weighted by ESM-2 similarity matrix
+      let ax = 0
+      let ay = 0
+      let wsum = 0
+      for (let k = 0; k < 3; k++) {
+        const w = Math.pow(COS_SIM[s][c][k], 3)
+        ax += w * CELL_TYPES[k].anchor[0]
+        ay += w * CELL_TYPES[k].anchor[1]
+        wsum += w
+      }
+      ax /= wsum
+      ay /= wsum
+      for (let i = 0; i < 12; i++) {
+        const a1 = rng() * Math.PI * 2
+        const r1 = 0.05 + 0.19 * Math.sqrt(rng())
+        const a2 = rng() * Math.PI * 2
+        const r2 = 0.04 + 0.17 * Math.sqrt(rng())
+        CELLS.push({
+          s,
+          c,
+          p0: [SPECIES_ANCHOR[s][0] + r1 * Math.cos(a1), SPECIES_ANCHOR[s][1] + r1 * Math.sin(a1) * 0.85],
+          p1: [ax + r2 * Math.cos(a2), ay + r2 * Math.sin(a2) * 0.85],
+          delay: rng() * 0.6,
+        })
+      }
+    }
+  }
+
+  // Protein homology groups for the center encoder gate
+  const HOMOLOGS = [
+    { label: 'ALB / Alb / alb', sim: '0.89', seq: [0.8, 0.3, 0.6, 0.9, 0.4, 0.7, 0.2, 0.85], hue: GREEN },
+    { label: 'CD3E / Cd3e / cd3e', sim: '0.86', seq: [0.3, 0.85, 0.4, 0.2, 0.9, 0.6, 0.75, 0.35], hue: BLUE },
+    { label: 'MYH7 / Myh7 / myh7', sim: '0.92', seq: [0.7, 0.5, 0.9, 0.35, 0.25, 0.85, 0.6, 0.8], hue: PURPLE },
+    { label: 'CLDN / cldn15a', sim: '0.84', seq: [0.5, 0.7, 0.25, 0.8, 0.6, 0.3, 0.9, 0.5], hue: TEAL },
+  ]
+
+  // Timeline (seconds)
+  const T_VOCAB = [1.5, 7.5]
+  const T_ESM = [7.5, 15.0]
+  const T_NCRNA = [15.0, 20.5] // drop 15.0-17.0, Pause 1: 17.0-20.5
+  const T_ALIGN = [20.5, 28.0] // move 20.5-24.5, Pause 2: 24.5-28.0
+  const T_STILL = [28.0, 32.0]
+  const END = 32
+
+  let P
+
+  function setup({ narrow }) {
+    P = narrow
+      ? {
+          narrow,
+          W: 350,
+          H: 672,
+          left: [8, 24, 158, 184],
+          gate: [174, 24, 168, 184],
+          tray: [8, 218, 334, 56],
+          map: [8, 298, 334, 248],
+          emp: [8, 568, 334, 96],
+        }
+      : {
+          narrow,
+          W: 722,
+          H: 438,
+          left: [12, 28, 176, 398],
+          gate: [200, 28, 186, 250],
+          tray: [200, 302, 186, 124],
+          map: [398, 28, 312, 266],
+          emp: [398, 316, 312, 110],
+        }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.94 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 4, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, left, gate, tray, map, emp, narrow } = P
+    const { L } = view
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    const vocabFail = phase(time, T_VOCAB[0] + 0.6, T_VOCAB[0] + 2.2) * (1 - phase(time, T_ESM[0], T_ESM[0] + 0.8))
+    const esmMode = phase(time, T_ESM[0], T_ESM[0] + 1.0)
+    const ncDrop = phase(time, T_NCRNA[0], T_NCRNA[0] + 1.8)
+    const alignU = phase(time, T_ALIGN[0], T_ALIGN[0] + 3.8)
+    const empShow = phase(time, T_STILL[0] - 0.5, T_STILL[0] + 1.0)
+
+    // Active yellow highlight signals (strictly 0 by t = 25.0, completely 0 at t = END)
+    const activeHomolog = time >= T_ESM[0] + 0.6 && time < T_ESM[1] - 0.3
+      ? Math.min(3, Math.floor(((time - (T_ESM[0] + 0.6)) / (T_ESM[1] - T_ESM[0] - 0.9)) * 4))
+      : -1
+    const esmHi = activeHomolog >= 0
+      ? Math.sin(Math.PI * ((((time - (T_ESM[0] + 0.6)) / (T_ESM[1] - T_ESM[0] - 0.9)) * 4) % 1))
+      : 0
+    const ncHi = phase(time, T_NCRNA[0], T_NCRNA[0] + 0.5) * (1 - phase(time, T_NCRNA[0] + 1.7, T_NCRNA[0] + 2.2))
+
+    /* ==== 1. LEFT: 3 Vertebrate Species Transcripts ==== */
+    text(pen, left[0] + 2, left[1] - 8, L('3종 척추동물 세포', '3 vertebrate species'), 1, {
+      size: narrow ? 12 : 12.5,
+      weight: 600,
+    })
+    paper(pen, ...left)
+
+    const spYs = narrow ? [left[1] + 10, left[1] + 82, left[1] + 134] : [left[1] + 16, left[1] + 144, left[1] + 272]
+    const divYs = narrow ? [left[1] + 74, left[1] + 126] : [left[1] + 134, left[1] + 262]
+    SPECIES.forEach((sp, si) => {
+      const sy = spYs[si]
+      // Species dot + name
+      pen.fillStyle = rgba(sp.color, 0.92)
+      pen.beginPath()
+      pen.arc(left[0] + 14, sy + 5, 4.5, 0, Math.PI * 2)
+      pen.fill()
+      text(pen, left[0] + 24, sy + 9, L(sp.ko, sp.en), 1, {
+        size: narrow ? 11.5 : 12.5,
+        weight: 600,
+        color: sp.color.map((u) => u * 0.78),
+      })
+
+      // Gene chips (narrow fits 3 short chips cleanly on 1 row + Human MALAT1/XIST on row 2)
+      const showGenes = narrow ? (si === 0 ? ['ALB', 'CD3E', 'MYH7', 'MALAT1', 'XIST'] : sp.genes.slice(0, 3)) : sp.genes
+      let gx = left[0] + 8
+      let gy = sy + (narrow ? 16 : 20)
+      showGenes.forEach((g) => {
+        const isNc = g === 'MALAT1' || g === 'XIST'
+        const chipW = narrow ? (g === 'MALAT1' ? 62 : g === 'XIST' ? 46 : 44) : g.length > 5 ? 74 : 48
+        if (gx + chipW > left[0] + left[2] - 6) {
+          gx = left[0] + 8
+          gy += narrow ? 21 : 25
+        }
+        const fadedNc = isNc ? 1 - 0.55 * ncDrop : 1
+        pen.fillStyle = isNc ? rgba(CORAL, 0.08 * fadedNc) : rgba(sp.color, 0.12)
+        pen.beginPath()
+        pen.roundRect(gx, gy, chipW, narrow ? 17 : 20, 3)
+        pen.fill()
+        pen.strokeStyle = isNc && ncDrop > 0.2 ? rgba(CORAL, 0.6 * fadedNc) : rgba(sp.color, 0.45)
+        pen.lineWidth = 1
+        if (isNc) pen.setLineDash([2, 2])
+        pen.stroke()
+        pen.setLineDash([])
+        text(pen, gx + chipW / 2, gy + (narrow ? 12.5 : 14), g, fadedNc, {
+          size: 11,
+          weight: isNc ? 600 : 500,
+          align: 'center',
+          color: isNc ? CORAL.map((u) => u * 0.78) : INK,
+        })
+        gx += chipW + (narrow ? 4 : 5)
+      })
+
+      if (si < 2) {
+        pen.strokeStyle = rgba(INK, 0.12)
+        pen.lineWidth = 1
+        pen.beginPath()
+        pen.moveTo(left[0] + 10, divYs[si])
+        pen.lineTo(left[0] + left[2] - 10, divYs[si])
+        pen.stroke()
+      }
+    })
+
+    /* ==== 2. CENTER TOP: Vocab Lookup -> ESM-2 Protein Encoder ==== */
+    const gateTitle = esmMode < 0.5
+      ? L('고정 인간 유전자 사전', 'Fixed human gene vocab')
+      : L('ESM-2 단백질 인코더', 'ESM-2 protein encoder')
+    text(pen, gate[0] + 2, gate[1] - 8, gateTitle, 1, { size: narrow ? 12 : 12.5, weight: 600, color: esmMode < 0.5 ? CORAL.map((u) => u * 0.8) : TEAL })
+    paper(pen, ...gate)
+
+    if (esmMode < 0.99) {
+      // Stage 1: Fixed human dictionary lookup showing OOV failures
+      const a = 1 - esmMode
+      const rowsV = [
+        ['ALB', '#1042', true, CORAL],
+        ['Cd3e', 'OOV ?', false, BLUE],
+        ['alb', 'OOV ?', false, PURPLE],
+        ['cldn15a', 'OOV ?', false, PURPLE],
+      ]
+      const y0 = gate[1] + (narrow ? 22 : 34)
+      const step = narrow ? 35 : 50
+      rowsV.forEach(([sym, res, ok, col], k) => {
+        const y = y0 + k * step
+        text(pen, gate[0] + 12, y + 4, sym, a, { size: 11.5, weight: 600, color: col.map((u) => u * 0.8) })
+        const bx = gate[0] + gate[2] - (narrow ? 68 : 74)
+        pen.fillStyle = ok ? rgba(GREEN, 0.14 * a) : rgba(CORAL, 0.16 * a * Math.max(0.25, vocabFail))
+        pen.beginPath()
+        pen.roundRect(bx, y - 11, narrow ? 58 : 64, 22, 4)
+        pen.fill()
+        pen.strokeStyle = ok ? rgba(GREEN, 0.7 * a) : rgba(CORAL, 0.85 * a * Math.max(0.3, vocabFail))
+        pen.lineWidth = 1.2
+        pen.stroke()
+        text(pen, bx + (narrow ? 29 : 32), y + 4, res, a, {
+          size: 11,
+          weight: 600,
+          align: 'center',
+          color: ok ? GREEN.map((u) => u * 0.78) : CORAL.map((u) => u * 0.8),
+        })
+      })
+      if (!narrow) {
+        text(pen, gate[0] + gate[2] / 2, gate[1] + gate[3] - 14, L('1:1 ortholog 외 토큰 단절', 'Non-human tokens fail lookup'), a * Math.max(0.3, vocabFail), {
+          size: 11,
+          align: 'center',
+          color: CORAL.map((u) => u * 0.8),
+        })
+      }
+    }
+
+    if (esmMode > 0.01) {
+      // Stage 2+: ESM-2 amino-acid sequence strips -> shared vector bands
+      const a = esmMode
+      const y0 = gate[1] + (narrow ? 14 : 20)
+      const step = narrow ? 39 : 54
+      HOMOLOGS.forEach((h, k) => {
+        const y = y0 + k * step
+        const rowReveal = phase(time, T_ESM[0] + 0.3 + k * 0.45, T_ESM[0] + 1.1 + k * 0.45) * a
+        if (rowReveal <= 0) return
+        if (k === activeHomolog && esmHi > 0) {
+          pen.fillStyle = rgba(MARK, 0.55 * esmHi)
+          pen.beginPath()
+          pen.roundRect(gate[0] + 6, y - 4, gate[2] - 12, narrow ? 34 : 46, 4)
+          pen.fill()
+        }
+        text(pen, gate[0] + 10, y + 10, narrow ? h.label.split(' / ').slice(0, 2).join('/') : h.label, rowReveal, {
+          size: 11,
+          weight: 600,
+          color: INK,
+        })
+        if (!narrow) {
+          text(pen, gate[0] + gate[2] - 10, y + 10, `cos ${h.sim}`, rowReveal, {
+            size: 11,
+            weight: 600,
+            align: 'right',
+            color: TEAL,
+          })
+        }
+        // Protein embedding vector strip (8 amino-acid/feature blocks)
+        const bx = gate[0] + 10
+        const by = y + (narrow ? 16 : 18)
+        const bw = (gate[2] - 20) / h.seq.length
+        h.seq.forEach((v, j) => {
+          pen.fillStyle = rgba(h.hue, (0.18 + 0.78 * v) * rowReveal)
+          pen.fillRect(bx + j * bw + 1, by, bw - 2, narrow ? 10 : 14)
+        })
+      })
+      if (!narrow) {
+        text(pen, gate[0] + gate[2] / 2, gate[1] + gate[3] - 10, L('아미노산 서열 → 공통 벡터', 'Amino-acid seq → shared vector'), a, {
+          size: 11,
+          align: 'center',
+          color: TEAL,
+          weight: 600,
+        })
+      }
+    }
+
+    /* ==== 3. CENTER BOTTOM: Excluded ncRNA Blind-Spot Tray ==== */
+    if (!narrow) {
+      text(pen, tray[0] + 2, tray[1] - 8, L('배제된 논코딩 RNA', 'Excluded ncRNA'), 1, {
+        size: 12.5,
+        weight: 600,
+        color: ncDrop > 0.2 ? CORAL.map((u) => u * 0.82) : INK,
+      })
+    }
+    paper(pen, ...tray)
+
+    // Dashed warning inner zone
+    pen.fillStyle = rgba(CORAL, 0.06 + 0.05 * ncDrop)
+    pen.beginPath()
+    pen.roundRect(tray[0] + 6, tray[1] + 6, tray[2] - 12, tray[3] - 12, 4)
+    pen.fill()
+    if (ncHi > 0) {
+      pen.fillStyle = rgba(MARK, 0.55 * ncHi)
+      pen.fill()
+    }
+    pen.strokeStyle = rgba(CORAL, 0.35 + 0.45 * ncDrop)
+    pen.lineWidth = 1.2
+    pen.setLineDash([4, 3])
+    pen.stroke()
+    pen.setLineDash([])
+
+    if (narrow) {
+      text(pen, tray[0] + 12, tray[1] + 23, L('배제된 ncRNA', 'Excluded ncRNA'), 1, {
+        size: 11.5,
+        weight: 600,
+        color: CORAL.map((u) => u * 0.8),
+      })
+      text(pen, tray[0] + 12, tray[1] + 43, L('단백질 서열 없음', 'No protein sequence'), Math.max(0.35, ncDrop), {
+        size: 11,
+        color: INK,
+      })
+      const chips = ['MALAT1', 'XIST']
+      chips.forEach((name, k) => {
+        const cx = tray[0] + 162 + k * 82
+        const cy = mix(tray[1] - 16, tray[1] + 15, ncDrop)
+        if (ncDrop <= 0.02) return
+        pen.save()
+        pen.globalAlpha = ncDrop
+        paper(pen, cx, cy, 74, 26, 4, 4)
+        pen.strokeStyle = rgba(CORAL, 0.85)
+        pen.lineWidth = 1.4
+        pen.beginPath()
+        pen.roundRect(cx, cy, 74, 26, 4)
+        pen.stroke()
+        text(pen, cx + 37, cy + 17, name, 1, { size: 11.5, weight: 600, align: 'center', color: CORAL.map((u) => u * 0.8) })
+        pen.restore()
+      })
+    } else {
+      text(pen, tray[0] + tray[2] / 2, tray[1] + 25, L('단백질 서열 없음', 'No protein sequence'), Math.max(0.35, ncDrop), {
+        size: 11.5,
+        weight: 600,
+        align: 'center',
+        color: CORAL.map((u) => u * 0.8),
+      })
+      const chips = ['MALAT1', 'XIST']
+      chips.forEach((name, k) => {
+        const cx = tray[0] + 16 + k * 82
+        const cy = mix(gate[1] + gate[3] - 26, tray[1] + 42, ncDrop)
+        if (ncDrop <= 0.02) return
+        pen.save()
+        pen.globalAlpha = ncDrop
+        paper(pen, cx, cy, 72, 28, 4, 4)
+        pen.strokeStyle = rgba(CORAL, 0.85)
+        pen.lineWidth = 1.4
+        pen.beginPath()
+        pen.roundRect(cx, cy, 72, 28, 4)
+        pen.stroke()
+        text(pen, cx + 36, cy + 18, name, 1, { size: 11.5, weight: 600, align: 'center', color: CORAL.map((u) => u * 0.8) })
+        pen.restore()
+      })
+      text(pen, tray[0] + tray[2] / 2, tray[1] + 94, L('ESM-2 관문에서 탈락', 'Dropped at ESM-2 gate'), ncDrop, {
+        size: 11,
+        align: 'center',
+        color: INK,
+      })
+      text(pen, tray[0] + tray[2] / 2, tray[1] + 110, L('(구조적 사각지대)', '(structural blind spot)'), 0.78 * ncDrop, {
+        size: 11,
+        align: 'center',
+        color: INK,
+      })
+    }
+
+    /* ==== 4. RIGHT TOP: Shared 2D Cell Embedding Space ==== */
+    text(
+      pen,
+      map[0] + 2,
+      map[1] - 8,
+      alignU > 0.5
+        ? L('공통 단백질 임베딩 공간 (세포 유형 정렬)', 'Shared protein embedding (aligned by type)')
+        : L('세포 임베딩 공간 (종별 분리)', 'Cell embedding space (split by species)'),
+      1,
+      { size: narrow ? 12 : 12.5, weight: 600 }
+    )
+    paper(pen, ...map)
+
+    // Species legend at top of map card
+    SPECIES.forEach((sp, si) => {
+      const lx = map[0] + 14 + si * (narrow ? 108 : 100)
+      pen.fillStyle = rgba(sp.color, 0.92)
+      pen.beginPath()
+      pen.arc(lx, map[1] + 15, 4, 0, Math.PI * 2)
+      pen.fill()
+      text(pen, lx + 8, map[1] + 19, L(sp.ko, sp.en), 1, { size: 11, weight: 600, color: sp.color.map((u) => u * 0.8) })
+    })
+
+    const mcx = map[0] + map[2] / 2
+    const mcy = map[1] + map[3] / 2 + 6
+    const mrx = map[2] * 0.36
+    const mry = (map[3] - 58) * 0.42
+    const toXY = ([u, v]) => [mcx + u * mrx, mcy + v * mry]
+
+    // Species contour labels (fade out as cells align by type)
+    const spLblA = phase(time, 0.5, 1.4) * (1 - phase(alignU, 0.1, 0.55))
+    if (spLblA > 0) {
+      SPECIES.forEach((sp, si) => {
+        const [x, y] = toXY(SPECIES_ANCHOR[si])
+        pen.strokeStyle = rgba(sp.color, 0.35 * spLblA)
+        pen.lineWidth = 1.2
+        pen.setLineDash([4, 3])
+        pen.beginPath()
+        pen.ellipse(x, y, 42, 30, 0, 0, Math.PI * 2)
+        pen.stroke()
+        pen.setLineDash([])
+        text(pen, x, y + (si === 2 ? 42 : -34), L(`${sp.ko}만 모임`, `${sp.en} only`), spLblA, {
+          size: 11.5,
+          weight: 600,
+          align: 'center',
+          color: sp.color.map((u) => u * 0.78),
+          halo: 4,
+        })
+      })
+    }
+
+    // Cell-type contour ellipses (appear as cells converge)
+    const ctLblA = phase(alignU, 0.55, 0.95)
+    if (ctLblA > 0) {
+      CELL_TYPES.forEach((ct, ci) => {
+        const [x, y] = toXY(ct.anchor)
+        pen.fillStyle = rgba(GREEN, 0.06 * ctLblA)
+        pen.beginPath()
+        pen.ellipse(x, y, 48, 32, 0, 0, Math.PI * 2)
+        pen.fill()
+        pen.strokeStyle = rgba(TEAL, 0.52 * ctLblA)
+        pen.lineWidth = 1.3
+        pen.setLineDash([4, 3])
+        pen.stroke()
+        pen.setLineDash([])
+        text(pen, x, y + (ci === 2 ? 43 : -36), L(ct.ko, ct.en), ctLblA, {
+          size: 11.5,
+          weight: 600,
+          align: 'center',
+          color: TEAL,
+          halo: 4,
+        })
+      })
+    }
+
+    // 108 simulated cell dots
+    for (const cell of CELLS) {
+      const u = phase(time, T_ALIGN[0] + cell.delay, T_ALIGN[0] + 3.2 + cell.delay)
+      const [x0, y0] = toXY(cell.p0)
+      const [x1, y1] = toXY(cell.p1)
+      const x = mix(x0, x1, u)
+      const y = mix(y0, y1, u)
+      const appear = phase(time, 0.2 + cell.s * 0.3, 0.9 + cell.s * 0.3)
+      if (appear <= 0) continue
+      pen.fillStyle = rgba(SPECIES[cell.s].color, 0.82 * appear)
+      pen.beginPath()
+      pen.arc(x, y, 3.1 * appear, 0, Math.PI * 2)
+      pen.fill()
+    }
+
+    // Mandatory cell-dot legend + simulated data note
+    pen.fillStyle = rgba(INK, 0.7)
+    pen.beginPath()
+    pen.arc(map[0] + 15, map[1] + map[3] - 11, 3, 0, Math.PI * 2)
+    pen.fill()
+    text(pen, map[0] + 23, map[1] + map[3] - 7, L('점 하나가 세포 하나', 'One dot = one cell'), 0.9, { size: 11 })
+    text(pen, map[0] + map[2] - 10, map[1] + map[3] - 7, L('모의 세포 108개', '108 simulated cells'), 0.72, {
+      size: 11,
+      align: 'right',
+    })
+
+    /* ==== 5. RIGHT BOTTOM: Empirical Cross-Species Benchmarks ==== */
+    text(
+      pen,
+      emp[0] + 2,
+      emp[1] - 8,
+      L('실증 종 간 전이 성능 (Pearce 2026, Rosen 2024)', 'Empirical transfer (Pearce 2026, Rosen 2024)'),
+      1,
+      { size: narrow ? 11.5 : 12, weight: 600 }
+    )
+    paper(pen, ...emp)
+
+    const ea = Math.max(0.22, empShow)
+    const rowsE = [
+      {
+        lbl: L('미관측 6종 F1', '6 unseen spp F1'),
+        a: 0.778,
+        aLbl: 'TF 0.778',
+        b: 0.701,
+        bLbl: 'UCE 0.701',
+      },
+      {
+        lbl: L('닭→포유류 3.1억년', 'Chicken→mammal'),
+        a: 0.448,
+        aLbl: '0.448',
+        b: 0.251,
+        bLbl: '0.251',
+      },
+      {
+        lbl: L('제브라피시→개구리', 'Zebrafish→frog'),
+        a: 0.858,
+        aLbl: 'SATURN 85.8%',
+        b: null,
+      },
+    ]
+    const labelW = narrow ? 110 : 108
+    const barX = emp[0] + labelW + 8
+    const barW = emp[2] - labelW - 114
+    rowsE.forEach((r, k) => {
+      const y = emp[1] + (narrow ? 22 : 26) + k * (narrow ? 28 : 32)
+      text(pen, barX - 8, y + 3, r.lbl, ea, { size: 11, align: 'right', weight: 600 })
+      if (r.b !== null) {
+        // Dual comparison bars (TranscriptFormer vs UCE)
+        pen.fillStyle = '#edf2f2'
+        pen.fillRect(barX, y - 10, barW, 8)
+        pen.fillRect(barX, y + 1, barW, 8)
+        pen.fillStyle = rgba(TEAL, 0.9 * ea)
+        pen.fillRect(barX, y - 10, barW * r.a * empShow, 8)
+        pen.fillStyle = rgba(BLUE, 0.72 * ea)
+        pen.fillRect(barX, y + 1, barW * r.b * empShow, 8)
+        text(pen, barX + barW + 6, y - 2, r.aLbl, ea, { size: 11, weight: 600, color: TEAL })
+        text(pen, barX + barW + 6, y + 10, r.bLbl, 0.85 * ea, { size: 11, color: BLUE.map((u) => u * 0.78) })
+      } else {
+        pen.fillStyle = '#edf2f2'
+        pen.fillRect(barX, y - 6, barW, 11)
+        pen.fillStyle = rgba(GREEN, 0.88 * ea)
+        pen.fillRect(barX, y - 6, barW * r.a * empShow, 11)
+        text(pen, barX + barW + 6, y + 4, r.aLbl, ea, { size: 11, weight: 600, color: GREEN.map((u) => u * 0.78) })
+      }
+    })
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 672] : [722, 438]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < T_ESM[0]) {
+        return L(
+          '인간, 마우스, 제브라피시 세 종의 단일세포가 하나의 고정된 인간 유전자 사전에 들어온다고 해 보자. 종마다 기호가 다르거나 1:1 대응이 없는 유전자는 사전을 통과하지 못해 세포들이 종별로 갈라진다.',
+          'Under a fixed human gene-symbol dictionary, non-human orthologs and multi-copy paralogs fail token lookup, leaving human, mouse, and zebrafish cells separated by species.'
+        )
+      }
+      if (time < T_NCRNA[0]) {
+        return L(
+          '유전자 이름 대신 번역된 단백질 서열의 ESM-2 임베딩을 입력으로 쓰면 세 종의 상동 유전자들이 같은 벡터 영역에 놓인다.',
+          'Replacing fixed gene IDs with ESM-2 embeddings of each encoded protein maps homologous transcripts from all three vertebrates into overlapping vector regions.'
+        )
+      }
+      if (time < T_ALIGN[0]) {
+        return L(
+          '반면 단백질을 만들지 않는 논코딩 RNA인 MALAT1과 XIST는 대응하는 아미노산 서열이 없어 입력 어휘에서 제외된다.',
+          'Non-coding RNAs such as MALAT1 and XIST lack translated protein sequences and drop out at the ESM-2 encoder gate, creating a structural blind spot.'
+        )
+      }
+      if (time < T_STILL[0]) {
+        return L(
+          '공통 단백질 벡터로 표현된 세포들은 종의 경계를 넘어 간세포, T세포, 심근세포 군집으로 정렬된다.',
+          'Represented in shared protein-embedding coordinates, hepatocytes, T cells, and cardiomyocytes from all three species converge by cell type rather than species.'
+        )
+      }
+      return L(
+        '이 단백질 기반 정렬 덕분에 TranscriptFormer는 미관측 6개 종에서 macro-F1 0.778(UCE 0.701), 3억 1천만 년 떨어진 조류에서 포유류 전이에서 0.448(UCE 0.251)을 기록했다.',
+        'Protein-anchored alignment lifts unseen-species macro-F1 to 0.778 for TranscriptFormer (0.701 for UCE) and 0.448 versus 0.251 across 310 million years from chicken to mammals.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '인간, 마우스, 제브라피시 세포가 공통 ESM-2 단백질 임베딩 공간에서 세포 유형별로 정렬된 모습과 단백질 서열이 없어 제외된 MALAT1 및 XIST 구역, TranscriptFormer와 UCE의 종 간 macro-F1 수치를 함께 담은 정지 그림',
+        'Human, mouse, and zebrafish cells aligned by cell type in shared ESM-2 protein-embedding space alongside an excluded tray showing MALAT1 and XIST lacking protein sequences and verified TranscriptFormer and UCE cross-species macro-F1 scores'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

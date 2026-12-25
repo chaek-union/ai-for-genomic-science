@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: attention weights fade upon expression residualization and only 3 of 48 TRRUST transcription factors trigger target-specific SAE features under CRISPR knockdown</title>
+</head>
+<body>
+<noscript><img src="sae-vs-causal-logic.png" alt="Three-part interpretability audit showing residualized attention adding −0.0004 AUROC, 52.4% of Geneformer v2 SAE features matching biological ontologies, and only 3 of 48 (6.2%) TRRUST transcription factors activating target-specific features under CRISPR perturbation" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 19: sae-vs-causal-logic
+ * Zone 1 (top-left): 8 concrete gene tokens (MYC + 7 pathway/housekeeping genes) and pairwise attention arcs.
+ *   Expression residualization removes ~76% of arc signal (gene variance AUROC 0.881; +attention delta = -0.0004;
+ *   top 50 TRRUST head ablation delta = 0.000 to -0.003).
+ * Zone 2 (top-right): Sparse autoencoder (SAE) decomposition of 1,152-d dense vector into 82,525 alive features
+ *   (12 representative bars), 52.4% matching biological pathway ontologies in Geneformer v2 (scGPT 31.0%).
+ * Zone 3 (bottom): 48 TRRUST TF CRISPR two-stage nested validation grid (1 dot = 1 TRRUST TF CRISPR test):
+ *   Stage 1 generic perturbation SAE shift = 44/48 (~92%, 4 quiet);
+ *   Stage 2 target-specific causal SAE gate on the same 48 = 3/48 (6.2%) pass, 45/48 fail.
+ * Source: Kendiukhov 2026a BMC Genomics & Kendiukhov 2026b arXiv SAE Atlas.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Zone 1: 8 gene tokens & attention arcs ---- */
+  const TOKENS = ['MYC', 'LDHA', 'PKM', 'CDK4', 'CCND1', 'ACTB', 'B2M', 'GAPDH']
+  // [srcIdx, dstIdx, rawWeight, exprFraction]
+  const ARCS = [
+    [0, 1, 0.92, 0.78],
+    [0, 2, 0.85, 0.76],
+    [0, 3, 0.88, 0.74],
+    [0, 4, 0.78, 0.76],
+    [0, 5, 0.95, 0.88],
+    [0, 6, 0.90, 0.86],
+    [0, 7, 0.93, 0.89],
+    [1, 5, 0.74, 0.82],
+    [2, 7, 0.70, 0.81],
+    [5, 6, 0.86, 0.90],
+    [5, 7, 0.89, 0.91],
+  ]
+
+  /* ---- Zone 2: 12 representative sparse SAE feature bars (52.4% ontology matched) ---- */
+  const SAE_FEATS = [
+    { h: 0.94, onto: true, ko: '해당과정', en: 'Glycolysis' },
+    { h: 0.86, onto: true, ko: '세포주기', en: 'Cell cycle' },
+    { h: 0.78, onto: true, ko: '인터페론', en: 'Interferon' },
+    { h: 0.72, onto: true, ko: '리보솜', en: 'Ribosome' },
+    { h: 0.65, onto: true, ko: 'MYC 표적', en: 'MYC target' },
+    { h: 0.56, onto: true, ko: '세포사멸', en: 'Apoptosis' },
+    { h: 0.46, onto: false },
+    { h: 0.40, onto: false },
+    { h: 0.34, onto: false },
+    { h: 0.28, onto: false },
+    { h: 0.22, onto: false },
+    { h: 0.16, onto: false },
+  ]
+
+  /* ---- Zone 3: 48 TRRUST TFs (two-stage nested audit: 44/48 generic -> 3/48 target-specific) ---- */
+  // Specific indices passing Stage 2 (3/48 = 6.25%, paper: 6.2%)
+  const PASS_SET = new Set([5, 19, 34])
+  // Indices with no generic response in Stage 1 (4/48; 44/48 = 91.7%, paper: 92%)
+  const QUIET_SET = new Set([11, 23, 39, 46])
+  const TFS = Array.from({ length: 48 }, (_, i) => ({
+    i,
+    generic: !QUIET_SET.has(i),
+    specific: PASS_SET.has(i),
+  }))
+
+  /* ---- Timeline (seconds) ---- */
+  const END = 33
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 684,
+        z1: [10, 32, 330, 178],
+        z2: [10, 238, 330, 176],
+        z3: [10, 442, 330, 232],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 446,
+        z1: [16, 36, 338, 186],
+        z2: [368, 36, 338, 186],
+        z3: [16, 250, 690, 184],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, z1, z2, z3, narrow } = P
+    const { L } = view
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    /* ---- Phase envelopes ---- */
+    const pArcWarm = 1
+    const pResid = phase(time, 2.0, 7.6)
+    const pResidGlow = phase(time, 2.0, 3.0) * (1 - phase(time, 7.0, 8.4))
+    const pAttnStats = phase(time, 5.2, 8.2)
+
+    const pSaeIn = phase(time, 12.2, 17.8)
+    const pSaeGlow = phase(time, 12.4, 13.4) * (1 - phase(time, 17.2, 18.4))
+    const pSaeLbl = phase(time, 15.2, 18.2)
+
+    const pGridIn = phase(time, 21.8, 22.6)
+    const pStage1 = phase(time, 22.2, 24.3)
+    const pStage2 = phase(time, 24.5, 26.2)
+    // Yellow scan highlight strictly 0 at t = END (fades cleanly by 27.2s)
+    const pScanGlow = phase(time, 22.2, 22.7) * (1 - phase(time, 26.2, 27.2))
+
+    /* ==== ZONE 1 (Top-Left): Attention arc residualization audit ==== */
+    text(pen, z1[0] + 2, z1[1] - 10, L('1. 어텐션 호 감사 (발현 잔차화)', '1. Attention arc audit (expression residualized)'), 1, { size: narrow ? 12 : 13, weight: 600 })
+    paper(pen, ...z1)
+    {
+      const [x, y, w, h] = z1
+      const tokY = y + (narrow ? 96 : 102)
+      const padX = narrow ? 20 : 22
+      const stepX = (w - 2 * padX) / (TOKENS.length - 1)
+      const tx = (idx) => x + padX + idx * stepX
+
+      // Attention arcs above gene tokens
+      if (pArcWarm > 0) {
+        for (const [a, b, rawW, exprFrac] of ARCS) {
+          const x0 = tx(a)
+          const x1 = tx(b)
+          const span = Math.abs(b - a)
+          const arcH = 18 + span * (narrow ? 8.5 : 9.5)
+          const curW = rawW * (1 - pResid * exprFrac)
+
+          if (pResidGlow > 0) {
+            pen.strokeStyle = rgba(MARK, 0.55 * pResidGlow * rawW)
+            pen.lineWidth = 4.5 * rawW
+            pen.beginPath()
+            pen.moveTo(x0, tokY - 11)
+            pen.quadraticCurveTo((x0 + x1) * 0.5, tokY - 11 - arcH, x1, tokY - 11)
+            pen.stroke()
+          }
+
+          pen.strokeStyle = rgba(a === 0 ? BLUE : PLUM, Math.max(0.08, curW * 0.78) * pArcWarm)
+          pen.lineWidth = Math.max(0.7, curW * 3.0)
+          pen.beginPath()
+          pen.moveTo(x0, tokY - 11)
+          pen.quadraticCurveTo((x0 + x1) * 0.5, tokY - 11 - arcH, x1, tokY - 11)
+          pen.stroke()
+        }
+      }
+
+      // 8 gene token pills
+      TOKENS.forEach((tok, idx) => {
+        const cx = tx(idx)
+        const isTF = idx === 0
+        pen.fillStyle = isTF ? rgba(TEAL, 0.14) : rgba(INK, 0.06)
+        pen.strokeStyle = isTF ? rgba(TEAL, 0.85) : rgba(INK, 0.25)
+        pen.lineWidth = isTF ? 1.4 : 0.9
+        const pw = narrow ? 37 : 39
+        pen.beginPath()
+        pen.roundRect(cx - pw * 0.5, tokY - 10, pw, 20, 4)
+        pen.fill()
+        pen.stroke()
+        text(pen, cx, tokY + 4, tok, pArcWarm, { size: 11, weight: isTF ? 700 : 600, align: 'center', color: isTF ? TEAL : INK })
+      })
+
+      // Residualization readout below tokens
+      const sy = tokY + 26
+      text(pen, x + 12, sy, L('발현 분산 보정 시 어텐션 신호 ~76% 소실', 'Expression residualization removes ~76% signal'), Math.max(0.25, pResid), { size: 11, color: CORAL, weight: 600 })
+      text(pen, x + 12, sy + 18, L('유전자 분산 단독 0.881 + 어텐션 ΔAUROC = −0.0004', 'Gene variance 0.881 + attention ΔAUROC = −0.0004'), pAttnStats, { size: 11, weight: 600, color: RED })
+      text(pen, x + 12, sy + 35, L('상위 50 TRRUST 헤드 제거: 0.000 ~ −0.003 (Kendiukhov 2026a)', 'Top-50 head ablation: 0.000 to −0.003 (Kendiukhov 2026a)'), pAttnStats * 0.85, { size: 11, color: INK })
+    }
+
+    /* ==== ZONE 2 (Top-Right): SAE sparse decomposition ==== */
+    text(pen, z2[0] + 2, z2[1] - 10, L('2. 희소 오토인코더(SAE) 특징 분해', '2. Sparse autoencoder (SAE) features'), 1, { size: narrow ? 12 : 13, weight: 600 })
+    paper(pen, ...z2)
+    {
+      const [x, y, w, h] = z2
+      const denseX = x + 16
+      const denseY = y + 36
+      const denseW = 24
+      const denseH = narrow ? 78 : 84
+
+      // Dense 1,152-d hidden vector column
+      const dA = Math.max(0.35, pSaeIn)
+      pen.fillStyle = rgba(PLUM, 0.16 * dA)
+      pen.strokeStyle = rgba(PLUM, 0.8 * dA)
+      pen.lineWidth = 1.2
+      pen.beginPath()
+      pen.roundRect(denseX, denseY, denseW, denseH, 4)
+      pen.fill()
+      pen.stroke()
+      for (let k = 0; k < 7; k++) {
+        pen.fillStyle = rgba(PLUM, (0.35 + 0.55 * ((k * 37) % 10) / 10) * dA)
+        pen.fillRect(denseX + 4, denseY + 6 + k * 10, denseW - 8, 6)
+      }
+      text(pen, denseX + denseW * 0.5, denseY - 8, L('은닉', 'Dense'), dA, { size: 11, weight: 600, align: 'center', color: PLUM })
+      text(pen, denseX + denseW * 0.5, denseY + denseH + 14, '1,152d', dA * 0.85, { size: 11, align: 'center', color: INK })
+
+      // Fan-out lines into 12 sparse feature bars
+      const barsX = denseX + denseW + 26
+      const barsW = w - (barsX - x) - 14
+      const baseY = y + (narrow ? 114 : 120)
+      const maxBarH = narrow ? 72 : 78
+      const slot = barsW / SAE_FEATS.length
+
+      SAE_FEATS.forEach((f, idx) => {
+        const u = phase(pSaeIn, idx * 0.04, 0.35 + idx * 0.04)
+        const bx = barsX + idx * slot + 2
+        const bw = Math.max(6, slot - 5)
+        const bh = f.h * maxBarH * u
+
+        // Fan line from dense vector
+        if (idx % 2 === 0 && u > 0) {
+          pen.strokeStyle = rgba(INK, 0.14 * u)
+          pen.lineWidth = 0.9
+          pen.beginPath()
+          pen.moveTo(denseX + denseW, denseY + (idx / SAE_FEATS.length) * denseH)
+          pen.lineTo(bx, baseY - bh * 0.5)
+          pen.stroke()
+        }
+
+        if (pSaeGlow > 0 && f.onto) {
+          pen.fillStyle = rgba(MARK, 0.5 * pSaeGlow)
+          pen.beginPath()
+          pen.roundRect(bx - 2, baseY - bh - 2, bw + 4, bh + 4, 3)
+          pen.fill()
+        }
+
+        pen.fillStyle = rgba(f.onto ? GREEN : [156, 168, 170], (f.onto ? 0.9 : 0.55) * u)
+        pen.beginPath()
+        pen.roundRect(bx, baseY - bh, bw, Math.max(1, bh), [2.5, 2.5, 0, 0])
+        pen.fill()
+      })
+
+      // Baseline under SAE bars
+      pen.strokeStyle = rgba(INK, 0.3)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(barsX - 2, baseY + 0.5)
+      pen.lineTo(barsX + barsW, baseY + 0.5)
+      pen.stroke()
+
+      // Ontology bracket above first 6 bars
+      if (pSaeLbl > 0) {
+        const bEnd = barsX + 6 * slot - 3
+        pen.strokeStyle = rgba(GREEN, 0.85 * pSaeLbl)
+        pen.lineWidth = 1.4
+        pen.beginPath()
+        pen.moveTo(barsX, y + 32)
+        pen.lineTo(barsX, y + 27)
+        pen.lineTo(bEnd, y + 27)
+        pen.lineTo(bEnd, y + 32)
+        pen.stroke()
+        text(pen, (barsX + bEnd) * 0.5, y + 22, L('경로 온톨로지 일치 52.4%', 'Pathway ontology 52.4%'), pSaeLbl, { size: 11, weight: 700, align: 'center', color: GREEN })
+        text(pen, (bEnd + barsX + barsW) * 0.5, y + 22, L('미주석', 'Other'), pSaeLbl * 0.75, { size: 11, align: 'center', color: INK })
+      }
+
+      // Pathway tags & empirical summary below bars
+      const sy = baseY + (narrow ? 18 : 20)
+      text(pen, barsX, sy, L('해당과정, 세포주기, 인터페론, 리보솜 등', 'Glycolysis, Cell cycle, Interferon, Ribosome'), pSaeLbl * 0.85, { size: 11, color: TEAL })
+      text(pen, x + 12, sy + 18, L('Geneformer v2: 활성 82,525개 중 52.4% (scGPT 31.0%)', 'Geneformer v2: 52.4% of 82,525 alive (scGPT 31.0%)'), Math.max(0.3, pSaeLbl), { size: 11, weight: 600, color: INK })
+      text(pen, x + 12, sy + 35, L('분산 설명 77~85%, 비-SVD 정렬 99.8% (Kendiukhov 2026b)', '77–85% variance, 99.8% non-SVD (Kendiukhov 2026b)'), Math.max(0.25, pSaeLbl) * 0.82, { size: 11, color: INK })
+    }
+
+    /* ==== ZONE 3 (Bottom): 48 TRRUST TF two-stage nested CRISPR audit ==== */
+    text(pen, z3[0] + 2, z3[1] - 10, L('3. 48개 TRRUST 전사인자 실제 CRISPR 2단계 검증', '3. 48 TRRUST TF CRISPR two-stage nested audit'), 1, { size: narrow ? 12 : 13, weight: 600 })
+    paper(pen, ...z3)
+    {
+      const [x, y, w, h] = z3
+      const cols = narrow ? 12 : 16
+      const rows = narrow ? 4 : 3
+      const gx0 = x + (narrow ? 24 : 28)
+      const gy0 = y + (narrow ? 42 : 48)
+      const cellX = narrow ? 25 : 23.5
+      const cellY = narrow ? 26 : 32
+      const dotR = narrow ? 7.2 : 8.2
+
+      // Legend header: One dot = one TRRUST TF CRISPR test
+      text(pen, x + 14, y + 21, L('점 하나가 TRRUST 전사인자 CRISPR 실험 하나 (총 48종)', 'One dot = one TRRUST TF CRISPR test (48 total)'), 0.9, { size: 11.5, weight: 600, color: TEAL })
+
+      // Draw 48 TRRUST TF dots with two-stage nested filter state
+      for (const tf of TFS) {
+        const c = tf.i % cols
+        const r = Math.floor(tf.i / cols)
+        const cx = gx0 + c * cellX
+        const cy = gy0 + r * cellY
+
+        const s1 = phase(pStage1, (tf.i / 48) * 0.72, (tf.i / 48) * 0.72 + 0.25)
+        const s2 = phase(pStage2, (tf.i / 48) * 0.68, (tf.i / 48) * 0.68 + 0.28)
+
+        // Active yellow scanner ring ONLY during active scan (0 at END)
+        const scanPos1 = pStage1 * 48
+        const scanPos2 = pStage2 * 48
+        const nearScan =
+          (pStage1 > 0 && pStage1 < 1 && Math.abs(tf.i - scanPos1) < 2.2) ||
+          (pStage2 > 0 && pStage2 < 1 && Math.abs(tf.i - scanPos2) < 2.2)
+        if (nearScan && pScanGlow > 0) {
+          pen.fillStyle = rgba(MARK, 0.85 * pScanGlow)
+          pen.beginPath()
+          pen.arc(cx, cy, dotR + 3.5, 0, Math.PI * 2)
+          pen.fill()
+        }
+
+        // Base neutral dot
+        let fill = [212, 220, 222]
+        let fillA = 0.85 * Math.max(0.4, pGridIn)
+        let stroke = rgba(INK, 0.25)
+        let lw = 1
+
+        if (s1 > 0 && tf.generic) {
+          // Stage 1: generic perturbation SAE shift (44/48 coral)
+          fill = CORAL
+          fillA = mix(0.85, 0.26, s2) * s1 // After Stage 2, non-specific generic dots step back to outlined muted coral
+          stroke = rgba(CORAL, 0.85 * s1)
+          lw = 1.4
+        }
+        if (s2 > 0 && tf.specific) {
+          // Stage 2: target-specific causal pass (3/48 solid teal with bold ring)
+          fill = TEAL
+          fillA = 1
+          stroke = rgba(INK, 0.9)
+          lw = 1.8
+        }
+
+        pen.beginPath()
+        pen.arc(cx, cy, dotR, 0, Math.PI * 2)
+        pen.fillStyle = rgba(fill, fillA)
+        pen.fill()
+        pen.strokeStyle = stroke
+        pen.lineWidth = lw
+        pen.stroke()
+
+        // Crisp checkmark inside the 3 passing dots
+        if (s2 > 0.6 && tf.specific) {
+          const ca = phase(s2, 0.6, 1)
+          pen.strokeStyle = `rgba(255,255,255,${ca})`
+          pen.lineWidth = 1.8
+          pen.lineCap = 'round'
+          pen.lineJoin = 'round'
+          pen.beginPath()
+          pen.moveTo(cx - 3.4, cy + 0.2)
+          pen.lineTo(cx - 0.8, cy + 2.8)
+          pen.lineTo(cx + 3.8, cy - 2.6)
+          pen.stroke()
+        }
+      }
+
+      // Two-stage nested summary panel (Right side on desktop, below grid on narrow)
+      const sx = narrow ? x + 14 : gx0 + cols * cellX + 18
+      const sy = narrow ? gy0 + rows * cellY + 12 : y + 40
+      const sw = narrow ? w - 28 : x + w - sx - 16
+
+      // Stage 1 readout
+      const st1A = Math.max(0.3, pStage1)
+      pen.fillStyle = rgba(CORAL, 0.12 * st1A)
+      pen.strokeStyle = rgba(CORAL, 0.65 * st1A)
+      pen.lineWidth = 1.2
+      pen.beginPath()
+      pen.roundRect(sx, sy, sw, narrow ? 34 : 52, 5)
+      pen.fill()
+      pen.stroke()
+      text(pen, sx + 10, sy + (narrow ? 14 : 20), L('1단계: 일반 perturbation 반응', 'Stage 1: generic perturbation shift'), st1A, { size: 11, weight: 600, color: CORAL })
+      text(pen, sx + 10, sy + (narrow ? 28 : 40), L('44/48 (92%) 점등, 4/48 미반응', '44/48 (92%) shift, 4/48 quiet'), st1A, { size: 11.5, weight: 700, color: INK })
+
+      // Stage 2 nested gate readout
+      const st2Y = sy + (narrow ? 42 : 64)
+      const st2A = Math.max(0.3, pStage2)
+      pen.fillStyle = rgba(TEAL, 0.12 * st2A)
+      pen.strokeStyle = rgba(TEAL, 0.85 * st2A)
+      pen.lineWidth = 1.4
+      pen.beginPath()
+      pen.roundRect(sx, st2Y, sw, narrow ? 36 : 56, 5)
+      pen.fill()
+      pen.stroke()
+      text(pen, sx + 10, st2Y + (narrow ? 14 : 20), L('2단계: 표적 특이적 인과 SAE 관문', 'Stage 2: target-specific causal gate'), st2A, { size: 11, weight: 600, color: TEAL })
+      text(pen, sx + 10, st2Y + (narrow ? 30 : 41), L('3/48 (6.2%) 통과, 45/48 미통과', '3/48 (6.2%) pass, 45/48 fail'), st2A, { size: 12, weight: 700, color: RED })
+
+      // Bottom legend keys under 48-dot grid on desktop (measured widths for guaranteed non-overlap)
+      if (!narrow) {
+        const ly = y + h - 18
+        const items = [
+          [TEAL, 1, rgba(INK, 0.9), L('표적 특이 통과 (3)', 'Target-specific pass (3)')],
+          [CORAL, 0.28, rgba(CORAL, 0.85), L('일반 반응만 (41)', 'Generic shift only (41)')],
+          [[212, 220, 222], 0.85, rgba(INK, 0.25), L('반응 미미 (4)', 'No generic shift (4)')],
+        ]
+        let lx = x + 18
+        pen.font = `400 11px ${P.font}`
+        for (const [col, a, st, lbl] of items) {
+          pen.beginPath()
+          pen.arc(lx, ly - 4, 5, 0, Math.PI * 2)
+          pen.fillStyle = rgba(col, a)
+          pen.fill()
+          pen.strokeStyle = st
+          pen.lineWidth = 1.3
+          pen.stroke()
+          text(pen, lx + 10, ly, lbl, 0.9, { size: 11, color: INK })
+          lx += Math.ceil(pen.measureText(lbl).width) + 28
+        }
+      }
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 684] : [722, 446]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 8.5) {
+        return L(
+          '트랜스포머의 어텐션 호에서 유전자 발현량과 분산 효과를 걷어내면 어텐션 신호의 약 76%가 사라지며 유전자 분산 단독(AUROC 0.881)에 어텐션을 더한 이득은 ΔAUROC = −0.0004에 그친다.',
+          'Residualizing gene expression removes about 76% of pairwise attention signal; adding attention edges to gene variance alone (AUROC 0.881) yields ΔAUROC = −0.0004.'
+        )
+      }
+      if (time < 12.0) {
+        return L(
+          'TRRUST 조절 순위 상위 50개 어텐션 헤드를 제거해도 예측 변화가 0.000에서 −0.003에 머물러 어텐션 가중치는 인과 회로보다 발현 수준의 대리 지표에 가깝다.',
+          'Ablating the top 50 TRRUST-ranked attention heads shifts AUROC by 0.000 to −0.003, showing that attention weights act largely as expression-level proxies.'
+        )
+      }
+      if (time < 22.0) {
+        return L(
+          '반면 밀집 은닉 상태를 희소 오토인코더(SAE)로 분해하면 Geneformer v2의 82,525개 활성 특징 가운데 52.4%가 알려진 생물학 경로 온톨로지와 정돈되어 맞물린다.',
+          'Decomposing dense hidden states with sparse autoencoders uncovers 82,525 alive features in Geneformer v2, with 52.4% mapping cleanly to known biological pathway ontologies.'
+        )
+      }
+      if (time < 29.5) {
+        return L(
+          '그러나 실제 TRRUST 전사인자 48종에 CRISPR perturbation을 가하면 44종(92%)이 일반 스트레스 반응을 일으키지만 표적 고유의 SAE 특징 관문을 통과하는 경우는 3종(6.2%, 45종 미통과)에 불과하다.',
+          'Under real CRISPR knockdowns of 48 TRRUST transcription factors, 44 of 48 (92%) elicit generic perturbation responses whereas only 3 of 48 (6.2%) pass target-specific SAE activation.'
+        )
+      }
+      return L(
+        '관측 전사체로 사전학습된 모델은 체계적인 상관 경로 지식(52.4%)을 조직화하지만 인과 조절 논리(6.2%)는 거의 담아내지 못한다.',
+        'Observational single-cell transformers organize rich correlational pathway knowledge (52.4%) while encoding minimal causal regulatory logic (6.2%).'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '어텐션 추가 이득 ΔAUROC = −0.0004, Geneformer v2 희소 오토인코더 특징의 52.4% 온톨로지 대응, 48개 TRRUST 전사인자 CRISPR 녹다운 중 3개(6.2%)만 표적 특이적 특징을 작동시키는 3단계 감사를 함께 정리한 정지 그림',
+        'Three-part interpretability audit showing residualized attention adding −0.0004 AUROC, 52.4% of Geneformer v2 SAE features matching biological ontologies, and only 3 of 48 (6.2%) TRRUST transcription factors activating target-specific features under CRISPR perturbation'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: climbing from random splits to unseen tumor OOD collapses accuracy while uncalibrated confidence stays high until an abstention gate intervenes</title>
+</head>
+<body>
+<noscript><img src="holdout-ood-calibration.png" alt="A four-rung claim-matched hold-out ladder showing confidence diverging from collapsing accuracy at unseen-assay and OOD tumor rungs, a calibrated abstention lane, and the 346/22/0 uncertainty audit bar across 368 single-cell AI models" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 19: holdout-ood-calibration
+ * 4-rung claim-matched hold-out ladder with real cell dots (One dot = one cell):
+ *   Rung 1: Random cell split (same donor/plate leakage; Ali 2026 PBMC 80.4%, islet 77.0%)
+ *   Rung 2: Unseen donor / platform (scTab ~0.4 macro-F1, MVCBench leave-plate <= 0.109)
+ *   Rung 3: Unseen primary tumor + drug OOD (Pham 2026 CRC Spearman -0.0422, 61.35% sign flip)
+ *   Rung 4: Calibrated abstention gate routing OOD cells to lab verification (null L2 -81.5%, SCimilarity 43.8% flagged)
+ * Right top: Simulated confidence (94% -> 93% -> 95%) vs observed accuracy (93% -> 52% -> 21%) + abstention cut.
+ * Right bottom: Choi et al. 2026 CMH 368-model uncertainty audit (346 unreported 94.0% | 22 uncalibrated 6.0% | 0 calibrated 0.0%).
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Simulated cell sample streams across the 4 rungs ---- */
+  const rand = seeded(1910)
+  const RUNG_CELLS = Array.from({ length: 4 }, (_, rung) =>
+    Array.from({ length: 12 }, (_, i) => ({
+      i,
+      // Rung 3 has ~61% sign-flipped OOD errors; Rung 4 routes OOD cells to abstain lane
+      ood: rung === 3 ? i >= 5 : rung === 2 ? i >= 3 : rung === 1 ? i >= 6 : false,
+      jitter: (rand() - 0.5) * 14,
+      delay: (i / 12) * 0.55,
+    }))
+  )
+
+  const STATS = [
+    { rung: 1, conf: 94, acc: 93 },
+    { rung: 2, conf: 93, acc: 52 },
+    { rung: 3, conf: 95, acc: 21 },
+  ]
+
+  /* ---- Timeline (seconds) ---- */
+  const END = 34
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 686,
+        ladder: [10, 32, 330, 326],
+        chart: [10, 384, 330, 170],
+        cmh: [10, 580, 330, 96],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 446,
+        ladder: [16, 36, 376, 396],
+        chart: [408, 36, 298, 250],
+        cmh: [408, 312, 298, 120],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, ladder, chart, cmh, narrow } = P
+    const { L } = view
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    /* ---- Phase envelopes ---- */
+    const pR1 = phase(time, 1.5, 6.8)
+    const pR1Glow = phase(time, 1.5, 2.5) * (1 - phase(time, 6.6, 7.8))
+
+    const pR2 = phase(time, 11.2, 15.2)
+    const pR2Glow = phase(time, 11.2, 12.2) * (1 - phase(time, 14.8, 16.0))
+
+    const pR3 = phase(time, 16.2, 19.0)
+    const pR3Glow = phase(time, 16.2, 17.0) * (1 - phase(time, 18.8, 20.0))
+
+    const pR4 = phase(time, 22.6, 26.2)
+    // Yellow highlight strictly 0 at t = END (fades cleanly by 27.6s)
+    const pR4Glow = phase(time, 22.6, 23.4) * (1 - phase(time, 26.2, 27.6))
+
+    const pCmh = phase(time, 25.4, 28.4)
+
+    /* ==== LEFT CARD: 4-rung claim-matched hold-out ladder (bottom-up 1 -> 4) ==== */
+    text(pen, ladder[0] + 2, ladder[1] - 10, L('주장에 맞는 4단계 평가 사다리', 'Claim-matched hold-out ladder'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
+    paper(pen, ...ladder)
+    {
+      const [x, y, w, h] = ladder
+      // Legend inside card top
+      dot(pen, x + 18, y + 18, 3.2, BLUE, 0.9)
+      text(pen, x + 26, y + 22, L('점 하나가 세포 하나', 'One dot = one cell'), 0.9, { size: 11.5, weight: 600 })
+      text(pen, x + w - 12, y + 22, L('난이도 상승 ↑', 'Harder shift ↑'), 0.72, { size: 11, weight: 600, align: 'right', color: TEAL })
+
+      const rungH = narrow ? 68 : 82
+      const rungGap = narrow ? 7 : 10
+      const baseTop = y + (narrow ? 28 : 32)
+      // Visual slots: index 0 at bottom (Rung 1), index 3 at top (Rung 4)
+      const rungY = (idx) => baseTop + (3 - idx) * (rungH + rungGap)
+
+      const RUNGS = [
+        {
+          idx: 0,
+          prog: pR1,
+          glow: pR1Glow,
+          col: BLUE,
+          title: L('1단: 무작위 세포 분할 (동일 공여자)', '1. Random cell split (same donor)'),
+          sub: L('PBMC 80.4%, 췌장 77.0% 오염 (Ali 2026)', 'PBMC 80.4%, islet 77.0% leak (Ali 2026)'),
+        },
+        {
+          idx: 1,
+          prog: pR2,
+          glow: pR2Glow,
+          col: PLUM,
+          title: L('2단: 미관측 공여자 및 타 플랫폼', '2. Unseen donor & platform'),
+          sub: L('scTab ~0.4 F1, MVCBench ≤0.109', 'scTab ~0.4 F1, MVCBench ≤0.109'),
+        },
+        {
+          idx: 2,
+          prog: pR3,
+          glow: pR3Glow,
+          col: RED,
+          title: L('3단: 원발 환자 종양 + 신규 약물 (OOD)', '3. Unseen primary tumor + drug (OOD)'),
+          sub: L('CRC −0.042, 부호 반전 61.35% (Pham 2026)', 'CRC −0.042, 61.35% sign flip (Pham 2026)'),
+        },
+        {
+          idx: 3,
+          prog: pR4,
+          glow: pR4Glow,
+          col: TEAL,
+          title: L('4단: 보정 불확실성 보류 관문', '4. Calibrated abstention gate'),
+          sub: L('null L2 −81.5% (Pham), OOD 43.8% 플래깅', 'Null L2 −81.5% (Pham), 43.8% flagged'),
+        },
+      ]
+
+      // Subtle upward ladder connectors ONLY inside the gaps between rung boxes (never crossing text!)
+      for (let idx = 0; idx < 3; idx++) {
+        const yBot = rungY(idx)
+        const yTop = rungY(idx + 1) + rungH
+        const gx = x + 28
+        pen.strokeStyle = rgba(INK, 0.28)
+        pen.lineWidth = 1.5
+        pen.beginPath()
+        pen.moveTo(gx, yBot - 1)
+        pen.lineTo(gx, yTop + 2)
+        pen.stroke()
+        pen.fillStyle = rgba(INK, 0.35)
+        pen.beginPath()
+        pen.moveTo(gx, yTop + 1)
+        pen.lineTo(gx - 3.2, yTop + 5.5)
+        pen.lineTo(gx + 3.2, yTop + 5.5)
+        pen.closePath()
+        pen.fill()
+      }
+
+      for (const r of RUNGS) {
+        const ry = rungY(r.idx)
+        const rx = x + 12
+        const rw = w - 24
+        const a = Math.max(0.45, r.prog)
+
+        // Yellow highlight strictly during active step (0 at END)
+        if (r.glow > 0) {
+          pen.fillStyle = rgba(MARK, 0.28 * r.glow)
+          pen.beginPath()
+          pen.roundRect(rx - 3, ry - 3, rw + 6, rungH + 6, 7)
+          pen.fill()
+        }
+
+        pen.fillStyle = rgba(r.col, 0.06 * a)
+        pen.strokeStyle = rgba(r.col, (r.prog > 0.1 ? 0.65 : 0.28))
+        pen.lineWidth = r.prog > 0.1 ? 1.4 : 1
+        pen.beginPath()
+        pen.roundRect(rx, ry, rw, rungH, 5)
+        pen.fill()
+        pen.stroke()
+
+        // Rung title & empirical sub-line
+        text(pen, rx + 10, ry + (narrow ? 15 : 17), r.title, a, { size: narrow ? 11.5 : 12, weight: 700, color: r.col })
+        text(pen, rx + 10, ry + (narrow ? 29 : 32), r.sub, a * 0.85, { size: 11, color: INK })
+
+        // Concrete cell dots moving through the rung
+        const laneY = ry + rungH - (narrow ? 13 : 19)
+        const cells = RUNG_CELLS[r.idx]
+        if (r.idx < 3) {
+          for (const c of cells) {
+            const u = phase(r.prog, c.delay, c.delay + 0.45)
+            if (u <= 0) continue
+            const cx = mix(rx + 18, rx + 26 + c.i * (narrow ? 16 : 19), u)
+            const cy = laneY + c.jitter * 0.32
+            const col = r.idx === 2 && c.ood ? RED : r.idx === 1 && c.ood ? CORAL : r.col
+            dot(pen, cx, cy, narrow ? 3.2 : 3.6, col, 0.9 * u, '#fff', 0.6)
+          }
+          // Right badge inside rung
+          if (r.prog > 0.55) {
+            const ba = phase(r.prog, 0.55, 1)
+            const tag = r.idx === 0
+              ? L('누수 착시', 'Leakage')
+              : r.idx === 1
+                ? L('정확도 ↓', 'Acc. drops')
+                : L('95% 과신!', '95% overconf.')
+            text(pen, rx + rw - 10, laneY + 4, tag, ba, { size: 11, weight: 700, align: 'right', color: r.idx === 0 ? BLUE : RED })
+          }
+        } else {
+          // Rung 4: Calibrated abstention gate separating Accepted vs Abstain / Lab verify
+          const gateX = rx + rw * 0.46
+          pen.strokeStyle = rgba(TEAL, 0.85 * a)
+          pen.lineWidth = 1.6
+          pen.setLineDash([3, 2])
+          pen.beginPath()
+          pen.moveTo(gateX, ry + (narrow ? 34 : 38))
+          pen.lineTo(gateX, ry + rungH - 4)
+          pen.stroke()
+          pen.setLineDash([])
+
+          // Abstain lane box on right half of Rung 4 (generous separation between label & dot row)
+          const boxX = gateX + 8
+          const boxW = rx + rw - boxX - 8
+          const boxY = ry + (narrow ? 34 : 39)
+          const boxH = rungH - (narrow ? 38 : 45)
+          pen.fillStyle = rgba(TEAL, 0.1 * a)
+          pen.strokeStyle = rgba(TEAL, 0.65 * a)
+          pen.lineWidth = 1.1
+          pen.beginPath()
+          pen.roundRect(boxX, boxY, boxW, boxH, 4)
+          pen.fill()
+          pen.stroke()
+          text(pen, boxX + boxW * 0.5, boxY + 12, L('보류 (실험 확인)', 'Abstain / lab verify'), a, { size: 11, weight: 700, align: 'center', color: TEAL })
+
+          const r4DotY = ry + rungH - (narrow ? 10 : 12)
+          for (const c of cells) {
+            const u = phase(r.prog, c.delay, c.delay + 0.45)
+            if (u <= 0) continue
+            if (c.ood) {
+              // High-uncertainty OOD cells routed into Abstain box below label
+              const idxO = c.i - 5
+              const tx = boxX + 14 + idxO * (narrow ? 16 : 18)
+              dot(pen, mix(rx + 18, tx, u), mix(r4DotY, r4DotY, u), narrow ? 3.0 : 3.6, CORAL, 0.92 * u, rgba(TEAL, 0.9), 0.9)
+            } else {
+              // In-distribution cells accepted on left of gate below Accept label
+              const tx = rx + 20 + c.i * (narrow ? 20 : 22)
+              const ty = r4DotY + c.jitter * 0.14
+              dot(pen, mix(rx + 14, tx, u), ty, narrow ? 3.0 : 3.6, GREEN, 0.92 * u, '#fff', 0.6)
+            }
+          }
+          text(pen, rx + 12, boxY + 12, L('수용', 'Accept'), a * 0.9, { size: 11, weight: 600, color: GREEN })
+        }
+      }
+    }
+
+    /* ==== RIGHT TOP CARD: Confidence vs Observed Accuracy ==== */
+    text(pen, chart[0] + 2, chart[1] - 10, L('신뢰도 대 관측 정확도 (모의 분류기)', 'Confidence vs accuracy (simulated)'), 1, { size: narrow ? 12 : 13, weight: 600 })
+    paper(pen, ...chart)
+    {
+      const [x, y, w, h] = chart
+      // Legend top
+      pen.fillStyle = rgba(CORAL, 0.9)
+      pen.fillRect(x + 12, y + 12, 10, 10)
+      text(pen, x + 26, y + 21, L('모델 신뢰도', 'Confidence'), 0.9, { size: 11, weight: 600 })
+
+      pen.fillStyle = rgba(TEAL, 0.9)
+      pen.fillRect(x + (narrow ? 104 : 102), y + 12, 10, 10)
+      text(pen, x + (narrow ? 118 : 116), y + 21, L('실제 정확도', 'Accuracy'), 0.9, { size: 11, weight: 600 })
+
+      const plotL = x + 38
+      const plotR = x + w - 14
+      const plotT = y + 34
+      const plotB = y + h - (narrow ? 34 : 44)
+      const plotH = plotB - plotT
+      const py = (pct) => plotB - (pct / 100) * plotH
+
+      // Y gridlines 0, 50, 100%
+      for (const pct of [0, 50, 100]) {
+        const gy = py(pct)
+        pen.strokeStyle = rgba(INK, pct === 0 ? 0.35 : 0.1)
+        pen.lineWidth = 1
+        pen.beginPath()
+        pen.moveTo(plotL, gy)
+        pen.lineTo(plotR, gy)
+        pen.stroke()
+        text(pen, plotL - 5, gy + 4, `${pct}%`, 0.72, { size: 11, align: 'right' })
+      }
+
+      // 4 columns: Rung 1, Rung 2, Rung 3, Rung 4 (Abstain effect)
+      const colW = (plotR - plotL) / 4
+      const barW = narrow ? 18 : 17
+      const progs = [pR1, pR2, pR3]
+
+      STATS.forEach((st, i) => {
+        const u = progs[i]
+        const cx = plotL + (i + 0.5) * colW
+        const cH = (st.conf / 100) * plotH * u
+        const aH = (st.acc / 100) * plotH * u
+
+        // Red overconfidence gap highlight band between acc and conf for Rungs 2 & 3
+        if (i >= 1 && u > 0.4) {
+          const ga = phase(u, 0.4, 1)
+          pen.fillStyle = rgba(RED, 0.14 * ga)
+          pen.fillRect(cx - barW - 2, plotB - cH, barW * 2 + 4, cH - aH)
+        }
+
+        // Confidence bar (coral)
+        pen.fillStyle = rgba(CORAL, 0.88)
+        pen.beginPath()
+        pen.roundRect(cx - barW - 1, plotB - cH, barW, Math.max(0.5, cH), [3, 3, 0, 0])
+        pen.fill()
+
+        // Accuracy bar (teal)
+        pen.fillStyle = rgba(TEAL, 0.9)
+        pen.beginPath()
+        pen.roundRect(cx + 1, plotB - aH, barW, Math.max(0.5, aH), [3, 3, 0, 0])
+        pen.fill()
+
+        if (u > 0.65) {
+          const la = phase(u, 0.65, 1)
+          text(pen, cx - barW * 0.5 - 1, plotB - cH - 4, `${st.conf}`, la, { size: 11, weight: 600, align: 'center', color: CORAL })
+          text(pen, cx + barW * 0.5 + 1, plotB - aH - 4, `${st.acc}`, la, { size: 11, weight: 600, align: 'center', color: TEAL })
+        }
+        text(pen, cx, plotB + 15, L(`${st.rung}단`, `R${st.rung}`), 0.9, { size: 11, weight: 600, align: 'center' })
+      })
+
+      // Column 4: Abstention gate effect (Pham 2026 null L2 -81.5%)
+      {
+        const cx = plotL + 3.5 * colW
+        const u = pR4
+        const bw4 = Math.max(48, colW * 0.82)
+        const boxH = plotH * 0.78 * u
+        if (u > 0.05) {
+          pen.fillStyle = rgba(GREEN, 0.14 * u)
+          pen.strokeStyle = rgba(GREEN, 0.85 * u)
+          pen.lineWidth = 1.4
+          pen.beginPath()
+          pen.roundRect(cx - bw4 * 0.5, plotB - boxH, bw4, boxH, 4)
+          pen.fill()
+          pen.stroke()
+          text(pen, cx, plotB - boxH * 0.56, L('환각', 'Null L2'), u, { size: 11, weight: 600, align: 'center', color: GREEN })
+          text(pen, cx, plotB - boxH * 0.30, '−81.5%', u, { size: 11, weight: 700, align: 'center', color: GREEN })
+        }
+        text(pen, cx, plotB + 15, L('4단 보류', 'R4 gate'), 0.9, { size: 11, weight: 600, align: 'center', color: TEAL })
+      }
+
+      // Overconfidence callout footer
+      const fy = y + h - (narrow ? 9 : 12)
+      text(pen, x + 12, fy, pR4 > 0.5 ? L('사후 보정: null L2 2.01 → 0.37 (Pham 2026)', 'Post-hoc cal.: null L2 2.01 → 0.37 (Pham 2026)') : L('붉은 틈 = OOD 과신 간극 (Overconfidence gap)', 'Shaded gap = OOD overconfidence'), Math.max(0.35, pR2), { size: 11, weight: 600, color: pR4 > 0.5 ? GREEN : RED })
+    }
+
+    /* ==== RIGHT BOTTOM CARD: CMH 368-model uncertainty audit (346 / 22 / 0) ==== */
+    text(pen, cmh[0] + 2, cmh[1] - 10, L('단일세포 AI 368개 모델 불확실성 감사 (Choi 2026)', '368-model uncertainty audit (Choi 2026 CMH)'), 1, { size: narrow ? 11.5 : 12.5, weight: 600 })
+    paper(pen, ...cmh)
+    {
+      const [x, y, w, h] = cmh
+      const bx = x + 14
+      const bw = w - 28
+      const by = y + (narrow ? 24 : 32)
+      const bh = narrow ? 22 : 26
+      const a = Math.max(0.4, pCmh)
+
+      // 346 unreported (94.0%)
+      const wUnrep = bw * (346 / 368) * a
+      // 22 uncalibrated (6.0%)
+      const wUncal = bw * (22 / 368) * a
+
+      pen.fillStyle = rgba(INK, 0.08)
+      pen.beginPath()
+      pen.roundRect(bx, by, bw, bh, 4)
+      pen.fill()
+
+      pen.fillStyle = rgba([136, 150, 154], 0.85 * a)
+      pen.beginPath()
+      pen.roundRect(bx, by, wUnrep, bh, [4, 0, 0, 4])
+      pen.fill()
+
+      pen.fillStyle = rgba(CORAL, 0.92 * a)
+      pen.beginPath()
+      pen.roundRect(bx + wUnrep, by, wUncal, bh, [0, 4, 4, 0])
+      pen.fill()
+
+      // Inside bar text for 346 (94.0%)
+      text(pen, bx + wUnrep * 0.5, by + bh * 0.66, L('346 미보고 (94.0%)', '346 unreported (94.0%)'), a, { size: 11.5, weight: 700, align: 'center', color: [255, 255, 255] })
+
+      // Explicit callout lines below bar for 22 uncalibrated & 0 calibrated!
+      const ly = by + bh + (narrow ? 19 : 22)
+      text(pen, bx, ly, L('미보정 보고: 22 (6.0%)', 'Uncalibrated: 22 (6.0%)'), a, { size: 11, weight: 600, color: CORAL })
+      text(pen, bx + bw, ly, L('보정 완료: 0 (0.0%)', 'Calibrated: 0 (0.0%)'), a, { size: 11.5, weight: 700, align: 'right', color: RED })
+
+      // Red marker pointing at the right edge (0% calibrated sliver)
+      pen.strokeStyle = rgba(RED, 0.9 * a)
+      pen.lineWidth = 1.8
+      pen.beginPath()
+      pen.moveTo(bx + bw, by - 3)
+      pen.lineTo(bx + bw, by + bh + 6)
+      pen.stroke()
+
+      const fy = y + h - (narrow ? 10 : 14)
+      text(pen, bx, fy, L('Tier 4 전향적 간 검증 0/368, 독립 검증 1/368', 'Tier 4 prospective 0/368, indep. 1/368'), a * 0.85, { size: 11, color: INK })
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 686] : [722, 446]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 11.0) {
+        return L(
+          '단일세포 분류기를 네 단계 평가 사다리에서 시험한다고 가정해 보자. 같은 공여자나 플레이트에서 세포를 무작위로 나눈 1단에서는 데이터 누수 때문에 예측 신뢰도와 실제 정확도가 모두 90% 넘게 맞물린다.',
+          'Under a random cell split drawn from seen donors and plates, data leakage keeps both predicted confidence and observed accuracy high above 90%.'
+        )
+      }
+      if (time < 16.0) {
+        return L(
+          '미관측 공여자와 다른 시퀀싱 플랫폼으로 옮긴 2단에서는 실제 정확도가 크게 떨어지지만 미보정 모델의 신뢰도는 거의 내려오지 않는다.',
+          'Moving to unseen donors and assays lowers observed accuracy sharply while an uncalibrated model keeps outputting near-constant high confidence.'
+        )
+      }
+      if (time < 22.5) {
+        return L(
+          '미관측 원발 환자 종양과 신규 약물이 겹친 3단(OOD)에서는 실제 정확도가 무너지고 부호 반전 오류가 속출하는데도 미보정 모델은 여전히 95% 확신을 출력한다.',
+          'At the joint unseen-tumor and unseen-drug OOD rung, observed accuracy collapses with frequent sign inversions while the uncalibrated classifier still reports 95% confidence.'
+        )
+      }
+      if (time < 30.0) {
+        return L(
+          '4단에서 보정된 불확실성 보류 관문을 켜면 분포 외 세포가 자동으로 실험 확인 통로로 걸러져 거짓 확신과 환각 오차를 크게 줄인다(사후 보정 시 null L2 −81.5%).',
+          'Enabling a calibrated abstention gate routes high-uncertainty OOD cells to experimental review rather than emitting overconfident errors, cutting null-perturbation hallucination norms by 81.5% in post-hoc calibration audits.'
+        )
+      }
+      return L(
+        '368개 단일세포 AI 모델 감사에서 불확실성 보정을 보고한 모델은 0개(미보고 346개, 미보정 22개)에 불과해 임상 중개 전에 보류 관문과 주장에 맞는 분할 평가가 필수다.',
+        'Across 368 cataloged single-cell AI models, 346 report no uncertainty, 22 report uncalibrated estimates, and 0 report calibrated uncertainty supporting clinical abstention.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '4단계 평가 사다리에서 미관측 플랫폼과 원발 종양 OOD 단계로 갈수록 신뢰도와 정확도가 벌어지는 비교 막대, 보정 보류 통로, 368개 단일세포 AI 모델의 346/22/0 불확실성 감사 띠를 함께 담은 정지 그림',
+        'A four-rung claim-matched hold-out ladder showing confidence diverging from collapsing accuracy at unseen-assay and OOD tumor rungs, a calibrated abstention lane, and the 346/22/0 uncertainty audit bar across 368 single-cell AI models'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: rigid mean-shift vectors collapse bimodal drug responses whereas distributional optimal transport preserves sensitive and resistant subpopulations</title>
+</head>
+<body>
+<noscript><img src="perturbation-transport-shift.png" alt="Side-by-side comparison of a rigid mean-shift translation collapsing 48 cells into one peak versus state-dependent optimal transport preserving bimodal drug-sensitive and drug-tolerant subpopulations, with SciPlex MMD metrics" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 18: perturbation-transport-shift
+ * 48 simulated cancer cells (32 drug-sensitive prone, 16 drug-tolerant prone).
+ * Compares rigid mean-shift translation x' = x + delta against state-dependent OT T_theta(x, c)
+ * with live RBF-kernel MMD^2 calculation and marginal density histograms.
+ * Empirical anchor: SciPlex 187 held-out drugs at 10,000 nM (Driessen et al. 2026):
+ * chemCPA R^2 0.760 / MMD 0.195 vs CMonge-RDKit R^2 0.781 / MMD 0.020 vs CMonge-MoA R^2 0.900 / MMD 0.013.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- 48 simulated cancer cells & live RBF-kernel MMD^2 ---- */
+  const rand = seeded(1807)
+  const gauss = () => {
+    const u = Math.max(1e-6, rand())
+    const v = rand()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+
+  const N_SENS = 32
+  const N_TOL = 16
+  const N = N_SENS + N_TOL
+
+  const CTRL = []
+  const TARGET = []
+  const OT_PRED = []
+
+  for (let i = 0; i < N; i++) {
+    const sens = i < N_SENS
+    const cx = (sens ? -0.62 : -0.46) + gauss() * 0.11
+    const cy = (sens ? -0.18 : 0.22) + gauss() * 0.11
+    CTRL.push({ x: cx, y: cy, sens })
+
+    // Keep target & OT dots cleanly bounded within their dashed basin ellipses
+    const clampRad = (dx, dy, rx, ry) => {
+      const d = Math.hypot(dx / rx, dy / ry)
+      return d > 1 ? [dx / d, dy / d] : [dx, dy]
+    }
+    const [tdx, tdy] = clampRad(gauss() * 0.11, gauss() * 0.11, sens ? 0.24 : 0.20, sens ? 0.20 : 0.18)
+    const tx = (sens ? 0.64 : -0.14) + tdx
+    const ty = (sens ? -0.50 : 0.60) + tdy
+    TARGET.push({ x: tx, y: ty, sens })
+
+    // State-dependent OT prediction (tracks target basin accurately with realistic bounded jitter)
+    const [odx, ody] = clampRad(tdx + gauss() * 0.06, tdy + gauss() * 0.06, sens ? 0.25 : 0.21, sens ? 0.21 : 0.19)
+    OT_PRED.push({ x: (sens ? 0.64 : -0.14) + odx, y: (sens ? -0.50 : 0.60) + ody, sens })
+  }
+
+  function centroid(pts) {
+    let sx = 0, sy = 0
+    for (const p of pts) {
+      sx += p.x
+      sy += p.y
+    }
+    return { x: sx / pts.length, y: sy / pts.length }
+  }
+
+  const MU_CTRL = centroid(CTRL)
+  const MU_TRUE = centroid(TARGET)
+  const DELTA = { x: MU_TRUE.x - MU_CTRL.x, y: MU_TRUE.y - MU_CTRL.y }
+  const SHIFT_PRED = CTRL.map((p) => ({ x: p.x + DELTA.x, y: p.y + DELTA.y, sens: p.sens }))
+
+  // Exact RBF-kernel squared MMD computed live over two point clouds
+  const SIGMA = 0.45
+  const TWO_SIG2 = 2 * SIGMA * SIGMA
+  function rbfGramMean(A, B) {
+    let sum = 0
+    for (let i = 0; i < A.length; i++) {
+      for (let j = 0; j < B.length; j++) {
+        const dx = A[i].x - B[j].x
+        const dy = A[i].y - B[j].y
+        sum += Math.exp(-(dx * dx + dy * dy) / TWO_SIG2)
+      }
+    }
+    return sum / (A.length * B.length)
+  }
+  const K_TT = rbfGramMean(TARGET, TARGET)
+  function mmd2ToTarget(P) {
+    const kpp = rbfGramMean(P, P)
+    const kpt = rbfGramMean(P, TARGET)
+    return Math.max(0, kpp + K_TT - 2 * kpt)
+  }
+
+  // Precompute 1D KDE curve for marginal histograms
+  function kde1D(vals, lo, hi, steps = 40, bw = 0.16) {
+    const out = []
+    let maxV = 0
+    for (let s = 0; s <= steps; s++) {
+      const x = mix(lo, hi, s / steps)
+      let acc = 0
+      for (const v of vals) {
+        const d = (x - v) / bw
+        acc += Math.exp(-0.5 * d * d)
+      }
+      out.push(acc)
+      if (acc > maxV) maxV = acc
+    }
+    return out.map((v) => v / (maxV + 1e-9))
+  }
+
+  const X_LO = -1.1, X_HI = 1.15
+  const Y_LO = -1.12, Y_HI = 1.05
+  const TRUE_KX = kde1D(TARGET.map((p) => p.x), X_LO, X_HI)
+  const TRUE_KY = kde1D(TARGET.map((p) => p.y), Y_LO, Y_HI)
+
+  /* ---- Timeline (seconds) ---- */
+  const END = 31
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 666,
+        left: [10, 34, 330, 246],
+        right: [10, 310, 330, 246],
+        bottom: [10, 568, 330, 88],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 436,
+        left: [16, 38, 336, 308],
+        right: [370, 38, 336, 308],
+        bottom: [16, 358, 690, 66],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 1.6, head = 6) {
+    if (alpha <= 0.01) return
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const len = Math.hypot(dx, dy)
+    if (len < 3) return
+    const ux = dx / len
+    const uy = dy / len
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1 - ux * head * 0.65, y1 - uy * head * 0.65)
+    pen.stroke()
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.48, y1 - uy * head + ux * head * 0.48)
+    pen.lineTo(x1 - ux * head + uy * head * 0.48, y1 - uy * head - ux * head * 0.48)
+    pen.closePath()
+    pen.fill()
+  }
+
+  function drawTransportCard(pen, card, opts, view) {
+    const { L } = view
+    const { narrow } = P
+    const { destPts, prog, glow, isOT, active, showMetrics } = opts
+
+    paper(pen, ...card)
+    const [cx, cy, cw, ch] = card
+    const histH = narrow ? 24 : 30
+    const histW = narrow ? 24 : 30
+    const px = cx + (narrow ? 34 : 38)
+    const py = cy + histH + (narrow ? 14 : 18)
+    const pw = cw - (narrow ? 34 : 38) - histW - 14
+    const ph = ch - histH - (narrow ? 62 : 74)
+
+    const mapP = (x, y) => [px + ((x - X_LO) / (X_HI - X_LO)) * pw, py + (1 - (y - Y_LO) / (Y_HI - Y_LO)) * ph]
+
+    // Current interpolated cell positions
+    const curPts = CTRL.map((p, i) => ({
+      x: mix(p.x, destPts[i].x, prog),
+      y: mix(p.y, destPts[i].y, prog),
+      sens: p.sens,
+    }))
+    const liveMMD = mmd2ToTarget(curPts)
+    const curMu = centroid(curPts)
+    const meanErr = Math.hypot(curMu.x - MU_TRUE.x, curMu.y - MU_TRUE.y)
+
+    // Axes box
+    pen.strokeStyle = rgba(INK, 0.28)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(px, py)
+    pen.lineTo(px, py + ph)
+    pen.lineTo(px + pw, py + ph)
+    pen.stroke()
+
+    text(pen, px + pw * 0.5, py + ph + 15, L('MAPK 경로 억제', 'MAPK suppression'), 0.8, { size: 11, align: 'center' })
+    pen.save()
+    pen.translate(px - 14, py + ph * 0.5)
+    pen.rotate(-Math.PI / 2)
+    text(pen, 0, 0, L('내성 스트레스', 'Tolerant stress'), 0.8, { size: 11, align: 'center' })
+    pen.restore()
+
+    // Top X-marginal histogram (true bimodal dashed + predicted filled)
+    const curKX = kde1D(curPts.map((p) => p.x), X_LO, X_HI)
+    const topBase = py - 3
+    pen.beginPath()
+    pen.moveTo(px, topBase)
+    curKX.forEach((v, i) => pen.lineTo(px + (i / (curKX.length - 1)) * pw, topBase - v * (histH - 5)))
+    pen.lineTo(px + pw, topBase)
+    pen.closePath()
+    pen.fillStyle = rgba(isOT ? GREEN : CORAL, 0.25 * Math.max(0.25, prog))
+    pen.fill()
+
+    pen.strokeStyle = rgba(INK, 0.6)
+    pen.lineWidth = 1.2
+    pen.setLineDash([3, 2])
+    pen.beginPath()
+    TRUE_KX.forEach((v, i) => {
+      const hx = px + (i / (TRUE_KX.length - 1)) * pw
+      const hy = topBase - v * (histH - 5)
+      pen[i ? 'lineTo' : 'moveTo'](hx, hy)
+    })
+    pen.stroke()
+    pen.setLineDash([])
+
+    // Right Y-marginal histogram (true bimodal dashed + predicted filled)
+    const curKY = kde1D(curPts.map((p) => p.y), Y_LO, Y_HI)
+    const rightBase = px + pw + 3
+    pen.beginPath()
+    pen.moveTo(rightBase, py + ph)
+    curKY.forEach((v, i) => pen.lineTo(rightBase + v * (histW - 5), py + ph - (i / (curKY.length - 1)) * ph))
+    pen.lineTo(rightBase, py)
+    pen.closePath()
+    pen.fillStyle = rgba(isOT ? GREEN : CORAL, 0.25 * Math.max(0.25, prog))
+    pen.fill()
+
+    pen.strokeStyle = rgba(INK, 0.6)
+    pen.lineWidth = 1.2
+    pen.setLineDash([3, 2])
+    pen.beginPath()
+    TRUE_KY.forEach((v, i) => {
+      const hx = rightBase + v * (histW - 5)
+      const hy = py + ph - (i / (TRUE_KY.length - 1)) * ph
+      pen[i ? 'lineTo' : 'moveTo'](hx, hy)
+    })
+    pen.stroke()
+    pen.setLineDash([])
+
+    // Target true bimodal contours (sensitive basin & tolerant basin)
+    const [sx, sy] = mapP(0.64, -0.50)
+    const [tx, ty] = mapP(-0.14, 0.60)
+    const drawBasin = (x, y, rx, ry, col, lbl, lyOff) => {
+      pen.fillStyle = rgba(col, 0.08)
+      pen.strokeStyle = rgba(col, 0.72)
+      pen.lineWidth = 1.3
+      pen.setLineDash([4, 3])
+      pen.beginPath()
+      pen.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+      pen.fill()
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, x, y + lyOff, lbl, 0.92, { size: 11, weight: 600, align: 'center', color: col, halo: 4 })
+    }
+    const sRx = narrow ? 28 : 34
+    const sRy = narrow ? 20 : 25
+    const tRx = narrow ? 24 : 28
+    const tRy = narrow ? 19 : 23
+    drawBasin(sx, sy, sRx, sRy, GREEN, L('민감군(32)', 'Sensitive (32)'), sRy + (narrow ? 13 : 15))
+    drawBasin(tx, ty, tRx, tRy, PLUM, L('내성군(16)', 'Tolerant (16)'), -(tRy + 7))
+
+    // Ghost control starting dots
+    for (const p of CTRL) {
+      const [x, y] = mapP(p.x, p.y)
+      dot(pen, x, y, 2.2, BLUE, 0.22)
+    }
+
+    // Representative transport vectors
+    if (prog > 0.04) {
+      const sampleIdx = [0, 4, 8, 12, 18, 26, 34, 40, 45]
+      for (const idx of sampleIdx) {
+        const [x0, y0] = mapP(CTRL[idx].x, CTRL[idx].y)
+        const [x1, y1] = mapP(curPts[idx].x, curPts[idx].y)
+        if (glow > 0) {
+          pen.strokeStyle = rgba(MARK, 0.75 * glow)
+          pen.lineWidth = 4.2
+          pen.beginPath()
+          pen.moveTo(x0, y0)
+          pen.lineTo(x1, y1)
+          pen.stroke()
+        }
+        arrow(pen, x0, y0, x1, y1, isOT ? (CTRL[idx].sens ? GREEN : PLUM) : CORAL, 0.65 * Math.min(1, prog * 2), 1.3, 5)
+      }
+    }
+
+    // Active transported 48 cells
+    for (let i = 0; i < N; i++) {
+      const [x, y] = mapP(curPts[i].x, curPts[i].y)
+      const col = isOT ? (curPts[i].sens ? GREEN : PLUM) : CORAL
+      dot(pen, x, y, narrow ? 2.5 : 2.9, col, 0.88, '#fff', 0.5)
+    }
+
+    // True population centroid cross marker (x)
+    const [mx, my] = mapP(MU_TRUE.x, MU_TRUE.y)
+    pen.strokeStyle = rgba(INK, 0.9)
+    pen.lineWidth = 1.8
+    pen.beginPath()
+    pen.moveTo(mx - 5, my - 5)
+    pen.lineTo(mx + 5, my + 5)
+    pen.moveTo(mx + 5, my - 5)
+    pen.lineTo(mx - 5, my + 5)
+    pen.stroke()
+    if (!isOT && prog > 0.85) {
+      // Place callout cleanly in the open upper-right bay well above all red arrows and dots!
+      const la = phase(prog, 0.85, 1)
+      const [bx, by] = mapP(0.64, 0.74)
+      pen.strokeStyle = rgba(RED, 0.55 * la)
+      pen.lineWidth = 1.1
+      pen.setLineDash([2.5, 2.5])
+      pen.beginPath()
+      pen.moveTo(bx - 16, by + 6)
+      pen.lineTo(mx + 14, my - 22)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, px + pw - 6, by, L('평균 일치, 단봉 붕괴', 'Mean ok, bimodal lost'), la, { size: 11, weight: 600, align: 'right', color: RED, halo: 5 })
+    }
+
+    // Live computed metrics footer inside card
+    const fy = cy + ch - 11
+    if (showMetrics > 0) {
+      const mmdCol = isOT ? TEAL : RED
+      text(pen, cx + 12, fy, L(`평균 오차 ${meanErr.toFixed(2)}`, `Mean err ${meanErr.toFixed(2)}`), showMetrics * 0.85, { size: 11 })
+      text(pen, cx + cw - 12, fy, `MMD² = ${liveMMD.toFixed(3)}`, showMetrics, { size: 11.5, weight: 600, align: 'right', color: mmdCol })
+    } else {
+      dot(pen, cx + 16, fy - 4, 2.8, BLUE, 0.85)
+      text(pen, cx + 24, fy, L('점 하나가 세포 하나 (48개 모의)', 'One dot = one cell (48 sim.)'), 0.8, { size: 11 })
+    }
+
+    if (active < 1) {
+      pen.fillStyle = `rgba(255,255,255,${0.5 * (1 - active)})`
+      pen.beginPath()
+      pen.roundRect(cx, cy, cw, ch, 5)
+      pen.fill()
+    }
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, left, right, bottom, narrow } = P
+    const { L } = view
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    const shiftProg = phase(time, 1.8, 8.0)
+    const shiftGlow = phase(time, 1.8, 2.8) * (1 - phase(time, 7.6, 8.8))
+
+    const otActive = phase(time, 12.2, 13.8)
+    const otProg = phase(time, 14.2, 22.0)
+    // Yellow highlight strictly 0 at t = END (fades out cleanly by 23.4s)
+    const otGlow = phase(time, 14.2, 15.4) * (1 - phase(time, 21.8, 23.4))
+
+    const empIn = phase(time, 25.8, 27.6)
+
+    // Left card: rigid mean shift
+    text(pen, left[0] + 2, left[1] - 11, L('고정 평균 이동 (x + δ)', 'Rigid mean shift (x + δ)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
+    drawTransportCard(
+      pen,
+      left,
+      {
+        destPts: SHIFT_PRED,
+        prog: shiftProg,
+        glow: shiftGlow,
+        isOT: false,
+        active: 1,
+        showMetrics: phase(time, 4.0, 6.0),
+      },
+      view
+    )
+
+    // Right card: state-dependent OT
+    text(pen, right[0] + 2, right[1] - 11, L('상태 의존 최적 수송 T(x, c)', 'State-dependent OT T(x, c)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
+    drawTransportCard(
+      pen,
+      right,
+      {
+        destPts: OT_PRED,
+        prog: otProg,
+        glow: otGlow,
+        isOT: true,
+        active: otActive,
+        showMetrics: phase(time, 16.5, 19.0),
+      },
+      view
+    )
+
+    // Bottom empirical strip: SciPlex 187 held-out drugs (Driessen et al. 2026)
+    paper(pen, ...bottom)
+    const [bx, by, bw, bh] = bottom
+    const a = mix(0.45, 1, empIn)
+    if (narrow) {
+      text(pen, bx + 12, by + 19, L('SciPlex 187개 약물 (점 하나가 세포 하나)', 'SciPlex 187 drugs (One dot = one cell)'), a, { size: 11, weight: 600, color: TEAL })
+      text(pen, bx + 12, by + 40, 'chemCPA: R² 0.760, MMD 0.195', a, { size: 11.5, color: RED, weight: 600 })
+      text(pen, bx + 12, by + 59, 'CMonge-RDKit: R² 0.781, MMD 0.020', a, { size: 11.5, color: GREEN, weight: 600 })
+      text(pen, bx + 12, by + 78, L('CMonge-MoA: R² 0.900, MMD 0.013 (약 10× ↓)', 'CMonge-MoA: R² 0.900, MMD 0.013 (~10× ↓)'), a, { size: 11.5, color: TEAL, weight: 600 })
+    } else {
+      text(pen, bx + 14, by + 22, L('SciPlex 187개 약물 21-fold OOS (10,000 nM, Driessen 2026)', 'SciPlex 187 held-out drugs, 21-fold OOS (10,000 nM, Driessen 2026)'), a, { size: 11.5, weight: 600, color: TEAL })
+      dot(pen, bx + bw - (view.lang === 'ko' ? 196 : 190), by + 18, 3, GREEN, 0.9)
+      text(pen, bx + bw - 14, by + 22, L('점 하나가 세포 하나 (48개 모의)', 'One dot = one cell (48 simulated)'), 0.82, { size: 11, align: 'right' })
+      const rows = [
+        ['chemCPA', 0.760, 0.195, CORAL],
+        ['CMonge-RDKit', 0.781, 0.020, GREEN],
+        ['CMonge-MoA', 0.900, 0.013, TEAL],
+      ]
+      const colW = (bw - 28) / 3
+      rows.forEach(([name, r2, mmd, col], i) => {
+        const rx = bx + 14 + i * colW
+        const barMax = 56
+        const bwM = Math.max(4, barMax * (mmd / 0.21))
+        text(pen, rx, by + 44, `${name}`, a, { size: 11.5, weight: 600, color: col })
+        text(pen, rx, by + 58, `R² ${r2.toFixed(3)}`, a * 0.85, { size: 11 })
+        pen.fillStyle = rgba(INK, 0.08)
+        pen.beginPath()
+        pen.roundRect(rx + 96, by + 35, barMax, 11, 2)
+        pen.fill()
+        pen.fillStyle = rgba(col, 0.9 * a)
+        pen.beginPath()
+        pen.roundRect(rx + 96, by + 35, bwM, 11, 2)
+        pen.fill()
+        text(pen, rx + 96, by + 58, `MMD ${mmd.toFixed(3)}`, a, { size: 11, weight: 600, color: col })
+      })
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 666] : [722, 436]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 8.5) {
+        return L(
+          '약물에 민감한 세포와 내성 세포가 섞인 암세포 집단에 약물을 처리했다고 가정해 보자. 모든 세포에 같은 평균 이동 벡터 δ를 더하면 집단 중심은 맞지만 두 아집단의 갈라짐이 하나의 봉우리로 무너진다.',
+          'Translating every control cell by one shared mean vector δ matches the population centroid yet collapses distinct drug-sensitive and drug-tolerant subpopulations into one peak.'
+        )
+      }
+      if (time < 12.0) {
+        return L(
+          '평균 지표(R²)만 보면 그럴듯해 보여도 실제 이봉 분포와의 거리(MMD)는 크게 벌어져 내성 세포 집단을 포착하지 못한다.',
+          'Population-mean metrics can remain deceptively high even while distributional mismatch (MMD) stays large and the resistant subpopulation disappears.'
+        )
+      }
+      if (time < 22.5) {
+        return L(
+          '조건부 최적 수송(CellOT, CMonge)과 집합 전이 모델(State)은 각 세포의 초기 상태에 따라 다른 수송 경로 T(x, c)를 적용한다.',
+          'Conditional optimal transport (CellOT, CMonge) and set-level transition transformers (State) apply state-dependent transport vectors T(x, c) across heterogeneous cells.'
+        )
+      }
+      if (time < 26.0) {
+        return L(
+          '민감 아집단은 경로 억제 상태로, 내성 아집단은 스트레스 잔존 상태로 갈라져 이동하면서 실제 이봉 분포와 주변 밀도를 함께 복원한다.',
+          'Sensitive cells move sharply along pathway suppression while tolerant cells stay near their resistant basin, recovering both peaks and marginal densities.'
+        )
+      }
+      return L(
+        'SciPlex 187개 약물 미관측 평가에서 조건부 Monge 수송(CMonge-RDKit MMD 0.020, MoA 0.013)은 평균으로 수렴하는 chemCPA(MMD 0.195)보다 분포 오차를 약 10배 줄였다.',
+        'Across 187 held-out SciPlex drugs, conditional Monge transport cuts distributional MMD nearly tenfold (0.020 RDKit, 0.013 MoA) relative to chemCPA (0.195).'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '48개 세포에 고정 평균 이동을 적용해 단봉으로 무너진 왼쪽 분포와 상태 의존 최적 수송으로 민감군과 내성군 이봉 분포를 보존한 오른쪽 분포, SciPlex MMD 수치를 함께 대비한 정지 그림',
+        'Side-by-side comparison of a rigid mean-shift translation collapsing 48 cells into one peak versus state-dependent optimal transport preserving bimodal drug-sensitive and drug-tolerant subpopulations, with SciPlex MMD metrics'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

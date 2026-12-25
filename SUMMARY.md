@@ -29,8 +29,11 @@
 
 ## Part 5: Single-Cell Genomics and Whole-Cell Modeling
 * [Chapter 18: Introduction to Single-Cell Omics](chapters/chapter18.md)
-* [Chapter 19: Single-Cell Foundation Models](chapters/chapter19.md)
-* [Chapter 20: Toward Whole-Cell Modeling](chapters/chapter20.md)
+* [Chapter 19: Single-Cell Transcriptomic Foundation Models](chapters/chapter19.md)
+* [Chapter 20: Cross-Species, Spatial, Multimodal, and Prior-Guided Single-Cell Models](chapters/chapter20.md)
+* [Chapter 21: Generative Cell-State Manifolds, Cellular Dynamics, and Interventional Modeling](chapters/chapter21.md)
+* [Chapter 22: Evaluating, Interpreting, and Translating Single-Cell AI Models](chapters/chapter22.md)
+* [Chapter 23: Toward Whole-Cell Modeling](chapters/chapter23.md)
 
 ## Back Matter
 * [Glossary](glossary.md)

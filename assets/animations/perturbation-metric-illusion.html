@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: subtracting the shared perturbed centroid exposes how control-referenced Pearson correlation hides failure against additive baselines</title>
+</head>
+<body>
+<noscript><img src="perturbation-metric-illusion.png" alt="Ten-gene perturbation bars comparing control-referenced Pearson r of 0.85 against centroid-referenced collapse to −0.04 alongside verified Norman double-perturbation L2 scores led by the additive baseline at 2.79" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 19: perturbation-metric-illusion
+ * 10 concrete gene delta bars (4 shared stress/cell-cycle, 4 quiet background, 2 specific targets).
+ * Live Pearson r computed directly from the exact 10-gene delta arrays (0.8507 -> -0.0421)
+ * as the shared perturbed centroid delta_sys is subtracted (Systema).
+ * Empirical anchor: Ahlmann-Eltze et al. 2025 Norman double-perturbation SQL t6 L2 scores
+ * (Additive 2.79, Geneformer 3.49, GEARS 4.11, scBERT 4.39, UCE 4.39, scGPT 4.73, scFoundation 4.81, No change 5.83),
+ * Systema 10-dataset mean cosine 0.41 -> -0.06, Miller et al. 2026 DEG weighting, Vollenweider & Buhlmann 2026 SBB.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const fmtNum = (v, d = 2) => (v < -1e-9 ? `−${Math.abs(v).toFixed(d)}` : v.toFixed(d))
+
+  /* ---- Exact 10-gene delta arrays (live Pearson r = 0.8507 -> -0.0421) ---- */
+  const GENES = [
+    { name: 'CDKN1A', group: 'stress', obs: 1.50, sys: 1.45, pred: 1.43 },
+    { name: 'GADD45A', group: 'stress', obs: 1.35, sys: 1.30, pred: 1.32 },
+    { name: 'ATF3', group: 'stress', obs: 1.20, sys: 1.15, pred: 1.16 },
+    { name: 'HSPA5', group: 'stress', obs: 1.05, sys: 1.00, pred: 1.02 },
+    { name: 'B2M', group: 'bg', obs: 0.04, sys: 0.02, pred: 0.01 },
+    { name: 'GAPDH', group: 'bg', obs: -0.03, sys: -0.01, pred: -0.02 },
+    { name: 'RPL13', group: 'bg', obs: 0.02, sys: 0.01, pred: -0.01 },
+    { name: 'ACTB', group: 'bg', obs: -0.02, sys: -0.01, pred: 0.01 },
+    { name: 'CEACAM20', group: 'target', obs: 0.98, sys: 0.05, pred: 0.00 },
+    { name: 'LST1', group: 'target', obs: -0.74, sys: 0.02, pred: -0.03 },
+  ]
+
+  function pearson(xs, ys) {
+    const n = xs.length
+    let mx = 0, my = 0
+    for (let i = 0; i < n; i++) {
+      mx += xs[i]
+      my += ys[i]
+    }
+    mx /= n
+    my /= n
+    let num = 0, dx2 = 0, dy2 = 0
+    for (let i = 0; i < n; i++) {
+      const dx = xs[i] - mx
+      const dy = ys[i] - my
+      num += dx * dy
+      dx2 += dx * dx
+      dy2 += dy * dy
+    }
+    return num / (Math.sqrt(dx2 * dy2) + 1e-12)
+  }
+
+  const R_CTRL = pearson(GENES.map((g) => g.obs), GENES.map((g) => g.pred))
+  const R_CENT = pearson(GENES.map((g) => g.obs - g.sys), GENES.map((g) => g.pred - g.sys))
+
+  /* ---- Verified Ahlmann-Eltze et al. 2025 Norman double-perturbation L2 scores (t6) ---- */
+  const NORMAN = [
+    { name: 'Additive', l2: 2.79, col: GREEN, bold: true },
+    { name: 'Geneformer', l2: 3.49, col: BLUE },
+    { name: 'GEARS', l2: 4.11, col: BLUE },
+    { name: 'scBERT', l2: 4.39, col: BLUE },
+    { name: 'UCE', l2: 4.39, col: BLUE },
+    { name: 'scGPT', l2: 4.73, col: PLUM },
+    { name: 'scFoundation', l2: 4.81, col: PLUM },
+    { name: 'No change', l2: 5.83, col: [132, 146, 148] },
+  ]
+
+  /* ---- Timeline (seconds) ---- */
+  const END = 33
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 676,
+        left: [10, 32, 330, 324],
+        meter: [10, 382, 330, 88],
+        norman: [10, 496, 330, 170],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 442,
+        left: [16, 38, 408, 388],
+        meter: [440, 38, 266, 128],
+        norman: [440, 192, 266, 234],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, left, meter, norman, narrow } = P
+    const { L } = view
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    /* ---- Phase envelopes ---- */
+    const pGrow = mix(0.9, 1, phase(time, 0.0, 1.2))
+    const pMissMark = phase(time, 4.2, 6.2)
+    const pSub = phase(time, 11.8, 17.6)
+    // Yellow highlight active during centroid subtraction and brief DEG focus, strictly 0 at END
+    const pSubGlow = phase(time, 11.8, 12.8) * (1 - phase(time, 17.4, 18.8))
+    const pNorman = phase(time, 21.6, 25.0)
+    const pDegFocus = phase(time, 23.6, 25.6)
+    const pDegGlow = phase(time, 23.6, 24.4) * (1 - phase(time, 26.2, 27.6))
+
+    // Live subtracted arrays & live Pearson r
+    const obsCur = GENES.map((g) => g.obs - pSub * g.sys)
+    const predCur = GENES.map((g) => g.pred - pSub * g.sys)
+    const liveR = pearson(obsCur, predCur)
+
+    /* ==== LEFT CARD: 10-gene perturbation delta bars ==== */
+    text(pen, left[0] + 2, left[1] - 11, L('10개 유전자 발현 변화 Δ (모의 Norman K562)', '10-gene expression Δ (simulated Norman K562)'), 1, { size: narrow ? 12 : 13.5, weight: 600 })
+    paper(pen, ...left)
+    {
+      const [x, y, w, h] = left
+      // Legend row inside top of left card
+      const legY = y + 19
+      pen.fillStyle = rgba(GREEN, 0.9)
+      pen.beginPath()
+      pen.roundRect(x + 12, legY - 8, 11, 8, 2)
+      pen.fill()
+      text(pen, x + 27, legY, L('실측 Δ', 'Observed Δ'), 0.9, { size: 11, weight: 600 })
+
+      const predX = x + (narrow ? 96 : 108)
+      pen.fillStyle = rgba(PLUM, 0.9)
+      pen.beginPath()
+      pen.roundRect(predX, legY - 8, 11, 8, 2)
+      pen.fill()
+      text(pen, predX + 15, legY, L('비특이 예측', narrow ? 'Pred.' : 'Non-specific pred.'), 0.9, { size: 11, weight: 600 })
+
+      const refTxt = pSub > 0.5 ? L('기준: perturbed centroid', narrow ? 'Ref: centroid' : 'Ref: perturbed centroid') : L('기준: 비처리 대조군', narrow ? 'Ref: ctrl' : 'Ref: unperturbed ctrl')
+      text(pen, x + w - 12, legY, refTxt, 0.9, { size: 11, weight: 600, align: 'right', color: pSub > 0.5 ? CORAL : TEAL })
+
+      const nameX = x + (narrow ? 72 : 84)
+      const chartL = nameX + 8
+      const chartR = x + w - (narrow ? 14 : 20)
+      // Value range: [-0.95, +1.65]
+      const vMin = -0.95
+      const vMax = 1.65
+      const vx = (v) => chartL + ((v - vMin) / (vMax - vMin)) * (chartR - chartL)
+      const zeroX = vx(0)
+
+      // Dedicated group header height so group titles NEVER collide with bars or labels!
+      const hdrH = narrow ? 14 : 16
+      const rowH = narrow ? 19.5 : 25
+      const grpGap = narrow ? 4 : 5
+      const topY = y + (narrow ? 28 : 32)
+
+      const grpTop = (g) => {
+        if (g === 0) return topY
+        if (g === 1) return topY + hdrH + 4 * rowH + grpGap
+        return topY + 2 * hdrH + 8 * rowH + 2 * grpGap
+      }
+      const rowY = (i) => {
+        if (i < 4) return grpTop(0) + hdrH + i * rowH
+        if (i < 8) return grpTop(1) + hdrH + (i - 4) * rowH
+        return grpTop(2) + hdrH + (i - 8) * rowH
+      }
+
+      // Clean group bands with non-overlapping top header rows
+      const drawGroupBand = (gIdx, nRows, label, col, dim) => {
+        const y0 = grpTop(gIdx)
+        const gh = hdrH + nRows * rowH + 2
+        pen.fillStyle = rgba(col, dim ? 0.03 : 0.055)
+        pen.beginPath()
+        pen.roundRect(x + 8, y0, w - 16, gh, 4)
+        pen.fill()
+        text(pen, chartR - 4, y0 + 12, label, dim ? 0.45 : 0.82, { size: 11, weight: 600, align: 'right', color: col })
+      }
+      drawGroupBand(0, 4, L('공통 스트레스 (4)', 'Shared stress (4)'), CORAL, false)
+      drawGroupBand(1, 4, L('미변화 배경 (4)', 'Quiet background (4)'), INK, pDegFocus > 0.3)
+      drawGroupBand(2, 2, L('특이 표적 (2)', 'Specific targets (2)'), GREEN, false)
+
+      // Zero axis vertical line
+      pen.strokeStyle = rgba(INK, 0.35)
+      pen.lineWidth = 1.2
+      pen.beginPath()
+      pen.moveTo(zeroX, topY)
+      pen.lineTo(zeroX, rowY(9) + rowH + 2)
+      pen.stroke()
+
+      // Draw each of the 10 genes
+      GENES.forEach((g, i) => {
+        const ry = rowY(i)
+        const mid = ry + rowH * 0.5
+        const isBg = g.group === 'bg'
+        const isStress = g.group === 'stress'
+        const isTarget = g.group === 'target'
+        const rowAlpha = isBg ? mix(1, 0.38, pDegFocus) : 1
+
+        // Yellow highlight strictly during active phase (0 at END)
+        if (isStress && pSubGlow > 0) {
+          pen.fillStyle = rgba(MARK, 0.34 * pSubGlow)
+          pen.beginPath()
+          pen.roundRect(x + 10, ry, w - 20, rowH - 1, 3)
+          pen.fill()
+        }
+        if (isTarget && pDegGlow > 0) {
+          pen.fillStyle = rgba(MARK, 0.36 * pDegGlow)
+          pen.beginPath()
+          pen.roundRect(x + 10, ry, w - 20, rowH - 1, 3)
+          pen.fill()
+        }
+
+        text(pen, nameX, mid + 4, g.name, rowAlpha, { size: 11, weight: isTarget ? 600 : 400, align: 'right', color: isTarget ? TEAL : INK })
+
+        const barH = narrow ? 6.5 : 8
+        // Ghost outline of original pre-subtraction shared stress shift
+        if (isStress && pSub > 0.05) {
+          const ox0 = Math.min(zeroX, vx(g.obs))
+          const ow0 = Math.abs(vx(g.obs) - zeroX)
+          pen.strokeStyle = rgba(INK, 0.22 * pSub)
+          pen.lineWidth = 1
+          pen.setLineDash([2.5, 2.5])
+          pen.strokeRect(ox0, mid - barH - 0.5, ow0, barH * 2 + 2)
+          pen.setLineDash([])
+        }
+
+        // Observed bar (green)
+        const ov = obsCur[i] * pGrow
+        const ox = Math.min(zeroX, vx(ov))
+        const ow = Math.max(1.2, Math.abs(vx(ov) - zeroX))
+        pen.fillStyle = rgba(GREEN, 0.9 * rowAlpha)
+        pen.beginPath()
+        pen.roundRect(ox, mid - barH - 0.5, ow, barH, 2)
+        pen.fill()
+
+        // Predicted bar (plum)
+        const pv = predCur[i] * pGrow
+        const px = Math.min(zeroX, vx(pv))
+        const pw = Math.max(1.2, Math.abs(vx(pv) - zeroX))
+        pen.fillStyle = rgba(PLUM, 0.88 * rowAlpha)
+        pen.beginPath()
+        pen.roundRect(px, mid + 1.5, pw, barH, 2)
+        pen.fill()
+
+        // Miss indicator on target genes (placed cleanly in open space to right of bar or right of zero!)
+        if (isTarget && pMissMark > 0) {
+          const tx = g.obs > 0 ? vx(ov) + 7 : zeroX + 8
+          text(pen, tx, mid + 4, L('예측 실패', 'Missed'), pMissMark, { size: 11, weight: 600, align: 'left', color: RED })
+        }
+      })
+
+      // Bottom axis ticks cleanly separated from DEG weight footer (15px vertical clearance)
+      const axisY = rowY(9) + rowH + (narrow ? 12 : 14)
+      for (const tick of [-0.5, 0, 0.5, 1.0, 1.5]) {
+        const tx = vx(tick)
+        text(pen, tx, axisY, tick === 0 ? '0' : fmtNum(tick, 1), 0.72, { size: 11, align: 'center' })
+      }
+      if (pDegFocus > 0.1) {
+        text(pen, x + w - 12, y + h - 7, L('DEG 가중 (wMSE / DRF) → 표적 2종 집중', 'DEG weight (wMSE / DRF) focuses targets'), pDegFocus * 0.9, { size: 11, weight: 600, align: 'right', color: TEAL })
+      }
+    }
+
+    /* ==== RIGHT TOP CARD: Live Pearson Delta meter ==== */
+    text(pen, meter[0] + 2, meter[1] - 11, L('실시간 Pearson Δ 계산', 'Live Pearson Δ correlation'), 1, { size: narrow ? 12 : 13, weight: 600 })
+    paper(pen, ...meter)
+    {
+      const [x, y, w, h] = meter
+      const trackL = x + 16
+      const trackR = x + w - 16
+      const trackY = y + (narrow ? 42 : 52)
+      const rx = (r) => trackL + ((r - -0.4) / (1.0 - -0.4)) * (trackR - trackL)
+
+      // Track background & 0 tick
+      pen.fillStyle = rgba(INK, 0.1)
+      pen.beginPath()
+      pen.roundRect(trackL, trackY - 5, trackR - trackL, 10, 5)
+      pen.fill()
+      const z0 = rx(0)
+      pen.strokeStyle = rgba(INK, 0.5)
+      pen.lineWidth = 1.4
+      pen.beginPath()
+      pen.moveTo(z0, trackY - 10)
+      pen.lineTo(z0, trackY + 10)
+      pen.stroke()
+
+      // Scale ticks with Unicode minus
+      for (const tv of [-0.2, 0, 0.4, 0.8]) {
+        text(pen, rx(tv), trackY + 22, tv === 0 ? '0' : fmtNum(tv, 1), 0.72, { size: 11, align: 'center' })
+      }
+
+      // Ghost marker left behind at control-referenced r = 0.85 once subtraction begins
+      const ctrlX = rx(R_CTRL)
+      if (pSub > 0.05) {
+        pen.strokeStyle = rgba(PLUM, 0.85 * pSub)
+        pen.lineWidth = 1.6
+        pen.beginPath()
+        pen.arc(ctrlX, trackY, 6, 0, Math.PI * 2)
+        pen.stroke()
+        // Fixed right anchor above track: guaranteed zero overlap with live centroid label on left!
+        text(pen, trackR, trackY - 15, L(`대조군 ${fmtNum(R_CTRL, 2)}`, `Ctrl ${fmtNum(R_CTRL, 2)}`), pSub * 0.92, { size: 11, weight: 600, align: 'right', color: PLUM })
+      }
+
+      // Active live marker sliding from 0.85 -> -0.04
+      const curX = rx(liveR)
+      const col = pSub > 0.5 ? RED : PLUM
+      if (pSubGlow > 0) {
+        pen.fillStyle = rgba(MARK, 0.75 * pSubGlow)
+        pen.beginPath()
+        pen.arc(curX, trackY, 10, 0, Math.PI * 2)
+        pen.fill()
+      }
+      pen.fillStyle = rgba(col, 0.95)
+      pen.beginPath()
+      pen.arc(curX, trackY, 6.5, 0, Math.PI * 2)
+      pen.fill()
+      pen.strokeStyle = '#fff'
+      pen.lineWidth = 1.5
+      pen.stroke()
+
+      if (pSub <= 0.05) {
+        text(pen, trackR, trackY - 15, L(`대조군 r = ${fmtNum(liveR, 2)}`, `vs ctrl r = ${fmtNum(liveR, 2)}`), 1, { size: 12, weight: 700, align: 'right', color: PLUM })
+      } else {
+        // Fixed left anchor above track: zero collision with right-anchored Ctrl label at any frame!
+        text(pen, trackL, trackY - 15, L(`중심 차감 r = ${fmtNum(liveR, 2)}`, `Centroid r = ${fmtNum(liveR, 2)}`), 1, { size: 11.5, weight: 700, align: 'left', color: col })
+      }
+
+      // Empirical Systema note
+      const fy = y + h - (narrow ? 10 : 14)
+      text(pen, x + 14, fy - (narrow ? 0 : 15), L('Systema 10개 데이터셋: 코사인 0.41 → −0.06', 'Systema 10 datasets: cosine 0.41 → −0.06'), Math.max(0.4, pSub), { size: 11, weight: 600, color: TEAL })
+      if (!narrow) text(pen, x + 14, fy, L('RPE1 G1기 공통 이동 25% → 46% (Viñas 2025)', 'RPE1 shared G1 shift 25% → 46% (Viñas 2025)'), Math.max(0.35, pSub), { size: 11, color: INK })
+    }
+
+    /* ==== RIGHT BOTTOM CARD: Norman double-perturbation L2 (Ahlmann-Eltze 2025) ==== */
+    text(pen, norman[0] + 2, norman[1] - 11, L('Norman 이중 perturbation L2 (낮을수록 우수)', narrow ? 'Norman double-perturbation L2 (lower = better)' : 'Norman double-pert. L2 (lower = better)'), 1, { size: narrow ? 12 : 12.5, weight: 600 })
+    paper(pen, ...norman)
+    {
+      const [x, y, w, h] = norman
+      const nameX = x + (narrow ? 96 : 94)
+      const barL = nameX + 8
+      const barMaxW = w - (narrow ? 148 : 144)
+      const topY = y + (narrow ? 12 : 18)
+      const rowH = narrow ? 17 : 22.5
+      const maxL2 = 6.2
+
+      NORMAN.forEach((m, i) => {
+        const a = phase(pNorman, i * 0.08, 0.38 + i * 0.08)
+        const ry = topY + i * rowH
+        text(pen, nameX, ry + 11, m.name, Math.max(0.35, a), { size: 11, weight: m.bold ? 700 : 400, align: 'right', color: m.bold ? GREEN : INK })
+        const bw = barMaxW * (m.l2 / maxL2) * a
+        pen.fillStyle = rgba(INK, 0.07)
+        pen.beginPath()
+        pen.roundRect(barL, ry + 2, barMaxW, rowH - 6, 2.5)
+        pen.fill()
+        if (bw > 0.5) {
+          pen.fillStyle = rgba(m.col, m.bold ? 0.95 : 0.82)
+          pen.beginPath()
+          pen.roundRect(barL, ry + 2, bw, rowH - 6, 2.5)
+          pen.fill()
+          text(pen, barL + bw + 6, ry + 11, m.l2.toFixed(2), a, { size: 11, weight: m.bold ? 700 : 600, color: m.bold ? GREEN : INK })
+        }
+      })
+
+      const fy = y + h - (narrow ? 8 : 11)
+      text(pen, x + 12, fy, L('Ahlmann-Eltze 2025 (R²_delta 0.892, 선형 대조)', 'Ahlmann-Eltze 2025 (R²_delta 0.892)'), Math.max(0.35, pNorman), { size: 11, color: INK })
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 676] : [722, 442]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 11.5) {
+        return L(
+          '이중 CRISPR perturbation 뒤 10개 유전자의 발현 변화를 비처리 대조군과 견준다고 해 보자. 공통 스트레스 유전자 4개가 함께 올라가므로 특이 표적 유전자 2개를 틀린 예측도 높은 Pearson 상관(0.85)을 얻는다.',
+          'Measured against unperturbed controls, shared stress and cell-cycle genes rise across nearly every perturbation, giving a non-specific prediction an inflated Pearson r of 0.85 even while missing the true target genes.'
+        )
+      }
+      if (time < 21.5) {
+        return L(
+          '모든 perturbation의 평균 이동(perturbed centroid)을 빼서 공통 스트레스 성분을 제거하면(Systema) 특이적 예측력이 없는 모델의 상관은 즉시 −0.04로 무너진다.',
+          'Subtracting the average perturbed centroid removes shared systematic shifts (Systema), collapsing the non-specific prediction immediately to r = −0.04.'
+        )
+      }
+      if (time < 29.5) {
+        return L(
+          '실제 Norman 이중 perturbation 평가에서도 단순 가산 기준 모델(L2 = 2.79)이 6개 파운데이션 및 딥러닝 모델(3.49~4.81)을 앞섰으며 배경 유전자 희석을 보정하는 DEG 가중 지표에서도 강한 선형 기준 모델과 대조해야 한다.',
+          'On Norman double perturbations, the simple additive baseline (L2 = 2.79) outperforms all six deep and foundation models (3.49–4.81), and even DEG-weighted calibrated metrics require comparison against strong linear baselines.'
+        )
+      }
+      return L(
+        '표준 Pearson Δ의 높은 숫자는 공유된 스트레스 방향을 반영할 뿐이므로 centroid 재기준화와 가산 및 선형 기준 모델 대조가 필수다.',
+        'High control-referenced Pearson Δ largely tracks shared perturbation stress; centroid re-referencing and strong additive or linear baselines separate real perturbation-specific gain.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '10개 유전자 perturbation 막대에서 대조군 기준 높은 상관(r = 0.85)이 centroid 차감 뒤 −0.04로 무너지는 변환과 가산 기준 모델(L2 = 2.79)이 선두인 Norman 이중 perturbation 실증 L2 비교를 함께 담은 정지 그림',
+        'Ten-gene perturbation bars comparing control-referenced Pearson r of 0.85 against centroid-referenced collapse to −0.04 alongside verified Norman double-perturbation L2 scores led by the additive baseline at 2.79'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

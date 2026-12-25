@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multimodal fusion degrades lung composition regression (SIS below zero) but gains synergy on 20 to 60 μm thymus niches</title>
+</head>
+<body>
+<noscript><img src="multimodal-synergy-shift.png" alt="Paired transcriptomic and histology patch inputs beside a Synergistic Information Score comparison showing negative SIS (−0.017 to −0.126) on lung composition regression and positive SIS (+0.142 DCCA, +0.120 CoMM) on 20 to 60 μm thymus niches" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Chapter 20: Multimodal integration and the negative-synergy ceiling (SIS < 0 vs SIS > 0).
+ *
+ * Regime 1 (Lung composition regression, 71k patches): GEX R^2 = 0.684 vs IMG R^2 = 0.431;
+ * all 10 fusion interfaces drop below SIS = 0 (Concat −0.017 to VICReg −0.126).
+ * Regime 2 (Thymus niche classification, 45k patches, 20–60 μm): aligned fusion crosses
+ * above SIS = 0 (DCCA +0.142, CoMM +0.120; peaking > +0.15 across 20–60 μm windows).
+ * Paired RNA+ATAC complement (CLM-X, BMMC): RNA 0.505, ATAC 0.415, MultiVI 0.540 -> CLM-X 0.718 ARI.
+ * Sources: Richter et al. (2026) Nat Mach Intell; Li et al. (2026) CLM-X bioRxiv.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const MARK = [255, 205, 72]
+  const TEAL = [45, 106, 106]
+  const CORAL = [214, 106, 84]
+  const BLUE = [92, 126, 178]
+  const GREEN = [58, 142, 128]
+  const PURPLE = [150, 112, 168]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  // Simulated tissue patch expression bars for mechanism illustration
+  const GEX_LUNG = [
+    ['EPCAM', 0.84],
+    ['CD3D', 0.36],
+    ['COL1A1', 0.68],
+    ['KRT8', 0.78],
+  ]
+  const GEX_THYMUS = [
+    ['EPCAM', 0.46],
+    ['CD3D', 0.90],
+    ['COL1A1', 0.52],
+    ['KRT8', 0.64],
+  ]
+
+  // Deterministic histology nuclei positions inside normalized [0,1]x[0,1] tissue patch
+  const NUCLEI = []
+  const rng = seeded(174)
+  for (let i = 0; i < 48; i++) {
+    const x = 0.08 + 0.84 * rng()
+    const y = 0.1 + 0.8 * rng()
+    // Thymus boundary curves along y = 0.52 + 0.12*sin(x*5)
+    const boundary = 0.52 + 0.12 * Math.sin(x * 5)
+    const upper = y < boundary
+    NUCLEI.push({ x, y, upper, r: 2.1 + 1.3 * rng(), jitter: rng() * Math.PI * 2 })
+  }
+
+  // Verified empirical SIS values (Richter et al. 2026)
+  const SIS_BARS = [
+    { name: 'Concat', val: -0.017, txt: '\u22120.017', regime: 0, color: CORAL },
+    { name: 'VICReg', val: -0.126, txt: '\u22120.126', regime: 0, color: CORAL },
+    { name: 'DCCA', val: 0.142, txt: '+0.142', regime: 1, color: GREEN },
+    { name: 'CoMM', val: 0.120, txt: '+0.120', regime: 1, color: TEAL },
+  ]
+
+  // Verified empirical BMMC paired RNA+ATAC ARI (Li et al. 2026 CLM-X)
+  const CLMX_BARS = [
+    { name: 'RNA', val: 0.505, color: BLUE },
+    { name: 'ATAC', val: 0.415, color: PURPLE },
+    { name: 'MultiVI', val: 0.540, color: TEAL },
+    { name: 'CLM-X', val: 0.718, color: GREEN },
+  ]
+
+  // Timeline (seconds)
+  const T_LUNG = [1.5, 9.0]
+  const T_PAUSE1 = [9.0, 12.5]
+  const T_SWITCH = [12.5, 17.5]
+  const T_THYMUS = [17.5, 24.5]
+  const T_PAUSE2 = [24.5, 28.0]
+  const T_STILL = [28.0, 32.0]
+  const END = 32
+
+  let P
+
+  function setup({ narrow }) {
+    P = narrow
+      ? {
+          narrow,
+          W: 350,
+          H: 668,
+          gex: [8, 24, 163, 162],
+          img: [179, 24, 163, 162],
+          fuse: [8, 198, 334, 68],
+          sis: [8, 290, 334, 240],
+          clmx: [8, 554, 334, 106],
+        }
+      : {
+          narrow,
+          W: 722,
+          H: 436,
+          inputs: [12, 28, 200, 398],
+          fuse: [224, 90, 126, 260],
+          sis: [362, 28, 348, 264],
+          clmx: [362, 314, 348, 112],
+        }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 4, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function drawHistology(pen, x, y, w, h, switchU, time) {
+    pen.save()
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 3)
+    pen.fillStyle = '#f8f3f7'
+    pen.fill()
+    pen.clip()
+
+    // In thymus regime, draw clear cortical/medullary tissue boundary
+    if (switchU > 0.05) {
+      pen.fillStyle = rgba(PURPLE, 0.11 * switchU)
+      pen.beginPath()
+      pen.moveTo(x, y)
+      pen.lineTo(x + w, y)
+      for (let k = 20; k >= 0; k--) {
+        const u = k / 20
+        const by = y + (0.52 + 0.12 * Math.sin(u * 5)) * h
+        pen.lineTo(x + u * w, by)
+      }
+      pen.closePath()
+      pen.fill()
+
+      pen.strokeStyle = rgba(TEAL, 0.72 * switchU)
+      pen.lineWidth = 1.6
+      pen.beginPath()
+      for (let k = 0; k <= 20; k++) {
+        const u = k / 20
+        const by = y + (0.52 + 0.12 * Math.sin(u * 5)) * h
+        pen[k ? 'lineTo' : 'moveTo'](x + u * w, by)
+      }
+      pen.stroke()
+    }
+
+    // Nuclei dots (subtle jitter during lung noise phase, settled cleanly at still)
+    const noiseAmp = phase(time, T_LUNG[0], T_LUNG[0] + 1) * (1 - switchU) * (1 - phase(time, T_PAUSE1[0], T_PAUSE1[0] + 0.5))
+    for (const n of NUCLEI) {
+      const nx = x + n.x * w + noiseAmp * 2.2 * Math.sin(time * 4 + n.jitter)
+      const ny = y + n.y * h + noiseAmp * 2.2 * Math.cos(time * 3.5 + n.jitter)
+      const col = switchU > 0.5 ? (n.upper ? PURPLE : CORAL) : PURPLE
+      pen.fillStyle = rgba(col, 0.65)
+      pen.beginPath()
+      pen.arc(nx, ny, n.r, 0, Math.PI * 2)
+      pen.fill()
+    }
+
+    // Expanding spatial observation frame: <=10 μm small box -> 20-60 μm full niche window
+    const boxScale = mix(0.28, 0.86, switchU)
+    const bw = w * boxScale
+    const bh = h * boxScale
+    pen.strokeStyle = rgba(switchU > 0.5 ? GREEN : CORAL, 0.85)
+    pen.lineWidth = 1.6
+    pen.setLineDash([4, 3])
+    pen.strokeRect(x + (w - bw) / 2, y + (h - bh) / 2, bw, bh)
+    pen.setLineDash([])
+
+    // Scale label pill inside corner
+    const scaleTxt = switchU > 0.5 ? '20–60 μm' : '≤10 μm'
+    pen.fillStyle = 'rgba(255,255,255,0.9)'
+    pen.fillRect(x + 4, y + h - 20, 62, 16)
+    text(pen, x + 8, y + h - 8, scaleTxt, 1, {
+      size: 11,
+      weight: 600,
+      color: switchU > 0.5 ? GREEN.map((u) => u * 0.78) : CORAL.map((u) => u * 0.8),
+    })
+
+    pen.restore()
+    pen.strokeStyle = rgba(INK, 0.22)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, 3)
+    pen.stroke()
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, fuse, sis, clmx, narrow } = P
+    const { L } = view
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    const lungProg = phase(time, T_LUNG[0] + 1.2, T_LUNG[1] - 0.6)
+    const switchU = phase(time, T_SWITCH[0] + 0.5, T_SWITCH[1] - 0.5)
+    const thymusProg = phase(time, T_THYMUS[0] + 0.8, T_THYMUS[1] - 0.5)
+    const clmxProg = phase(time, T_STILL[0] - 0.6, T_STILL[0] + 1.0)
+
+    // Yellow highlight strictly active only during fusion computation, strictly 0 by t = 25.5 (and END = 32)
+    const fuseHi1 = phase(time, T_LUNG[0] + 1.0, T_LUNG[0] + 2.0) * (1 - phase(time, T_LUNG[1] - 0.6, T_LUNG[1] + 0.2))
+    const fuseHi2 = phase(time, T_THYMUS[0] + 0.4, T_THYMUS[0] + 1.2) * (1 - phase(time, T_THYMUS[1] - 0.6, T_THYMUS[1] + 0.2))
+    const fuseHi = Math.max(fuseHi1, fuseHi2)
+
+    /* ==== 1. LEFT (or TOP ROW): Paired GEX + IMG Tissue Patch Inputs ==== */
+    if (narrow) {
+      const { gex, img } = P
+      text(pen, gex[0] + 2, gex[1] - 7, 'GEX (Nicheformer)', 1, { size: 11.5, weight: 600, color: TEAL })
+      paper(pen, ...gex)
+      GEX_LUNG.forEach(([g, v0], k) => {
+        const v = mix(v0, GEX_THYMUS[k][1], switchU)
+        const by = gex[1] + 18 + k * 27
+        text(pen, gex[0] + 8, by + 10, g, 1, { size: 11, weight: 600 })
+        const bx = gex[0] + 62
+        const bw = gex[2] - 72
+        pen.fillStyle = '#edf2f2'
+        pen.fillRect(bx, by, bw, 12)
+        pen.fillStyle = rgba(TEAL, 0.86)
+        pen.fillRect(bx, by, bw * v, 12)
+      })
+      text(
+        pen,
+        gex[0] + 8,
+        gex[1] + gex[3] - 12,
+        switchU < 0.5 ? L('폐 R² = 0.684', 'Lung R² = 0.684') : L('흉선 세포 정체성', 'Thymus cell identity'),
+        1,
+        { size: 11, weight: 600, color: TEAL }
+      )
+
+      text(pen, img[0] + 2, img[1] - 7, 'IMG (UNI-2)', 1, { size: 11.5, weight: 600, color: PURPLE.map((u) => u * 0.8) })
+      paper(pen, ...img)
+      drawHistology(pen, img[0] + 8, img[1] + 10, img[2] - 16, 114, switchU, time)
+      text(
+        pen,
+        img[0] + 8,
+        img[1] + img[3] - 12,
+        switchU < 0.5 ? L('폐 R² = 0.431 (잡음)', 'Lung R² = 0.431') : L('상피/기질 경계 구조', 'Tissue boundaries'),
+        1,
+        { size: 11, weight: 600, color: switchU < 0.5 ? CORAL.map((u) => u * 0.8) : PURPLE.map((u) => u * 0.8) }
+      )
+    } else {
+      const { inputs } = P
+      text(pen, inputs[0] + 2, inputs[1] - 8, L('짝지어진 조직 패치 입력', 'Paired tissue patch inputs'), 1, {
+        size: 12.5,
+        weight: 600,
+      })
+      paper(pen, ...inputs)
+
+      // Upper half: GEX (Nicheformer)
+      text(pen, inputs[0] + 12, inputs[1] + 22, 'GEX (Nicheformer)', 1, { size: 12, weight: 600, color: TEAL })
+      text(
+        pen,
+        inputs[0] + 12,
+        inputs[1] + 39,
+        switchU < 0.5 ? L('폐 조성 단독 R² = 0.684', 'Lung unimodal R² = 0.684') : L('흉선 세포 정체성 신호', 'Thymus cell-identity cues'),
+        0.92,
+        { size: 11, color: TEAL }
+      )
+      GEX_LUNG.forEach(([g, v0], k) => {
+        const v = mix(v0, GEX_THYMUS[k][1], switchU)
+        const by = inputs[1] + 52 + k * 28
+        text(pen, inputs[0] + 12, by + 11, g, 1, { size: 11, weight: 600 })
+        const bx = inputs[0] + 68
+        const bw = inputs[2] - 82
+        pen.fillStyle = '#edf2f2'
+        pen.fillRect(bx, by, bw, 13)
+        pen.fillStyle = rgba(TEAL, 0.86)
+        pen.fillRect(bx, by, bw * v, 13)
+      })
+
+      // Divider
+      pen.strokeStyle = rgba(INK, 0.14)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(inputs[0] + 12, inputs[1] + 178)
+      pen.lineTo(inputs[0] + inputs[2] - 12, inputs[1] + 178)
+      pen.stroke()
+
+      // Lower half: IMG (UNI-2)
+      text(pen, inputs[0] + 12, inputs[1] + 198, 'IMG (UNI-2)', 1, {
+        size: 12,
+        weight: 600,
+        color: PURPLE.map((u) => u * 0.8),
+      })
+      text(
+        pen,
+        inputs[0] + 12,
+        inputs[1] + 215,
+        switchU < 0.5 ? L('폐 조성 단독 R² = 0.431', 'Lung unimodal R² = 0.431') : L('상피 및 기질 경계 구조', 'Epithelial & stromal borders'),
+        0.92,
+        { size: 11, color: switchU < 0.5 ? CORAL.map((u) => u * 0.8) : PURPLE.map((u) => u * 0.8) }
+      )
+      drawHistology(pen, inputs[0] + 12, inputs[1] + 226, inputs[2] - 24, 144, switchU, time)
+      text(pen, inputs[0] + inputs[2] - 12, inputs[1] + inputs[3] - 8, L('모의 조직 패치', 'Simulated patch'), 0.72, {
+        size: 11,
+        align: 'right',
+      })
+    }
+
+    /* ==== 2. CENTER: Fusion Interface ==== */
+    if (!narrow) {
+      text(pen, fuse[0] + fuse[2] / 2, fuse[1] - 10, L('융합 인터페이스', 'Fusion layer'), 1, {
+        size: 12.5,
+        weight: 600,
+        align: 'center',
+        color: TEAL,
+      })
+    }
+    paper(pen, ...fuse)
+    if (fuseHi > 0) {
+      pen.fillStyle = rgba(MARK, 0.45 * fuseHi)
+      pen.beginPath()
+      pen.roundRect(...fuse, 4)
+      pen.fill()
+    }
+
+    if (narrow) {
+      const my = fuse[1] + fuse[3] / 2
+      text(pen, fuse[0] + 12, fuse[1] + 22, L('융합 층', 'Fusion'), 1, { size: 11.5, weight: 600, color: TEAL })
+      text(
+        pen,
+        fuse[0] + 12,
+        fuse[1] + 44,
+        switchU < 0.5 ? 'Concat, VICReg' : 'DCCA, CoMM',
+        1,
+        { size: 11, weight: 600, color: switchU < 0.5 ? CORAL.map((u) => u * 0.8) : GREEN.map((u) => u * 0.78) }
+      )
+      // Mechanism cue on right half
+      const rx = fuse[0] + 132
+      pen.fillStyle = switchU < 0.5 ? rgba(CORAL, 0.12) : rgba(GREEN, 0.12)
+      pen.beginPath()
+      pen.roundRect(rx, fuse[1] + 12, 190, 44, 4)
+      pen.fill()
+      text(
+        pen,
+        rx + 95,
+        my - 3,
+        switchU < 0.5 ? L('잡음 희석: GEX 정확도 저하', 'Noise dilution degrades GEX') : L('상보 정렬: 20~60 μm 결합', 'Aligned cues at 20–60 μm'),
+        1,
+        { size: 11, weight: 600, align: 'center', color: switchU < 0.5 ? CORAL.map((u) => u * 0.8) : GREEN.map((u) => u * 0.78) }
+      )
+      text(
+        pen,
+        rx + 95,
+        my + 16,
+        switchU < 0.5 ? 'SIS < 0 (10/10)' : 'SIS > 0 (+0.120 to +0.142)',
+        0.9,
+        { size: 11, align: 'center' }
+      )
+    } else {
+      const fcx = fuse[0] + fuse[2] / 2
+      // Clean curved incoming connectors routed strictly into the middle gap (never crossing Task boxes)
+      pen.strokeStyle = rgba(TEAL, 0.78)
+      pen.lineWidth = 2
+      pen.beginPath()
+      pen.moveTo(fuse[0] - 12, fuse[1] + 72)
+      pen.bezierCurveTo(fuse[0] - 2, fuse[1] + 72, fuse[0] + 2, fuse[1] + 122, fcx - 24, fuse[1] + 124)
+      pen.stroke()
+
+      pen.strokeStyle = rgba(PURPLE, 0.78)
+      pen.lineWidth = 2
+      pen.beginPath()
+      pen.moveTo(fuse[0] - 12, fuse[1] + 190)
+      pen.bezierCurveTo(fuse[0] - 2, fuse[1] + 190, fuse[0] + 2, fuse[1] + 138, fcx - 24, fuse[1] + 136)
+      pen.stroke()
+
+      // Regime 1 box (top inside fusion card)
+      const r1A = switchU > 0.5 ? 0.55 : 1
+      pen.fillStyle = rgba(CORAL, 0.12 * r1A)
+      pen.beginPath()
+      pen.roundRect(fuse[0] + 10, fuse[1] + 14, fuse[2] - 20, 72, 4)
+      pen.fill()
+      pen.strokeStyle = rgba(CORAL, 0.65 * r1A)
+      pen.lineWidth = 1.2
+      pen.stroke()
+      text(pen, fcx, fuse[1] + 33, L('국면 1: 폐 조성', 'Task 1: Lung'), r1A, {
+        size: 11,
+        weight: 600,
+        align: 'center',
+        color: CORAL.map((u) => u * 0.8),
+      })
+      text(pen, fcx, fuse[1] + 51, 'Concat, VICReg', r1A, { size: 11, align: 'center' })
+      text(pen, fcx, fuse[1] + 70, L('IMG 잡음 희석', 'Noise dilution'), r1A, {
+        size: 11,
+        weight: 600,
+        align: 'center',
+        color: CORAL.map((u) => u * 0.8),
+      })
+
+      // Central fusion node circle
+      pen.fillStyle = switchU < 0.5 ? rgba(CORAL, 0.88) : rgba(GREEN, 0.88)
+      pen.beginPath()
+      pen.arc(fcx, fuse[1] + 130, 22, 0, Math.PI * 2)
+      pen.fill()
+      text(pen, fcx, fuse[1] + 127, 'GEX', 1, { size: 11, weight: 600, align: 'center', color: [255, 255, 255] })
+      text(pen, fcx, fuse[1] + 141, '+ IMG', 1, { size: 11, weight: 600, align: 'center', color: [255, 255, 255] })
+
+      // Regime 2 box (bottom inside fusion card)
+      const r2A = Math.max(0.32, switchU)
+      pen.fillStyle = rgba(GREEN, 0.12 * r2A)
+      pen.beginPath()
+      pen.roundRect(fuse[0] + 10, fuse[1] + 174, fuse[2] - 20, 72, 4)
+      pen.fill()
+      pen.strokeStyle = rgba(GREEN, 0.72 * r2A)
+      pen.lineWidth = 1.2
+      pen.stroke()
+      text(pen, fcx, fuse[1] + 193, L('국면 2: 흉선 틈새', 'Task 2: Thymus'), r2A, {
+        size: 11,
+        weight: 600,
+        align: 'center',
+        color: GREEN.map((u) => u * 0.78),
+      })
+      text(pen, fcx, fuse[1] + 211, 'DCCA, CoMM', r2A, { size: 11, align: 'center' })
+      text(pen, fcx, fuse[1] + 230, L('20~60 μm 상보 정렬', '20–60 μm synergy'), r2A, {
+        size: 11,
+        weight: 600,
+        align: 'center',
+        color: GREEN.map((u) => u * 0.78),
+      })
+    }
+
+    /* ==== 3. RIGHT TOP: Synergistic Information Score (SIS) Chart ==== */
+    text(
+      pen,
+      sis[0] + 2,
+      sis[1] - 8,
+      L('시너지 정보 점수 SIS (Richter et al. 2026)', 'Synergistic Information Score SIS (Richter et al. 2026)'),
+      1,
+      { size: narrow ? 11.5 : 12.5, weight: 600 }
+    )
+    paper(pen, ...sis)
+
+    const gx = sis[0] + 46
+    const gw = sis[2] - 60
+    const gyTop = sis[1] + 36
+    const gyBot = sis[1] + sis[3] - 30
+    const minV = -0.18
+    const maxV = 0.19
+    const sy = (v) => gyBot - ((v - minV) / (maxV - minV)) * (gyBot - gyTop)
+    const yZero = sy(0)
+
+    // Positive and negative tinted regions
+    pen.fillStyle = rgba(GREEN, 0.05)
+    pen.fillRect(gx, gyTop, gw, yZero - gyTop)
+    pen.fillStyle = rgba(CORAL, 0.05)
+    pen.fillRect(gx, yZero, gw, gyBot - yZero)
+
+    // Y-axis ticks (Unicode minus!)
+    for (const [v, lbl] of [[0.15, '+0.15'], [0, '0'], [-0.15, '\u22120.15']]) {
+      const y = sy(v)
+      pen.strokeStyle = v === 0 ? rgba(INK, 0.75) : rgba(INK, 0.18)
+      pen.lineWidth = v === 0 ? 1.8 : 1
+      if (v !== 0) pen.setLineDash([3, 3])
+      pen.beginPath()
+      pen.moveTo(gx, y)
+      pen.lineTo(gx + gw, y)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, gx - 6, y + 4, lbl, 0.85, { size: 11, align: 'right', weight: v === 0 ? 600 : 400 })
+    }
+
+    // Region labels placed inside empty quadrants (top-left above negative bars, bottom-right below positive bars)
+    text(pen, gx + 6, gyTop + 14, L('양의 시너지 (SIS > 0)', 'Positive (SIS > 0)'), 0.88, {
+      size: 11,
+      weight: 600,
+      color: GREEN.map((u) => u * 0.78),
+    })
+    text(pen, gx + gw - 6, gyBot - 8, L('음의 시너지 (SIS < 0)', 'Negative (SIS < 0)'), 0.88, {
+      size: 11,
+      weight: 600,
+      align: 'right',
+      color: CORAL.map((u) => u * 0.8),
+    })
+
+    // Vertical divider between Regime 1 and Regime 2
+    const midX = gx + gw * 0.5
+    pen.strokeStyle = rgba(INK, 0.16)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(midX, gyTop)
+    pen.lineTo(midX, gyBot)
+    pen.stroke()
+
+    // Group headers at top of chart
+    text(pen, gx + gw * 0.25, sis[1] + 22, L('폐 조성 회귀 (10/10 < 0)', 'Lung comp. (10/10 < 0)'), Math.max(0.35, lungProg), {
+      size: 11,
+      weight: 600,
+      align: 'center',
+      color: CORAL.map((u) => u * 0.8),
+    })
+    text(pen, gx + gw * 0.75, sis[1] + 22, L('흉선 틈새 (20~60 μm)', 'Thymus niche (20–60 μm)'), Math.max(0.25, thymusProg), {
+      size: 11,
+      weight: 600,
+      align: 'center',
+      color: GREEN.map((u) => u * 0.78),
+    })
+
+    // 4 empirical SIS bars
+    const slots = [0.14, 0.36, 0.64, 0.86]
+    const barW = narrow ? 38 : 42
+    SIS_BARS.forEach((b, idx) => {
+      const prog = b.regime === 0 ? lungProg : thymusProg
+      if (prog <= 0.01) return
+      const bx = gx + gw * slots[idx] - barW / 2
+      const valNow = b.val * prog
+      const yVal = sy(valNow)
+      const topY = Math.min(yZero, yVal)
+      const h = Math.abs(yVal - yZero)
+      pen.fillStyle = rgba(b.color, 0.88)
+      pen.beginPath()
+      pen.roundRect(bx, topY, barW, Math.max(2, h), b.val > 0 ? [3, 3, 0, 0] : [0, 0, 3, 3])
+      pen.fill()
+
+      // Value label (never overlapping bar or axis)
+      const valY = b.val > 0 ? topY - 6 : topY + h + 13
+      text(pen, bx + barW / 2, valY, b.txt, prog, {
+        size: 11,
+        weight: 600,
+        align: 'center',
+        color: b.color.map((u) => u * 0.78),
+      })
+      // Method name along bottom of chart card
+      text(pen, bx + barW / 2, sis[1] + sis[3] - 10, b.name, prog, {
+        size: 11,
+        weight: 600,
+        align: 'center',
+        color: INK,
+      })
+    })
+
+    /* ==== 4. RIGHT BOTTOM: Paired RNA+ATAC Complement (CLM-X, BMMC ARI) ==== */
+    text(
+      pen,
+      clmx[0] + 2,
+      clmx[1] - 8,
+      L('짝지어진 RNA+ATAC 시너지 (CLM-X BMMC ARI, Li 2026)', 'Paired RNA+ATAC (CLM-X BMMC ARI, Li 2026)'),
+      1,
+      { size: narrow ? 11.5 : 12, weight: 600 }
+    )
+    paper(pen, ...clmx)
+
+    const ca = Math.max(0.24, clmxProg)
+    const cbx = clmx[0] + 66
+    const cbw = clmx[2] - 122
+    CLMX_BARS.forEach((b, k) => {
+      const y = clmx[1] + (narrow ? 20 : 22) + k * (narrow ? 22 : 23)
+      text(pen, cbx - 8, y + 4, b.name, ca, { size: 11, weight: k === 3 ? 600 : 400, align: 'right' })
+      pen.fillStyle = '#edf2f2'
+      pen.beginPath()
+      pen.roundRect(cbx, y - 7, cbw, 13, 3)
+      pen.fill()
+      pen.fillStyle = rgba(b.color, (k === 3 ? 0.92 : 0.76) * ca)
+      pen.beginPath()
+      pen.roundRect(cbx, y - 7, cbw * clamp(b.val / 0.8) * Math.max(0.15, clmxProg), 13, 3)
+      pen.fill()
+      text(pen, cbx + cbw + 8, y + 4, b.val.toFixed(3), ca, {
+        size: 11,
+        weight: k === 3 ? 600 : 400,
+        color: k === 3 ? GREEN.map((u) => u * 0.78) : INK,
+      })
+    })
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 668] : [722, 436]),
+    setup(view) {
+      setup(view)
+      P.font = view.font
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < T_PAUSE1[0]) {
+        return L(
+          '같은 폐 조직 패치에서 유전자 발현(GEX)과 조직 병리 영상(IMG)을 함께 얻었다고 해 보자. 세포 조성 회귀에서는 GEX 단독(R² = 0.684)이 IMG(0.431)보다 훨씬 정확해 두 모달리티를 합치면 잡음이 섞여 성능이 오히려 떨어진다.',
+          'In lung cell-type composition regression, unimodal gene expression (R² = 0.684) already outperforms histology (0.431), so fusing the noisier modality pulls predictions off target.'
+        )
+      }
+      if (time < T_SWITCH[0]) {
+        return L(
+          '실제 평가한 10가지 융합 기법 모두가 시너지 점수 0 아래(Concat −0.017에서 VICReg −0.126)에 머물러 음의 시너지가 나타난다.',
+          'All ten tested fusion interfaces fall below the SIS = 0 threshold (from −0.017 for concatenation to −0.126 for VICReg), demonstrating negative synergy.'
+        )
+      }
+      if (time < T_THYMUS[0]) {
+        return L(
+          '이제 과제를 흉선 조직 틈새 분류로 바꾸고 관찰 반경을 10 μm 이하에서 20~60 μm로 넓혔다고 가정해 보자. 발현은 세포 정체성을, 영상은 조직 경계 구조를 서로 다르게 보완한다.',
+          'Switching to thymus niche classification at the 20–60 μm neighborhood scale pairs complementary signals: transcripts identify cell types while histology resolves tissue boundaries.'
+        )
+      }
+      if (time < T_STILL[0]) {
+        return L(
+          '두 모달리티의 상보적 정보가 정렬되자 DCCA(+0.142)와 CoMM(+0.120)의 시너지 점수가 0 선을 위로 넘어 양의 시너지를 달성한다.',
+          'Aligned fusion of these complementary cues crosses above SIS = 0, reaching +0.142 with DCCA and +0.120 with CoMM and peaking above +0.15 across 20–60 μm windows.'
+        )
+      }
+      return L(
+        '멀티모달 융합의 이득은 자동으로 보장되지 않으며 모달리티가 비중복 정보를 제공하는 과제와 공간 규모에서만 양의 시너지가 열린다.',
+        'Multimodal fusion helps only when paired modalities contribute non-redundant information at a matched biological scale, as seen in thymus niches and paired RNA-ATAC alignment.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '짝지어진 유전자 발현과 조직 병리 영상 입력 옆에 폐 조성 회귀의 음의 시너지(SIS −0.017~−0.126)와 20~60 μm 흉선 틈새의 양의 시너지(DCCA +0.142, CoMM +0.120)를 기준선 0을 사이에 두고 대비한 정지 그림',
+        'Paired transcriptomic and histology patch inputs beside a Synergistic Information Score comparison showing negative SIS (−0.017 to −0.126) on lung composition regression and positive SIS (+0.142 DCCA, +0.120 CoMM) on 20 to 60 μm thymus niches'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

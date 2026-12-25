@@ -16,7 +16,7 @@ The field of genomics has been rapidly transformed by machine learning, deep lea
 
 This book is written for **biology majors** who have a solid foundation in molecular biology and genetics, are curious about computational approaches, want to understand the **why** and **how** behind AI methods in genomics, and are comfortable with basic mathematics. Rather than assuming extensive programming background, we start from the basics and build up gradually, emphasizing conceptual understanding alongside practical applications.
 
-All 20 chapters are organized into 5 parts. Each chapter integrates **inline interactive widgets** and **concept animations** directly within the prose so readers can manipulate parameters, test biological intuition, and inspect model behavior in place without leaving the page.
+All 23 chapters are organized into 5 parts. Each chapter integrates **inline interactive widgets** and **concept animations** directly within the prose so readers can manipulate parameters, test biological intuition, and inspect model behavior in place without leaving the page.
 
 ---
 
@@ -60,9 +60,9 @@ Explore how convolutional neural networks and transformers predict regulatory el
 
 Discover how natural language processing techniques power biomedical language models, DNA tokenization, transformer encoders, multi-resolution U-Net hybrids, sub-quadratic state-space models, and generative genomic benchmarks.
 
-### Part 5: Single-Cell Genomics and Whole-Cell Modeling (Chapters 18–20)
+### Part 5: Single-Cell Genomics and Whole-Cell Modeling (Chapters 18–23)
 
-See how AI resolves cellular heterogeneity at single-cell resolution, powers single-cell foundation models, and drives progress toward whole-cell computational models.
+See how AI resolves cellular heterogeneity at single-cell resolution, builds transcriptomic, cross-species, spatial, and multimodal foundation models, models cellular dynamics and perturbation responses, audits benchmarks and interpretability, and drives progress toward whole-cell computational models.
 
 ---
 
@@ -124,8 +124,11 @@ See how AI resolves cellular heterogeneity at single-cell resolution, powers sin
 **Part 5: Single-Cell Genomics and Whole-Cell Modeling**
 
 * [Chapter 18: Introduction to Single-Cell Omics](chapters/chapter18.md)
-* [Chapter 19: Single-Cell Foundation Models](chapters/chapter19.md)
-* [Chapter 20: Toward Whole-Cell Modeling](chapters/chapter20.md)
+* [Chapter 19: Single-Cell Transcriptomic Foundation Models](chapters/chapter19.md)
+* [Chapter 20: Cross-Species, Spatial, Multimodal, and Prior-Guided Single-Cell Models](chapters/chapter20.md)
+* [Chapter 21: Generative Cell-State Manifolds, Cellular Dynamics, and Interventional Modeling](chapters/chapter21.md)
+* [Chapter 22: Evaluating, Interpreting, and Translating Single-Cell AI Models](chapters/chapter22.md)
+* [Chapter 23: Toward Whole-Cell Modeling](chapters/chapter23.md)
 
 **Back Matter**
 

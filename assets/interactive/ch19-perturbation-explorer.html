@@ -26,7 +26,7 @@
   <div class="cw-header">
     <div class="cw-header-text">
       <h3 class="cw-title" data-ko="인실리코 유전자 토큰 결손 및 억제 탐색기" data-en="In Silico Gene Token Deletion and Inhibition Explorer">In Silico Gene Token Deletion and Inhibition Explorer</h3>
-      <p class="cw-subtitle" data-ko="전사인자를 선택해 순위 시퀀스에서 토큰을 제거하거나 하위 사분위수로 이동했을 때 예측되는 다운스트림 조절 변화와 임베딩 이동을 탐색하세요." data-en="Select a regulator and choose token deletion or lower-quartile demotion to inspect how Geneformer encodes perturbation shifts in ranked sequences and cell embedding space.">Select a regulator and choose token deletion or lower-quartile demotion to inspect how Geneformer encodes perturbation shifts in ranked sequences and cell embedding space.</p>
+      <p class="cw-subtitle" data-ko="전사인자별 순위 시퀀스에서 토큰을 제거하거나 하위 사분위수로 이동했을 때 예측되는 다운스트림 조절 변화와 임베딩 이동을 보여 줍니다." data-en="Select a regulator and choose token deletion or lower-quartile demotion to inspect how Geneformer encodes perturbation shifts in ranked sequences and cell embedding space.">Select a regulator and choose token deletion or lower-quartile demotion to inspect how Geneformer encodes perturbation shifts in ranked sequences and cell embedding space.</p>
     </div>
     <div class="cw-header-right">
       <span class="cw-badge" data-ko="가설 생성 모의" data-en="Illustrative hypotheses">Illustrative hypotheses</span>
@@ -35,7 +35,7 @@
 
   <div class="cw-controls">
     <div class="cw-control" style="flex:1 1 260px">
-      <span class="cw-label" data-ko="섭동 대상 유전자" data-en="Target regulator">Target regulator</span>
+      <span class="cw-label" data-ko="perturbation 표적 유전자" data-en="Target regulator">Target regulator</span>
       <div class="cw-btn-group" id="ko-btns">
         <button type="button" class="cw-chip is-active" data-gene="FOXP3" aria-pressed="true">FOXP3</button>
         <button type="button" class="cw-chip" data-gene="TP53">TP53</button>
@@ -127,7 +127,7 @@
       start: [0.4, -2.0],
       end: [2.8, -3.4],
       cos: 0.34,
-      note_ko: 'TP53 토큰 제거는 직접 표적인 CDKN1A(p21), MDM2, BBC3(PUMA), BAX, GADD45A의 감소와 MYC, BCL2 탈억제 방향으로 임베딩을 이동시킵니다. 단독 예측치는 평균 기준선 및 실험 섭동 결과와 대조해 해석해야 합니다 (Csendes et al. 2025).',
+      note_ko: 'TP53 토큰 제거는 직접 표적인 CDKN1A(p21), MDM2, BBC3(PUMA), BAX, GADD45A의 감소와 MYC, BCL2 탈억제 방향으로 임베딩을 이동시킵니다. 단독 예측치는 평균 기준선 및 실험 perturbation 결과와 대조해 해석해야 합니다 (Csendes et al. 2025).',
       note_en: 'Deleting TP53 shifts the embedding consistent with reduced direct p53 targets (CDKN1A, MDM2, BBC3, BAX, GADD45A) and derepressed MYC and BCL2. Compare any zero-shot shift against Perturb-seq mean baselines and wet-lab knockouts (Csendes et al. 2025).',
     },
     MYC: {
@@ -171,7 +171,7 @@
       start: [-3.4, -2.2],
       end: [-0.8, -3.5],
       cos: 0.37,
-      note_ko: 'GATA1 토큰 제거는 헤모글로빈(HBB, HBA1)과 핵심 적혈구 전사인자 및 수용체(KLF1, ALAS2, EPOR, TFRC, GYPA)의 연쇄 감소 방향을 지시합니다. 실제 Geneformer 섭동은 수천 세포의 평균 코사인 이동으로 후보 유전자를 순위화합니다.',
+      note_ko: 'GATA1 토큰 제거는 헤모글로빈(HBB, HBA1)과 핵심 적혈구 전사인자 및 수용체(KLF1, ALAS2, EPOR, TFRC, GYPA)의 연쇄 감소 방향을 지시합니다. 실제 Geneformer perturbation은 수천 세포의 평균 코사인 이동으로 후보 유전자를 순위화합니다.',
       note_en: 'Deleting GATA1 aligns with sharp loss of hemoglobin subunits (HBB, HBA1) and erythroid regulators (KLF1, ALAS2, EPOR, TFRC, GYPA). Real Geneformer screens aggregate cosine shifts across many cells to rank candidate modifiers.',
     },
     PAX5: {
@@ -217,10 +217,10 @@
     const sc = SCENARIOS[gene]
     const scale = op === 'delete' ? 1.0 : 0.62
 
-    beforeHead.textContent = L(`섭동 전 순위 (${sc.ctx_ko})`, `Before perturbation (${sc.ctx_en})`)
+    beforeHead.textContent = L(`perturbation 전 순위 (${sc.ctx_ko})`, `Before perturbation (${sc.ctx_en})`)
     afterHead.textContent = op === 'delete'
-      ? L(`섭동 후 (${gene} 토큰 완전 제거)`, `After KO (${gene} token deleted)`)
-      : L(`섭동 후 (${gene} 하위 사분위수 이동)`, `After inhibit (${gene} moved to lower quartile)`)
+      ? L(`perturbation 후 (${gene} 토큰 완전 제거)`, `After KO (${gene} token deleted)`)
+      : L(`perturbation 후 (${gene} 하위 사분위수 이동)`, `After inhibit (${gene} moved to lower quartile)`)
 
     tokBefore.innerHTML = sc.seq.map((g, idx) =>
       `<span class="tok${g === gene ? ' is-del' : ''}">#${idx + 1} <em>${g}</em></span>`
@@ -243,7 +243,7 @@
     dpen.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif'
     dpen.textAlign = 'left'
     dpen.textBaseline = 'top'
-    dpen.fillText(L(`${gene} 섭동 후 예측 조절 변화 (상대 Δ)`, `Predicted regulon shift after ${gene} perturbation`), 4, 2)
+    dpen.fillText(L(`${gene} perturbation 후 예측 조절 변화 (상대 Δ)`, `Predicted regulon shift after ${gene} perturbation`), 4, 2)
 
     const pad = { l: 64, r: 44, t: 24, b: 18 }
     const pw = dw - pad.l - pad.r
@@ -291,7 +291,7 @@
         dpen.fillText(`+${val.toFixed(2)}`, zeroX + bw + 4, y + rowH / 2)
       }
     })
-    deltaCanvas.setAttribute('aria-label', L(`${gene} 섭동 후 예측 유전자 변화 막대그래프`, `Predicted gene expression shift waterfall after ${gene} perturbation`))
+    deltaCanvas.setAttribute('aria-label', L(`${gene} perturbation 후 예측 유전자 변화 막대그래프`, `Predicted gene expression shift waterfall after ${gene} perturbation`))
 
     // Right canvas: Embedding shift vector
     const { ctx: spen, width: sw, height: sh } = ChaekWidget.hiDpiCanvas(shiftCanvas, 0, H)
@@ -400,7 +400,7 @@
     spen.textAlign = 'center'
     spen.fillText(L('임베딩 2D 투영 (모의 위치)', 'Illustrative 2D embedding projection'), sp.l + spw / 2, sh - 7)
 
-    shiftCanvas.setAttribute('aria-label', L(`${gene} 섭동 전후 임베딩 이동 벡터`, `Embedding shift vector before and after ${gene} perturbation`))
+    shiftCanvas.setAttribute('aria-label', L(`${gene} perturbation 전후 임베딩 이동 벡터`, `Embedding shift vector before and after ${gene} perturbation`))
 
     noteEl.textContent = L(sc.note_ko, sc.note_en)
     ctx.fit()

@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: optimal transport and flow matching reconstruct trajectories across destructive snapshots and shift under unequal proliferation and death</title>
+</head>
+<body>
+<noscript><img src="snapshot-to-transport.png" alt="Three destructive single-cell snapshots at t0, t1, and t2 comparing balanced optimal transport and flow-matching streamlines on the left against unbalanced proliferation-and-death rerouted couplings on the right, with PRESCIENT and moscot metrics" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 18: snapshot-to-transport
+ * Three destructive single-cell sequencing snapshots (t0, t1, t2) with 18 simulated cells per timepoint.
+ * Live 15-iteration Sinkhorn (eps = 0.15) and unbalanced Sinkhorn (eps = 0.15, tau = 1.0) compute
+ * exact coupling matrices pi_ij and display actual computed upper:lower origin ratios live.
+ * Empirical anchors: PRESCIENT (Yeo et al. 2021, AUROC 0.601 -> 0.725),
+ * moscot (Klein et al. 2025, 275k cells, growth r = 0.48 vs clTOME 0.13),
+ * CellFlow (Klein et al. 2025, 0.89 vs 0.85).
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- 3 snapshots x 18 simulated cells in normalized state space ---- */
+  const rand = seeded(1806)
+  const N = 18
+  const HALF = 9
+
+  function makeCloud(xBase, yUpper, yLower, spreadX, spreadY) {
+    const pts = []
+    for (let i = 0; i < N; i++) {
+      const upper = i < HALF
+      const idx = upper ? i : i - HALF
+      const row = Math.floor(idx / 3) - 1
+      const col = (idx % 3) - 1
+      const x = xBase + col * spreadX * 0.55 + (rand() - 0.5) * spreadX * 0.45
+      const y = (upper ? yUpper : yLower) + row * spreadY * 0.55 + (rand() - 0.5) * spreadY * 0.45
+      pts.push({ x, y, upper, id: i })
+    }
+    return pts
+  }
+
+  // Normalized coordinates: x in [-1, 1], y in [-1, 1]
+  // Progenitors sit close enough at t0 that 2x upper proliferation vs 0.5x lower death genuinely reroutes mass across branches!
+  const T0 = makeCloud(-0.82, 0.16, -0.16, 0.13, 0.14)
+  const T1 = makeCloud(0.0, 0.36, -0.36, 0.14, 0.15)
+  const T2 = makeCloud(0.82, 0.62, -0.62, 0.14, 0.16)
+
+  /* ---- Live 15-iteration Sinkhorn (balanced and unbalanced KL relaxation) ---- */
+  const EPS = 0.15
+  const TAU = 1.0
+  const ITERS = 15
+
+  function sinkhorn(src, dst, aWeights, bWeights, unbalanced) {
+    const n = src.length
+    const m = dst.length
+    // Cost matrix using state-axis squared distance (y-separation drives fate assignment)
+    const K = Array.from({ length: n }, (_, i) =>
+      Array.from({ length: m }, (_, j) => {
+        const dx = 0.28 * (src[i].x - dst[j].x)
+        const dy = src[i].y - dst[j].y
+        return Math.exp(-(dx * dx + dy * dy) / EPS)
+      })
+    )
+    const rho = unbalanced ? TAU / (TAU + EPS) : 1.0
+    const u = new Array(n).fill(1)
+    const v = new Array(m).fill(1)
+    for (let iter = 0; iter < ITERS; iter++) {
+      for (let i = 0; i < n; i++) {
+        let s = 0
+        for (let j = 0; j < m; j++) s += K[i][j] * v[j]
+        u[i] = Math.pow(aWeights[i] / (s + 1e-12), rho)
+      }
+      for (let j = 0; j < m; j++) {
+        let s = 0
+        for (let i = 0; i < n; i++) s += K[i][j] * u[i]
+        v[j] = Math.pow(bWeights[j] / (s + 1e-12), rho)
+      }
+    }
+    const pi = Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => u[i] * K[i][j] * v[j]))
+    return pi
+  }
+
+  function composeCoupling(pi01, pi12) {
+    const n = pi01.length
+    const mid = pi12.length
+    const m = pi12[0].length
+    const midMass = Array.from({ length: mid }, (_, k) => {
+      let s = 0
+      for (let i = 0; i < n; i++) s += pi01[i][k]
+      return s + 1e-12
+    })
+    return Array.from({ length: n }, (_, i) =>
+      Array.from({ length: m }, (_, j) => {
+        let s = 0
+        for (let k = 0; k < mid; k++) s += (pi01[i][k] / midMass[k]) * pi12[k][j]
+        return s
+      })
+    )
+  }
+
+  function originSplit(pi) {
+    let upperSum = 0
+    let lowerSum = 0
+    let crossUpperToLower = 0
+    for (let i = 0; i < pi.length; i++) {
+      for (let j = 0; j < pi[i].length; j++) {
+        if (i < HALF) {
+          upperSum += pi[i][j]
+          if (j >= HALF) crossUpperToLower += pi[i][j]
+        } else {
+          lowerSum += pi[i][j]
+        }
+      }
+    }
+    const tot = upperSum + lowerSum + 1e-12
+    const upperPct = Math.round((100 * upperSum) / tot)
+    const lowerPct = 100 - upperPct
+    const crossPct = Math.round((100 * crossUpperToLower) / tot)
+    return { upperPct, lowerPct, crossPct }
+  }
+
+  const UNIF = Array(N).fill(1 / N)
+  const GROWTH_A = Array.from({ length: N }, (_, i) => (i < HALF ? 2.0 : 0.5) / N)
+  const GROWTH_MID = Array.from({ length: N }, (_, i) => (i < HALF ? 1.8 : 0.55) / N)
+
+  // Balanced optimal transport (uniform mass, no proliferation/death)
+  const BAL_01 = sinkhorn(T0, T1, UNIF, UNIF, false)
+  const BAL_12 = sinkhorn(T1, T2, UNIF, UNIF, false)
+  const BAL_02 = composeCoupling(BAL_01, BAL_12)
+  const BAL_SPLIT = originSplit(BAL_02)
+
+  // Unbalanced optimal transport (upper 2x proliferation, lower 0.5x cell death, KL tau = 1.0)
+  const UNBAL_01 = sinkhorn(T0, T1, GROWTH_A, UNIF, true)
+  const UNBAL_12 = sinkhorn(T1, T2, GROWTH_MID, UNIF, true)
+  const UNBAL_02 = composeCoupling(UNBAL_01, UNBAL_12)
+  const UNBAL_SPLIT = originSplit(UNBAL_02)
+
+  // Extract visual coupling edges per destination cell + top global weights so surviving lower & cross-branch rerouting both display cleanly
+  function topEdges(pi, src, dst) {
+    let maxW = 0
+    for (let i = 0; i < src.length; i++) {
+      for (let j = 0; j < dst.length; j++) {
+        if (pi[i][j] > maxW) maxW = pi[i][j]
+      }
+    }
+    const picked = new Map()
+    // Keep top 2 incoming source cells for every destination cell j (preserves both upper and lower branches + cross-branch rerouting)
+    for (let j = 0; j < dst.length; j++) {
+      const col = []
+      let colSum = 0
+      for (let i = 0; i < src.length; i++) {
+        colSum += pi[i][j]
+        col.push({ i, j, w: pi[i][j] })
+      }
+      col.sort((a, b) => b.w - a.w)
+      for (let k = 0; k < 2; k++) {
+        const e = col[k]
+        if (e.w > colSum * 0.08) {
+          picked.set(`${e.i}-${e.j}`, {
+            i: e.i,
+            j: e.j,
+            w: e.w,
+            cross: src[e.i].upper !== dst[e.j].upper,
+            upperSrc: src[e.i].upper,
+            norm: e.w / (maxW + 1e-12),
+          })
+        }
+      }
+    }
+    return [...picked.values()].sort((a, b) => a.norm - b.norm)
+  }
+
+  const BAL_E01 = topEdges(BAL_01, T0, T1)
+  const BAL_E12 = topEdges(BAL_12, T1, T2)
+  const UNBAL_E01 = topEdges(UNBAL_01, T0, T1)
+  const UNBAL_E12 = topEdges(UNBAL_12, T1, T2)
+
+  // 6 test trajectories flowing along the balanced Flow Matching vector field
+  const FLOW_SEEDS = [0, 3, 6, 10, 13, 16].map((idx) => {
+    const p0 = T0[idx]
+    // Barycentric projection through balanced coupling
+    let x1 = 0, y1 = 0, w1 = 0
+    for (let j = 0; j < N; j++) {
+      x1 += BAL_01[idx][j] * T1[j].x
+      y1 += BAL_01[idx][j] * T1[j].y
+      w1 += BAL_01[idx][j]
+    }
+    x1 /= w1; y1 /= w1
+    let x2 = 0, y2 = 0, w2 = 0
+    for (let j = 0; j < N; j++) {
+      x2 += BAL_02[idx][j] * T2[j].x
+      y2 += BAL_02[idx][j] * T2[j].y
+      w2 += BAL_02[idx][j]
+    }
+    x2 /= w2; y2 /= w2
+    return { p0: [p0.x, p0.y], p1: [x1, y1], p2: [x2, y2], upper: p0.upper }
+  })
+
+  function quadPoint(p0, p1, p2, t) {
+    // Smooth two-segment Catmull/quadratic spline passing near p1 at t=0.5
+    const u = clamp(t)
+    if (u <= 0.5) {
+      const s = u * 2
+      return [mix(p0[0], p1[0], s), mix(p0[1], p1[1], s) + 0.04 * Math.sin(Math.PI * s) * (p0[1] >= 0 ? 1 : -1)]
+    }
+    const s = (u - 0.5) * 2
+    return [mix(p1[0], p2[0], s), mix(p1[1], p2[1], s) + 0.04 * Math.sin(Math.PI * s) * (p1[1] >= 0 ? 1 : -1)]
+  }
+
+  /* ---- Timeline (seconds) ---- */
+  const END = 34
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 680,
+        left: [10, 34, 330, 252],
+        right: [10, 316, 330, 252],
+        bottom: [10, 580, 330, 90],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 444,
+        left: [16, 36, 336, 304],
+        right: [370, 36, 336, 304],
+        bottom: [16, 352, 690, 80],
+        font: view.font,
+      }
+    }
+  }
+
+  function boxPt(card, mx, my) {
+    const padX = P.narrow ? 34 : 36
+    const padTop = P.narrow ? 44 : 52
+    const padBot = P.narrow ? 46 : 52
+    const x = card[0] + padX + ((mx + 1) / 2) * (card[2] - 2 * padX)
+    const y = card[1] + padTop + ((1 - my) / 2) * (card[3] - padTop - padBot)
+    return [x, y]
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function drawSnapshotPanel(pen, card, opts, view) {
+    const { L } = view
+    const { narrow } = P
+    const {
+      t0Alpha, t1Alpha, t2Alpha, lyseFade,
+      edges01, edges12, edgeProg, edgeGlow,
+      flowField, flowProg,
+      growthMarks, splitObj, showSplit, isUnbal, dimOverlay,
+    } = opts
+
+    paper(pen, ...card)
+
+    // Subtle vertical time guides
+    const times = [
+      [-0.82, 't₀', L('전구', 'Prog.'), t0Alpha],
+      [0.0, 't₁', L('중간', 'Mid'), t1Alpha],
+      [0.82, 't₂', L('말단', 'Term.'), t2Alpha],
+    ]
+    for (const [tx, lbl, sub, a] of times) {
+      if (a <= 0) continue
+      const [gx, topY] = boxPt(card, tx, 1.04)
+      const [, botY] = boxPt(card, tx, -1.04)
+      pen.strokeStyle = rgba(INK, 0.1 * a)
+      pen.lineWidth = 1
+      pen.setLineDash([3, 3])
+      pen.beginPath()
+      pen.moveTo(gx, topY + 6)
+      pen.lineTo(gx, botY - 4)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, gx, card[1] + 22, `${lbl} ${sub}`, a * 0.85, { size: 11, weight: 600, align: 'center', color: TEAL })
+    }
+
+    // Flow Matching continuous vector field arrows (Left card Step 3)
+    if (flowField > 0) {
+      const gxSteps = 6
+      const gySteps = 5
+      pen.save()
+      for (let ix = 0; ix < gxSteps; ix++) {
+        for (let iy = 0; iy < gySteps; iy++) {
+          const mx = mix(-0.7, 0.65, ix / (gxSteps - 1))
+          const my = mix(-0.72, 0.72, iy / (gySteps - 1))
+          const vx = 0.24
+          const vy = my >= 0 ? 0.14 * (0.4 + 0.6 * Math.abs(my)) : -0.14 * (0.4 + 0.6 * Math.abs(my))
+          const [x0, y0] = boxPt(card, mx, my)
+          const [x1, y1] = boxPt(card, mx + vx * 0.65, my + vy * 0.65)
+          pen.strokeStyle = rgba(TEAL, 0.24 * flowField)
+          pen.lineWidth = 1.1
+          pen.beginPath()
+          pen.moveTo(x0, y0)
+          pen.lineTo(x1, y1)
+          pen.stroke()
+          const a = Math.atan2(y1 - y0, x1 - x0)
+          pen.beginPath()
+          pen.moveTo(x1, y1)
+          pen.lineTo(x1 - 4 * Math.cos(a - 0.5), y1 - 4 * Math.sin(a - 0.5))
+          pen.lineTo(x1 - 4 * Math.cos(a + 0.5), y1 - 4 * Math.sin(a + 0.5))
+          pen.closePath()
+          pen.fillStyle = rgba(TEAL, 0.24 * flowField)
+          pen.fill()
+        }
+      }
+      pen.restore()
+    }
+
+    // Optimal transport coupling lines (thickness proportional to live pi_ij)
+    if (edgeProg > 0) {
+      const drawSet = (edges, src, dst, prog) => {
+        if (prog <= 0) return
+        for (let k = 0; k < edges.length; k++) {
+          const e = edges[k]
+          const [x0, y0] = boxPt(card, src[e.i].x, src[e.i].y)
+          const [x1, y1] = boxPt(card, dst[e.j].x, dst[e.j].y)
+          const xm = mix(x0, x1, prog)
+          const ym = mix(y0, y1, prog)
+          const col = e.cross ? CORAL : e.upperSrc ? GREEN : BLUE
+          if (edgeGlow > 0 && (e.cross || k >= edges.length - 10)) {
+            pen.strokeStyle = rgba(MARK, 0.55 * edgeGlow)
+            pen.lineWidth = 1.6 + 3.2 * e.norm
+            pen.beginPath()
+            pen.moveTo(x0, y0)
+            pen.lineTo(xm, ym)
+            pen.stroke()
+          }
+          pen.strokeStyle = rgba(col, (e.cross ? 0.85 : 0.45) * Math.min(1, prog * 1.4))
+          pen.lineWidth = e.cross ? 1.4 + 1.8 * e.norm : 0.8 + 2.4 * e.norm
+          pen.beginPath()
+          pen.moveTo(x0, y0)
+          pen.lineTo(xm, ym)
+          pen.stroke()
+        }
+      }
+      drawSet(edges01, T0, T1, clamp(edgeProg * 1.6))
+      drawSet(edges12, T1, T2, clamp((edgeProg - 0.35) * 1.6))
+    }
+
+    // Flow Matching test particles integrating smoothly from t0 through t1 to t2
+    if (flowProg > 0) {
+      for (const tr of FLOW_SEEDS) {
+        pen.strokeStyle = rgba(TEAL, 0.78 * Math.min(1, flowProg * 2))
+        pen.lineWidth = 1.9
+        pen.beginPath()
+        const steps = 28
+        for (let s = 0; s <= steps; s++) {
+          const u = (s / steps) * flowProg
+          const [x, y] = boxPt(card, ...quadPoint(tr.p0, tr.p1, tr.p2, u))
+          pen[s ? 'lineTo' : 'moveTo'](x, y)
+        }
+        pen.stroke()
+        const [hx, hy] = boxPt(card, ...quadPoint(tr.p0, tr.p1, tr.p2, flowProg))
+        dot(pen, hx, hy, 3.6, TEAL, 0.95, '#fff', 1.1)
+      }
+    }
+
+    // Snapshot cell clouds
+    const drawCloud = (pts, alpha, showIds, isT0) => {
+      if (alpha <= 0) return
+      for (const p of pts) {
+        const [x, y] = boxPt(card, p.x, p.y)
+        const col = p.upper ? GREEN : BLUE
+        dot(pen, x, y, narrow ? 2.8 : 3.2, col, 0.9 * alpha, '#fff', 0.6)
+        // Label ONLY leftmost-column cells (#1 top-left, #16 bottom-left) strictly in left margin clear of all dots
+        if (isT0 && showIds > 0 && (p.id === 0 || p.id === 15)) {
+          text(pen, x - 10, y + 4, `#${p.id + 1}`, showIds * 0.78, { size: 11, align: 'right', color: INK })
+        }
+      }
+    }
+    drawCloud(T0, t0Alpha, lyseFade, true)
+    drawCloud(T1, t1Alpha, 0, false)
+    drawCloud(T2, t2Alpha, 0, false)
+
+    // Destructive lysis indicator placed in wide open top bay between t0 and t1 (zero dot collisions)
+    if (lyseFade > 0.05 && t1Alpha > 0.05 && edgeProg <= 0.01) {
+      const [lx, ly] = boxPt(card, -0.41, 0.74)
+      text(pen, lx, ly, L('용해(추적 없음)', 'Lysed (unpaired)'), lyseFade * t1Alpha * 0.95, { size: 11, weight: 600, align: 'center', color: RED, halo: 4 })
+    }
+
+    // Lineage A / B labels on right edge
+    if (t2Alpha > 0.2) {
+      const [ax, ay] = boxPt(card, 0.84, 0.92)
+      const [bx, by] = boxPt(card, 0.84, -0.94)
+      text(pen, ax, ay, L('계통 A', 'Lineage A'), t2Alpha * 0.9, { size: 11, weight: 600, align: 'center', color: GREEN })
+      text(pen, bx, by + 8, L('계통 B', 'Lineage B'), t2Alpha * 0.9, { size: 11, weight: 600, align: 'center', color: BLUE })
+    }
+
+    // Growth / death markers on Unbalanced panel
+    if (growthMarks > 0) {
+      const [ux, uy] = boxPt(card, -0.4, 0.78)
+      const [dx, dy] = boxPt(card, -0.4, -0.78)
+      // Upper 2x proliferation pill
+      pen.fillStyle = rgba(GREEN, 0.14 * growthMarks)
+      pen.strokeStyle = rgba(GREEN, 0.8 * growthMarks)
+      pen.lineWidth = 1.2
+      pen.beginPath()
+      pen.roundRect(ux - 46, uy - 10, 92, 18, 9)
+      pen.fill()
+      pen.stroke()
+      text(pen, ux, uy + 3, L('2× 증식', '2× growth'), growthMarks, { size: 11, weight: 600, align: 'center', color: GREEN })
+
+      // Lower 0.5x death pill
+      pen.fillStyle = rgba(RED, 0.12 * growthMarks)
+      pen.strokeStyle = rgba(RED, 0.8 * growthMarks)
+      pen.lineWidth = 1.2
+      pen.beginPath()
+      pen.roundRect(dx - 46, dy - 10, 92, 18, 9)
+      pen.fill()
+      pen.stroke()
+      text(pen, dx, dy + 3, L('× 세포사멸', '× cell death'), growthMarks, { size: 11, weight: 600, align: 'center', color: RED })
+    }
+
+    // Live computed Sinkhorn origin split strip at bottom inside card
+    const by = card[1] + card[3] - 13
+    if (showSplit > 0) {
+      const label = isUnbal
+        ? L(`기원 질량(상:하) ${splitObj.upperPct}% : ${splitObj.lowerPct}% (재할당 ${splitObj.crossPct}%)`, `Origin (up:low) ${splitObj.upperPct}% : ${splitObj.lowerPct}% (rerouted ${splitObj.crossPct}%)`)
+        : L(`기원 질량(상:하) ${splitObj.upperPct}% : ${splitObj.lowerPct}%`, `Origin mass (up:low) ${splitObj.upperPct}% : ${splitObj.lowerPct}%`)
+      text(pen, card[0] + card[2] * 0.5, by, label, showSplit, { size: 11, weight: 600, align: 'center', color: isUnbal ? CORAL : TEAL })
+    } else if (!isUnbal) {
+      dot(pen, card[0] + 16, by - 4, 3, GREEN, 0.85)
+      text(pen, card[0] + 24, by, L('점 하나가 세포 하나 (모의)', 'One dot = one cell (simulated)'), 0.85, { size: 11 })
+    }
+
+    if (dimOverlay > 0) {
+      pen.fillStyle = `rgba(255,255,255,${0.55 * dimOverlay})`
+      pen.beginPath()
+      pen.roundRect(card[0], card[1], card[2], card[3], 5)
+      pen.fill()
+      text(pen, card[0] + card[2] * 0.5, card[1] + card[3] * 0.5, L('동일한 세 정적 스냅샷 대기', 'Same three static snapshots'), dimOverlay * 0.85, { size: 11.5, weight: 600, align: 'center', color: INK, halo: 4 })
+    }
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, left, right, bottom, narrow } = P
+    const { L } = view
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    /* ---- Phase envelopes ---- */
+    const t0A = 1
+    const lyseA = phase(time, 1.5, 2.5) * (1 - phase(time, 9.6, 10.6))
+    const t1A = phase(time, 2.8, 4.4)
+    const t2A = phase(time, 4.5, 6.2)
+
+    const balEdge = phase(time, 10.2, 16.0)
+    const balGlow = phase(time, 10.2, 11.2) * (1 - phase(time, 15.2, 16.5))
+
+    const flowField = phase(time, 16.6, 18.6)
+    const flowProg = phase(time, 17.6, 21.4)
+
+    const unbalActive = phase(time, 25.0, 26.4)
+    const unbalEdge = phase(time, 25.6, 28.4)
+    // Yellow highlight strictly 0 at t = END (fades cleanly by 29.8s)
+    const unbalGlow = phase(time, 25.6, 26.4) * (1 - phase(time, 28.2, 29.6))
+
+    const empIn = phase(time, 29.8, 31.2)
+
+    // Left panel: Balanced OT + Flow Matching
+    text(pen, left[0] + 2, left[1] - 11, L('균형 최적 수송과 Flow Matching', 'Balanced OT and Flow Matching'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
+    drawSnapshotPanel(
+      pen,
+      left,
+      {
+        t0Alpha: t0A,
+        t1Alpha: t1A,
+        t2Alpha: t2A,
+        lyseFade: lyseA,
+        edges01: BAL_E01,
+        edges12: BAL_E12,
+        edgeProg: balEdge,
+        edgeGlow: balGlow,
+        flowField,
+        flowProg,
+        growthMarks: 0,
+        splitObj: BAL_SPLIT,
+        showSplit: phase(time, 14.5, 16.0),
+        isUnbal: false,
+        dimOverlay: 0,
+      },
+      view
+    )
+
+    // Right panel: Unbalanced OT (growth + death, same static snapshots!)
+    text(pen, right[0] + 2, right[1] - 11, L('불균형 수송 (증식 및 사멸 반영)', 'Unbalanced OT (growth & death)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
+    drawSnapshotPanel(
+      pen,
+      right,
+      {
+        t0Alpha: t0A,
+        t1Alpha: t1A,
+        t2Alpha: t2A,
+        lyseFade: 0,
+        edges01: UNBAL_E01,
+        edges12: UNBAL_E12,
+        edgeProg: unbalEdge,
+        edgeGlow: unbalGlow,
+        flowField: 0,
+        flowProg: 0,
+        growthMarks: unbalActive,
+        splitObj: UNBAL_SPLIT,
+        showSplit: phase(time, 27.2, 28.8),
+        isUnbal: true,
+        dimOverlay: t2A * (1 - unbalActive),
+      },
+      view
+    )
+
+    // Bottom empirical strip
+    paper(pen, ...bottom)
+    const [bx, by, bw, bh] = bottom
+    const a = mix(0.45, 1, empIn)
+    if (narrow) {
+      text(pen, bx + 12, by + 20, L('실증 비교 (점 하나가 세포 하나, 상단 모의)', 'Empirical anchors (top clouds simulated)'), a, { size: 11, weight: 600, color: TEAL })
+      text(pen, bx + 12, by + 40, L('PRESCIENT 운명 AUROC: 0.601 → 0.725', 'PRESCIENT fate AUROC: 0.601 → 0.725'), a, { size: 11.5, weight: 600 })
+      text(pen, bx + 12, by + 59, L('moscot 성장률 상관 r = 0.48 (clTOME 0.13)', 'moscot growth r = 0.48 (clTOME 0.13)'), a, { size: 11 })
+      text(pen, bx + 12, by + 78, L('CellFlow 세포 비율 정확도 0.89 대 0.85', 'CellFlow proportion acc. 0.89 vs 0.85'), a, { size: 11 })
+    } else {
+      const colW = bw / 3
+      const items = [
+        [L('PRESCIENT (Yeo 2021)', 'PRESCIENT (Yeo 2021)'), L('증식 반영 AUROC 0.601 → 0.725', 'Proliferation AUROC 0.601 → 0.725'), GREEN],
+        [L('moscot (Klein 2025)', 'moscot (Klein 2025)'), L('성장률 상관 r = 0.48 (clTOME 0.13)', 'Growth r = 0.48 (clTOME 0.13)'), TEAL],
+        [L('CellFlow (Klein 2025)', 'CellFlow (Klein 2025)'), L('세포 유형 비율 정확도 0.89 대 0.85', 'Cell-type ratio acc. 0.89 vs 0.85'), BLUE],
+      ]
+      items.forEach(([title, val, col], idx) => {
+        const cx = bx + 16 + idx * colW
+        if (idx > 0) {
+          pen.strokeStyle = rgba(INK, 0.14)
+          pen.lineWidth = 1
+          pen.beginPath()
+          pen.moveTo(bx + idx * colW, by + 10)
+          pen.lineTo(bx + idx * colW, by + 48)
+          pen.stroke()
+        }
+        text(pen, cx, by + 22, title, a, { size: 11.5, weight: 600, color: col })
+        text(pen, cx, by + 41, val, a, { size: 11.5, weight: 600, color: INK })
+      })
+      // Clean bottom metadata row: always visible on final still
+      pen.strokeStyle = rgba(INK, 0.1)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(bx + 12, by + 53)
+      pen.lineTo(bx + bw - 12, by + 53)
+      pen.stroke()
+      dot(pen, bx + 18, by + 66, 3, GREEN, 0.9)
+      text(pen, bx + 26, by + 70, L('점 하나가 세포 하나 (시점당 18개 모의 세포)', 'One dot = one cell (18 simulated cells/timepoint)'), 0.82, { size: 11 })
+      text(pen, bx + bw - 14, by + 70, L('실시간 15회 Sinkhorn (ε=0.15, τ=1.0), 주황선=계통 재할당', 'Live 15-iter Sinkhorn (ε=0.15, τ=1.0), coral = rerouted'), 0.78, { size: 11, align: 'right' })
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 680] : [722, 444]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 10.0) {
+        return L(
+          '세 시점 t₀, t₁, t₂에서 단일세포 시퀀싱을 수행했다고 가정해 보자. 측정할 때 세포가 파괴되므로 각 시점의 점 구름은 서로 다른 세포 집단이며 개별 세포의 시간 경로는 기록되지 않는다.',
+          'Destructive single-cell sequencing lyses each cell at measurement, so snapshots at t₀, t₁, and t₂ capture separate cell populations with no individual cell tracked across time.'
+        )
+      }
+      if (time < 16.5) {
+        return L(
+          '최적 수송(Optimal Transport)은 전체 이동 비용이 가장 작도록 앞 시점과 다음 시점의 세포 분포를 짝지어 후보 결합 경로를 복원한다.',
+          'Optimal transport couples unpaired population distributions across consecutive timepoints by minimizing total transport cost in state space.'
+        )
+      }
+      if (time < 25.0) {
+        return L(
+          'Flow Matching은 이 수송 결합을 연속 시간 벡터장으로 학습해 임의의 초기 세포가 중간 시점을 거쳐 이동하는 매끄러운 궤적을 생성한다.',
+          'Flow matching fits a continuous vector field aligned with these couplings so trajectories can be integrated smoothly from t₀ through t₁ to t₂.'
+        )
+      }
+      if (time < 30.5) {
+        return L(
+          '이제 위쪽 계통이 두 배로 증식하고 아래쪽 계통 일부가 사멸한다고 가정해 보자. 세 스냅샷의 점 위치는 그대로지만 기원 세포와 말단 세포를 잇는 최적 수송 경로가 크게 바뀐다.',
+          'Adding faster proliferation on the upper branch and cell death on the lower branch reshapes the optimal transport coupling even though the static endpoint snapshots never move.'
+        )
+      }
+      return L(
+        '파괴적 스냅샷에서 복원한 궤적은 증식과 사멸 가정에 따라 달라지는 모델 가설이며 PRESCIENT에서도 증식 가중치를 더해야 클론 운명 예측 AUROC가 0.601에서 0.725로 올라갔다.',
+        'Reconstructed trajectories depend strongly on birth-death assumptions; incorporating proliferation weights in PRESCIENT raised clonal fate-bias AUROC from 0.601 to 0.725.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '세 시점 t0, t1, t2의 파괴적 스냅샷 사이에서 왼쪽의 균형 최적 수송 및 Flow Matching 벡터장과 오른쪽의 증식 및 사멸 불균형 재할당 경로를 나란히 대비하고 PRESCIENT와 moscot 지표를 함께 표시한 정지 그림',
+        'Three destructive single-cell snapshots at t0, t1, and t2 comparing balanced optimal transport and flow-matching streamlines on the left against unbalanced proliferation-and-death rerouted couplings on the right, with PRESCIENT and moscot metrics'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

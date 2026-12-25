@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: observational generative models interpolate within the cell-state manifold but fail when unseen interventions move cells off-manifold</title>
+</head>
+<body>
+<noscript><img src="static-to-predictive-gap.png" alt="An observed curved cell-state manifold showing smooth in-manifold interpolation, rare TREM2+ CD9+ macrophage under-sampling, and an off-manifold perturbed cell cluster separated from an observational decoder projection by the static-to-predictive gap" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 18: static-to-predictive-gap
+ * Observed curved cell-state manifold (cos(s), 0.7 sin(s)) with exact nearest-point projection,
+ * rare TREM2+ CD9+ scar-associated macrophage mode collapse under GAN sampling,
+ * and off-manifold unseen intervention do(a) vs observational decoder pull-back.
+ * Empirical anchors: Luo et al. 2024 (scDiffusion CellTypist 0.93, MMD 0.3217 vs 0.5206);
+ * Choi et al. 2026 CMH Section 1 (151/368 generative models, TREM2+ CD9+ rare state, gap definition).
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Exact manifold curve & nearest-point projection ---- */
+  const S_MIN = -0.3 * Math.PI
+  const S_MAX = 0.75 * Math.PI
+  const manifoldPt = (s) => [Math.cos(s), 0.7 * Math.sin(s)]
+  const manifoldNormal = (s) => {
+    const dx = -Math.sin(s)
+    const dy = 0.7 * Math.cos(s)
+    const len = Math.hypot(dx, dy)
+    return [-dy / len, dx / len]
+  }
+
+  function nearestOnManifold(qx, qy) {
+    const dist2 = (s) => {
+      const [x, y] = manifoldPt(s)
+      const dx = x - qx
+      const dy = y - qy
+      return dx * dx + dy * dy
+    }
+    const N = 360
+    let bestS = S_MIN
+    let bestD = Infinity
+    for (let i = 0; i <= N; i++) {
+      const s = mix(S_MIN, S_MAX, i / N)
+      const d = dist2(s)
+      if (d < bestD) {
+        bestD = d
+        bestS = s
+      }
+    }
+    const step = (S_MAX - S_MIN) / N
+    let lo = Math.max(S_MIN, bestS - step)
+    let hi = Math.min(S_MAX, bestS + step)
+    const phi = (Math.sqrt(5) - 1) / 2
+    for (let k = 0; k < 28; k++) {
+      const c = hi - phi * (hi - lo)
+      const d = lo + phi * (hi - lo)
+      if (dist2(c) < dist2(d)) hi = d
+      else lo = c
+    }
+    const sStar = 0.5 * (lo + hi)
+    const [px, py] = manifoldPt(sStar)
+    return { s: sStar, x: px, y: py, dist: Math.hypot(px - qx, py - qy) }
+  }
+
+  /* ---- Deterministic simulated cell populations ---- */
+  const rand = seeded(1805)
+  const gauss = () => {
+    const u = Math.max(1e-6, rand())
+    const v = rand()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+
+  // 90 observed cells along the curved training manifold
+  const OBS_CELLS = Array.from({ length: 90 }, (_, i) => {
+    const s = mix(S_MIN, S_MAX, (i + 0.5 + 0.35 * (rand() - 0.5)) / 90)
+    const [bx, by] = manifoldPt(s)
+    const [nx, ny] = manifoldNormal(s)
+    const off = clamp((gauss() * 0.068 + 0.5) / 1) * 0.16 - 0.08
+    return { x: bx + nx * off, y: by + ny * off, s, late: rand() }
+  })
+
+  // 8 rare TREM2+ CD9+ scar-associated macrophages (~3% minor cluster, high stress/fibrotic)
+  const RARE_CENTER = [-1.00, 0.84]
+  const RARE_CELLS = Array.from({ length: 8 }, (_, i) => {
+    const a = (Math.PI * 2 * i) / 8 + 0.3 * rand()
+    const r = 0.03 + 0.062 * Math.sqrt(rand())
+    return { x: RARE_CENTER[0] + r * Math.cos(a), y: RARE_CENTER[1] + r * Math.sin(a), i }
+  })
+
+  // 18 Gaussian noise points that denoise smoothly onto exact nearest points on the manifold
+  const DENOISE_CELLS = Array.from({ length: 18 }, (_, i) => {
+    const s = mix(S_MIN + 0.08, S_MAX - 0.08, (i + 0.5) / 18)
+    const [bx, by] = manifoldPt(s)
+    const [nx, ny] = manifoldNormal(s)
+    const sign = i % 2 === 0 ? 1 : -1
+    const dist = 0.24 + 0.22 * rand()
+    const startX = bx + nx * sign * dist + 0.08 * (rand() - 0.5)
+    const startY = by + ny * sign * dist + 0.08 * (rand() - 0.5)
+    const proj = nearestOnManifold(startX, startY)
+    return { sx: startX, sy: startY, tx: proj.x, ty: proj.y, delay: 0.14 * (i % 6) }
+  })
+
+  // Interpolation endpoints & path along observed manifold
+  const INTERP_A = 0.04 * Math.PI
+  const INTERP_B = 0.54 * Math.PI
+
+  // 28 GAN samples collapsing onto two abundant modes (only 1 strays near rare cluster)
+  const GAN_MODES = [0.02 * Math.PI, 0.52 * Math.PI]
+  const GAN_SAMPLES = Array.from({ length: 28 }, (_, i) => {
+    if (i === 27) {
+      return { x: RARE_CENTER[0] + 0.06, y: RARE_CENTER[1] - 0.04, nearRare: true, delay: 0.9 }
+    }
+    const ms = GAN_MODES[i % 2] + gauss() * 0.075
+    const [bx, by] = manifoldPt(ms)
+    const [nx, ny] = manifoldNormal(ms)
+    return { x: bx + nx * gauss() * 0.045, y: by + ny * gauss() * 0.045, nearRare: false, delay: (i / 27) * 1.8 }
+  })
+
+  // Unseen intervention do(a) real cells off-manifold at (-0.55, -0.68)
+  const DO_CENTER = [-0.55, -0.68]
+  const PROJ_CENTER = nearestOnManifold(DO_CENTER[0], DO_CENTER[1])
+  const GAP_DIST = PROJ_CENTER.dist // exact Euclidean distance computed live (~1.14)
+  const IN_MANIFOLD_ERR = 0.07
+
+  const DO_CELLS = Array.from({ length: 14 }, (_, i) => {
+    const a = (Math.PI * 2 * i) / 14 + 0.25 * rand()
+    const r = 0.03 + 0.085 * Math.sqrt(rand())
+    const rx = DO_CENTER[0] + r * Math.cos(a)
+    const ry = DO_CENTER[1] + r * Math.sin(a)
+    // Observational decoder pulls predicted cells back onto nearest observed support
+    const sOff = clamp((PROJ_CENTER.s - S_MIN + 0.08 * Math.abs(Math.cos(a))) / (S_MAX - S_MIN))
+    const sPull = mix(S_MIN, S_MAX, sOff)
+    const [px, py] = manifoldPt(sPull)
+    const [nx, ny] = manifoldNormal(sPull)
+    return {
+      rx,
+      ry,
+      px: px + nx * 0.04 * Math.sin(a),
+      py: py + ny * 0.04 * Math.sin(a),
+      delay: (i / 14) * 0.8,
+    }
+  })
+
+  /* ---- Timeline (seconds) ---- */
+  const END = 32
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 664,
+        left: [10, 34, 330, 326],
+        plot: [42, 70, 280, 232],
+        errCard: [10, 392, 330, 110],
+        rareCard: [10, 534, 330, 120],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 438,
+        left: [16, 38, 434, 384],
+        plot: [54, 74, 376, 288],
+        errCard: [466, 38, 240, 170],
+        rareCard: [466, 246, 240, 176],
+        font: view.font,
+      }
+    }
+  }
+
+  function mapPt(mx, my) {
+    const [px, py, pw, ph] = P.plot
+    // Math domain: x in [-1.28, 1.28], y in [-1.14, 1.06]
+    const ux = (mx - -1.28) / (1.28 - -1.28)
+    const uy = (my - -1.14) / (1.06 - -1.14)
+    return [px + ux * pw, py + (1 - uy) * ph]
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 2, head = 7, dashed = false) {
+    if (alpha <= 0.01) return
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const len = Math.hypot(dx, dy)
+    if (len < 2) return
+    const ux = dx / len
+    const uy = dy / len
+    pen.save()
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    if (dashed) pen.setLineDash([5, 4])
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1 - ux * (head * 0.7), y1 - uy * (head * 0.7))
+    pen.stroke()
+    pen.setLineDash([])
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * (head * 0.48), y1 - uy * head + ux * (head * 0.48))
+    pen.lineTo(x1 - ux * head + uy * (head * 0.48), y1 - uy * head - ux * (head * 0.48))
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, left, plot, errCard, rareCard, narrow } = P
+    const { L } = view
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    /* ---- Phase envelopes ---- */
+    const pWarm = 1
+    const pDenoise = phase(time, 1.6, 6.2)
+    const pDenoiseFade = 1 - phase(time, 10.6, 11.6)
+    const pDenoiseGlow = phase(time, 1.6, 2.5) * (1 - phase(time, 6.0, 7.6))
+    const pInterp = phase(time, 4.4, 7.8)
+
+    const pGanIn = phase(time, 11.6, 16.2)
+    const pGanFade = 1 - phase(time, 17.2, 18.4)
+    const pGanGlow = phase(time, 12.2, 13.4) * (1 - phase(time, 15.8, 17.0))
+    const pRareAlarm = phase(time, 13.6, 15.2)
+
+    const pDoReal = phase(time, 17.2, 19.8)
+    const pPullBack = phase(time, 19.6, 23.8)
+    // Yellow highlight strictly 0 at t = END (fades out cleanly by t = 27.6)
+    const pPullGlow = phase(time, 19.6, 20.6) * (1 - phase(time, 23.8, 25.4))
+    const pGapArrow = phase(time, 22.8, 24.6)
+
+    const pErrBarIn = phase(time, 6.8, 8.2)
+    const pErrBarOff = phase(time, 22.8, 24.6)
+    const pRareBars = phase(time, 14.5, 16.6)
+
+    /* ==== LEFT CARD: Cell-state manifold ==== */
+    text(pen, left[0] + 2, left[1] - 11, L('관측 세포 상태 다양체와 개입 간극', 'Cell-state manifold and intervention gap'), 1, { size: narrow ? 13 : 14, weight: 600 })
+    paper(pen, ...left)
+
+    // Plot axes (no invented numeric ticks)
+    const [px, py, pw, ph] = plot
+    const ax0 = px + 4
+    const ay0 = py + ph - 4
+    pen.strokeStyle = rgba(INK, 0.35)
+    pen.lineWidth = 1.2
+    pen.beginPath()
+    pen.moveTo(ax0, py + 4)
+    pen.lineTo(ax0, ay0)
+    pen.lineTo(px + pw - 2, ay0)
+    pen.stroke()
+
+    text(pen, ax0 + pw * 0.5, ay0 + 18, L('항상성 프로그램 (ALB / CYP3A4)', 'Homeostatic program (ALB / CYP3A4)'), 0.85, { size: 11, align: 'center', color: INK })
+    pen.save()
+    pen.translate(ax0 - 15, py + ph * 0.5)
+    pen.rotate(-Math.PI / 2)
+    text(pen, 0, 0, L('스트레스 및 섬유화 (SPP1 / TREM2)', 'Stress / fibrotic (SPP1 / TREM2)'), 0.85, { size: 11, align: 'center', color: INK })
+    pen.restore()
+
+    // Legend top inside left card
+    dot(pen, left[0] + 18, left[1] + 21, 3.2, BLUE, 0.85)
+    text(pen, left[0] + 26, left[1] + 25, L('점 하나가 세포 하나', 'One dot = one cell'), 0.9, { size: 11.5, weight: 600 })
+    text(pen, left[0] + left[2] - 12, left[1] + 25, L('모의 세포 배치', 'Simulated cells'), 0.65, { size: 11, align: 'right' })
+
+    // Observed manifold ribbon & spine
+    if (pWarm > 0) {
+      pen.save()
+      pen.strokeStyle = rgba(BLUE, 0.14 * pWarm)
+      pen.lineWidth = narrow ? 24 : 30
+      pen.lineCap = 'round'
+      pen.beginPath()
+      for (let i = 0; i <= 60; i++) {
+        const s = mix(S_MIN, S_MAX, i / 60)
+        const [x, y] = mapPt(...manifoldPt(s))
+        pen[i ? 'lineTo' : 'moveTo'](x, y)
+      }
+      pen.stroke()
+
+      pen.strokeStyle = rgba(BLUE, 0.55 * pWarm)
+      pen.lineWidth = 1.6
+      pen.setLineDash([4, 4])
+      pen.beginPath()
+      for (let i = 0; i <= 60; i++) {
+        const s = mix(S_MIN, S_MAX, i / 60)
+        const [x, y] = mapPt(...manifoldPt(s))
+        pen[i ? 'lineTo' : 'moveTo'](x, y)
+      }
+      pen.stroke()
+      pen.setLineDash([])
+      pen.restore()
+
+      // 90 observed cells (visible cleanly from t = 0)
+      for (const c of OBS_CELLS) {
+        const a = mix(0.85, 1, phase(time, 0.0, 0.8 + 0.5 * c.late))
+        const [x, y] = mapPt(c.x, c.y)
+        dot(pen, x, y, narrow ? 2.5 : 2.9, BLUE, 0.62 * a)
+      }
+      const [mLx, mLy] = mapPt(0.55, 0.76)
+      text(pen, mLx, mLy, L('관측 학습 다양체', 'Observed manifold'), pWarm * 0.9, { size: 11.5, weight: 600, align: 'center', color: BLUE, halo: 4 })
+    }
+
+    // Rare TREM2+ CD9+ scar-associated macrophage cluster
+    if (pWarm > 0) {
+      const [rcx, rcy] = mapPt(RARE_CENTER[0], RARE_CENTER[1])
+      const ringR = narrow ? 15 : 18
+      if (pGanGlow > 0) {
+        pen.strokeStyle = rgba(MARK, 0.85 * pGanGlow)
+        pen.lineWidth = 4
+        pen.beginPath()
+        pen.arc(rcx, rcy, ringR + 3, 0, Math.PI * 2)
+        pen.stroke()
+      }
+      pen.strokeStyle = rgba(pRareAlarm > 0.2 ? RED : PLUM, mix(0.65, 0.95, pRareAlarm) * pWarm)
+      pen.lineWidth = 1.5
+      pen.setLineDash([3, 3])
+      pen.beginPath()
+      pen.arc(rcx, rcy, ringR, 0, Math.PI * 2)
+      pen.stroke()
+      pen.setLineDash([])
+
+      for (const c of RARE_CELLS) {
+        const [x, y] = mapPt(c.x, c.y)
+        dot(pen, x, y, narrow ? 2.6 : 3.0, PLUM, 0.92 * pWarm, rgba([92, 58, 108], 0.5 * pWarm), 0.7)
+      }
+      // Place rare cluster label cleanly in the open white bay BELOW the leftmost manifold tip (connected by thin leader)
+      const [, lBaseY] = mapPt(-1.0, 0.14)
+      pen.strokeStyle = rgba(PLUM, 0.55 * pWarm)
+      pen.lineWidth = 1.1
+      pen.beginPath()
+      pen.moveTo(rcx, rcy + ringR + 2)
+      pen.lineTo(rcx, lBaseY - 12)
+      pen.stroke()
+      const rLblX = ax0 + 7
+      text(pen, rLblX, lBaseY, 'TREM2+ CD9+', pWarm, { size: 11, weight: 600, align: 'left', color: PLUM, halo: 4 })
+      text(pen, rLblX, lBaseY + 14, pRareAlarm > 0.2 ? L('희귀(~3%) GAN 누락', 'Rare (~3%) missed') : L('희귀 대식세포 (~3%)', 'Rare (~3%)'), pWarm, { size: 11, weight: pRareAlarm > 0.2 ? 600 : 400, align: 'left', color: pRareAlarm > 0.2 ? RED : INK, halo: 4 })
+    }
+
+    // Step 1: Smooth in-manifold interpolation path (stays visible gently as context)
+    if (pInterp > 0) {
+      pen.save()
+      pen.strokeStyle = rgba(TEAL, 0.9 * pInterp)
+      pen.lineWidth = 2.6
+      pen.beginPath()
+      const steps = 40
+      for (let i = 0; i <= steps; i++) {
+        const frac = (i / steps) * pInterp
+        const s = mix(INTERP_A, INTERP_B, frac)
+        const [x, y] = mapPt(...manifoldPt(s))
+        pen[i ? 'lineTo' : 'moveTo'](x, y)
+      }
+      pen.stroke()
+      const [ax, ay] = mapPt(...manifoldPt(INTERP_A))
+      const [bx, by] = mapPt(...manifoldPt(INTERP_B))
+      dot(pen, ax, ay, 4.2, TEAL, pInterp, '#fff', 1.5)
+      if (pInterp > 0.92) dot(pen, bx, by, 4.2, TEAL, phase(pInterp, 0.92, 1), '#fff', 1.5)
+      const [mx, my] = mapPt(...manifoldPt(mix(INTERP_A, INTERP_B, 0.5)))
+      text(pen, mx + (narrow ? 6 : -10), my + (narrow ? 34 : 20), L('다양체 내부 보간', 'In-manifold interp.'), pInterp * 0.95, { size: 11, weight: 600, align: 'right', color: TEAL, halo: 4 })
+      pen.restore()
+    }
+
+    // Step 1: Denoising particles converging onto exact nearest manifold points
+    if (pDenoise > 0 && pDenoiseFade > 0) {
+      for (const c of DENOISE_CELLS) {
+        const u = phase(time, 1.8 + c.delay, 5.4 + c.delay)
+        const [sx, sy] = mapPt(c.sx, c.sy)
+        const [tx, ty] = mapPt(c.tx, c.ty)
+        const cx = mix(sx, tx, u)
+        const cy = mix(sy, ty, u)
+        pen.strokeStyle = rgba(TEAL, 0.32 * pDenoiseFade * (1 - 0.5 * u))
+        pen.lineWidth = 1
+        pen.beginPath()
+        pen.moveTo(sx, sy)
+        pen.lineTo(cx, cy)
+        pen.stroke()
+        if (pDenoiseGlow > 0) dot(pen, cx, cy, 6.2, MARK, 0.72 * pDenoiseGlow * pDenoiseFade)
+        dot(pen, cx, cy, 3.1, TEAL, 0.9 * pDenoiseFade, '#fff', 0.8)
+      }
+    }
+
+    // Step 2: GAN mode-collapse sampling (piles heavily on 2 abundant modes)
+    if (pGanIn > 0 && pGanFade > 0) {
+      for (const g of GAN_SAMPLES) {
+        const u = phase(time, 11.8 + g.delay, 12.7 + g.delay)
+        if (u <= 0) continue
+        const [x, y] = mapPt(g.x, g.y)
+        if (pGanGlow > 0) dot(pen, x, y, 5.5, MARK, 0.55 * pGanGlow * pGanFade)
+        dot(pen, x, y, 3.3, CORAL, 0.85 * u * pGanFade, '#fff', 0.7)
+      }
+      if (pGanFade > 0.1) {
+        // Place GAN pile-up callout cleanly inside the open C-cavity well clear of the manifold band & Rare label on narrow mobile
+        const [gx, gy] = narrow ? mapPt(0.52, -0.32) : mapPt(0.56, 0.02)
+        text(pen, gx, gy, L('GAN 과밀 집중', 'GAN mode pile-up'), pGanIn * pGanFade, { size: 11, weight: 600, align: 'right', color: CORAL, halo: 4 })
+      }
+    }
+
+    // Step 3: Unseen intervention do(a) real cells off-manifold & observational pull-back
+    if (pDoReal > 0) {
+      const [dcx, dcy] = mapPt(DO_CENTER[0], DO_CENTER[1])
+      const [pcx, pcy] = mapPt(PROJ_CENTER.x, PROJ_CENTER.y)
+
+      // Real do(a) off-manifold cluster contour + cells
+      pen.save()
+      pen.fillStyle = rgba(GREEN, 0.14 * pDoReal)
+      pen.strokeStyle = rgba(GREEN, 0.85 * pDoReal)
+      pen.lineWidth = 1.6
+      pen.beginPath()
+      pen.arc(dcx, dcy, narrow ? 24 : 29, 0, Math.PI * 2)
+      pen.fill()
+      pen.stroke()
+      pen.restore()
+
+      for (const c of DO_CELLS) {
+        const u = phase(time, 17.2 + c.delay, 18.8 + c.delay)
+        if (u <= 0) continue
+        const [ox, oy] = mapPt(0.0, 0.0)
+        const [rx, ry] = mapPt(c.rx, c.ry)
+        dot(pen, mix(ox, rx, u), mix(oy, ry, u), narrow ? 2.9 : 3.3, GREEN, 0.92 * u, '#fff', 0.7)
+      }
+      text(pen, dcx, dcy + (narrow ? 34 : 40), L('실제 개입 do(a)', 'Actual do(a) cells'), pDoReal, { size: 11.5, weight: 600, align: 'center', color: GREEN, halo: 4 })
+
+      // Observational decoder predicted cells pulled back onto nearest manifold point
+      if (pPullBack > 0) {
+        // Active pull-back yellow highlight glow ONLY while projecting (0 at END)
+        if (pPullGlow > 0) {
+          pen.save()
+          pen.strokeStyle = rgba(MARK, 0.8 * pPullGlow)
+          pen.lineWidth = 7
+          pen.lineCap = 'round'
+          pen.beginPath()
+          pen.moveTo(dcx + 18, dcy)
+          pen.lineTo(mix(dcx + 18, pcx - 14, pPullBack), mix(dcy, pcy, pPullBack))
+          pen.stroke()
+          pen.restore()
+        }
+
+        for (const c of DO_CELLS) {
+          const u = phase(time, 19.8 + c.delay * 0.7, 23.0 + c.delay * 0.7)
+          const [rx, ry] = mapPt(c.rx, c.ry)
+          const [tx, ty] = mapPt(c.px, c.py)
+          const cx = mix(rx, tx, u)
+          const cy = mix(ry, ty, u)
+          dot(pen, cx, cy, narrow ? 2.7 : 3.0, CORAL, 0.9 * pPullBack, '#fff', 0.7)
+        }
+
+        if (pPullBack > 0.65) {
+          const a = phase(pPullBack, 0.65, 1)
+          pen.strokeStyle = rgba(CORAL, 0.85 * a)
+          pen.lineWidth = 1.4
+          pen.setLineDash([3, 3])
+          pen.beginPath()
+          pen.arc(pcx, pcy, narrow ? 18 : 22, 0, Math.PI * 2)
+          pen.stroke()
+          pen.setLineDash([])
+          text(pen, pcx, pcy + (narrow ? 32 : 36), L('관측 디코더 복귀', 'Decoder pull-back'), a, { size: 11, weight: 600, align: 'center', color: CORAL, halo: 4 })
+        }
+      }
+
+      // Residual gap arrow between actual do(a) and exact nearest manifold projection
+      if (pGapArrow > 0) {
+        const axStart = dcx + (narrow ? 25 : 31)
+        const ayStart = dcy - 2
+        const axEnd = pcx - (narrow ? 20 : 24)
+        const ayEnd = pcy + 2
+        const curX = mix(axStart, axEnd, pGapArrow)
+        const curY = mix(ayStart, ayEnd, pGapArrow)
+        arrow(pen, axStart, ayStart, curX, curY, RED, pGapArrow, 2.4, 8, false)
+        const midX = 0.5 * (axStart + axEnd)
+        const midY = 0.5 * (ayStart + ayEnd)
+        // Lift title cleanly above BOTH the green circle and the dashed coral ring on narrow & desktop
+        text(pen, midX, midY - (narrow ? 32 : 20), L('관측-예측 간극', 'Static-to-predictive gap'), pGapArrow, { size: narrow ? 11 : 11.5, weight: 600, align: 'center', color: RED, halo: 5 })
+        text(pen, midX - (narrow ? 10 : 4), midY + 15, `d = ${GAP_DIST.toFixed(2)}`, pGapArrow, { size: 11, weight: 600, align: 'center', color: RED, halo: 5 })
+      }
+    }
+
+    /* ==== RIGHT TOP CARD: In-manifold vs Off-manifold error ==== */
+    text(pen, errCard[0] + 2, errCard[1] - 11, L('다양체 내부 대 미관측 개입 오차', 'In-manifold vs off-manifold error'), 1, { size: narrow ? 12.5 : 13, weight: 600 })
+    paper(pen, ...errCard)
+    {
+      const [x, y, w, h] = errCard
+      const maxD = 1.35
+      const barX = x + 14
+      const barW = w - 28
+
+      // Row 1: In-manifold interpolation error
+      const r1y = y + (narrow ? 22 : 28)
+      text(pen, barX, r1y, L('다양체 내부 보간 오차', 'In-manifold interpolation'), 0.9, { size: 11.5, weight: 600 })
+      const w1 = barW * (IN_MANIFOLD_ERR / maxD) * pErrBarIn
+      pen.fillStyle = rgba(INK, 0.08)
+      pen.beginPath()
+      pen.roundRect(barX, r1y + 7, barW, 14, 3)
+      pen.fill()
+      if (w1 > 0.5) {
+        pen.fillStyle = rgba(TEAL, 0.9)
+        pen.beginPath()
+        pen.roundRect(barX, r1y + 7, w1, 14, 3)
+        pen.fill()
+        text(pen, barX + w1 + 8, r1y + 18, `d = ${IN_MANIFOLD_ERR.toFixed(2)}`, pErrBarIn, { size: 11, weight: 600, color: TEAL })
+      }
+
+      // Row 2: Unseen do(a) pull-back residual
+      const r2y = y + (narrow ? 60 : 78)
+      text(pen, barX, r2y, L('미관측 do(a) 복귀 잔차', 'Unseen do(a) pull-back'), 0.9, { size: 11.5, weight: 600 })
+      const w2 = barW * (GAP_DIST / maxD) * pErrBarOff
+      pen.fillStyle = rgba(INK, 0.08)
+      pen.beginPath()
+      pen.roundRect(barX, r2y + 7, barW, 14, 3)
+      pen.fill()
+      if (w2 > 0.5) {
+        pen.fillStyle = rgba(RED, 0.88)
+        pen.beginPath()
+        pen.roundRect(barX, r2y + 7, w2, 14, 3)
+        pen.fill()
+        text(pen, barX + w2 - 6, r2y + 18, `d = ${GAP_DIST.toFixed(2)}`, pErrBarOff, { size: 11, weight: 600, align: 'right', color: [255, 255, 255] })
+      }
+
+      // Empirical note
+      const fy = y + h - (narrow ? 9 : 13)
+      text(pen, barX, fy - (narrow ? 0 : 15), L('scDiffusion 조건부 정확도 0.93', 'scDiffusion cond. acc. 0.93'), pErrBarIn * 0.82, { size: 11, color: INK })
+      if (!narrow) text(pen, barX, fy, L('보간 MMD 0.32 대 직선 0.52 (Luo 2024)', 'Interp. MMD 0.32 vs 0.52 (Luo 2024)'), pErrBarIn * 0.72, { size: 11, color: INK })
+    }
+
+    /* ==== RIGHT BOTTOM CARD: Rare TREM2+ CD9+ recall ==== */
+    text(pen, rareCard[0] + 2, rareCard[1] - 10, L('희귀 TREM2+ CD9+ 대식세포 재현', 'Rare TREM2+ CD9+ recall'), 1, { size: narrow ? 12.5 : 13, weight: 600 })
+    paper(pen, ...rareCard)
+    {
+      const [x, y, w, h] = rareCard
+      const barX = x + 14
+      const barW = w - 28
+
+      // Count VAE / Diffusion
+      const r1y = y + (narrow ? 24 : 28)
+      text(pen, barX, r1y, L('카운트 인식 VAE / 확산', 'Count-aware VAE / Diffusion'), 0.9, { size: 11.5, weight: 600 })
+      const w1 = barW * 0.88 * pRareBars
+      pen.fillStyle = rgba(INK, 0.08)
+      pen.beginPath()
+      pen.roundRect(barX, r1y + 7, barW, 14, 3)
+      pen.fill()
+      if (w1 > 0.5) {
+        pen.fillStyle = rgba(PLUM, 0.88)
+        pen.beginPath()
+        pen.roundRect(barX, r1y + 7, w1, 14, 3)
+        pen.fill()
+        const lblA = phase(pRareBars, 0.65, 1)
+        if (lblA > 0) text(pen, barX + w1 - 6, r1y + 18, L('보존', 'Retained'), lblA, { size: 11, weight: 600, align: 'right', color: [255, 255, 255] })
+      }
+
+      // Adversarial GAN
+      const r2y = y + (narrow ? 64 : 78)
+      text(pen, barX, r2y, L('적대적 합성 (GAN)', 'Adversarial GAN'), 0.9, { size: 11.5, weight: 600 })
+      const w2 = barW * 0.13 * pRareBars
+      pen.fillStyle = rgba(INK, 0.08)
+      pen.beginPath()
+      pen.roundRect(barX, r2y + 7, barW, 14, 3)
+      pen.fill()
+      if (w2 > 0.5) {
+        pen.fillStyle = rgba(CORAL, 0.92)
+        pen.beginPath()
+        pen.roundRect(barX, r2y + 7, w2, 14, 3)
+        pen.fill()
+        text(pen, barX + w2 + 8, r2y + 18, L('mode collapse (누락)', 'Mode collapse'), pRareBars, { size: 11, weight: 600, color: RED })
+      }
+
+      const fy = y + h - (narrow ? 10 : 13)
+      text(pen, barX, fy - (narrow ? 0 : 15), L('151/368 생성 모델 감사 (Choi 2026)', '151/368 models (Choi 2026 CMH)'), pRareBars * 0.82, { size: 11, color: INK })
+      if (!narrow) text(pen, barX, fy, L('관측 지지 영역 ≠ 인과 도달성', 'Observed support ≠ causal reach'), pErrBarOff * 0.82, { size: 11, weight: 600, color: TEAL })
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 664] : [722, 438]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 11.5) {
+        return L(
+          '관측된 세포 상태들이 굽은 다양체 위에 모여 있다고 가정해 보자. 카운트 인식 VAE와 확산 모델은 이 다양체 안에서 잡음을 걷어내고 관측 상태 사이의 중간 프로파일을 매끄럽게 합성한다.',
+          'Within an observed curved manifold of cell states, count-aware VAEs and denoising diffusion models remove measurement noise and interpolate smoothly between seen states.'
+        )
+      }
+      if (time < 17.0) {
+        return L(
+          '하지만 명시적 가능도가 없는 적대적 합성(GAN)은 흔한 주류 세포군에만 표본을 집중시켜 희귀 질환 상태인 TREM2+ CD9+ 대식세포를 놓치는 mode collapse에 빠지기 쉽다.',
+          'Implicit adversarial samplers without explicit count likelihoods frequently concentrate on abundant clusters and miss rare disease states such as TREM2+ CD9+ macrophages (mode collapse).'
+        )
+      }
+      if (time < 28.0) {
+        return L(
+          '학습에 없던 약물이나 CRISPR 개입이 실제 세포를 관측 다양체 바깥으로 밀어낼 때 관측 데이터만 배운 디코더는 예측 세포를 다시 학습 다양체 위로 끌어당겨 관측-예측 간극을 드러낸다.',
+          'When an unseen drug or CRISPR intervention pushes real cells off the observed manifold, an observational decoder pulls predicted cells back onto the training curve, exposing the static-to-predictive gap.'
+        )
+      }
+      return L(
+        '그럴듯한 정적 세포 프로파일을 합성하는 능력과 미관측 개입 뒤 도달할 생물학적 상태를 예측하는 능력은 서로 다른 문제다.',
+        'Synthesizing realistic static profiles inside observed support does not establish causal reachability under unseen interventions.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '관측된 곡선 세포 상태 다양체 내부의 매끄러운 보간, 희귀 TREM2+ CD9+ 대식세포 과소 표집, 다양체 바깥의 실제 개입 세포군과 관측 디코더의 다양체 복귀 오차를 대비한 정지 그림',
+        'An observed curved cell-state manifold showing smooth in-manifold interpolation, rare TREM2+ CD9+ macrophage under-sampling, and an off-manifold perturbed cell cluster separated from an observational decoder projection by the static-to-predictive gap'
+      ),
+  })
+})()
+</script>
+</body>
+</html>
