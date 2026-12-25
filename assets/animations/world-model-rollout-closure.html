@@ -1,0 +1,863 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: one-step perturbation regressor transition-closure drift and rollout collapse versus latent world-model state-consistent rollout from E8.5 to E13.5</title>
+</head>
+<body>
+<noscript><img src="world-model-rollout-closure.png" alt="Side-by-side animated comparison of a one-step perturbation regressor drifting off-manifold under chained actions and collapsing across E8.5 to E13.5 versus a latent world-model loop updating internal state z_t along a non-monotonic embryonic trajectory" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 25: world-model-rollout-closure
+ * Left card (L1 one-step perturbation regressor):
+ *   - Upper panel: transition-closure failure under action chaining c0 -> c'1 -> c'2 vs direct {a1, a2}
+ *     (36 simulated cells; empirical anchor: GEARS on 15,000 Norman K562 chains, Direct L2 = 295.67 vs
+ *     Iterated L2 = 320.12, +24.46, 0% positive combinations, Yu et al. 2026).
+ *   - Lower panel: multi-step embryonic rollout E8.5 -> E13.5 drifting off-manifold and collapsing
+ *     into one tight off-manifold clump (mirrors CellFlow collapse / STATE ~1/3 loss in Devo).
+ * Right card (L2 latent world model):
+ *   - Upper panel: biological encoding strip (10 noisy UMI bars x_t -> encoder E -> 6-node latent ring z_t
+ *     in cyclic T_dt(z_t, a_t, C_bio) -> decoder D(z_t, C_obs) -> smooth queried expression x_hat_t).
+ *   - Lower panel: same 36 simulated cells unrolling along E8.5 -> E13.5 through a non-monotonic
+ *     expression reversal at E12.5 -> E13.5 (38 reversing gene-cell-type pairs in Devo, He et al. 2026)
+ *     where linear extrapolation overshoots upward.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Deterministic 36 simulated cells ---- */
+  const rand = seeded(2501)
+  const gauss = () => {
+    const u = Math.max(1e-6, rand())
+    const v = rand()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+  const clampRad = (dx, dy, rx, ry) => {
+    const d = Math.hypot(dx / rx, dy / ry)
+    return d > 1 ? [dx / d, dy / d] : [dx, dy]
+  }
+
+  const N = 36
+  // Upper-left transition-closure plane (domain x in [0, 1], y in [0, 1])
+  const C0_CTR = [0.16, 0.44]
+  const DIR_CTR = [0.77, 0.67]
+  const C1_CTR = [0.49, 0.47]
+  const C2_CTR = [0.82, 0.21]
+
+  const CLOSURE_CELLS = Array.from({ length: N }, () => {
+    const [ox, oy] = clampRad(gauss() * 0.045, gauss() * 0.075, 0.078, 0.13)
+    const [dx, dy] = clampRad(ox * 0.85 + gauss() * 0.02, oy * 0.85 + gauss() * 0.03, 0.075, 0.12)
+    const [m1x, m1y] = clampRad(ox * 0.92 + gauss() * 0.02, oy * 0.92 + gauss() * 0.03, 0.08, 0.13)
+    const [m2x, m2y] = clampRad(ox * 0.72 + gauss() * 0.02, oy * 0.72 + gauss() * 0.03, 0.068, 0.105)
+    return {
+      c0: [C0_CTR[0] + ox, C0_CTR[1] + oy],
+      dir: [DIR_CTR[0] + dx, DIR_CTR[1] + dy],
+      c1: [C1_CTR[0] + m1x, C1_CTR[1] + m1y],
+      c2: [C2_CTR[0] + m2x, C2_CTR[1] + m2y],
+    }
+  })
+
+  // Shared developmental manifold M(u) across 6 stages E8.5..E13.5 (u in [0, 1])
+  // Peaking smoothly at E12.5 (u = 0.8) and reversing downward at E13.5 (u = 1.0)
+  const STAGES = ['E8.5', 'E9.5', 'E10.5', 'E11.5', 'E12.5', 'E13.5']
+  const MANIFOLD_Y = [0.22, 0.35, 0.54, 0.71, 0.82, 0.45]
+
+  function manifoldY(u) {
+    const s = clamp(u) * 5
+    const i = Math.min(4, Math.floor(s))
+    const f = s - i
+    // Catmull-Rom smooth spline through MANIFOLD_Y
+    const p0 = MANIFOLD_Y[Math.max(0, i - 1)]
+    const p1 = MANIFOLD_Y[i]
+    const p2 = MANIFOLD_Y[Math.min(5, i + 1)]
+    const p3 = MANIFOLD_Y[Math.min(5, i + 2)]
+    const f2 = f * f
+    const f3 = f2 * f
+    return 0.5 * (
+      2 * p1 +
+      (-p0 + p2) * f +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * f3
+    )
+  }
+
+  // Unclosed one-step rollout centerline: tracks near E9.5, drifts below manifold after E10.5, collapses low by E13.5
+  const DRIFT_Y = [0.22, 0.32, 0.41, 0.31, 0.20, 0.14]
+  function driftY(u) {
+    const s = clamp(u) * 5
+    const i = Math.min(4, Math.floor(s))
+    const f = s - i
+    const p0 = DRIFT_Y[Math.max(0, i - 1)]
+    const p1 = DRIFT_Y[i]
+    const p2 = DRIFT_Y[Math.min(5, i + 1)]
+    const p3 = DRIFT_Y[Math.min(5, i + 2)]
+    const f2 = f * f
+    const f3 = f2 * f
+    return 0.5 * (
+      2 * p1 +
+      (-p0 + p2) * f +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * f3
+    )
+  }
+
+  // 36 cells carrying fixed biological spread offsets along developmental rollout
+  const DEV_CELLS = Array.from({ length: N }, () => {
+    const [ox, oy] = clampRad(gauss() * 0.022, gauss() * 0.068, 0.038, 0.115)
+    return { ox, oy, jitter: rand() * Math.PI * 2 }
+  })
+
+  // 10 gene expression bars for noisy UMI input & smooth decoded output
+  const N_GENES = 10
+  const GENE_BASE = [0.34, 0.62, 0.25, 0.74, 0.48, 0.82, 0.38, 0.56, 0.70, 0.42]
+  const GENE_NOISE_PHASE = Array.from({ length: N_GENES }, () => rand() * Math.PI * 2)
+  const GENE_REV = [1, -0.4, 0.85, 0.95, -0.5, 0.9, -0.3, 0.8, 0.7, -0.35]
+
+  /* ---- Timeline (seconds) ---- */
+  const END = 30
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 760,
+        left: [10, 32, 330, 344],
+        right: [10, 406, 330, 344],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 468,
+        left: [14, 34, 340, 420],
+        right: [368, 34, 340, 420],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 1.8, head = 6.5, dashed = false) {
+    if (alpha <= 0.01) return
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const len = Math.hypot(dx, dy)
+    if (len < 3) return
+    const ux = dx / len
+    const uy = dy / len
+    pen.save()
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    if (dashed) pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1 - ux * head * 0.65, y1 - uy * head * 0.65)
+    pen.stroke()
+    pen.setLineDash([])
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.46, y1 - uy * head + ux * head * 0.46)
+    pen.lineTo(x1 - ux * head + uy * head * 0.46, y1 - uy * head - ux * head * 0.46)
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  /* ---- Draw shared curved biological manifold ribbon ---- */
+  function drawManifoldRibbon(pen, mapD, bandPx, alpha = 1) {
+    pen.save()
+    pen.strokeStyle = rgba(TEAL, 0.14 * alpha)
+    pen.lineWidth = bandPx
+    pen.lineCap = 'round'
+    pen.lineJoin = 'round'
+    pen.beginPath()
+    for (let i = 0; i <= 50; i++) {
+      const u = i / 50
+      const [x, y] = mapD(u, manifoldY(u))
+      pen[i ? 'lineTo' : 'moveTo'](x, y)
+    }
+    pen.stroke()
+
+    pen.strokeStyle = rgba(TEAL, 0.48 * alpha)
+    pen.lineWidth = 1.4
+    pen.setLineDash([4, 3])
+    pen.beginPath()
+    for (let i = 0; i <= 50; i++) {
+      const u = i / 50
+      const [x, y] = mapD(u, manifoldY(u))
+      pen[i ? 'lineTo' : 'moveTo'](x, y)
+    }
+    pen.stroke()
+    pen.setLineDash([])
+    pen.restore()
+  }
+
+  /* ---- Left Card: One-step perturbation regressor (L1) ---- */
+  function drawLeftCard(pen, time, view) {
+    const { left, narrow } = P
+    const { L } = view
+    const [cx, cy, cw, ch] = left
+
+    text(pen, cx + 2, cy - 10, L('단일 단계 예측기 (L1, 상태 재사용 없음)', 'One-step regressor (L1, no state reuse)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    /* ==== UPPER HALF: Transition-closure test ==== */
+    const upH = narrow ? 156 : 194
+    const pDirect = phase(time, 1.2, 4.4)
+    const pStep1 = phase(time, 5.0, 8.2)
+    const pStep2 = phase(time, 8.4, 11.8)
+    // Yellow active highlight during chained action overshoot ONLY (0 by t=13.0)
+    const pChainGlow = phase(time, 5.2, 6.2) * (1 - phase(time, 11.4, 12.6))
+
+    text(pen, cx + 12, cy + 19, L('연쇄 개입 시험 (GEARS, K562)', 'Action chaining (GEARS, K562)'), 0.92, { size: 11.5, weight: 600, color: INK })
+    dot(pen, cx + cw - (view.lang === 'ko' ? 114 : 114), cy + 15, 2.6, BLUE, 0.9)
+    text(pen, cx + cw - 10, cy + 19, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.78, { size: 11, align: 'right' })
+
+    const px = cx + 30
+    const py = cy + 28
+    const pw = cw - 42
+    const ph = upH - 66
+    const mapC = (x, y) => [px + x * pw, py + (1 - y) * ph]
+
+    // Axes
+    pen.strokeStyle = rgba(INK, 0.25)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(px, py)
+    pen.lineTo(px, py + ph)
+    pen.lineTo(px + pw, py + ph)
+    pen.stroke()
+    text(pen, px + pw * 0.5, py + ph + 12, 'PC1', 0.7, { size: 11, align: 'center' })
+    pen.save()
+    pen.translate(px - 12, py + ph * 0.5)
+    pen.rotate(-Math.PI / 2)
+    text(pen, 0, 0, 'PC2', 0.7, { size: 11, align: 'center' })
+    pen.restore()
+
+    // True joint target basin {a1, a2}
+    const [tx, ty] = mapC(DIR_CTR[0], DIR_CTR[1])
+    const tRx = narrow ? 24 : 26
+    const tRy = narrow ? 15 : 18
+    pen.fillStyle = rgba(GREEN, 0.1)
+    pen.strokeStyle = rgba(GREEN, 0.78)
+    pen.lineWidth = 1.4
+    pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.ellipse(tx, ty, tRx, tRy, 0, 0, Math.PI * 2)
+    pen.fill()
+    pen.stroke()
+    pen.setLineDash([])
+    text(pen, tx, ty - tRy - 5, L('실제 {a₁, a₂}', 'True {a₁, a₂}'), 0.92, { size: 11, weight: 600, align: 'center', color: GREEN, halo: 4 })
+
+    // Ghost control starting cells c0
+    const [c0x, c0y] = mapC(C0_CTR[0], C0_CTR[1])
+    for (const c of CLOSURE_CELLS) {
+      const [x, y] = mapC(c.c0[0], c.c0[1])
+      dot(pen, x, y, 2.3, BLUE, pStep1 > 0.05 ? 0.35 : 0.85)
+    }
+    text(pen, c0x, c0y - (narrow ? 18 : 22), 'c₀', 0.9, { size: 11.5, weight: 600, align: 'center', color: BLUE, halo: 4 })
+
+    // Direct single-shot jump c0 -> {a1, a2}
+    if (pDirect > 0) {
+      const [dEndX, dEndY] = [mix(c0x + 14, tx - tRx - 2, pDirect), mix(c0y - 6, ty + 2, pDirect)]
+      arrow(pen, c0x + 14, c0y - 6, dEndX, dEndY, GREEN, 0.78 * pDirect, 1.5, 5.5, true)
+      if (pDirect > 0.45) {
+        const da = phase(pDirect, 0.45, 1)
+        for (let i = 0; i < N; i += 2) {
+          const [x, y] = mapC(CLOSURE_CELLS[i].dir[0], CLOSURE_CELLS[i].dir[1])
+          dot(pen, x, y, 2.1, GREEN, 0.52 * da)
+        }
+      }
+      if (pDirect > 0.5) {
+        text(pen, mix(c0x, tx, 0.42), mix(c0y, ty, 0.42) - 12, L('직접 {a₁, a₂}', 'Direct {a₁, a₂}'), phase(pDirect, 0.5, 0.9) * 0.9, { size: 11, weight: 600, align: 'center', color: GREEN, halo: 4 })
+      }
+    }
+
+    // Chained jumps: c0 -> c'1 (a1) -> c'2 (a2)
+    const [c1x, c1y] = mapC(C1_CTR[0], C1_CTR[1])
+    const [c2x, c2y] = mapC(C2_CTR[0], C2_CTR[1])
+    if (pStep1 > 0) {
+      if (pChainGlow > 0) {
+        pen.strokeStyle = rgba(MARK, 0.75 * pChainGlow)
+        pen.lineWidth = 5.5
+        pen.lineCap = 'round'
+        pen.beginPath()
+        pen.moveTo(c0x + 12, c0y + 4)
+        pen.lineTo(mix(c0x + 12, c1x - 10, pStep1), mix(c0y + 4, c1y + 2, pStep1))
+        pen.stroke()
+      }
+      arrow(pen, c0x + 12, c0y + 4, mix(c0x + 12, c1x - 10, pStep1), mix(c0y + 4, c1y + 2, pStep1), CORAL, 0.9, 1.8, 6)
+      if (pStep1 > 0.65) {
+        const a1 = phase(pStep1, 0.65, 1)
+        // Small ghost ring at c'1
+        pen.strokeStyle = rgba(CORAL, 0.5 * a1)
+        pen.lineWidth = 1.1
+        pen.setLineDash([2.5, 2.5])
+        pen.beginPath()
+        pen.arc(c1x, c1y, narrow ? 11 : 13, 0, Math.PI * 2)
+        pen.stroke()
+        pen.setLineDash([])
+        text(pen, c1x - 2, c1y + (narrow ? 23 : 26), 'c′₁ (a₁)', a1 * 0.9, { size: 11, weight: 600, align: 'center', color: CORAL, halo: 4 })
+      }
+    }
+    if (pStep2 > 0) {
+      if (pChainGlow > 0) {
+        pen.strokeStyle = rgba(MARK, 0.8 * pChainGlow)
+        pen.lineWidth = 6
+        pen.lineCap = 'round'
+        pen.beginPath()
+        pen.moveTo(c1x + 10, c1y + 6)
+        pen.lineTo(mix(c1x + 10, c2x - 12, pStep2), mix(c1y + 6, c2y - 4, pStep2))
+        pen.stroke()
+      }
+      arrow(pen, c1x + 10, c1y + 6, mix(c1x + 10, c2x - 12, pStep2), mix(c1y + 6, c2y - 4, pStep2), RED, 0.95, 2.0, 6.5)
+      if (pStep2 > 0.72) {
+        const a2 = phase(pStep2, 0.72, 1)
+        // Dashed error vector from true {a1,a2} to off-manifold c'2
+        pen.strokeStyle = rgba(RED, 0.55 * a2)
+        pen.lineWidth = 1.2
+        pen.setLineDash([3, 3])
+        pen.beginPath()
+        pen.moveTo(tx + 4, ty + tRy + 2)
+        pen.lineTo(c2x - 2, c2y - 14)
+        pen.stroke()
+        pen.setLineDash([])
+        text(pen, c2x - 28, c2y + 4, L('c′₂ 이탈', 'c′₂ drift'), a2, { size: 11, weight: 600, align: 'right', color: RED, halo: 4 })
+      }
+    }
+
+    // Active 36 moving cells for closure test
+    for (const c of CLOSURE_CELLS) {
+      let mx, my
+      if (pStep2 > 0) {
+        mx = mix(c.c1[0], c.c2[0], pStep2)
+        my = mix(c.c1[1], c.c2[1], pStep2)
+      } else if (pStep1 > 0) {
+        mx = mix(c.c0[0], c.c1[0], pStep1)
+        my = mix(c.c0[1], c.c1[1], pStep1)
+      } else {
+        mx = c.c0[0]
+        my = c.c0[1]
+      }
+      const [x, y] = mapC(mx, my)
+      const col = pStep2 > 0.15 ? RED : pStep1 > 0.05 ? CORAL : BLUE
+      dot(pen, x, y, narrow ? 2.2 : 2.5, col, 0.9, '#fff', 0.45)
+    }
+
+    // Empirical GEARS metrics strip
+    const mY = cy + upH - 5
+    const aDir = phase(time, 3.6, 4.8)
+    const aIt = phase(time, 10.6, 12.0)
+    text(pen, cx + 12, mY, L('직접 L2 295.67', 'Direct L2 295.67'), mix(0.35, 0.95, aDir), { size: 11, weight: 600, color: GREEN })
+    text(pen, cx + cw - 12, mY, L('반복 320.12 (+24.46, 0%)', 'Iterated 320.12 (+24.46, 0%)'), aIt, { size: 11, weight: 600, align: 'right', color: RED })
+
+    /* ==== DIVIDER ==== */
+    const divY = cy + upH + 4
+    pen.strokeStyle = rgba(INK, 0.13)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx + 10, divY)
+    pen.lineTo(cx + cw - 10, divY)
+    pen.stroke()
+
+    /* ==== LOWER HALF: Multi-step rollout collapse (E8.5 -> E13.5) ==== */
+    const lowTop = divY + 8
+    const uRoll = mix(0, 0.8, phase(time, 12.0, 22.0)) + mix(0, 0.2, phase(time, 22.0, 26.8))
+    const driftAmt = Math.abs(manifoldY(uRoll) - driftY(uRoll))
+
+    text(pen, cx + 12, lowTop + 12, L('다단계 배아 전개: 다양체 이탈과 붕괴', 'Multi-step rollout: drift and collapse'), 0.92, { size: 11.5, weight: 600, color: INK })
+
+    const rx = cx + 28
+    const ry = lowTop + 24
+    const rw = cw - 42
+    const rh = ch - (lowTop - cy) - 62
+    const mapD = (u, y) => [rx + (0.04 + 0.92 * u) * rw, ry + (1 - y) * rh]
+
+    // Stage vertical guides & ticks
+    for (let s = 0; s < STAGES.length; s++) {
+      const su = s / 5
+      const [gx] = mapD(su, 0)
+      pen.strokeStyle = rgba(INK, 0.09)
+      pen.lineWidth = 1
+      pen.setLineDash([2.5, 2.5])
+      pen.beginPath()
+      pen.moveTo(gx, ry + 2)
+      pen.lineTo(gx, ry + rh)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, gx, ry + rh + 13, STAGES[s], 0.78, { size: 11, align: 'center', color: INK })
+    }
+    // Baseline x-axis
+    pen.strokeStyle = rgba(INK, 0.24)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(rx, ry + rh)
+    pen.lineTo(rx + rw, ry + rh)
+    pen.stroke()
+
+    // True biological manifold band
+    drawManifoldRibbon(pen, mapD, narrow ? 20 : 24, 0.88)
+
+    // Drifting trajectory trace
+    if (uRoll > 0.01) {
+      pen.strokeStyle = rgba(CORAL, 0.85)
+      pen.lineWidth = 2.0
+      pen.beginPath()
+      const steps = 40
+      for (let i = 0; i <= steps; i++) {
+        const u = (i / steps) * uRoll
+        const [x, y] = mapD(u, driftY(u))
+        pen[i ? 'lineTo' : 'moveTo'](x, y)
+      }
+      pen.stroke()
+    }
+
+    // Ghost dots at intermediate stages so print still communicates progression cleanly
+    for (let s = 0; s < 5; s++) {
+      const su = s / 5
+      if (uRoll > su + 0.08) {
+        const shrink = mix(1.0, 0.36, clamp((su - 0.3) / 0.7))
+        const cyS = driftY(su)
+        for (let i = 0; i < N; i += 3) {
+          const [x, y] = mapD(su + DEV_CELLS[i].ox * shrink * 0.65, cyS + DEV_CELLS[i].oy * shrink)
+          dot(pen, x, y, 1.9, CORAL, 0.24)
+        }
+      }
+    }
+
+    // Active 36 cells collapsing into one tight off-manifold clump
+    const shrinkNow = mix(1.0, 0.32, clamp((uRoll - 0.35) / 0.65))
+    const curCy = driftY(uRoll)
+    for (const d of DEV_CELLS) {
+      const [x, y] = mapD(uRoll + d.ox * shrinkNow * 0.7, curCy + d.oy * shrinkNow)
+      dot(pen, x, y, narrow ? 2.2 : 2.5, uRoll > 0.45 ? RED : CORAL, 0.9, '#fff', 0.45)
+    }
+
+    // Error gap arrow at current stage once drifted
+    if (uRoll > 0.55) {
+      const aGap = phase(uRoll, 0.55, 0.85)
+      const [ex, eyTrue] = mapD(uRoll, manifoldY(uRoll))
+      const [, eyDrift] = mapD(uRoll, curCy)
+      pen.strokeStyle = rgba(RED, 0.75 * aGap)
+      pen.lineWidth = 1.4
+      pen.setLineDash([3, 2.5])
+      pen.beginPath()
+      pen.moveTo(ex, eyTrue + 8)
+      pen.lineTo(ex, eyDrift - 10)
+      pen.stroke()
+      pen.setLineDash([])
+      if (uRoll > 0.85) {
+        const [clx, cly] = mapD(0.92, 0.35)
+        text(pen, clx, cly, L('단일 구역 붕괴', 'Collapsed clump'), phase(uRoll, 0.85, 0.98), { size: 11, weight: 600, align: 'right', color: RED, halo: 4 })
+      }
+    }
+
+    // Bottom live drift meter inside left card
+    const barY = cy + ch - 18
+    const barX = cx + 12
+    const barW = cw - 24
+    text(pen, barX, barY + 9, L('누적 오차', 'Rollout drift'), 0.85, { size: 11, weight: 600, color: INK })
+    const mX = barX + (view.lang === 'ko' ? 56 : 74)
+    const mW = barW - (view.lang === 'ko' ? 56 : 74) - (view.lang === 'ko' ? 68 : 74)
+    pen.fillStyle = rgba(INK, 0.08)
+    pen.beginPath()
+    pen.roundRect(mX, barY - 1, mW, 11, 3)
+    pen.fill()
+    const fillFrac = clamp(driftAmt / 0.66)
+    if (fillFrac > 0.01) {
+      pen.fillStyle = rgba(RED, 0.88)
+      pen.beginPath()
+      pen.roundRect(mX, barY - 1, Math.max(4, mW * fillFrac), 11, 3)
+      pen.fill()
+    }
+    text(pen, barX + barW, barY + 9, uRoll > 0.6 ? L('발산 (붕괴)', 'Diverged') : L('초기 오차', 'Building'), 0.9, { size: 11, weight: 600, align: 'right', color: uRoll > 0.6 ? RED : CORAL })
+  }
+
+  /* ---- Right Card: Latent world model (L2) ---- */
+  function drawRightCard(pen, time, view) {
+    const { right, narrow } = P
+    const { L } = view
+    const [cx, cy, cw, ch] = right
+
+    text(pen, cx + 2, cy - 10, L('잠재 공간 월드 모델 (L2, 폐쇄 전개)', 'Latent world model (L2, closed loop)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    /* ==== UPPER STRIP: Biological encoding + cyclic T_dt(z_t, a_t, C_bio) + decoder ==== */
+    const upH = narrow ? 126 : 150
+    const uRoll = mix(0, 0.8, phase(time, 12.0, 22.0)) + mix(0, 0.2, phase(time, 22.0, 26.8))
+    const pEncode = phase(time, 0.6, 4.4)
+
+    // Step flashes during rollout (all strictly 0 by t = 26.8 so print still has zero yellow!)
+    const flashTimes = [12.8, 15.2, 17.6, 20.0, 23.0]
+    let stepGlow = 0
+    for (const ft of flashTimes) {
+      const g = phase(time, ft - 0.2, ft + 0.35) * (1 - phase(time, ft + 0.7, ft + 1.6))
+      if (g > stepGlow) stepGlow = g
+    }
+    // Also brief encoding glow at start (0 by 4.8s)
+    const encGlow = phase(time, 1.0, 2.0) * (1 - phase(time, 3.6, 4.6))
+    // Clamp all yellow highlight strictly to 0 by 26.6s
+    const hardOff = 1 - phase(time, 25.8, 26.8)
+    stepGlow *= hardOff
+
+    text(pen, cx + 12, cy + 19, L('상태 순환: E → z_t → T_Δt → D', 'State loop: E → z_t → T_Δt → D'), 0.92, { size: 11.5, weight: 600, color: TEAL })
+    text(pen, cx + cw - 12, cy + 19, 'd_z = 200', 0.85, { size: 11, weight: 600, align: 'right', color: TEAL })
+
+    const midY = cy + (narrow ? 66 : 78)
+    const barH = narrow ? 42 : 52
+
+    // 1. Noisy UMI gene-expression bars x_t (left)
+    const gx0 = cx + 14
+    const gw = 54
+    const bw = 3.6
+    const bGap = (gw - N_GENES * bw) / (N_GENES - 1)
+    for (let i = 0; i < N_GENES; i++) {
+      const jitter = 0.14 * Math.sin(time * 2.1 + GENE_NOISE_PHASE[i]) * hardOff
+      const val = clamp(GENE_BASE[i] + jitter)
+      const h = Math.max(6, val * barH)
+      pen.fillStyle = rgba(BLUE, 0.78)
+      pen.beginPath()
+      pen.roundRect(gx0 + i * (bw + bGap), midY + barH * 0.5 - h, bw, h, 1)
+      pen.fill()
+    }
+    text(pen, gx0 + gw * 0.5, midY + barH * 0.5 + 14, L('x_t (UMI)', 'x_t (UMI)'), 0.82, { size: 11, align: 'center', color: BLUE })
+
+    // 2. Encoder lens E (tapered trapezoid)
+    const ex0 = gx0 + gw + 8
+    const ex1 = ex0 + 24
+    pen.fillStyle = encGlow > 0.05 ? rgba(MARK, 0.32 * encGlow) : rgba(TEAL, 0.12)
+    pen.strokeStyle = rgba(TEAL, 0.75)
+    pen.lineWidth = 1.3
+    pen.beginPath()
+    pen.moveTo(ex0, midY - barH * 0.48)
+    pen.lineTo(ex1, midY - 14)
+    pen.lineTo(ex1, midY + 14)
+    pen.lineTo(ex0, midY + barH * 0.48)
+    pen.closePath()
+    pen.fill()
+    pen.stroke()
+    text(pen, (ex0 + ex1) * 0.5, midY + 4, 'E', 0.95, { size: 11.5, weight: 600, align: 'center', color: TEAL })
+
+    // 3. Compact 6-node latent state ring z_t + cyclic transition loop T_dt
+    const rCx = cx + cw * 0.5
+    const rCy = midY
+    const ringR = narrow ? 19 : 22
+
+    // Yellow active halo during step transitions (strictly 0 on print still)
+    if (stepGlow > 0.01) {
+      pen.strokeStyle = rgba(MARK, 0.85 * stepGlow)
+      pen.lineWidth = 6.5
+      pen.beginPath()
+      pen.arc(rCx, rCy, ringR + 4, 0, Math.PI * 2)
+      pen.stroke()
+    }
+
+    // Cyclic update arc T_dt around z_t
+    pen.strokeStyle = rgba(TEAL, 0.82)
+    pen.lineWidth = 1.8
+    pen.beginPath()
+    pen.arc(rCx, rCy, ringR + 4, -0.75 * Math.PI, 0.85 * Math.PI)
+    pen.stroke()
+    // Small cyclic arrowhead at end of arc
+    const aEnd = 0.85 * Math.PI
+    const ahx = rCx + (ringR + 4) * Math.cos(aEnd)
+    const ahy = rCy + (ringR + 4) * Math.sin(aEnd)
+    pen.fillStyle = rgba(TEAL, 0.9)
+    pen.beginPath()
+    pen.moveTo(ahx - 3, ahy + 3)
+    pen.lineTo(ahx + 5, ahy + 1)
+    pen.lineTo(ahx - 1, ahy - 5)
+    pen.closePath()
+    pen.fill()
+
+    // 6 latent nodes inside ring
+    const spin = uRoll * Math.PI * 3.0
+    for (let k = 0; k < 6; k++) {
+      const ang = (Math.PI * 2 * k) / 6 + spin
+      const nx = rCx + (ringR - 7) * Math.cos(ang)
+      const ny = rCy + (ringR - 7) * Math.sin(ang)
+      dot(pen, nx, ny, 3.0, k % 2 === 0 ? TEAL : GREEN, mix(0.45, 0.95, pEncode))
+    }
+    text(pen, rCx, rCy + 4, 'z_t', 0.95, { size: 11, weight: 600, align: 'center', color: INK, halo: 3 })
+    text(pen, rCx, rCy - ringR - 11, '(a_t, C_bio)', 0.88, { size: 11, weight: 600, align: 'center', color: PLUM })
+    text(pen, rCx, rCy + ringR + 18, 'T_Δt', 0.92, { size: 11, weight: 600, align: 'center', color: TEAL })
+
+    // Arrows E -> z_t and z_t -> D
+    arrow(pen, ex1 + 2, midY, rCx - ringR - 8, midY, TEAL, 0.75, 1.4, 4.5)
+
+    // 4. Decoder lens D(z_t, C_obs)
+    const dx1 = cx + cw - 14 - gw - 8
+    const dx0 = dx1 - 24
+    arrow(pen, rCx + ringR + 8, midY, dx0 - 2, midY, TEAL, 0.75, 1.4, 4.5)
+    pen.fillStyle = rgba(GREEN, 0.12)
+    pen.strokeStyle = rgba(GREEN, 0.78)
+    pen.lineWidth = 1.3
+    pen.beginPath()
+    pen.moveTo(dx0, midY - 14)
+    pen.lineTo(dx1, midY - barH * 0.48)
+    pen.lineTo(dx1, midY + barH * 0.48)
+    pen.lineTo(dx0, midY + 14)
+    pen.closePath()
+    pen.fill()
+    pen.stroke()
+    text(pen, (dx0 + dx1) * 0.5, midY + 4, 'D', 0.95, { size: 11.5, weight: 600, align: 'center', color: GREEN })
+
+    // 5. Smooth decoded gene bars x_hat_t (reflecting current manifoldY(uRoll) + reversal!)
+    const ox0 = cx + cw - 14 - gw
+    const mVal = manifoldY(uRoll)
+    for (let i = 0; i < N_GENES; i++) {
+      const val = clamp(0.28 + 0.58 * (GENE_REV[i] > 0 ? mVal * GENE_REV[i] : 0.72 + GENE_REV[i] * mVal))
+      const h = Math.max(6, val * barH)
+      pen.fillStyle = rgba(GREEN, mix(0.45, 0.9, pEncode))
+      pen.beginPath()
+      pen.roundRect(ox0 + i * (bw + bGap), midY + barH * 0.5 - h, bw, h, 1)
+      pen.fill()
+    }
+    text(pen, ox0 + gw * 0.5, midY + barH * 0.5 + 14, L('x̂_t (복원)', 'x̂_t (decoded)'), 0.85, { size: 11, align: 'center', color: GREEN })
+
+    if (!narrow) {
+      text(pen, cx + cw * 0.5, cy + upH - 6, L('문맥 분리: C_bio는 T_Δt에, C_obs는 D에 적용', 'Context split: C_bio in T_Δt, C_obs in D'), 0.76, { size: 11, align: 'center', color: INK })
+    }
+
+    /* ==== DIVIDER ==== */
+    const divY = cy + upH + 4
+    pen.strokeStyle = rgba(INK, 0.13)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx + 10, divY)
+    pen.lineTo(cx + cw - 10, divY)
+    pen.stroke()
+
+    /* ==== LOWER HALF: Embryonic manifold rollout + E12.5->E13.5 non-monotonic reversal ==== */
+    const lowTop = divY + 8
+    dot(pen, cx + 16, lowTop + 8, 2.7, TEAL, 0.9)
+    text(pen, cx + 24, lowTop + 12, L('점 하나가 세포 하나 (모의)', 'Each dot is one cell (sim.)'), 0.85, { size: 11, weight: 600, color: INK })
+    text(pen, cx + cw - 12, lowTop + 12, L('38개 반전 쌍 (Devo)', '38 reversing pairs (Devo)'), 0.85, { size: 11, weight: 600, align: 'right', color: TEAL })
+
+    const rx = cx + 28
+    const ry = lowTop + 24
+    const rw = cw - 42
+    const rh = ch - (lowTop - cy) - 62
+    const mapD = (u, y) => [rx + (0.04 + 0.92 * u) * rw, ry + (1 - y) * rh]
+
+    // Stage vertical guides & ticks
+    for (let s = 0; s < STAGES.length; s++) {
+      const su = s / 5
+      const [gx] = mapD(su, 0)
+      pen.strokeStyle = rgba(INK, 0.09)
+      pen.lineWidth = 1
+      pen.setLineDash([2.5, 2.5])
+      pen.beginPath()
+      pen.moveTo(gx, ry + 2)
+      pen.lineTo(gx, ry + rh)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, gx, ry + rh + 13, STAGES[s], 0.78, { size: 11, align: 'center', color: INK })
+    }
+    pen.strokeStyle = rgba(INK, 0.24)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(rx, ry + rh)
+    pen.lineTo(rx + rw, ry + rh)
+    pen.stroke()
+
+    // Shared curved biological manifold band
+    drawManifoldRibbon(pen, mapD, narrow ? 22 : 26, 0.95)
+
+    // Dashed linear extrapolation tangent overshooting at E12.5 -> E13.5
+    const pRev = phase(time, 22.0, 26.8)
+    if (pRev > 0.02) {
+      const [lx0, ly0] = mapD(0.6, manifoldY(0.6))
+      const [lx1, ly1] = mapD(0.8, manifoldY(0.8))
+      const slope = (manifoldY(0.8) - manifoldY(0.6)) / 0.2
+      const yLinEnd = clamp(manifoldY(0.8) + slope * 0.2)
+      const [lx2, ly2] = mapD(1.0, Math.min(0.96, yLinEnd))
+      const curLx = mix(lx1, lx2, pRev)
+      const curLy = mix(ly1, ly2, pRev)
+
+      pen.save()
+      pen.strokeStyle = rgba(CORAL, 0.85 * pRev)
+      pen.lineWidth = 1.6
+      pen.setLineDash([4, 3])
+      pen.beginPath()
+      pen.moveTo(lx0, ly0)
+      pen.lineTo(lx1, ly1)
+      pen.lineTo(curLx, curLy)
+      pen.stroke()
+      pen.setLineDash([])
+      pen.restore()
+
+      // Small x marker at linear overshoot
+      if (pRev > 0.75) {
+        const aX = phase(pRev, 0.75, 1)
+        pen.strokeStyle = rgba(RED, 0.9 * aX)
+        pen.lineWidth = 1.8
+        pen.beginPath()
+        pen.moveTo(lx2 - 4, ly2 - 4)
+        pen.lineTo(lx2 + 4, ly2 + 4)
+        pen.moveTo(lx2 + 4, ly2 - 4)
+        pen.lineTo(lx2 - 4, ly2 + 4)
+        pen.stroke()
+        text(pen, lx2 - 12, ly2 + 3, L('선형 외삽 이탈', 'Linear overshoot'), aX, { size: 11, weight: 600, align: 'right', color: RED, halo: 4 })
+      }
+    }
+
+    // Smooth latent world-model trajectory spline
+    if (uRoll > 0.01) {
+      pen.strokeStyle = rgba(TEAL, 0.92)
+      pen.lineWidth = 2.2
+      pen.beginPath()
+      const steps = 48
+      for (let i = 0; i <= steps; i++) {
+        const u = (i / steps) * uRoll
+        const [x, y] = mapD(u, manifoldY(u))
+        pen[i ? 'lineTo' : 'moveTo'](x, y)
+      }
+      pen.stroke()
+    }
+
+    // Ghost snapshots at passed milestones for clear print-still progression
+    for (let s = 0; s < 5; s++) {
+      const su = s / 5
+      if (uRoll > su + 0.08) {
+        const cyS = manifoldY(su)
+        for (let i = 0; i < N; i += 3) {
+          const [x, y] = mapD(su + DEV_CELLS[i].ox * 0.65, cyS + DEV_CELLS[i].oy * 0.78)
+          dot(pen, x, y, 2.0, TEAL, 0.25)
+        }
+      }
+    }
+
+    // Active 36 cells tracking manifold cleanly through E12.5 -> E13.5 reversal
+    const curMy = manifoldY(uRoll)
+    for (const d of DEV_CELLS) {
+      const [x, y] = mapD(uRoll + d.ox * 0.65, curMy + d.oy * 0.8)
+      if (stepGlow > 0.02) dot(pen, x, y, 4.6, MARK, 0.35 * stepGlow)
+      dot(pen, x, y, narrow ? 2.3 : 2.6, TEAL, 0.92, '#fff', 0.45)
+    }
+
+    // Non-monotonic reversal callout
+    if (pRev > 0.55) {
+      const aRev = phase(pRev, 0.55, 0.95)
+      const [bx, by] = mapD(0.92, 0.24)
+      text(pen, bx, by, L('비단조 반전 추적', 'Reversal tracked'), aRev, { size: 11, weight: 600, align: 'right', color: TEAL, halo: 4 })
+    }
+
+    // Bottom live error meter inside right card
+    const barY = cy + ch - 18
+    const barX = cx + 12
+    const barW = cw - 24
+    text(pen, barX, barY + 9, L('전개 오차', 'Rollout error'), 0.85, { size: 11, weight: 600, color: INK })
+    const mX = barX + (view.lang === 'ko' ? 56 : 74)
+    const mW = barW - (view.lang === 'ko' ? 56 : 74) - (view.lang === 'ko' ? 68 : 74)
+    pen.fillStyle = rgba(INK, 0.08)
+    pen.beginPath()
+    pen.roundRect(mX, barY - 1, mW, 11, 3)
+    pen.fill()
+    const wmErr = 0.09 + 0.05 * uRoll
+    pen.fillStyle = rgba(TEAL, 0.9)
+    pen.beginPath()
+    pen.roundRect(mX, barY - 1, Math.max(4, mW * wmErr), 11, 3)
+    pen.fill()
+    text(pen, barX + barW, barY + 9, L('다양체 유지', 'On manifold'), 0.92, { size: 11, weight: 600, align: 'right', color: TEAL })
+  }
+
+  function paint(pen, time, view) {
+    const { W, H } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    drawLeftCard(pen, time, view)
+    drawRightCard(pen, time, view)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 760] : [722, 468]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 12.0) {
+        return L(
+          '같은 세포 집단에 두 perturbation을 차례로 적용한다고 가정해 보자. 단일 단계 예측기는 이전 예측 출력을 다음 입력으로 다시 넣을 때 세포 상태 다양체 밖으로 밀려난다(GEARS L2 295.67에서 320.12로 증가, Yu et al. 2026).',
+          'Suppose we apply two perturbations one after another to the same cell population. A one-step regressor drifts off-manifold when its own output becomes the next input (GEARS L2 295.67 to 320.12, Yu et al. 2026).'
+        )
+      }
+      if (time < 22.0) {
+        return L(
+          '여러 발달 단계(E8.5에서 E12.5)를 연속 전개하면 닫히지 않은 예측기는 오차가 쌓여 한 구역으로 붕괴하는 반면 잠재 공간 월드 모델은 단계마다 내부 상태 z_t를 갱신하며 궤적을 유지한다.',
+          'Across multi-step developmental rollouts (E8.5 to E12.5), unclosed predictors accumulate error and collapse onto a single basin, while a latent world model updates an internal state z_t at every step.'
+        )
+      }
+      return L(
+        'E12.5에서 E13.5 구간에서 선형 외삽은 방향을 벗어나지만 잠재 공간 월드 모델은 비단조 발현 반전을 따라 꺾이며 필요할 때만 유전자 수준 상태를 복원한다.',
+        'At E12.5 to E13.5, the latent world model turns along non-monotonic biological reversals where linear extrapolation overshoots, decoding gene-level states only when queried.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '연쇄 개입에서 다양체 밖으로 밀려나고 E8.5에서 E13.5 전개 중 한 구역으로 붕괴하는 단일 단계 예측기와 잠재 상태 z_t를 반복 갱신하며 E12.5에서 E13.5 비단조 반전을 추적하는 잠재 공간 월드 모델을 나란히 비교한 정지 그림',
+        'Side-by-side animated comparison of a one-step perturbation regressor drifting off-manifold under chained actions and collapsing across E8.5 to E13.5 versus a latent world-model loop updating internal state z_t along a non-monotonic embryonic trajectory'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

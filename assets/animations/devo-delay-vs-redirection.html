@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: developmental timing delay, lineage redirection, and sustained off-trajectory states distinguished by longitudinal rollout and the Copy Effect carry-forward baseline</title>
+</head>
+<body>
+<noscript><img src="devo-delay-vs-redirection.png" alt="Bifurcating 60-cell developmental manifold contrasting timing delay, lineage redirection, and sustained off-trajectory state alongside the single-stage snapshot trap and the Copy Effect carry-forward separation of tbx16+msgn1 versus cdx4+cdx1a" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 25: devo-delay-vs-redirection
+ * 60 simulated developmental cells (15 Wild-type, 15 Delay, 15 Redirection, 15 Off-trajectory)
+ * on a bifurcating wild-type Y-manifold across t0 (18 hpf), t1 (24 hpf), and t2 (36-48 hpf).
+ * Live distance computation at t1 demonstrates the single-stage snapshot trap: all three perturbed
+ * cohorts sit at nearly identical transcriptional distance from WT at t1.
+ * Right bottom card runs the Copy Effect carry-forward baseline (He et al. 2026 ZSCAPE zebrafish):
+ *   - tbx16+msgn1 matches Copy Effect (fixed starting-state offset)
+ *   - cdx4+cdx1a diverges from Copy Effect (stage-interacting developmental lesion).
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Normalized developmental state space: x in [0, 1], y in [0, 1] (0 bottom, 1 top) ---- */
+  // Quadratic Bezier helper
+  function bez2(p0, p1, p2, t) {
+    const u = clamp(t)
+    const m = 1 - u
+    return [
+      m * m * p0[0] + 2 * m * u * p1[0] + u * u * p2[0],
+      m * m * p0[1] + 2 * m * u * p1[1] + u * u * p2[1],
+    ]
+  }
+
+  // Valid wild-type Y-manifold curves
+  // Upper WT branch: Progenitor (0.09, 0.44) -> Maturing (0.47, 0.69) -> Primary fate (0.83, 0.84)
+  const wtUpper = (s) => bez2([0.09, 0.44], [0.43, 0.72], [0.83, 0.84], s)
+
+  // Lower WT branch splits cleanly from upper curve at s = 0.28 -> (0.29, 0.56)
+  // and descends to Alternative WT fate (0.83, 0.14)
+  const SPLIT_S = 0.28
+  const SPLIT_PT = wtUpper(SPLIT_S)
+  const wtLower = (s) => {
+    const u = clamp(s)
+    if (u <= SPLIT_S) return wtUpper(u)
+    const r = (u - SPLIT_S) / (1 - SPLIT_S)
+    return bez2(SPLIT_PT, [0.49, 0.40], [0.83, 0.14], r)
+  }
+
+  // Off-trajectory lesion path leaves the upper WT track near s = 0.22 into the forbidden valley (0.80, 0.46)
+  const offPath = (s) => {
+    const u = clamp(s)
+    if (u <= 0.22) return wtUpper(u)
+    const r = (u - 0.22) / 0.78
+    return bez2(wtUpper(0.22), [0.50, 0.47], [0.80, 0.46], r)
+  }
+
+  // Cohort trajectory functions for normalized stage progress p in [0, 1] (0=t0, 0.5=t1, 1.0=t2)
+  // Calibrated so at t1 (p = 0.5), all 3 perturbed cohorts sit at ~equal Euclidean distance from WT(0.5)!
+  function cohortCenter(kind, p) {
+    const u = clamp(p)
+    if (kind === 'wt') return wtUpper(u)
+    if (kind === 'delay') {
+      // Stays strictly on the upper WT manifold, lagging behind (s = 0.265 at t1, catches up to s = 0.73 at t2)
+      const s = u <= 0.5 ? mix(0, 0.265, u / 0.5) : mix(0.265, 0.73, (u - 0.5) / 0.5)
+      return wtUpper(s)
+    }
+    if (kind === 'redir') {
+      // Forks cleanly onto lower WT branch (s = 0.515 at t1, s = 1.0 at t2)
+      const s = u <= 0.5 ? mix(0, 0.515, u / 0.5) : mix(0.515, 1.0, (u - 0.5) / 0.5)
+      return wtLower(s)
+    }
+    // Sustained off-trajectory state (exits WT into forbidden middle valley; s = 0.58 at t1, s = 1.0 at t2)
+    const s = u <= 0.5 ? mix(0, 0.58, u / 0.5) : mix(0.58, 1.0, (u - 0.5) / 0.5)
+    return offPath(s)
+  }
+
+  /* ---- 60 simulated cells (15 per cohort) ---- */
+  const rand = seeded(2502)
+  const gauss = () => {
+    const u = Math.max(1e-6, rand())
+    const v = rand()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+  const clampRad = (dx, dy, rx, ry) => {
+    const d = Math.hypot(dx / rx, dy / ry)
+    return d > 1 ? [dx / d, dy / d] : [dx, dy]
+  }
+
+  const PER_COHORT = 15
+  const KINDS = ['wt', 'delay', 'redir', 'off']
+  const CELLS = {}
+  for (const kind of KINDS) {
+    CELLS[kind] = Array.from({ length: PER_COHORT }, () => {
+      const [ox, oy] = clampRad(gauss() * 0.018, gauss() * 0.028, 0.032, 0.048)
+      return { ox, oy }
+    })
+  }
+
+  function centroidOf(kind, p) {
+    const [cx, cy] = cohortCenter(kind, p)
+    let sx = 0, sy = 0
+    for (const c of CELLS[kind]) {
+      sx += cx + c.ox
+      sy += cy + c.oy
+    }
+    return [sx / PER_COHORT, sy / PER_COHORT]
+  }
+
+  // Exact live distances from WT centroid at t1 (p = 0.5), normalized to WT->Off distance = 1.00 scale
+  const MU_WT_T1 = centroidOf('wt', 0.5)
+  const rawDistT1 = (kind) => {
+    const [mx, my] = centroidOf(kind, 0.5)
+    return Math.hypot(mx - MU_WT_T1[0], my - MU_WT_T1[1])
+  }
+  const REF_D = rawDistT1('off')
+  const DIST_T1 = {
+    delay: rawDistT1('delay') / REF_D,
+    redir: rawDistT1('redir') / REF_D,
+    off: rawDistT1('off') / REF_D,
+  }
+
+  // Exact early offset vector Delta_early = Off(t1) - WT(t1) carried forward onto WT(t2)
+  const MU_OFF_T1 = centroidOf('off', 0.5)
+  const MU_WT_T2 = centroidOf('wt', 1.0)
+  const DELTA_EARLY = [MU_OFF_T1[0] - MU_WT_T1[0], MU_OFF_T1[1] - MU_WT_T1[1]]
+  const COPY_T2 = [MU_WT_T2[0] + DELTA_EARLY[0], MU_WT_T2[1] + DELTA_EARLY[1]]
+
+  // Mini-track simulated clouds for ZSCAPE Copy Effect card (tbx16+msgn1 vs cdx4+cdx1a)
+  const MINI_TBX = Array.from({ length: 10 }, () => clampRad(gauss() * 0.045, gauss() * 0.14, 0.075, 0.22))
+  const MINI_CDX = Array.from({ length: 10 }, () => clampRad(gauss() * 0.045, gauss() * 0.14, 0.075, 0.22))
+
+  /* ---- Timeline (seconds) ---- */
+  const END = 32
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 760,
+        main: [10, 32, 330, 328],
+        trap: [10, 390, 330, 148],
+        copy: [10, 568, 330, 182],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 474,
+        main: [14, 34, 458, 426],
+        trap: [486, 34, 222, 178],
+        copy: [486, 242, 222, 218],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 1.8, head = 6.5, dashed = false) {
+    if (alpha <= 0.01) return
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const len = Math.hypot(dx, dy)
+    if (len < 3) return
+    const ux = dx / len
+    const uy = dy / len
+    pen.save()
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    if (dashed) pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1 - ux * head * 0.65, y1 - uy * head * 0.65)
+    pen.stroke()
+    pen.setLineDash([])
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.46, y1 - uy * head + ux * head * 0.46)
+    pen.lineTo(x1 - ux * head + uy * head * 0.46, y1 - uy * head - ux * head * 0.46)
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  function drawMainManifold(pen, time, view) {
+    const { main, narrow } = P
+    const { L } = view
+    const [cx, cy, cw, ch] = main
+
+    text(pen, cx + 2, cy - 10, L('발달 궤적 세 기전 (모의 세포 60개)', 'Developmental trajectory regimes (60 sim. cells)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    /* ---- Legend header inside main card ---- */
+    const legY = cy + 19
+    if (narrow) {
+      dot(pen, cx + 14, legY - 4, 2.7, TEAL, 0.9)
+      text(pen, cx + 21, legY, L('점 하나가 세포 하나 (각 15개 모의)', 'Each dot is one cell (15 per cohort)'), 0.85, { size: 11, weight: 600 })
+    } else {
+      dot(pen, cx + 16, legY - 4, 2.8, TEAL, 0.9)
+      text(pen, cx + 24, legY, L('점 하나가 세포 하나 (모의)', 'Each dot is one cell (sim.)'), 0.88, { size: 11, weight: 600 })
+      const items = [
+        [TEAL, L('정상', 'WT')],
+        [BLUE, L('지연', 'Delay')],
+        [PLUM, L('재지정', 'Redir.')],
+        [CORAL, L('이탈', 'Off-traj.')],
+      ]
+      let lx = cx + cw - (view.lang === 'ko' ? 208 : 226)
+      for (const [col, lbl] of items) {
+        dot(pen, lx, legY - 4, 3.0, col, 0.95)
+        text(pen, lx + 7, legY, lbl, 0.9, { size: 11, weight: 600, color: col })
+        lx += view.lang === 'ko' ? 50 : 55
+      }
+    }
+
+    const px = cx + (narrow ? 14 : 20)
+    const py = cy + (narrow ? 32 : 38)
+    const pw = cw - (narrow ? 28 : 40)
+    const ph = ch - (narrow ? 72 : 84)
+    const mapM = (x, y) => [px + x * pw, py + (1 - y) * ph]
+
+    /* ---- Phase envelopes ---- */
+    const pWT = phase(time, 0.5, 5.6)
+    const pDelay = phase(time, 6.0, 9.0)
+    const pRedir = phase(time, 9.0, 12.0)
+    const pOff = phase(time, 12.0, 15.0)
+
+    // Snapshot trap vertical highlight at t1 (strictly 0 by t = 29.5)
+    const pSlice = phase(time, 15.0, 16.4) * (1 - phase(time, 20.6, 22.0))
+    const pCopyVec = phase(time, 21.4, 25.4)
+    const pCopyGlow = phase(time, 21.6, 22.8) * (1 - phase(time, 26.8, 28.4))
+
+    /* ---- Vertical stage guides (t0, t1, t2) ---- */
+    const stages = [
+      [0.09, L('t₀ (18 hpf)', 't₀ (18 hpf)')],
+      [0.47, L('t₁ (24 hpf)', 't₁ (24 hpf)')],
+      [0.83, L('t₂ (36–48 hpf)', 't₂ (36–48 hpf)')],
+    ]
+    for (const [sx, lbl] of stages) {
+      const [gx] = mapM(sx, 0)
+      pen.strokeStyle = rgba(INK, 0.12)
+      pen.lineWidth = 1
+      pen.setLineDash([3, 3])
+      pen.beginPath()
+      pen.moveTo(gx, py + 4)
+      pen.lineTo(gx, py + ph)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, gx, py + ph + 15, lbl, 0.84, { size: 11, weight: 600, align: 'center', color: INK })
+    }
+    pen.strokeStyle = rgba(INK, 0.24)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(px + 6, py + ph)
+    pen.lineTo(px + pw - 6, py + ph)
+    pen.stroke()
+
+    /* ---- Yellow t1 snapshot slice highlight (temporary during 15-22s, strictly 0 at END) ---- */
+    if (pSlice > 0.01) {
+      const [t1x] = mapM(0.47, 0)
+      pen.fillStyle = rgba(MARK, 0.28 * pSlice)
+      pen.fillRect(t1x - 16, py + 4, 32, ph - 4)
+      pen.strokeStyle = rgba(MARK, 0.9 * pSlice)
+      pen.lineWidth = 2
+      pen.beginPath()
+      pen.moveTo(t1x, py + 4)
+      pen.lineTo(t1x, py + ph)
+      pen.stroke()
+    }
+
+    /* ---- Valid wild-type Y-manifold band ---- */
+    const bandW = narrow ? 28 : 38
+    const strokeTrack = (fn, steps = 40) => {
+      pen.beginPath()
+      for (let i = 0; i <= steps; i++) {
+        const [x, y] = mapM(...fn(i / steps))
+        pen[i ? 'lineTo' : 'moveTo'](x, y)
+      }
+      pen.stroke()
+    }
+    pen.save()
+    pen.lineCap = 'round'
+    pen.lineJoin = 'round'
+    pen.strokeStyle = rgba(TEAL, 0.12)
+    pen.lineWidth = bandW
+    strokeTrack(wtUpper)
+    strokeTrack(wtLower)
+
+    pen.strokeStyle = rgba(TEAL, 0.42)
+    pen.lineWidth = 1.4
+    pen.setLineDash([4, 3])
+    strokeTrack(wtUpper)
+    strokeTrack(wtLower)
+    pen.setLineDash([])
+    pen.restore()
+
+    /* ---- Off-manifold lesion zone (dashed coral enclosure strictly outside WT bands) ---- */
+    const [lx, ly] = mapM(0.80, 0.45)
+    const lRx = narrow ? 32 : 42
+    const lRy = narrow ? 18 : 24
+    pen.fillStyle = rgba(CORAL, 0.09)
+    pen.strokeStyle = rgba(CORAL, 0.78)
+    pen.lineWidth = 1.5
+    pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.ellipse(lx, ly, lRx, lRy, 0, 0, Math.PI * 2)
+    pen.fill()
+    pen.stroke()
+    pen.setLineDash([])
+
+    /* ---- Anatomical fate labels ---- */
+    const [prx, pry] = mapM(0.09, 0.44)
+    text(pen, prx + 2, pry + (narrow ? 34 : 42), L('전구세포', 'Progenitor'), 0.88, { size: 11, weight: 600, align: 'left', color: TEAL, halo: 4 })
+    const [upx, upy] = mapM(0.96, 0.96)
+    text(pen, upx, upy, L('주 정상 운명', 'Primary WT fate'), 0.9, { size: 11, weight: 600, align: 'right', color: TEAL, halo: 4 })
+    const [lox, loy] = mapM(0.96, 0.03)
+    text(pen, lox, loy, L('대안 정상 운명', 'Alternative WT fate'), 0.9, { size: 11, weight: 600, align: 'right', color: PLUM, halo: 4 })
+    text(pen, lx + (narrow ? 28 : 42), ly + lRy + 14, L('정상 궤적 이탈 구역', 'Off-manifold lesion'), 0.92, { size: 11, weight: 600, align: 'right', color: CORAL, halo: 4 })
+
+    /* ---- Helper: draw one cohort's spline trail + t1 ghost + active cells ---- */
+    function drawCohort(kind, col, prog, showLabel, labelText, labelOff) {
+      if (prog <= 0.005) return
+      // Trajectory spline up to current progress
+      pen.strokeStyle = rgba(col, 0.72 * Math.min(1, prog * 2))
+      pen.lineWidth = 1.9
+      pen.beginPath()
+      const steps = 36
+      for (let i = 0; i <= steps; i++) {
+        const u = (i / steps) * prog
+        const [x, y] = mapM(...cohortCenter(kind, u))
+        pen[i ? 'lineTo' : 'moveTo'](x, y)
+      }
+      pen.stroke()
+
+      // Ghost cells at t1 (p = 0.5) once past t1 so snapshot conflation remains visible
+      if (prog > 0.55) {
+        const [gCx, gCy] = cohortCenter(kind, 0.5)
+        const ga = phase(prog, 0.55, 0.72) * (pSlice > 0.05 ? mix(0.32, 0.85, pSlice) : 0.30)
+        for (const c of CELLS[kind]) {
+          const [x, y] = mapM(gCx + c.ox, gCy + c.oy)
+          dot(pen, x, y, narrow ? 2.1 : 2.4, col, ga)
+        }
+      }
+
+      // Active 15 cells
+      const [aCx, aCy] = cohortCenter(kind, prog)
+      for (const c of CELLS[kind]) {
+        const [x, y] = mapM(aCx + c.ox, aCy + c.oy)
+        dot(pen, x, y, narrow ? 2.4 : 2.8, col, 0.92, '#fff', 0.45)
+      }
+
+      if (showLabel && prog > 0.72) {
+        const la = phase(prog, 0.72, 0.95)
+        const [tx, ty] = mapM(aCx, aCy)
+        text(pen, tx + labelOff[0], ty + labelOff[1], labelText, la, {
+          size: 11,
+          weight: 600,
+          align: labelOff[2] || 'center',
+          color: col,
+          halo: 4,
+        })
+      }
+    }
+
+    drawCohort('wt', TEAL, pWT, true, L('정상 (WT)', 'WT'), [-14, 24, 'center'])
+    drawCohort('delay', BLUE, pDelay, true, L('발달 지연', 'Delay'), [-6, -24, 'center'])
+    drawCohort('redir', PLUM, pRedir, true, L('계통 재지정', 'Redirection'), [-24, -18, 'right'])
+    drawCohort('off', CORAL, pOff, true, L('궤적 이탈', 'Off-trajectory'), [narrow ? -(lRx - 10) : -(lRx + 8), narrow ? 15 : 4, 'right'])
+
+    /* ---- Equal-distance rays from WT(t1) during Beat 3 snapshot trap ---- */
+    if (pSlice > 0.02) {
+      const [wx, wy] = mapM(MU_WT_T1[0], MU_WT_T1[1])
+      for (const [kind, col] of [['delay', BLUE], ['redir', PLUM], ['off', CORAL]]) {
+        const [kx, ky] = mapM(...centroidOf(kind, 0.5))
+        pen.strokeStyle = rgba(col, 0.85 * pSlice)
+        pen.lineWidth = 1.6
+        pen.setLineDash([3, 2.5])
+        pen.beginPath()
+        pen.moveTo(wx, wy)
+        pen.lineTo(kx, ky)
+        pen.stroke()
+        pen.setLineDash([])
+      }
+      text(pen, wx - 4, wy - 28, L('t₁ 거리 ≈ 동일', 'Similar d at t₁'), pSlice, { size: 11, weight: 600, align: 'center', color: INK, halo: 4 })
+    }
+
+    /* ---- Copy Effect carry-forward vector (Delta_early copied from t1 onto t2 WT) ---- */
+    if (pCopyVec > 0.02) {
+      const [w1x, w1y] = mapM(MU_WT_T1[0], MU_WT_T1[1])
+      const [o1x, o1y] = mapM(MU_OFF_T1[0], MU_OFF_T1[1])
+      const [w2x, w2y] = mapM(MU_WT_T2[0], MU_WT_T2[1])
+      const [c2x, c2y] = mapM(COPY_T2[0], COPY_T2[1])
+
+      // Step A: draw early Delta vector at t1
+      const pA = clamp(pCopyVec * 2.0)
+      if (pCopyGlow > 0.01) {
+        pen.strokeStyle = rgba(MARK, 0.78 * pCopyGlow)
+        pen.lineWidth = 5.5
+        pen.beginPath()
+        pen.moveTo(w1x, w1y)
+        pen.lineTo(mix(w1x, o1x, pA), mix(w1y, o1y, pA))
+        pen.stroke()
+      }
+      arrow(pen, w1x, w1y, mix(w1x, o1x, pA), mix(w1y, o1y, pA), INK, 0.88 * pA, 1.8, 6, true)
+
+      // Step B: translate exact same Delta_early vector onto t2 WT
+      const pB = clamp((pCopyVec - 0.35) / 0.65)
+      if (pB > 0.01) {
+        const sx = mix(w1x, w2x, pB)
+        const sy = mix(w1y, w2y, pB)
+        const ex = mix(o1x, c2x, pB)
+        const ey = mix(o1y, c2y, pB)
+        if (pCopyGlow > 0.01) {
+          pen.strokeStyle = rgba(MARK, 0.78 * pCopyGlow)
+          pen.lineWidth = 5.5
+          pen.beginPath()
+          pen.moveTo(sx, sy)
+          pen.lineTo(ex, ey)
+          pen.stroke()
+        }
+        arrow(pen, sx, sy, ex, ey, INK, 0.92 * pB, 1.9, 6.5, true)
+        if (pB > 0.8) {
+          const aR = phase(pB, 0.8, 1)
+          pen.strokeStyle = rgba(INK, 0.85 * aR)
+          pen.lineWidth = 1.5
+          pen.setLineDash([3, 2.5])
+          pen.beginPath()
+          pen.arc(c2x, c2y, narrow ? 9 : 11, 0, Math.PI * 2)
+          pen.stroke()
+          pen.setLineDash([])
+          text(pen, c2x - 14, c2y + 4, 'Copy Effect', aR, { size: 11, weight: 600, align: 'right', color: INK, halo: 4 })
+        }
+      }
+      text(pen, (w1x + o1x) * 0.5 + 8, (w1y + o1y) * 0.5 - 3, 'Δ_early', pA * 0.92, { size: 11, weight: 600, align: 'left', color: INK, halo: 4 })
+    }
+
+    /* ---- Bottom legend note inside main card ---- */
+    const footY = cy + ch - 11
+    text(pen, cx + 14, footY, L('청록 띠 = 정상 분화 다양체', 'Teal band = valid WT manifold'), 0.76, { size: 11 })
+    if (!narrow) {
+      text(pen, cx + cw - 14, footY, L('모의 세포 상태 (각 계통 15개)', 'Simulated cells (15 per cohort)'), 0.72, { size: 11, align: 'right' })
+    }
+  }
+
+  /* ---- Right Top Card: Single-Stage Snapshot Trap (t1 only) ---- */
+  function drawTrapCard(pen, time, view) {
+    const { trap, narrow } = P
+    const { L } = view
+    const [cx, cy, cw, ch] = trap
+
+    text(pen, cx + 2, cy - 10, L('단일 시점(t₁) 스냅샷 함정', 'Single-stage snapshot trap (t₁)'), 1, { size: narrow ? 12.5 : 13, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    const pBars = phase(time, 15.6, 18.8)
+    const pWarn = phase(time, 18.6, 20.4)
+    const aBase = mix(0.32, 1, phase(time, 14.8, 16.0))
+
+    text(pen, cx + 12, cy + 20, L('t₁에서 정상 대조군과의 거리', 'Transcriptional distance at t₁'), aBase * 0.9, { size: 11, weight: 600, color: INK })
+
+    const rows = [
+      [L('발달 지연', 'Delay'), DIST_T1.delay, BLUE],
+      [L('계통 재지정', 'Redir.'), DIST_T1.redir, PLUM],
+      [L('궤적 이탈', 'Off-traj.'), DIST_T1.off, CORAL],
+    ]
+    const lblW = narrow ? 74 : 62
+    const barX = cx + 12 + lblW
+    const barW = cw - 24 - lblW - 34
+    const rowStep = narrow ? 28 : 34
+    const startY = cy + (narrow ? 40 : 46)
+
+    // Vertical reference dashed line at d = 1.00 showing equal distances
+    if (pBars > 0.65) {
+      const rx = barX + barW * 0.86
+      pen.strokeStyle = rgba(RED, 0.45 * phase(pBars, 0.65, 1))
+      pen.lineWidth = 1.2
+      pen.setLineDash([3, 2.5])
+      pen.beginPath()
+      pen.moveTo(rx, startY - 8)
+      pen.lineTo(rx, startY + 2 * rowStep + 14)
+      pen.stroke()
+      pen.setLineDash([])
+    }
+
+    rows.forEach(([lbl, dVal, col], idx) => {
+      const ry = startY + idx * rowStep
+      text(pen, cx + 12, ry + 10, lbl, aBase, { size: 11, weight: 600, color: col })
+      pen.fillStyle = rgba(INK, 0.08)
+      pen.beginPath()
+      pen.roundRect(barX, ry, barW, 13, 3)
+      pen.fill()
+      const wFill = barW * 0.86 * dVal * pBars
+      if (wFill > 1) {
+        pen.fillStyle = rgba(col, 0.88)
+        pen.beginPath()
+        pen.roundRect(barX, ry, wFill, 13, 3)
+        pen.fill()
+      }
+      if (pBars > 0.35) {
+        text(pen, barX + barW + 6, ry + 10, dVal.toFixed(2), phase(pBars, 0.35, 0.8), { size: 11, weight: 600, color: col })
+      }
+    })
+
+    // Bottom verdict strip
+    const vy = cy + ch - 14
+    text(pen, cx + cw * 0.5, vy, L('1개 시점으로는 세 기전 구분 불가', 'One snapshot cannot separate them'), pWarn, { size: 11, weight: 600, align: 'center', color: RED })
+  }
+
+  /* ---- Right Bottom Card: Copy Effect Carry-Forward Test (ZSCAPE) ---- */
+  function drawCopyCard(pen, time, view) {
+    const { copy, narrow } = P
+    const { L } = view
+    const [cx, cy, cw, ch] = copy
+
+    text(pen, cx + 2, cy - 10, L('Copy Effect 이월 검정 (ZSCAPE)', 'Copy Effect test (ZSCAPE)'), 1, { size: narrow ? 12.5 : 13, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    const pIn = phase(time, 21.8, 25.0)
+    const pResult = phase(time, 24.8, 28.0)
+    const aBase = mix(0.28, 1, phase(time, 21.0, 22.4))
+
+    const drawMiniTrack = (ty, th, title, sub, isMatch, pts, col) => {
+      text(pen, cx + 12, ty + 14, title, aBase, { size: 11.5, weight: 600, color: INK })
+      text(pen, cx + cw - 12, ty + 14, L('t₂ 비교', 'At t₂'), aBase * 0.65, { size: 11, align: 'right' })
+
+      const tx = cx + 16
+      const tw = cw - 32
+      const mid = ty + th * 0.54
+      const mapX = (u) => tx + u * tw
+      const mapY = (v) => mid - v * (th * 0.24)
+
+      // Subtle track line
+      pen.strokeStyle = rgba(INK, 0.16 * aBase)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(tx, mid)
+      pen.lineTo(tx + tw, mid)
+      pen.stroke()
+
+      // WT(t2) anchor at u = 0.12
+      const wx = mapX(0.12)
+      dot(pen, wx, mid, 4.2, TEAL, aBase, '#fff', 1)
+      text(pen, wx, mid + 16, 'WT', aBase * 0.85, { size: 11, align: 'center', color: TEAL })
+
+      // Carried-forward Copy Effect prediction ring at u = 0.54
+      const pxPred = mapX(0.54)
+      if (pIn > 0.02) {
+        arrow(pen, wx + 6, mid, mix(wx + 6, pxPred - 11, pIn), mid, INK, 0.82 * pIn, 1.5, 5, true)
+        if (pIn > 0.5) {
+          const ar = phase(pIn, 0.5, 1)
+          pen.strokeStyle = rgba(INK, 0.82 * ar)
+          pen.lineWidth = 1.4
+          pen.setLineDash([3, 2])
+          pen.beginPath()
+          pen.arc(pxPred, mid, 10, 0, Math.PI * 2)
+          pen.stroke()
+          pen.setLineDash([])
+          text(pen, pxPred, mid - 14, 'Copy', ar * 0.85, { size: 11, align: 'center', color: INK })
+        }
+      }
+
+      // Measured t2 mutant cluster
+      if (pResult > 0.02) {
+        const mutU = isMatch ? 0.54 : 0.88
+        const mutV = isMatch ? 0.0 : -0.35
+        const curU = mix(0.54, mutU, pResult)
+        const curV = mix(0.0, mutV, pResult)
+        for (const [dx, dy] of pts) {
+          dot(pen, mapX(curU + dx), mapY(curV + dy), 2.3, col, 0.9 * pResult, '#fff', 0.4)
+        }
+        if (!isMatch && pResult > 0.6) {
+          const ad = phase(pResult, 0.6, 1)
+          arrow(pen, pxPred + 11, mid + 1, mapX(0.79), mapY(-0.28), RED, 0.9 * ad, 1.5, 5)
+        }
+      }
+
+      // Verdict label
+      text(pen, cx + 12, ty + th - 6, sub, pResult, { size: 11, weight: 600, color: isMatch ? TEAL : RED })
+    }
+
+    const halfH = (ch - 14) / 2
+    drawMiniTrack(
+      cy + 4,
+      halfH,
+      'tbx16+msgn1',
+      L('기준선 일치: 고정 초기 오프셋', 'Matches Copy Effect (fixed offset)'),
+      true,
+      MINI_TBX,
+      BLUE
+    )
+
+    // Divider between the two mini-tracks
+    pen.strokeStyle = rgba(INK, 0.13)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx + 10, cy + halfH + 7)
+    pen.lineTo(cx + cw - 10, cy + halfH + 7)
+    pen.stroke()
+
+    drawMiniTrack(
+      cy + halfH + 10,
+      halfH,
+      'cdx4+cdx1a',
+      L('기준선 이탈: 후기 발달 상호작용', 'Diverges (stage-interacting lesion)'),
+      false,
+      MINI_CDX,
+      CORAL
+    )
+  }
+
+  function paint(pen, time, view) {
+    const { W, H } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    drawMainManifold(pen, time, view)
+    drawTrapCard(pen, time, view)
+    drawCopyCard(pen, time, view)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 760] : [722, 474]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 15.0) {
+        return L(
+          '세 가지 발달 perturbation이 같은 전구세포 집단에서 시작한다고 가정해 보자. 하나는 정상 시계를 늦추고(발달 지연) 하나는 다른 정상 운명 가지로 이동하며(계통 재지정) 하나는 정상 다양체 밖으로 이탈한다(지속적 궤적 이탈 상태).',
+          'Suppose three developmental perturbations start from the same progenitor pool. One slows the wild-type clock (delay), one switches to another valid fate (redirection), and one exits the wild-type manifold (off-trajectory state).'
+        )
+      }
+      if (time < 21.0) {
+        return L(
+          '한 시점(t₁)에서만 측정하면 세 집단 모두 정상 대조군과 비슷한 전사체 거리를 보여 단일 스냅샷만으로는 기전을 구분하기 어렵다.',
+          'Measured at a single checkpoint (t₁), all three cohorts differ from wild type by comparable transcriptional distance, so one snapshot cannot tell them apart.'
+        )
+      }
+      return L(
+        '초기 변화 벡터를 뒤 시점으로 그대로 옮기는 Copy Effect 기준선은 고정된 초기 오프셋(tbx16+msgn1)과 후기 발달과 상호작용하는 병변(cdx4+cdx1a)을 갈라내며 나머지 모호성은 클론 바코딩과 시기 보정 대조군으로 검증한다.',
+        'Carrying the early shift forward (Copy Effect) separates a fixed offset (tbx16+msgn1) from a lesion that interacts with later development (cdx4+cdx1a), while clonal barcoding and stage-shifted controls test the rest.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '60개 모의 세포의 분기 분화 다양체에서 발달 지연, 계통 재지정, 지속적 궤적 이탈 상태를 t1 단일 시점 스냅샷 함정 및 ZSCAPE tbx16+msgn1 대 cdx4+cdx1a Copy Effect 이월 검정과 나란히 비교한 정지 그림',
+        'Bifurcating 60-cell developmental manifold contrasting timing delay, lineage redirection, and sustained off-trajectory state alongside the single-stage snapshot trap and the Copy Effect carry-forward separation of tbx16+msgn1 versus cdx4+cdx1a'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

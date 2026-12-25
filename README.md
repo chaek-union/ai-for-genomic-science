@@ -2,7 +2,7 @@
 
 Author: [Joon-Yong An, Korea University](https://joonanlab.github.io/team/)
 
-*Last updated: December 25, 2026*
+*Last updated: December 26, 2026*
 
 ![Front cover of AI for Genomic Science](assets/ai-for-genomic-science-cover-en-v2.png)
 
@@ -16,7 +16,7 @@ The field of genomics has been rapidly transformed by machine learning, deep lea
 
 This book is written for **biology majors** who have a solid foundation in molecular biology and genetics, are curious about computational approaches, want to understand the **why** and **how** behind AI methods in genomics, and are comfortable with basic mathematics. Rather than assuming extensive programming background, we start from the basics and build up gradually, emphasizing conceptual understanding alongside practical applications.
 
-All 23 chapters are organized into 5 parts. Each chapter integrates **inline interactive widgets** and **concept animations** directly within the prose so readers can manipulate parameters, test biological intuition, and inspect model behavior in place without leaving the page.
+All 25 chapters are organized into 5 parts. Each chapter integrates **inline interactive widgets** and **concept animations** directly within the prose so readers can manipulate parameters, test biological intuition, and inspect model behavior in place without leaving the page.
 
 ---
 
@@ -60,9 +60,9 @@ Explore how convolutional neural networks and transformers predict regulatory el
 
 Discover how natural language processing techniques power biomedical language models, DNA tokenization, transformer encoders, multi-resolution U-Net hybrids, sub-quadratic state-space models, and generative genomic benchmarks.
 
-### Part 5: Single-Cell Genomics and Whole-Cell Modeling (Chapters 18–23)
+### Part 5: Single-Cell Genomics and Whole-Cell Modeling (Chapters 18–25)
 
-See how AI resolves cellular heterogeneity at single-cell resolution, builds transcriptomic, cross-species, spatial, and multimodal foundation models, models cellular dynamics and perturbation responses, audits benchmarks and interpretability, and drives progress toward whole-cell computational models.
+See how AI resolves cellular heterogeneity at single-cell resolution, builds transcriptomic, cross-species, spatial, and multimodal foundation models, models cellular dynamics and perturbation responses, audits benchmarks and interpretability, drives progress toward whole-cell computational models, couples small-molecule drug embeddings and retrieval-augmented virtual hepatocytes to toxicity prediction, and formalizes spatiotemporal world models for virtual cells.
 
 ---
 
@@ -129,6 +129,8 @@ See how AI resolves cellular heterogeneity at single-cell resolution, builds tra
 * [Chapter 21: Generative Cell-State Manifolds, Cellular Dynamics, and Interventional Modeling](chapters/chapter21.md)
 * [Chapter 22: Evaluating, Interpreting, and Translating Single-Cell AI Models](chapters/chapter22.md)
 * [Chapter 23: Toward Whole-Cell Modeling](chapters/chapter23.md)
+* [Chapter 24: Virtual Cells and Drug Embeddings](chapters/chapter24.md)
+* [Chapter 25: World Models for Virtual Cells](chapters/chapter25.md)
 
 **Back Matter**
 

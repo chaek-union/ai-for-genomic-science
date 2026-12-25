@@ -1,0 +1,812 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: Hepa-RAFT dual-head retrieval over a 165-drug memory demonstrating Task Complexity Asymmetry between P_Delta expression correction and four-channel DILI voting</title>
+</head>
+<body>
+<noscript><img src="hepa-raft-retrieval.png" alt="Hepa-RAFT dual-head retrieval comparing Head 1 expression correction peaking at single-channel P_Delta (0.631 Pear_DeltaDE20, k=7) and dropping to 0.602 under M+P+A+T against Head 2 DILI soft voting climbing monotonically from 0.555 (M) to 0.779 AUROC (M+P+A+T, k=10) over 165 reference drugs" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 24: hepa-raft-retrieval
+ * Demonstrates Task Complexity Asymmetry in Hepa-RAFT (Choi & An 2026, ICML 2026 GenBio Workshop).
+ * One query SMILES passes through frozen MoLFormer (768-d) and shared per-gene attn_film decoder
+ * (5,000 genes, HepaRG 5 uM), then queries a fixed 165-drug reference memory (118 DILI+ [71.5%],
+ * 47 DILI- [28.5%]) along two heads:
+ *   - Head 1 (Expression Correction, k = 7): Pear_DeltaDE20 peaks at P_Delta alone (0.631, +30.9% over
+ *     raw FiLM 0.482) and degrades as auxiliary channels are added (M+P 0.631 -> M+P+A 0.616 -> M+P+A+T 0.602;
+ *     M alone 0.441 < raw FiLM).
+ *   - Head 2 (DILI Liability Voting, k = 10): Internal Murcko-CV AUROC climbs monotonically across
+ *     M (0.555) -> P_raw (0.726) -> M+P (0.730) -> M+P+A (0.754) -> M+P+A+T (0.779, AUPRC 0.876).
+ * 2D drug neighborhoods are simulated illustrative layouts; all performance metrics are exact Table 1 & 3 values.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Exact verified Table 1 & Table 3 metrics (Choi & An 2026) ---- */
+  // Stages: 0 = FiLM only, 1 = M, 2 = P, 3 = M+P, 4 = M+P+A, 5 = M+P+A+T
+  const STAGES = [
+    { key: 'FiLM',    h1: 0.482, h2: null,  vote: null,  ch: [] },
+    { key: 'M',       h1: 0.441, h2: 0.555, vote: 0.54,  ch: ['M'] },
+    { key: 'P',       h1: 0.631, h2: 0.726, vote: 0.72,  ch: ['P'] },
+    { key: 'M+P',     h1: 0.631, h2: 0.730, vote: 0.74,  ch: ['M', 'P'] },
+    { key: 'M+P+A',   h1: 0.616, h2: 0.754, vote: 0.80,  ch: ['M', 'P', 'A'] },
+    { key: 'M+P+A+T', h1: 0.602, h2: 0.779, vote: 0.87,  ch: ['M', 'P', 'A', 'T'] },
+  ]
+
+  /* ---- Deterministic 165-drug reference memory (exact n = 165; 118 DILI+ = 71.5%, 47 DILI-) ---- */
+  const rand = seeded(2402)
+  const gauss = () => {
+    const u = Math.max(1e-6, rand())
+    const v = rand()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+
+  const N_DRUGS = 165
+  const N_POS = 118 // 118 / 165 = 71.5%
+  const H1_DOTS = []
+  const H2_DOTS = []
+
+  // Query coordinates in normalized [-1, 1] x [-1, 1] scatter space
+  const H1_Q = { x: -0.06, y: 0.08 }
+  const H1_TRUE = { x: 0.46, y: -0.34 }
+  const H2_Q = { x: -0.14, y: 0.04 }
+
+  for (let i = 0; i < N_DRUGS; i++) {
+    // Head 1 layout:
+    //  0..19: tight P_Delta transcriptional neighbors clustered between Q and TRUE (aligned residuals!)
+    //  20..35: M-similar structural neighbors (off to top-left, misaligned residuals)
+    //  36..51: A/T-similar auxiliary neighbors (pulled to bottom-left / top-right)
+    //  52..164: broader 165-drug memory background
+    let x1, y1, grp1
+    if (i < 16) {
+      x1 = 0.24 + gauss() * 0.14
+      y1 = -0.18 + gauss() * 0.14
+      grp1 = 'P'
+    } else if (i < 32) {
+      x1 = -0.56 + gauss() * 0.18
+      y1 = -0.44 + gauss() * 0.18
+      grp1 = 'M'
+    } else if (i < 50) {
+      x1 = -0.44 + gauss() * 0.22
+      y1 = 0.56 + gauss() * 0.17
+      grp1 = 'AT'
+    } else {
+      x1 = clamp((rand() * 1.84 - 0.92 + 1) / 2) * 1.84 - 0.92
+      y1 = clamp((rand() * 1.72 - 0.86 + 1) / 2) * 1.72 - 0.86
+      grp1 = 'bg'
+    }
+    H1_DOTS.push({ x: Math.max(-0.92, Math.min(0.92, x1)), y: Math.max(-0.84, Math.min(0.84, y1)), grp: grp1 })
+
+    // Head 2 layout: exact 118 DILI+ (coral) & 47 DILI- (teal)
+    // Multi-channel consensus pulls top-10 rays progressively onto pure DILI+ neighborhood
+    const pos = i < N_POS
+    let x2, y2
+    if (i < 12) {
+      // Multi-channel DILI+ consensus core near query
+      x2 = -0.02 + gauss() * 0.15
+      y2 = -0.22 + gauss() * 0.14
+    } else if (i >= N_POS && i < N_POS + 10) {
+      // Structurally similar DILI- decoys (activity cliffs confusing M-only!)
+      x2 = -0.52 + gauss() * 0.15
+      y2 = 0.24 + gauss() * 0.16
+    } else {
+      x2 = pos ? (0.14 + gauss() * 0.42) : (-0.36 + gauss() * 0.36)
+      y2 = pos ? (-0.06 + gauss() * 0.42) : (0.16 + gauss() * 0.40)
+    }
+    H2_DOTS.push({ x: Math.max(-0.92, Math.min(0.88, x2)), y: Math.max(-0.84, Math.min(0.84, y2)), pos })
+  }
+
+  // Exact curated neighbor indices for each stage (k = 7 on Head 1, k = 10 on Head 2)
+  const H1_NEIGHBORS = {
+    0: [],
+    1: [20, 21, 22, 24, 25, 27, 29],               // M only: scattered structural neighbors
+    2: [0, 1, 2, 3, 4, 5, 6],                      // P_Delta only (PEAK): 7/7 tight matched cluster
+    3: [0, 1, 2, 3, 4, 5, 22],                     // M+P: 6/7 matched, 1 structural drift
+    4: [0, 1, 2, 3, 4, 37, 40],                    // M+P+A: 2 ADMET off-target drags
+    5: [0, 1, 2, 3, 37, 40, 44],                   // M+P+A+T: 3 auxiliary drags
+  }
+  // Corresponding residual-corrected endpoints in Head 1 scatter space (showing exact peak & drift)
+  const H1_ENDPOINTS = {
+    0: { x: H1_Q.x, y: H1_Q.y },
+    1: { x: -0.34, y: -0.18 },                     // worse than raw FiLM (0.441 < 0.482)
+    2: { x: 0.44, y: -0.33 },                      // hits target cross! (0.631 peak)
+    3: { x: 0.40, y: -0.30 },                      // 0.631
+    4: { x: 0.28, y: -0.16 },                      // slips (0.616)
+    5: { x: 0.18, y: -0.06 },                      // drifts further (0.602)
+  }
+
+  // Head 2 top-10 neighbors: monotonic DILI+ consensus increase (5/10 -> 7/10 -> 7/10 -> 8/10 -> 9/10)
+  const H2_NEIGHBORS = {
+    0: [],
+    1: [0, 1, 2, 3, 4, 118, 119, 120, 121, 122],   // M only (0.555): 5 DILI+ / 5 DILI- cliffs
+    2: [0, 1, 2, 3, 4, 5, 6, 118, 119, 120],       // P_raw (0.726): 7 DILI+ / 3 DILI-
+    3: [0, 1, 2, 3, 4, 5, 6, 118, 119, 121],       // M+P (0.730): 7 DILI+ / 3 DILI- (tighter weights)
+    4: [0, 1, 2, 3, 4, 5, 6, 7, 118, 119],         // M+P+A (0.754): 8 DILI+ / 2 DILI-
+    5: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],             // M+P+A+T (0.779 PEAK): 10/10 aligned consensus!
+  }
+
+  const END = 34
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 742,
+        top: [10, 30, 330, 76],
+        h1: [10, 116, 330, 268],
+        h2: [10, 394, 330, 268],
+        bottom: [10, 672, 330, 60],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 474,
+        top: [14, 32, 694, 72],
+        h1: [14, 114, 340, 290],
+        h2: [368, 114, 340, 290],
+        bottom: [14, 414, 694, 48],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0.005) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.93 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.18)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function pill(pen, x, y, w, h, fill, stroke, r = 4, lw = 1) {
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    if (fill) {
+      pen.fillStyle = fill
+      pen.fill()
+    }
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 1.6, head = 6) {
+    if (alpha <= 0.01) return
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const len = Math.hypot(dx, dy)
+    if (len < 4) return
+    const ux = dx / len
+    const uy = dy / len
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1 - ux * head * 0.65, y1 - uy * head * 0.65)
+    pen.stroke()
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.48, y1 - uy * head + ux * head * 0.48)
+    pen.lineTo(x1 - ux * head + uy * head * 0.48, y1 - uy * head - ux * head * 0.48)
+    pen.closePath()
+    pen.fill()
+  }
+
+  function drawDiamond(pen, x, y, r, fill, stroke) {
+    pen.beginPath()
+    pen.moveTo(x, y - r)
+    pen.lineTo(x + r, y)
+    pen.lineTo(x, y + r)
+    pen.lineTo(x - r, y)
+    pen.closePath()
+    pen.fillStyle = fill
+    pen.fill()
+    pen.strokeStyle = stroke
+    pen.lineWidth = 1.4
+    pen.stroke()
+  }
+
+  function drawPadlock(pen, cx, cy, col, alpha) {
+    pen.save()
+    pen.strokeStyle = rgba(col, alpha)
+    pen.fillStyle = rgba(col, alpha)
+    pen.lineWidth = 1.6
+    pen.beginPath()
+    pen.arc(cx, cy - 3.5, 3.8, Math.PI, 0)
+    pen.stroke()
+    pen.beginPath()
+    pen.roundRect(cx - 5.5, cy - 2, 11, 8.5, 2)
+    pen.fill()
+    pen.restore()
+  }
+
+  function drawMiniMolecule(pen, cx, cy, col, alpha) {
+    pen.save()
+    pen.strokeStyle = rgba(col, alpha)
+    pen.lineWidth = 1.4
+    const R = 9
+    pen.beginPath()
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i
+      pen[i ? 'lineTo' : 'moveTo'](cx - 9 + R * Math.cos(a), cy + R * Math.sin(a))
+    }
+    pen.closePath()
+    pen.stroke()
+    pen.beginPath()
+    pen.arc(cx - 9, cy, R * 0.52, 0, Math.PI * 2)
+    pen.stroke()
+    pen.beginPath()
+    pen.moveTo(cx, cy)
+    pen.lineTo(cx + 8, cy - 4)
+    pen.lineTo(cx + 16, cy + 2)
+    pen.lineTo(cx + 22, cy - 3)
+    pen.stroke()
+    pen.restore()
+  }
+
+  /* ---- Determine active stage index & transition from pure time ---- */
+  // 0..5.5s: stage 0 (FiLM only)
+  // 5.5..10.5s: stage 1 (M)
+  // 10.5..16.5s: stage 2 (P_Delta — Head 1 PEAK!)
+  // 16.5..20.5s: stage 3 (M+P)
+  // 20.5..24.5s: stage 4 (M+P+A)
+  // 24.5..29.5s: stage 5 (M+P+A+T — Head 2 PEAK!)
+  // 29.5..34.0s: Final Dual-Optimum Hold (Head 1 locked on P_Delta 0.631, Head 2 locked on M+P+A+T 0.779; MARK yellow = 0!)
+  function stageOf(time) {
+    if (time < 5.5) return { idx: 0, prog: phase(time, 0.8, 4.6), hold: false }
+    if (time < 10.5) return { idx: 1, prog: phase(time, 5.6, 8.8), hold: false }
+    if (time < 16.5) return { idx: 2, prog: phase(time, 10.6, 13.8), hold: false }
+    if (time < 20.5) return { idx: 3, prog: phase(time, 16.6, 19.2), hold: false }
+    if (time < 24.5) return { idx: 4, prog: phase(time, 20.6, 23.2), hold: false }
+    if (time < 29.5) return { idx: 5, prog: phase(time, 24.6, 27.6), hold: false }
+    return { idx: 5, prog: 1, hold: true }
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, top, h1, h2, bottom, narrow } = P
+    const { L } = view
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    const st = stageOf(time)
+    const holdMix = phase(time, 29.5, 30.6)
+
+    // Strictly clear MARK yellow before END (fades cleanly by 29.4s)
+    const encGlow = phase(time, 0.6, 1.4) * (1 - phase(time, 4.8, 5.5))
+    const stageGlow = (1 - phase(time, 28.5, 29.4)) * phase(time, 5.4, 6.0)
+    const h1PeakGlow = phase(time, 11.4, 12.4) * (1 - phase(time, 15.6, 16.4))
+    const h2PeakGlow = phase(time, 25.4, 26.4) * (1 - phase(time, 28.6, 29.4))
+
+    // Active scatter stage for each head (at final hold, Head 1 locks on its optimum P_Delta [idx=2] while Head 2 locks on M+P+A+T [idx=5]!)
+    const h1StageIdx = holdMix > 0.5 ? 2 : st.idx
+    const h2StageIdx = st.idx
+    const maxRevealedStage = st.hold ? 5 : st.idx
+
+    /* ==== HEADER ==== */
+    if (narrow) {
+      text(pen, 10, 21, L('Hepa-RAFT 과제 복잡도 비대칭성', 'Hepa-RAFT: Task Complexity Asymmetry'), 1, { size: 12, weight: 700 })
+    } else {
+      text(pen, 14, 22, L('Hepa-RAFT 이중 헤드 검색: 과제 복잡도 비대칭성', 'Hepa-RAFT dual-head retrieval: Task Complexity Asymmetry'), 1, { size: 13, weight: 700 })
+      text(pen, W - 14, 22, L('모의 2차원 배치, 실제 Table 3 수치', 'Simulated 2D layout · Real Table 3 metrics'), 0.72, { size: 11, align: 'right' })
+    }
+
+    /* ==== TOP ENCODER PIPELINE CARD ==== */
+    paper(pen, ...top)
+    {
+      const [x, y, w, h] = top
+      const pEnc = phase(time, 0.2, 3.6)
+
+      if (narrow) {
+        // 3 compact columns across 330px
+        const b1 = [x + 8, y + 10, 90, 56]
+        const b2 = [x + 111, y + 10, 102, 56]
+        const b3 = [x + 226, y + 10, 96, 56]
+
+        pill(pen, ...b1, rgba(INK, 0.04), rgba(INK, 0.25), 4)
+        drawMiniMolecule(pen, b1[0] + 43, b1[1] + 22, TEAL, 0.92)
+        text(pen, b1[0] + b1[2] * 0.5, b1[1] + 46, 'Query SMILES', 0.92, { size: 11, weight: 700, align: 'center' })
+
+        arrow(pen, b1[0] + b1[2] + 2, y + 38, b2[0] - 2, y + 38, TEAL, 0.85, 1.5, 5)
+
+        if (encGlow > 0.01) pill(pen, b2[0] - 2, b2[1] - 2, b2[2] + 4, b2[3] + 4, rgba(MARK, 0.35 * encGlow), null, 6)
+        pill(pen, ...b2, rgba(BLUE, 0.07), rgba(BLUE, 0.5), 4)
+        drawPadlock(pen, b2[0] + 14, b2[1] + 19, BLUE, 0.9)
+        text(pen, b2[0] + 24, b2[1] + 23, 'MoLFormer', 1, { size: 11, weight: 700, color: BLUE })
+        text(pen, b2[0] + b2[2] * 0.5, b2[1] + 45, L('고정 768-d', 'Frozen 768-d'), 0.82, { size: 11, align: 'center' })
+
+        arrow(pen, b2[0] + b2[2] + 2, y + 38, b3[0] - 2, y + 38, TEAL, 0.85, 1.5, 5)
+
+        if (encGlow > 0.01) pill(pen, b3[0] - 2, b3[1] - 2, b3[2] + 4, b3[3] + 4, rgba(MARK, 0.35 * encGlow), null, 6)
+        pill(pen, ...b3, rgba(TEAL, 0.08), rgba(TEAL, 0.6), 4)
+        text(pen, b3[0] + b3[2] * 0.5, b3[1] + 20, 'attn_film', 1, { size: 11, weight: 700, align: 'center', color: TEAL })
+        text(pen, b3[0] + b3[2] * 0.5, b3[1] + 36, 'HepaRG 5 µM', 0.85, { size: 11, align: 'center' })
+        text(pen, b3[0] + b3[2] * 0.5, b3[1] + 51, L('5,000유전자', '5,000 genes'), 0.78, { size: 11, align: 'center' })
+      } else {
+        // Wide encoder strip: Query SMILES -> Frozen MoLFormer -> Shared attn_film + mini virtual barcode
+        const s1 = [x + 12, y + 10, 174, 52]
+        const s2 = [x + 210, y + 10, 168, 52]
+        const s3 = [x + 402, y + 10, 280, 52]
+
+        pill(pen, ...s1, rgba(INK, 0.035), rgba(INK, 0.25), 5)
+        drawMiniMolecule(pen, s1[0] + 30, s1[1] + 26, TEAL, 0.95)
+        text(pen, s1[0] + 62, s1[1] + 22, L('질의 SMILES', 'Query SMILES'), 1, { size: 11.5, weight: 700 })
+        text(pen, s1[0] + 62, s1[1] + 40, 'c1ccc(NC(=O)...)', 0.72, { size: 11 })
+
+        arrow(pen, s1[0] + s1[2] + 3, y + 36, s2[0] - 3, y + 36, TEAL, 0.9, 1.8, 6)
+
+        if (encGlow > 0.01) pill(pen, s2[0] - 3, s2[1] - 3, s2[2] + 6, s2[3] + 6, rgba(MARK, 0.35 * encGlow), null, 7)
+        pill(pen, ...s2, rgba(BLUE, 0.07), rgba(BLUE, 0.55), 5)
+        drawPadlock(pen, s2[0] + 18, s2[1] + 24, BLUE, 0.92)
+        text(pen, s2[0] + 32, s2[1] + 22, L('고정 MoLFormer', 'Frozen MoLFormer'), 1, { size: 11.5, weight: 700, color: BLUE })
+        text(pen, s2[0] + 32, s2[1] + 40, L('d_q ∈ ℝ⁷⁶⁸ (제로샷)', 'd_q ∈ ℝ⁷⁶⁸ (zero-shot)'), 0.78, { size: 11 })
+
+        arrow(pen, s2[0] + s2[2] + 3, y + 36, s3[0] - 3, y + 36, TEAL, 0.9, 1.8, 6)
+
+        if (encGlow > 0.01) pill(pen, s3[0] - 3, s3[1] - 3, s3[2] + 6, s3[3] + 6, rgba(MARK, 0.35 * encGlow), null, 7)
+        pill(pen, ...s3, rgba(TEAL, 0.07), rgba(TEAL, 0.62), 5)
+        text(pen, s3[0] + 12, s3[1] + 22, L('공유 attn_film 디코더 (HepaRG 5 µM)', 'Shared attn_film decoder (HepaRG 5 µM)'), 1, { size: 11.5, weight: 700, color: TEAL })
+        text(pen, s3[0] + 12, s3[1] + 40, L('5,000유전자 가상 발현 ŷ_q, 변화량 δ̂_q', '5,000-gene virtual ŷ_q & delta δ̂_q'), 0.8, { size: 11 })
+
+        // Compact 8-bar virtual expression barcode on right edge of Stage 3
+        const vals = [0.65, -0.45, 0.9, 0.3, -0.78, 0.52, -0.62, 0.4]
+        const bx0 = s3[0] + s3[2] - 58
+        const bMid = s3[1] + 36
+        for (let i = 0; i < vals.length; i++) {
+          const vh = vals[i] * 11 * pEnc
+          pen.fillStyle = rgba(vals[i] >= 0 ? CORAL : TEAL, 0.85)
+          pen.fillRect(bx0 + i * 6.2, vh >= 0 ? bMid - vh : bMid, 4.5, Math.abs(vh))
+        }
+      }
+    }
+
+    /* ==== HEAD 1 CARD: EXPRESSION CORRECTION (k = 7, P_Delta PEAK) ==== */
+    paper(pen, ...h1)
+    {
+      const [x, y, w, h] = h1
+      const scX = x + 10
+      const scY = y + 30
+      const scW = w - 20
+      const scH = narrow ? 122 : 140
+
+      // Card Header
+      text(pen, x + 12, y + 20, narrow ? L('헤드 1: 발현 보정 (k = 7)', 'Head 1: Expr. correction (k = 7)') : L('헤드 1: 발현 보정 (k = 7)', 'Head 1: Expression correction (k = 7)'), 1, { size: narrow ? 11.5 : 12, weight: 700, color: TEAL })
+      const curH1Score = STAGES[h1StageIdx].h1
+      text(pen, x + w - 12, y + 20, narrow ? `Pear_Δ = ${curH1Score.toFixed(3)}` : `Pear_ΔDE20 = ${curH1Score.toFixed(3)}`, 1, { size: 11, weight: 700, align: 'right', color: h1StageIdx === 2 ? GREEN : h1StageIdx === 1 ? RED : TEAL })
+
+      // 165-drug scatter background box
+      if (h1PeakGlow > 0.01) {
+        pill(pen, scX - 2, scY - 2, scW + 4, scH + 4, rgba(MARK, 0.25 * h1PeakGlow), rgba(MARK, 0.85 * h1PeakGlow), 6, 1.6)
+      }
+      pill(pen, scX, scY, scW, scH, '#fafcfc', rgba(INK, 0.14), 4)
+
+      const map1 = (nx, ny) => [scX + 14 + ((nx + 1) / 2) * (scW - 28), scY + 22 + ((ny + 1) / 2) * (scH - 34)]
+
+      // Subtle dashed zone around P_Delta matched neighbors
+      const [pzX, pzY] = map1(0.24, -0.18)
+      pen.fillStyle = rgba(GREEN, 0.07)
+      pen.strokeStyle = rgba(GREEN, 0.35)
+      pen.lineWidth = 1
+      pen.setLineDash([3, 2.5])
+      pen.beginPath()
+      pen.ellipse(pzX, pzY, narrow ? 34 : 38, narrow ? 24 : 28, 0, 0, Math.PI * 2)
+      pen.fill(); pen.stroke()
+      pen.setLineDash([])
+
+      // All 165 reference drugs
+      const activeN1 = H1_NEIGHBORS[h1StageIdx] || []
+      const activeSet1 = new Set(activeN1)
+      const [qx, qy] = map1(H1_Q.x, H1_Q.y)
+      const [tx, ty] = map1(H1_TRUE.x, H1_TRUE.y)
+
+      // Rays to top-7 retrieved neighbors
+      const rayA = st.hold ? 0.85 : st.prog * 0.85
+      for (const idx of activeN1) {
+        const d = H1_DOTS[idx]
+        const [dx, dy] = map1(d.x, d.y)
+        const rCol = d.grp === 'P' ? GREEN : CORAL
+        pen.strokeStyle = rgba(rCol, 0.55 * rayA)
+        pen.lineWidth = 1.35
+        pen.beginPath(); pen.moveTo(qx, qy); pen.lineTo(dx, dy); pen.stroke()
+      }
+
+      // Draw all 165 dots (each dot = 1 reference drug)
+      for (let i = 0; i < N_DRUGS; i++) {
+        const d = H1_DOTS[i]
+        const [dx, dy] = map1(d.x, d.y)
+        const isSel = activeSet1.has(i)
+        const col = isSel ? (d.grp === 'P' ? GREEN : CORAL) : d.grp === 'P' ? TEAL : [142, 158, 162]
+        const rad = isSel ? 3.5 : 2.1
+        pen.beginPath()
+        pen.arc(dx, dy, rad, 0, Math.PI * 2)
+        pen.fillStyle = rgba(col, isSel ? 0.95 : 0.45)
+        pen.fill()
+        if (isSel) {
+          pen.strokeStyle = '#fff'
+          pen.lineWidth = 0.8
+          pen.stroke()
+        }
+      }
+
+      // Ground-truth target cross (y_q^real)
+      pen.strokeStyle = rgba(INK, 0.9)
+      pen.lineWidth = 2
+      pen.beginPath()
+      pen.moveTo(tx - 4.5, ty - 4.5); pen.lineTo(tx + 4.5, ty + 4.5)
+      pen.moveTo(tx + 4.5, ty - 4.5); pen.lineTo(tx - 4.5, ty + 4.5)
+      pen.stroke()
+      text(pen, tx + 7, ty + 4, 'y_real', 0.92, { size: 11, weight: 700, color: INK, halo: 3.5 })
+
+      // Residual correction arrow: y_pred + sum(w_i * r_i)
+      const ep = H1_ENDPOINTS[h1StageIdx]
+      const [ex, ey] = map1(ep.x, ep.y)
+      if (h1StageIdx >= 1) {
+        const arrProg = st.hold ? 1 : phase(st.prog, 0.25, 0.95)
+        const ax = mix(qx, ex, arrProg)
+        const ay = mix(qy, ey, arrProg)
+        const arrCol = h1StageIdx === 2 || h1StageIdx === 3 ? GREEN : h1StageIdx === 1 ? RED : CORAL
+        arrow(pen, qx, qy, ax, ay, arrCol, 0.95, 2.5, 7)
+      }
+
+      // Query diamond (y_q^pred)
+      drawDiamond(pen, qx, qy, 5.2, rgba(BLUE, 0.95), '#fff')
+      text(pen, qx - 8, qy + 15, 'ŷ_pred', 0.92, { size: 11, weight: 700, align: 'right', color: BLUE, halo: 3.5 })
+
+      // Explicit dot meaning legend inside top-left of scatter
+      pen.beginPath(); pen.arc(scX + 10, scY + 11, 2.8, 0, Math.PI * 2); pen.fillStyle = rgba(TEAL, 0.8); pen.fill()
+      text(pen, scX + 17, scY + 15, L('점 하나가 참조 약물 하나 (n=165)', 'Each dot = 1 ref. drug (n = 165)'), 0.88, { size: 11, weight: 600, halo: 3 })
+
+      // ---- Exact Table 3 Head 1 Pear_DeltaDE20 Bar Chart ----
+      const chX = x + 12
+      const chY = scY + scH + 6
+      const chW = w - 24
+      const chH = y + h - chY - 6
+      const barBaseY = chY + chH - 18
+      const barTopY = chY + 30
+      const barSpan = barBaseY - barTopY
+      const lo1 = 0.30, hi1 = 0.68
+      const yMap1 = (v) => barBaseY - clamp((v - lo1) / (hi1 - lo1)) * barSpan
+
+      // Clean subheader strip above bars (zero collision with bars!)
+      text(pen, chX, chY + 11, L('Table 3 발현 보정', 'Table 3 Pear_ΔDE20'), 0.78, { size: 11, weight: 600 })
+      pen.strokeStyle = rgba(INK, 0.45)
+      pen.lineWidth = 1.2
+      pen.setLineDash([3, 2])
+      const legR1 = chX + chW
+      const legLbl1 = L('학습 평균 0.338', 'Train mean 0.338')
+      pen.beginPath(); pen.moveTo(legR1 - (view.lang === 'ko' ? 92 : 104), chY + 7.5); pen.lineTo(legR1 - (view.lang === 'ko' ? 76 : 88), chY + 7.5); pen.stroke()
+      pen.setLineDash([])
+      text(pen, legR1, chY + 11, legLbl1, 0.72, { size: 11, align: 'right' })
+
+      // Dashed Fold Train Mean reference line (drawn cleanly BEHIND bars)
+      const refY = yMap1(0.338)
+      pen.strokeStyle = rgba(INK, 0.34)
+      pen.lineWidth = 1
+      pen.setLineDash([3, 2])
+      pen.beginPath(); pen.moveTo(chX, refY); pen.lineTo(chX + chW, refY); pen.stroke()
+      pen.setLineDash([])
+
+      const colW1 = chW / 6
+      const barW1 = narrow ? 30 : 32
+      STAGES.forEach((s, i) => {
+        const revealed = i <= maxRevealedStage
+        const cx = chX + (i + 0.5) * colW1
+        const isCurrent = !st.hold && i === st.idx
+        const isPeak = i === 2
+        const progI = revealed ? (i === st.idx && !st.hold ? st.prog : 1) : 0
+        const topY = mix(barBaseY, yMap1(s.h1), progI)
+        const bh = Math.max(1, barBaseY - topY)
+
+        // Bar fill
+        const col = isPeak ? GREEN : i === 1 ? RED : i === 0 ? BLUE : i >= 4 ? CORAL : TEAL
+        if (isCurrent && stageGlow > 0.01) {
+          pill(pen, cx - barW1 * 0.5 - 2, topY - 2, barW1 + 4, bh + 4, rgba(MARK, 0.38 * stageGlow), null, 4)
+        }
+        pen.fillStyle = rgba(col, revealed ? (isPeak ? 0.95 : 0.78) : 0.12)
+        pen.beginPath()
+        pen.roundRect(cx - barW1 * 0.5, topY, barW1, bh, [3, 3, 0, 0])
+        pen.fill()
+
+        if (isPeak && revealed) {
+          pen.strokeStyle = rgba(INK, 0.75)
+          pen.lineWidth = 1.2
+          pen.stroke()
+        }
+
+        // Exact numeric value on top
+        if (revealed && progI > 0.45) {
+          text(pen, cx, topY - 4, s.h1.toFixed(3), phase(progI, 0.45, 1), { size: 11, weight: isPeak ? 700 : 600, align: 'center', color: isPeak ? GREEN : col })
+        }
+
+        // X axis label (compact so zero collision across 6 columns)
+        const xLbl = s.key === 'P' ? 'P_Δ' : s.key === 'M+P+A' ? 'MPA' : s.key === 'M+P+A+T' ? 'MPAT' : s.key
+        text(pen, cx, barBaseY + 13, xLbl, revealed ? 0.92 : 0.45, { size: 11, weight: isPeak ? 700 : 400, align: 'center', color: isPeak ? GREEN : INK })
+      })
+    }
+
+    /* ==== HEAD 2 CARD: DILI LIABILITY VOTING (k = 10, M+P+A+T PEAK) ==== */
+    paper(pen, ...h2)
+    {
+      const [x, y, w, h] = h2
+      const scX = x + 10
+      const scY = y + 30
+      const scW = w - 20
+      const scH = narrow ? 122 : 140
+
+      // Card Header
+      text(pen, x + 12, y + 20, L('헤드 2: DILI 투표 (k = 10)', 'Head 2: DILI voting (k = 10)'), 1, { size: narrow ? 11.5 : 12, weight: 700, color: CORAL })
+      const curH2Score = STAGES[h2StageIdx].h2
+      text(pen, x + w - 12, y + 20, curH2Score ? `AUROC = ${curH2Score.toFixed(3)}` : L('검색 대기', 'Awaiting query'), 1, { size: 11, weight: 700, align: 'right', color: h2StageIdx === 5 ? CORAL : INK })
+
+      // 165-drug DILI scatter background box
+      if (h2PeakGlow > 0.01) {
+        pill(pen, scX - 2, scY - 2, scW + 4, scH + 4, rgba(MARK, 0.25 * h2PeakGlow), rgba(MARK, 0.85 * h2PeakGlow), 6, 1.6)
+      }
+      pill(pen, scX, scY, scW, scH, '#fafcfc', rgba(INK, 0.14), 4)
+
+      const map2 = (nx, ny) => [scX + 14 + ((nx + 1) / 2) * (scW - 28), scY + 22 + ((ny + 1) / 2) * (scH - 34)]
+      const [qx2, qy2] = map2(H2_Q.x, H2_Q.y)
+
+      // Rays to top-10 DILI voting neighbors
+      const activeN2 = H2_NEIGHBORS[h2StageIdx] || []
+      const activeSet2 = new Set(activeN2)
+      const rayA2 = st.hold ? 0.85 : st.prog * 0.85
+      for (const idx of activeN2) {
+        const d = H2_DOTS[idx]
+        const [dx, dy] = map2(d.x, d.y)
+        pen.strokeStyle = rgba(d.pos ? CORAL : TEAL, 0.58 * rayA2)
+        pen.lineWidth = 1.35
+        pen.beginPath(); pen.moveTo(qx2, qy2); pen.lineTo(dx, dy); pen.stroke()
+      }
+
+      // Draw all 165 reference drugs colored by DILI label (118 coral DILI+ / 47 teal DILI-)
+      for (let i = 0; i < N_DRUGS; i++) {
+        const d = H2_DOTS[i]
+        const [dx, dy] = map2(d.x, d.y)
+        const isSel = activeSet2.has(i)
+        const col = d.pos ? CORAL : TEAL
+        const rad = isSel ? 3.5 : 2.1
+        pen.beginPath()
+        pen.arc(dx, dy, rad, 0, Math.PI * 2)
+        pen.fillStyle = rgba(col, isSel ? 0.96 : 0.42)
+        pen.fill()
+        if (isSel) {
+          pen.strokeStyle = '#fff'
+          pen.lineWidth = 0.8
+          pen.stroke()
+        }
+      }
+
+      // Query diamond
+      drawDiamond(pen, qx2, qy2, 5.2, rgba(BLUE, 0.95), '#fff')
+
+      // Legend top-left inside scatter
+      pen.beginPath(); pen.arc(scX + 10, scY + 11, 2.8, 0, Math.PI * 2); pen.fillStyle = rgba(CORAL, 0.92); pen.fill()
+      text(pen, scX + 17, scY + 15, 'DILI+ (71.5%)', 0.9, { size: 11, weight: 600, color: CORAL, halo: 3 })
+      const d2X = scX + 106
+      pen.beginPath(); pen.arc(d2X, scY + 11, 2.8, 0, Math.PI * 2); pen.fillStyle = rgba(TEAL, 0.92); pen.fill()
+      text(pen, d2X + 7, scY + 15, 'DILI− (28.5%)', 0.88, { size: 11, weight: 600, color: TEAL, halo: 3 })
+
+      // Compact Per-Query Neighbor Audit Card in lower-right corner of Head 2 scatter
+      if (h2StageIdx >= 1) {
+        const aW = narrow ? 114 : 122
+        const aH = 38
+        const aX = scX + scW - aW - 6
+        const aY = scY + scH - aH - 6
+        const voteP = STAGES[h2StageIdx].vote
+        pill(pen, aX, aY, aW, aH, 'rgba(255,255,255,0.94)', rgba(h2StageIdx === 5 ? CORAL : INK, 0.38), 4)
+        text(pen, aX + 7, aY + 14, `P(DILI+) ≈ ${voteP.toFixed(2)}`, 1, { size: 11, weight: 700, color: h2StageIdx === 5 ? CORAL : INK })
+        // Mini 4-channel indicator chips: M P A T
+        const chAll = ['M', 'P', 'A', 'T']
+        const chOn = new Set(STAGES[h2StageIdx].ch)
+        chAll.forEach((c, ci) => {
+          const on = chOn.has(c)
+          const cx = aX + 7 + ci * 26
+          pill(pen, cx, aY + 20, 22, 13, on ? rgba(CORAL, 0.88) : rgba(INK, 0.08), null, 3)
+          text(pen, cx + 11, aY + 30.5, c, on ? 1 : 0.45, { size: 11, weight: 700, align: 'center', color: on ? [255, 255, 255] : INK })
+        })
+      }
+
+      // ---- Exact Table 3 Head 2 Internal AUROC Monotonic Bar Chart ----
+      const chX = x + 12
+      const chY = scY + scH + 6
+      const chW = w - 24
+      const chH = y + h - chY - 6
+      const barBaseY = chY + chH - 18
+      const barTopY = chY + 30
+      const barSpan = barBaseY - barTopY
+      const lo2 = 0.46, hi2 = 0.84
+      const yMap2 = (v) => barBaseY - clamp((v - lo2) / (hi2 - lo2)) * barSpan
+
+      // Clean subheader strip above bars (zero collision with bars!)
+      text(pen, chX, chY + 11, L('Table 3 내부 DILI', 'Table 3 Internal AUROC'), 0.78, { size: 11, weight: 600 })
+      pen.strokeStyle = rgba(INK, 0.45)
+      pen.lineWidth = 1.2
+      pen.setLineDash([3, 2])
+      const legR2 = chX + chW
+      pen.beginPath(); pen.moveTo(legR2 - 104, chY + 7.5); pen.lineTo(legR2 - 88, chY + 7.5); pen.stroke()
+      pen.setLineDash([])
+      text(pen, legR2, chY + 11, 'Morgan RF 0.523', 0.72, { size: 11, align: 'right' })
+
+      // Dashed Morgan FP RF reference line (drawn cleanly BEHIND bars)
+      const rfY = yMap2(0.523)
+      pen.strokeStyle = rgba(INK, 0.34)
+      pen.lineWidth = 1
+      pen.setLineDash([3, 2])
+      pen.beginPath(); pen.moveTo(chX, rfY); pen.lineTo(chX + chW, rfY); pen.stroke()
+      pen.setLineDash([])
+
+      const h2Stages = STAGES.slice(1) // M, P, M+P, M+P+A, M+P+A+T
+      const colW2 = chW / 5
+      const barW2 = narrow ? 36 : 38
+      h2Stages.forEach((s, idx0) => {
+        const stageIdx = idx0 + 1
+        const revealed = stageIdx <= maxRevealedStage
+        const cx = chX + (idx0 + 0.5) * colW2
+        const isCurrent = !st.hold && stageIdx === st.idx
+        const isPeak = stageIdx === 5
+        const progI = revealed ? (stageIdx === st.idx && !st.hold ? st.prog : 1) : 0
+        const topY = mix(barBaseY, yMap2(s.h2), progI)
+        const bh = Math.max(1, barBaseY - topY)
+
+        const col = isPeak ? CORAL : stageIdx === 1 ? [146, 158, 162] : stageIdx >= 3 ? PLUM : BLUE
+        if (isCurrent && stageGlow > 0.01) {
+          pill(pen, cx - barW2 * 0.5 - 2, topY - 2, barW2 + 4, bh + 4, rgba(MARK, 0.38 * stageGlow), null, 4)
+        }
+        pen.fillStyle = rgba(col, revealed ? (isPeak ? 0.95 : 0.8) : 0.12)
+        pen.beginPath()
+        pen.roundRect(cx - barW2 * 0.5, topY, barW2, bh, [3, 3, 0, 0])
+        pen.fill()
+
+        if (isPeak && revealed) {
+          pen.strokeStyle = rgba(INK, 0.78)
+          pen.lineWidth = 1.2
+          pen.stroke()
+        }
+
+        if (revealed && progI > 0.45) {
+          text(pen, cx, topY - 4, s.h2.toFixed(3), phase(progI, 0.45, 1), { size: 11, weight: isPeak ? 700 : 600, align: 'center', color: isPeak ? CORAL : col })
+        }
+
+        const xLbl = s.key === 'P' ? 'P_raw' : s.key === 'M+P+A' ? 'MPA' : s.key === 'M+P+A+T' ? 'MPAT' : s.key
+        text(pen, cx, barBaseY + 13, xLbl, revealed ? 0.92 : 0.45, { size: 11, weight: isPeak ? 700 : 400, align: 'center', color: isPeak ? CORAL : INK })
+      })
+    }
+
+    /* ==== BOTTOM SYNCHRONIZED CHANNEL BAR / DUAL-OPTIMUM SUMMARY ==== */
+    paper(pen, ...bottom)
+    {
+      const [x, y, w, h] = bottom
+      if (holdMix >= 0.5) {
+        // Final print-ready dual-optimum summary (zero yellow highlight!)
+        if (narrow) {
+          pill(pen, x + 8, y + 6, w - 16, 22, rgba(GREEN, 0.1), rgba(GREEN, 0.55), 4)
+          text(pen, x + w * 0.5, y + 21, L('발현 보정 최적: P_Δ 단독 (0.631, k=7)', 'Expr. peak: P_Δ only (0.631, k=7)'), 1, { size: 11, weight: 700, align: 'center', color: GREEN })
+          pill(pen, x + 8, y + 32, w - 16, 22, rgba(CORAL, 0.1), rgba(CORAL, 0.6), 4)
+          text(pen, x + w * 0.5, y + 47, L('DILI 최적: M+P+A+T (0.779, AUPRC 0.876)', 'DILI peak: M+P+A+T (0.779, AUPRC 0.876)'), 1, { size: 11, weight: 700, align: 'center', color: CORAL })
+        } else {
+          const half = (w - 30) / 2
+          pill(pen, x + 10, y + 9, half, h - 18, rgba(GREEN, 0.1), rgba(GREEN, 0.62), 5)
+          text(pen, x + 10 + half * 0.5, y + 28, L('헤드 1 최적: P_Δ 단독 (0.631, +30.9%, k=7)', 'Head 1 peak: P_Δ only (0.631, +30.9%, k = 7)'), 1, { size: 11.5, weight: 700, align: 'center', color: GREEN })
+
+          pill(pen, x + 20 + half, y + 9, half, h - 18, rgba(CORAL, 0.1), rgba(CORAL, 0.65), 5)
+          text(pen, x + 20 + half + half * 0.5, y + 28, L('헤드 2 최적: M+P+A+T (AUROC 0.779, AUPRC 0.876)', 'Head 2 peak: M+P+A+T (AUROC 0.779, AUPRC 0.876)'), 1, { size: 11.5, weight: 700, align: 'center', color: CORAL })
+        }
+      } else {
+        // Active stage pill strip tracking synchronized channels across both heads
+        const lbls = narrow
+          ? ['FiLM', 'M', 'P', 'M+P', 'MPA', 'MPAT']
+          : [L('FiLM 단독', 'FiLM only'), 'M', 'P', 'M + P', 'M + P + A', 'M + P + A + T']
+        const padX = 10
+        const gap = 6
+        const pW = (w - padX * 2 - gap * 5) / 6
+        const pY = y + (narrow ? 16 : 11)
+        const pH = narrow ? 28 : 26
+        lbls.forEach((lbl, i) => {
+          const px = x + padX + i * (pW + gap)
+          const active = i === st.idx
+          const done = i < st.idx
+          if (active && stageGlow > 0.01) {
+            pill(pen, px - 2, pY - 2, pW + 4, pH + 4, rgba(MARK, 0.45 * stageGlow), null, 6)
+          }
+          const fill = active ? rgba(TEAL, 0.14) : done ? rgba(INK, 0.05) : '#f7f9f9'
+          const stroke = active ? rgba(TEAL, 0.85) : rgba(INK, done ? 0.28 : 0.15)
+          pill(pen, px, pY, pW, pH, fill, stroke, 4, active ? 1.5 : 1)
+          text(pen, px + pW * 0.5, pY + pH * 0.65, lbl, active ? 1 : done ? 0.82 : 0.55, { size: 11, weight: active ? 700 : 400, align: 'center', color: active ? TEAL : INK })
+        })
+      }
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 742] : [722, 474]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 5.5) {
+        return L(
+          '신규 후보 약물의 SMILES가 Hepa-RAFT에 입력되었다고 가정해 보자. 가중치가 고정된 MoLFormer(768차원)와 공유 attn_film 디코더가 HepaRG 5 µM 조건의 5,000유전자 가상 발현을 예측해 발현 보정 기준선(0.482)을 만든다.',
+          'A query SMILES passes through frozen MoLFormer (768-d) and the shared attn_film decoder at standardized (HepaRG, 5 µM) to generate a virtual 5,000-gene profile, establishing the raw FiLM baseline (0.482).'
+        )
+      }
+      if (time < 10.5) {
+        return L(
+          '화학 지문 채널 M만 쓰면 구조가 비슷한 이웃이 전사적으로는 어긋나 발현 보정 성능이 0.441로 오히려 기준선보다 떨어지고 DILI 투표도 AUROC 0.555에 머문다.',
+          'Retrieving by Morgan fingerprints alone (M) pulls transcriptionally mismatched neighbors, dropping expression correction below raw FiLM (0.441 vs 0.482) while DILI voting stays weak (0.555 AUROC).'
+        )
+      }
+      if (time < 16.5) {
+        return L(
+          '가상 발현 변화량 채널 P_Δ로 전환하면 헤드 1이 기전이 일치하는 7개 이웃을 찾아 잔차 보정 화살표를 목표에 맞추며 정점(0.631, FiLM 대비 +30.9%)에 이르고 헤드 2도 0.726으로 급등한다.',
+          'Switching to predicted virtual-hepatocyte response (P) locks Head 1 onto 7 mechanistically matched neighbors, peaking at 0.631 (+30.9% over raw FiLM) while lifting Head 2 DILI AUROC to 0.726.'
+        )
+      }
+      if (time < 24.5) {
+        return L(
+          'M과 ADMET 채널 A를 덧붙이면 두 헤드의 방향이 갈라진다. 헤드 1은 비전사 이웃이 섞이며 0.616으로 내려오지만 헤드 2는 상보적 독성 근거가 쌓여 0.730에서 0.754로 꾸준히 오른다.',
+          'Adding M and ADMET (A) splits the two heads in opposite directions: Head 1 drifts off-target to 0.616 while Head 2 climbs steadily from 0.730 to 0.754 as complementary toxicity signals accumulate.'
+        )
+      }
+      if (time < 29.5) {
+        return L(
+          '표적 채널 T까지 네 채널(M+P+A+T)을 모두 합치면 헤드 1은 0.602까지 더 떨어지지만 헤드 2는 10개 이웃 투표가 수렴하며 내부 AUROC 정점(0.779, AUPRC 0.876)에 도달한다.',
+          'Stacking all four channels (M+P+A+T) degrades Head 1 further to 0.602 (−0.029 from peak) yet lifts Head 2 to its maximum internal DILI AUROC of 0.779 (AUPRC 0.876) with a transparent 10-neighbor audit trail.'
+        )
+      }
+      return L(
+        '신규 후보 약물의 SMILES가 Hepa-RAFT에 입력되었다고 가정해 보자. 가상 간세포 발현으로 165개 참조 약물 메모리를 검색하면(모의 2차원 배치, 실제 Table 3 수치) 발현 보정은 P_Δ 단일 채널에서 0.631로 정점에 이르고 보조 채널을 더할수록 0.602로 떨어지는 반면 DILI 투표는 네 채널(M+P+A+T)을 모두 합칠 때 AUROC 0.779까지 단조 상승한다.',
+        'In Hepa-RAFT, a query SMILES is mapped by frozen MoLFormer and an attn_film decoder into a virtual hepatocyte profile that queries a 165-drug memory (simulated 2D layout; exact Table 3 Murcko-CV metrics). Expression correction peaks with single-channel predicted-delta retrieval (P_Δ, Pear_ΔDE20 = 0.631) and degrades when ADMET or target channels are added (0.602), whereas DILI voting climbs monotonically across all four channels (0.555 to 0.779 AUROC).'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '165개 참조 약물 메모리 위에서 헤드 1 발현 보정이 P_Δ 단일 채널에서 정점(0.631, k=7)을 찍고 M+P+A+T에서 0.602로 내려오는 반면 헤드 2 DILI 투표는 M(0.555)에서 M+P+A+T(0.779, k=10)까지 단조 상승하는 Hepa-RAFT 과제 복잡도 비대칭성 정지 그림',
+        'Hepa-RAFT dual-head retrieval comparing Head 1 expression correction peaking at single-channel P_Delta (0.631 Pear_DeltaDE20, k=7) and dropping to 0.602 under M+P+A+T against Head 2 DILI soft voting climbing monotonically from 0.555 (M) to 0.779 AUROC (M+P+A+T, k=10) over 165 reference drugs'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: per-gene FiLM modulation separates the hepatocyte transcriptional responses of structurally similar activity-cliff drugs enzalutamide and nilutamide</title>
+</head>
+<body>
+<noscript><img src="drug-conditioning-film.png" alt="Activity-cliff pair enzalutamide (No-DILI) and nilutamide (Most-DILI, MACCS Tanimoto 0.63) passing through per-gene FiLM modulation (gamma times h plus beta) across six hepatic genes, showing divergent simulated hepatocyte responses despite structural similarity" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 24: drug-conditioning-film
+ * Demonstrates per-gene FiLM conditioning (h'_g = gamma_g * h_g + beta_g) on six real hepatic genes
+ * contrasting the DILIrank 2.0 activity-cliff pair Enzalutamide (No-DILI) vs Nilutamide (Most-DILI),
+ * MACCS Tanimoto = 0.63 (Olubamiwa et al. 2025).
+ * Live counterfactual pulse fixes gamma_g = 1 (collapsing separation) then fixes beta_g = 0 (preserving
+ * separation), anchored to Perez et al. (2018): gamma ablation -65.4% vs beta ablation -1.0%.
+ * Six-gene traces are illustrative simulated data calculated live from the FiLM equation.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Six real hepatic genes & simulated FiLM parameters ---- */
+  // Baseline h_g in [0, 1], target (gamma, beta) at high dose for Enzalutamide (E) vs Nilutamide (N)
+  const GENES = [
+    { name: 'CYP3A4', h: 0.48, gE: 1.46, bE: 0.04, gN: 1.12, bN: 0.02, role: ['대사', 'metab.'] },
+    { name: 'CYP2B6', h: 0.44, gE: 1.34, bE: 0.03, gN: 1.07, bN: 0.01, role: ['대사', 'metab.'] },
+    { name: 'GDF15',  h: 0.36, gE: 1.05, bE: 0.02, gN: 2.18, bN: 0.05, role: ['스트레스', 'stress'] },
+    { name: 'UGT1A1', h: 0.56, gE: 1.18, bE: 0.02, gN: 0.88, bN: -0.03, role: ['포합', 'phase II'] },
+    { name: 'ABCB11', h: 0.68, gE: 0.96, bE: -0.01, gN: 0.34, bN: -0.05, role: ['담즙 배출', 'bile exp.'] },
+    { name: 'SLC10A1', h: 0.64, gE: 0.94, bE: -0.02, gN: 0.38, bN: -0.04, role: ['담즙 흡수', 'bile upt.'] },
+  ]
+
+  // Deterministic 8-cell illustrative embedding barcodes (768-d summary)
+  const EMB_E = [0.78, 0.32, 0.86, 0.54, 0.24, 0.66, 0.80, 0.42]
+  const EMB_N = [0.76, 0.35, 0.82, 0.22, 0.84, 0.18, 0.44, 0.88]
+
+  const END = 32
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 724,
+        left: [10, 32, 330, 184],
+        mid: [10, 226, 330, 232],
+        right: [10, 468, 330, 186],
+        bottom: [10, 664, 330, 50],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 460,
+        left: [14, 36, 206, 344],
+        mid: [230, 36, 260, 344],
+        right: [500, 36, 208, 344],
+        bottom: [14, 390, 694, 58],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, style = '', align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0.005) return
+    pen.font = `${style ? style + ' ' : ''}${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.18)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function pill(pen, x, y, w, h, fill, stroke, r = 4) {
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    if (fill) {
+      pen.fillStyle = fill
+      pen.fill()
+    }
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = 1
+      pen.stroke()
+    }
+  }
+
+  /* ---- Skeletal 2D chemical structures: Enzalutamide & Nilutamide ---- */
+  function drawRingHex(pen, cx, cy, R, strokeCol, lw, aromatic = true) {
+    pen.strokeStyle = strokeCol
+    pen.lineWidth = lw
+    pen.beginPath()
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i
+      const vx = cx + R * Math.cos(a)
+      const vy = cy + R * Math.sin(a)
+      pen[i ? 'lineTo' : 'moveTo'](vx, vy)
+    }
+    pen.closePath()
+    pen.stroke()
+    if (aromatic) {
+      pen.beginPath()
+      pen.arc(cx, cy, R * 0.56, 0, Math.PI * 2)
+      pen.stroke()
+    }
+  }
+
+  function drawHydantoin5(pen, cx, cy, R, strokeCol, lw) {
+    // 5-membered ring oriented with left vertex at angle PI (N3 bond to left aryl)
+    const pts = []
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI + (2 * Math.PI * i) / 5
+      pts.push([cx + R * Math.cos(a), cy + R * Math.sin(a)])
+    }
+    pen.strokeStyle = strokeCol
+    pen.lineWidth = lw
+    pen.beginPath()
+    pts.forEach(([x, y], i) => pen[i ? 'lineTo' : 'moveTo'](x, y))
+    pen.closePath()
+    pen.stroke()
+    return pts
+  }
+
+  function drawAntiAndrogen(pen, cx, cy, scale, isEnza, sharedGlow, accentCol, alpha) {
+    pen.save()
+    pen.translate(cx, cy)
+    pen.scale(scale, scale)
+    const inkC = rgba(INK, 0.88 * alpha)
+    const accC = rgba(accentCol, 0.95 * alpha)
+    const R = 16
+    const R5 = 14
+
+    // Shared core coordinates: left aryl at (-32, 0), central hydantoin at (+8, 0)
+    const ax = isEnza ? -44 : -22
+    const hx = isEnza ? -2 : 20
+
+    // Optional MARK highlight halo strictly over shared (CF3)Ph + dimethylhydantoin motif
+    if (sharedGlow > 0.01) {
+      pen.fillStyle = rgba(MARK, 0.34 * sharedGlow)
+      pen.beginPath()
+      pen.roundRect(ax - R - 18, -R - 14, hx - ax + R + R5 + 24, (R + 14) * 2, 10)
+      pen.fill()
+    }
+
+    // Left benzene ring (shared 3-CF3 phenyl)
+    drawRingHex(pen, ax, 0, R, inkC, 1.5, true)
+
+    // Substituent at meta (top-left): -CF3 (shared)
+    const cfX = ax - R * 0.5
+    const cfY = -R * 0.866
+    pen.strokeStyle = inkC
+    pen.lineWidth = 1.4
+    pen.beginPath()
+    pen.moveTo(cfX, cfY)
+    pen.lineTo(cfX - 5, cfY - 8)
+    pen.stroke()
+    text(pen, cfX - 7, cfY - 10, 'CF₃', alpha, { size: 11 / scale, weight: 600, align: 'center', color: INK })
+
+    // Substituent at para (left): -CN (Enzalutamide) vs -NO2 (Nilutamide)
+    pen.strokeStyle = accC
+    pen.lineWidth = 1.6
+    pen.beginPath()
+    pen.moveTo(ax - R, 0)
+    pen.lineTo(ax - R - 8, 0)
+    pen.stroke()
+    text(pen, ax - R - 10, 4, isEnza ? 'CN' : 'NO₂', alpha, { size: 11 / scale, weight: 700, align: 'right', color: accentCol })
+
+    // Bond from aryl C1 to hydantoin N3
+    pen.strokeStyle = inkC
+    pen.lineWidth = 1.5
+    pen.beginPath()
+    pen.moveTo(ax + R, 0)
+    pen.lineTo(hx - R5, 0)
+    pen.stroke()
+
+    // Central 5,5-dimethyl-(thio)hydantoin ring
+    const pts = drawHydantoin5(pen, hx, 0, R5, inkC, 1.5)
+    // Top-left carbonyl (=O) at pts[1], bottom-left (=S for Enza vs =O for Nilu) at pts[4]
+    // Top-right gem-dimethyl at pts[2]
+    const drawDoubleBond = (x0, y0, dx, dy, col, lbl, lx, ly) => {
+      const len = Math.hypot(dx, dy)
+      const nx = -dy / len * 1.6
+      const ny = dx / len * 1.6
+      pen.strokeStyle = col
+      pen.lineWidth = 1.3
+      pen.beginPath()
+      pen.moveTo(x0 + nx, y0 + ny); pen.lineTo(x0 + dx + nx, y0 + dy + ny)
+      pen.moveTo(x0 - nx, y0 - ny); pen.lineTo(x0 + dx - nx, y0 + dy - ny)
+      pen.stroke()
+      text(pen, lx, ly, lbl, alpha, { size: 11 / scale, weight: 700, align: 'center', color: col === accC ? accentCol : INK })
+    }
+    drawDoubleBond(pts[1][0], pts[1][1], -2, -10, inkC, 'O', pts[1][0] - 2, pts[1][1] - 12)
+    drawDoubleBond(pts[4][0], pts[4][1], -2, 10, isEnza ? accC : inkC, isEnza ? 'S' : 'O', pts[4][0] - 2, pts[4][1] + 20)
+
+    // Gem-dimethyl on pts[2] (compact, angled clearly away from right ring F)
+    pen.strokeStyle = inkC
+    pen.lineWidth = 1.35
+    pen.beginPath()
+    pen.moveTo(pts[2][0], pts[2][1]); pen.lineTo(pts[2][0] + 3, pts[2][1] - 8)
+    pen.moveTo(pts[2][0], pts[2][1]); pen.lineTo(pts[2][0] + 7, pts[2][1] - 4)
+    pen.stroke()
+
+    if (isEnza) {
+      // Right 2-fluoro-N-methylbenzamide ring bonded at pts[3] (N1)
+      const rx = hx + 35
+      pen.strokeStyle = accC
+      pen.lineWidth = 1.5
+      pen.beginPath()
+      pen.moveTo(pts[3][0], pts[3][1])
+      pen.lineTo(rx - R * 0.9, 4)
+      pen.stroke()
+      drawRingHex(pen, rx, 4, R * 0.88, accC, 1.5, true)
+      // -F substituent (angled cleanly up-right to avoid gem-dimethyl)
+      pen.strokeStyle = accC
+      pen.lineWidth = 1.35
+      pen.beginPath()
+      pen.moveTo(rx + 2, 4 - R * 0.84)
+      pen.lineTo(rx + 4, 4 - R * 0.84 - 6)
+      pen.stroke()
+      text(pen, rx + 5, 4 - R * 0.84 - 8, 'F', alpha, { size: 11 / scale, weight: 700, align: 'center', color: accentCol })
+      // Amide tail (compact bond so CONHMe fits comfortably in narrow & wide cards)
+      pen.beginPath()
+      pen.moveTo(rx + R * 0.88, 4)
+      pen.lineTo(rx + R * 0.88 + 5, 4)
+      pen.stroke()
+      text(pen, rx + R * 0.88 + 7, 8, 'CONHMe', alpha, { size: 11 / scale, weight: 600, align: 'left', color: accentCol })
+    } else {
+      // Nilutamide ends with -NH on pts[3]
+      text(pen, pts[3][0] + 6, pts[3][1] + 6, 'NH', alpha, { size: 11 / scale, weight: 600, align: 'left', color: INK })
+    }
+
+    pen.restore()
+  }
+
+  /* ---- Polygonal Binucleated Hepatocyte ---- */
+  function drawHepatocyte(pen, cx, cy, r, stress, alpha) {
+    pen.save()
+    // Irregular hexagonal parenchymal cell outline
+    const pts = []
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i - Math.PI / 6
+      const rad = r * (i % 2 === 0 ? 1.04 : 0.94)
+      pts.push([cx + rad * Math.cos(a) * 1.24, cy + rad * Math.sin(a) * 0.86])
+    }
+    const fillCol = [
+      Math.round(mix(TEAL[0], CORAL[0], stress)),
+      Math.round(mix(TEAL[1], CORAL[1], stress)),
+      Math.round(mix(TEAL[2], CORAL[2], stress)),
+    ]
+    pen.fillStyle = rgba(fillCol, (0.10 + 0.08 * stress) * alpha)
+    pen.strokeStyle = rgba(fillCol, 0.82 * alpha)
+    pen.lineWidth = 1.8
+    pen.beginPath()
+    pts.forEach(([x, y], i) => pen[i ? 'lineTo' : 'moveTo'](x, y))
+    pen.closePath()
+    pen.fill()
+    pen.stroke()
+
+    // Dual nuclei (characteristic binucleated mature hepatocyte)
+    for (const dx of [-r * 0.34, r * 0.34]) {
+      pen.fillStyle = rgba(BLUE, 0.24 * alpha)
+      pen.strokeStyle = rgba(BLUE, 0.72 * alpha)
+      pen.lineWidth = 1.2
+      pen.beginPath()
+      pen.ellipse(cx + dx, cy - 1, r * 0.24, r * 0.21, 0, 0, Math.PI * 2)
+      pen.fill()
+      pen.stroke()
+      pen.fillStyle = rgba(BLUE, 0.75 * alpha)
+      pen.beginPath()
+      pen.arc(cx + dx + 1.5, cy - 1, 2.1, 0, Math.PI * 2)
+      pen.fill()
+    }
+
+    // Subtle ER/mitochondria dots
+    pen.fillStyle = rgba(fillCol, 0.45 * alpha)
+    for (const [ox, oy] of [[-r * 0.65, r * 0.28], [r * 0.66, -r * 0.24], [0, r * 0.42], [-r * 0.08, -r * 0.46]]) {
+      pen.beginPath()
+      pen.ellipse(cx + ox, cy + oy, 3.2, 1.6, 0.4, 0, Math.PI * 2)
+      pen.fill()
+    }
+    pen.restore()
+  }
+
+  /* ---- Live FiLM computation for any drug, dose fraction, and counterfactual state ---- */
+  function computeFiLM(doseFrac, isNilu, fixGamma, fixBeta) {
+    return GENES.map((g) => {
+      const gTarget = isNilu ? g.gN : g.gE
+      const bTarget = isNilu ? g.bN : g.bE
+      const gRaw = mix(1.0, gTarget, doseFrac)
+      const bRaw = mix(0.0, bTarget, doseFrac)
+      const gamma = mix(gRaw, 1.0, fixGamma)
+      const beta = mix(bRaw, 0.0, fixBeta)
+      const hPrime = clamp((gamma * g.h + beta) / 1.2) * 1.2
+      const delta = (gamma * g.h + beta) - g.h
+      return { name: g.name, h: g.h, gamma, beta, hPrime, delta, role: g.role }
+    })
+  }
+
+  function paint(pen, time, view) {
+    const { W, H, left, mid, right, bottom, narrow } = P
+    const { L } = view
+
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    /* ---- Timeline phase envelopes (END = 32s; ALL MARK yellow strictly 0 by t = 28.0s) ---- */
+    // Phase 1 (0..6.0s): Shared motif highlight (MACCS Tanimoto 0.63)
+    const sharedGlow = phase(time, 0.6, 1.8) * (1 - phase(time, 5.2, 6.2))
+    const pPair = phase(time, 0.2, 1.5)
+
+    // Phase 2 (6.0..13.5s): Enzalutamide @ 5 uM (doseFrac ~0.58) -> FiLM -> teal profile
+    const enzaActive = phase(time, 6.0, 7.2) * (1 - phase(time, 13.0, 14.0))
+    const enzaDose = phase(time, 6.4, 10.6) * 0.62
+    const enzaGlow = phase(time, 6.6, 7.6) * (1 - phase(time, 12.6, 13.6))
+    const enzaShow = phase(time, 6.2, 8.0)
+
+    // Phase 3 (13.5..21.5s): Nilutamide dose ramp (0.01 -> 5 -> 100 uM) -> FiLM -> coral profile diverges
+    const niluStart = phase(time, 13.4, 14.4)
+    const niluDoseRamp = phase(time, 13.8, 20.4) // 0 -> 1.0 (0.01 -> 100 uM)
+    const niluGlow = phase(time, 14.0, 15.2) * (1 - phase(time, 20.6, 21.6))
+
+    // Phase 4 (21.5..27.5s): Counterfactual pulse: fix gamma = 1 (21.8..24.4), then fix beta = 0 (24.8..27.4)
+    const fixGamma = phase(time, 21.6, 22.3) * (1 - phase(time, 23.9, 24.6))
+    const fixBeta = phase(time, 24.7, 25.3) * (1 - phase(time, 26.8, 27.5))
+    const ablateGlow = phase(time, 21.6, 22.4) * (1 - phase(time, 26.8, 27.6))
+
+    // Phase 5 (27.5..32.0s): Final hold — clean dual comparison, zero yellow highlight
+    const finalHold = phase(time, 27.5, 28.6)
+
+    // Compute live Enzalutamide & Nilutamide FiLM outputs
+    const effEnzaDose = time < 6.0 ? 0 : time < 13.5 ? enzaDose : 0.62
+    const effNiluDose = time < 13.4 ? 0 : niluDoseRamp
+    const resE = computeFiLM(effEnzaDose, false, fixGamma, fixBeta)
+    const resN = computeFiLM(effNiluDose, true, fixGamma, fixBeta)
+
+    // L2 response separation distance between Enzalutamide and Nilutamide profiles
+    let l2Sq = 0
+    for (let i = 0; i < GENES.length; i++) {
+      const diff = resN[i].delta - resE[i].delta
+      l2Sq += diff * diff
+    }
+    const l2Dist = Math.sqrt(l2Sq)
+
+    // Active drug state for Center FiLM display during phases 1..4
+    const showNiluFocus = time >= 13.4 && finalHold < 0.5
+    const activeDrugLabel = finalHold >= 0.5
+      ? L('이중 비교: Enzalutamide 대 Nilutamide', 'Dual view: Enzalutamide vs Nilutamide')
+      : showNiluFocus
+        ? 'Nilutamide (Most-DILI)'
+        : time >= 6.0
+          ? 'Enzalutamide (No-DILI)'
+          : L('공유 구조 확인 중', 'Checking shared motif')
+
+    /* ==== TOP HEADER BAND ==== */
+    if (narrow) {
+      text(pen, 10, 22, L('약물 조건화: 유전자별 FiLM 연산', 'Drug conditioning: per-gene FiLM'), 1, { size: 12.5, weight: 700 })
+      text(pen, W - 10, 22, L('모의 6유전자', 'Simulated 6 genes'), 0.72, { size: 11, align: 'right' })
+    } else {
+      text(pen, 14, 24, L('약물 조건화: 유전자별 FiLM 연산', 'Drug conditioning: per-gene FiLM modulation'), 1, { size: 13.5, weight: 700 })
+      text(pen, W - 14, 24, L('모의 6유전자 발현, 실제 DILIrank 2.0 Tanimoto', 'Simulated 6-gene traces · Real DILIrank 2.0 Tanimoto'), 0.72, { size: 11, align: 'right' })
+    }
+
+    /* ==== LEFT CARD: ACTIVITY-CLIFF PAIR + EMBEDDING + DOSE ==== */
+    paper(pen, ...left)
+    {
+      const [x, y, w, h] = left
+      if (narrow) {
+        // Compact side-by-side layout inside narrow card
+        text(pen, x + 10, y + 18, L('활성 절벽 약물 쌍 (DILIrank 2.0)', 'Activity-cliff pair (DILIrank 2.0)'), 1, { size: 11.5, weight: 700, color: TEAL })
+
+        const boxY = y + 25
+        const boxH = 98
+        const halfW = (w - 26) / 2
+        // Enzalutamide sub-box
+        pill(pen, x + 8, boxY, halfW, boxH, rgba(TEAL, 0.05 + 0.06 * enzaActive), rgba(TEAL, enzaActive > 0.2 || finalHold > 0.5 ? 0.75 : 0.25), 5)
+        text(pen, x + 14, boxY + 15, 'Enzalutamide', 1, { size: 11, weight: 700, color: TEAL })
+        text(pen, x + 14, boxY + 29, 'No-DILI', 0.9, { size: 11, weight: 600, color: GREEN })
+        drawAntiAndrogen(pen, x + 8 + halfW * 0.38, boxY + 67, 0.56, true, sharedGlow, TEAL, pPair)
+
+        // Nilutamide sub-box
+        const nx = x + 18 + halfW
+        pill(pen, nx, boxY, halfW, boxH, rgba(CORAL, 0.05 + 0.06 * (showNiluFocus ? 1 : 0)), rgba(CORAL, showNiluFocus || finalHold > 0.5 ? 0.8 : 0.25), 5)
+        text(pen, nx + 6, boxY + 15, 'Nilutamide', 1, { size: 11, weight: 700, color: CORAL })
+        text(pen, nx + 6, boxY + 29, 'Most-DILI', 0.9, { size: 11, weight: 600, color: RED })
+        drawAntiAndrogen(pen, nx + halfW * 0.52, boxY + 66, 0.68, false, sharedGlow, CORAL, pPair)
+
+        // Shared Tanimoto badge straddling bottom of the two boxes
+        const bW = 160
+        pill(pen, x + w * 0.5 - bW * 0.5, boxY + boxH + 4, bW, 20, sharedGlow > 0.1 ? rgba(MARK, 0.35 * sharedGlow) : '#f6f8f8', rgba(INK, 0.35), 10)
+        text(pen, x + w * 0.5, boxY + boxH + 18, 'MACCS Tanimoto = 0.63', 1, { size: 11, weight: 700, align: 'center', color: INK })
+
+        // Compact dose slider + embedding barcode at bottom
+        const dy = y + h - 22
+        const activeDoseLog = showNiluFocus || finalHold >= 0.5 ? effNiluDose : effEnzaDose
+        const doseVal = Math.pow(10, mix(-2, 2, activeDoseLog))
+        const doseTxt = doseVal < 1 ? `${doseVal.toFixed(2)} µM` : `${doseVal.toFixed(doseVal < 10 ? 1 : 0)} µM`
+        text(pen, x + 10, dy + 4, L('용량', 'Dose'), 0.85, { size: 11, weight: 600 })
+        const barX = x + 46, barW = 140
+        pill(pen, barX, dy - 4, barW, 8, rgba(INK, 0.1), null, 4)
+        pill(pen, barX, dy - 4, Math.max(6, barW * activeDoseLog), 8, rgba(showNiluFocus ? CORAL : TEAL, 0.85), null, 4)
+        text(pen, barX + barW + 8, dy + 4, doseTxt, 1, { size: 11, weight: 700, color: showNiluFocus ? CORAL : TEAL })
+        // Mini 6-cell embedding bar on far right
+        const embMix = showNiluFocus ? 1 : 0
+        for (let i = 0; i < 6; i++) {
+          const v = mix(EMB_E[i], EMB_N[i], embMix)
+          pen.fillStyle = rgba(showNiluFocus ? CORAL : TEAL, 0.25 + 0.7 * v)
+          pen.fillRect(x + w - 66 + i * 9, dy - 5, 7, 10)
+        }
+      } else {
+        // Wide left card: vertical stack of Enzalutamide -> Tanimoto 0.63 bridge -> Nilutamide -> Embedding + Dose
+        text(pen, x + 12, y + 20, L('활성 절벽 약물 쌍', 'Activity-cliff drug pair'), 1, { size: 12, weight: 700, color: TEAL })
+
+        // Enzalutamide box
+        const eY = y + 30, eH = 104
+        pill(pen, x + 10, eY, w - 20, eH, rgba(TEAL, 0.04 + 0.06 * enzaActive), rgba(TEAL, enzaActive > 0.2 || finalHold > 0.5 ? 0.78 : 0.24), 5)
+        text(pen, x + 18, eY + 17, 'Enzalutamide', 1, { size: 12, weight: 700, color: TEAL })
+        pill(pen, x + w - 70, eY + 5, 54, 18, rgba(GREEN, 0.16), rgba(GREEN, 0.65), 9)
+        text(pen, x + w - 43, eY + 18, 'No-DILI', 1, { size: 11, weight: 700, align: 'center', color: GREEN })
+        drawAntiAndrogen(pen, x + 92, eY + 62, 0.72, true, sharedGlow, TEAL, pPair)
+
+        // Shared-core Tanimoto bridge
+        const brY = eY + eH + 14
+        pen.strokeStyle = rgba(INK, 0.35)
+        pen.lineWidth = 1.2
+        pen.setLineDash([3, 2])
+        pen.beginPath()
+        pen.moveTo(x + w * 0.5, eY + eH)
+        pen.lineTo(x + w * 0.5, brY + 14)
+        pen.stroke()
+        pen.setLineDash([])
+        pill(pen, x + 18, brY - 10, w - 36, 22, sharedGlow > 0.05 ? rgba(MARK, 0.42 * sharedGlow) : '#f4f7f7', rgba(INK, 0.35), 11)
+        text(pen, x + w * 0.5, brY + 5, 'MACCS Tanimoto = 0.63', 1, { size: 11, weight: 700, align: 'center', color: INK })
+
+        // Nilutamide box
+        const nY = brY + 18, nH = 102
+        pill(pen, x + 10, nY, w - 20, nH, rgba(CORAL, 0.04 + 0.06 * (showNiluFocus ? 1 : 0)), rgba(CORAL, showNiluFocus || finalHold > 0.5 ? 0.82 : 0.24), 5)
+        text(pen, x + 18, nY + 17, 'Nilutamide', 1, { size: 12, weight: 700, color: CORAL })
+        pill(pen, x + w - 82, nY + 5, 66, 18, rgba(RED, 0.14), rgba(RED, 0.68), 9)
+        text(pen, x + w - 49, nY + 18, 'Most-DILI', 1, { size: 11, weight: 700, align: 'center', color: RED })
+        drawAntiAndrogen(pen, x + 104, nY + 60, 0.80, false, sharedGlow, CORAL, pPair)
+
+        // Embedding barcode strip (d_q)
+        const emY = nY + nH + 16
+        const embMix = showNiluFocus || finalHold >= 0.5 ? 1 : 0
+        text(pen, x + 12, emY + 8, 'd_q (768-d)', 0.88, { size: 11, weight: 600 })
+        const cellX = x + 84
+        for (let i = 0; i < 8; i++) {
+          const v = mix(EMB_E[i], EMB_N[i], embMix)
+          const col = showNiluFocus || finalHold >= 0.5 ? CORAL : TEAL
+          pen.fillStyle = rgba(col, 0.22 + 0.72 * v)
+          pen.beginPath()
+          pen.roundRect(cellX + i * 14, emY - 3, 11, 14, 2)
+          pen.fill()
+        }
+
+        // Animated log-dose gauge (0.01 -> 5 -> 100 uM)
+        const dgY = emY + 28
+        const activeDoseLog = showNiluFocus || finalHold >= 0.5 ? effNiluDose : effEnzaDose
+        const doseVal = Math.pow(10, mix(-2, 2, activeDoseLog))
+        const doseTxt = time < 6.0 ? '5 µM' : doseVal < 1 ? `${doseVal.toFixed(2)} µM` : `${doseVal.toFixed(doseVal < 10 ? 1 : 0)} µM`
+        text(pen, x + 12, dgY + 4, L('로그 용량', 'Log dose'), 0.88, { size: 11, weight: 600 })
+        text(pen, x + w - 12, dgY + 4, doseTxt, 1, { size: 11.5, weight: 700, align: 'right', color: showNiluFocus || finalHold >= 0.5 ? CORAL : TEAL })
+
+        const trX = x + 14, trW = w - 28, trY = dgY + 12
+        pill(pen, trX, trY, trW, 7, rgba(INK, 0.1), null, 3.5)
+        pill(pen, trX, trY, Math.max(5, trW * activeDoseLog), 7, rgba(showNiluFocus || finalHold >= 0.5 ? CORAL : TEAL, 0.86), null, 3.5)
+        // Tick labels
+        text(pen, trX, trY + 20, '0.01', 0.68, { size: 11 })
+        text(pen, trX + trW * 0.60, trY + 20, '5', 0.78, { size: 11, align: 'center' })
+        text(pen, trX + trW, trY + 20, '100 µM', 0.68, { size: 11, align: 'right' })
+      }
+    }
+
+    /* ==== CENTER CARD: PER-GENE FiLM MODULATION ENGINE ==== */
+    paper(pen, ...mid)
+    {
+      const [x, y, w, h] = mid
+      const rowStartY = y + (narrow ? 42 : 52)
+      const rowStep = narrow ? 28 : 44
+
+      // Header + equation
+      text(pen, x + 10, y + 19, L('유전자별 FiLM', 'Per-gene FiLM'), 1, { size: narrow ? 11.5 : 12, weight: 700, color: TEAL })
+      text(pen, x + w - 10, y + 19, "h'_g = γ_g ⊙ h_g + β_g", 0.92, { size: 11, weight: 700, align: 'right', color: INK })
+
+      // Column headers
+      const colGene = x + 10
+      const colH = x + (narrow ? 72 : 70)
+      const colG = x + (narrow ? 128 : 118)
+      const colB = x + (narrow ? 196 : 172)
+      const colOut = x + (narrow ? 246 : 212)
+      const colOutW = x + w - 10 - colOut
+
+      const hdrY = y + (narrow ? 36 : 41)
+      text(pen, colGene, hdrY, L('유전자', 'Gene'), 0.72, { size: 11 })
+      text(pen, colH + 16, hdrY, 'h_g', 0.72, { size: 11, align: 'center' })
+      text(pen, colG + (narrow ? 26 : 24), hdrY, '× γ_g', 0.85, { size: 11, weight: 700, align: 'center', color: TEAL })
+      text(pen, colB + 16, hdrY, '+ β_g', 0.72, { size: 11, align: 'center' })
+      text(pen, colOut + colOutW * 0.5, hdrY, "h'_g", 0.85, { size: 11, weight: 700, align: 'center' })
+
+      pen.strokeStyle = rgba(INK, 0.14)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(x + 10, hdrY + 5)
+      pen.lineTo(x + w - 10, hdrY + 5)
+      pen.stroke()
+
+      const activeGlow = Math.max(enzaGlow, niluGlow, ablateGlow)
+      const curList = showNiluFocus ? resN : resE
+      const curCol = showNiluFocus ? CORAL : TEAL
+
+      GENES.forEach((g, i) => {
+        const ry = rowStartY + i * rowStep
+        const rh = rowStep - 5
+        const rMid = ry + rh * 0.5
+
+        // Subtle zebra row tint
+        if (i % 2 === 1) {
+          pen.fillStyle = rgba(INK, 0.025)
+          pen.fillRect(x + 8, ry, w - 16, rh)
+        }
+
+        // Gene name
+        text(pen, colGene, rMid + 4, g.name, 0.95, { size: 11, weight: 700, style: 'italic', color: INK })
+
+        // Baseline h_g bar
+        const hW = narrow ? 38 : 34
+        pill(pen, colH, rMid - 5, hW, 10, rgba(INK, 0.08), null, 2)
+        pill(pen, colH, rMid - 5, hW * g.h, 10, rgba(BLUE, 0.62), null, 2)
+
+        if (finalHold >= 0.5) {
+          // Clean dual hold state (zero yellow highlight!): show E vs N gamma values & dual output bars
+          const eVal = resE[i]
+          const nVal = resN[i]
+          if (narrow) {
+            // Color-coded compact dual gamma: teal E / coral N
+            text(pen, colG + 20, rMid + 4, eVal.gamma.toFixed(1), 0.95, { size: 11, weight: 700, align: 'right', color: TEAL })
+            text(pen, colG + 26, rMid + 4, '/', 0.55, { size: 11, align: 'center', color: INK })
+            text(pen, colG + 32, rMid + 4, nVal.gamma.toFixed(1), 0.95, { size: 11, weight: 700, align: 'left', color: CORAL })
+            text(pen, colB + 16, rMid + 4, `${nVal.beta >= 0 ? '+' : ''}${nVal.beta.toFixed(2)}`, 0.7, { size: 11, align: 'center' })
+          } else {
+            // Wide dual gamma stacked cleanly inside 39px row
+            text(pen, colG + 24, ry + 14, `×${eVal.gamma.toFixed(2)}`, 0.95, { size: 11, weight: 700, align: 'center', color: TEAL })
+            text(pen, colG + 24, ry + 30, `×${nVal.gamma.toFixed(2)}`, 0.95, { size: 11, weight: 700, align: 'center', color: CORAL })
+            text(pen, colB + 16, ry + 14, `${eVal.beta >= 0 ? '+' : ''}${eVal.beta.toFixed(2)}`, 0.72, { size: 11, align: 'center', color: TEAL })
+            text(pen, colB + 16, ry + 30, `${nVal.beta >= 0 ? '+' : ''}${nVal.beta.toFixed(2)}`, 0.72, { size: 11, align: 'center', color: CORAL })
+          }
+          // Dual output bars (top teal = Enzalutamide, bottom coral = Nilutamide)
+          const bH = narrow ? 6 : 9
+          const bGap = narrow ? 2 : 4
+          const by1 = rMid - bH - bGap * 0.5
+          const by2 = rMid + bGap * 0.5
+          pill(pen, colOut, by1, colOutW, bH, rgba(INK, 0.07), null, 2)
+          pill(pen, colOut, by1, colOutW * clamp(eVal.hPrime / 1.1), bH, rgba(TEAL, 0.88), null, 2)
+          pill(pen, colOut, by2, colOutW, bH, rgba(INK, 0.07), null, 2)
+          pill(pen, colOut, by2, colOutW * clamp(nVal.hPrime / 1.1), bH, rgba(CORAL, 0.88), null, 2)
+          // Baseline reference tick
+          const tickX = colOut + colOutW * (g.h / 1.1)
+          pen.strokeStyle = rgba(INK, 0.5)
+          pen.lineWidth = 1
+          pen.beginPath()
+          pen.moveTo(tickX, by1 - 2)
+          pen.lineTo(tickX, by2 + bH + 2)
+          pen.stroke()
+        } else {
+          // Animated active single-drug FiLM row
+          const item = curList[i]
+          const gPillW = narrow ? 52 : 48
+          const gPillH = narrow ? 18 : 22
+          const gHighlight = activeGlow > 0.01 && (fixBeta < 0.3)
+          const bHighlight = activeGlow > 0.01 && fixBeta > 0.3
+
+          // MARK yellow glow strictly on active operator during live step
+          if (gHighlight) {
+            pill(pen, colG - 2, rMid - gPillH * 0.5 - 2, gPillW + 4, gPillH + 4, rgba(MARK, 0.42 * activeGlow), null, 6)
+          }
+          const gBoxFill = fixGamma > 0.3 ? rgba(RED, 0.14) : rgba(curCol, 0.12)
+          const gBoxStroke = fixGamma > 0.3 ? rgba(RED, 0.85) : rgba(curCol, 0.65)
+          pill(pen, colG, rMid - gPillH * 0.5, gPillW, gPillH, gBoxFill, gBoxStroke, 4)
+          text(pen, colG + gPillW * 0.5, rMid + 4, `×${item.gamma.toFixed(2)}`, 1, { size: 11, weight: 700, align: 'center', color: fixGamma > 0.3 ? RED : curCol })
+
+          if (bHighlight) {
+            pill(pen, colB - 3, rMid - 10, 38, 20, rgba(MARK, 0.42 * activeGlow), null, 5)
+          }
+          text(pen, colB + 16, rMid + 4, `${item.beta >= 0 ? '+' : ''}${item.beta.toFixed(2)}`, fixBeta > 0.3 ? 1 : 0.78, { size: 11, weight: fixBeta > 0.3 ? 700 : 400, align: 'center', color: fixBeta > 0.3 ? TEAL : INK })
+
+          // Live h'_g bar with baseline tick
+          const outH = narrow ? 10 : 12
+          pill(pen, colOut, rMid - outH * 0.5, colOutW, outH, rgba(INK, 0.08), null, 2)
+          pill(pen, colOut, rMid - outH * 0.5, colOutW * clamp(item.hPrime / 1.1), outH, rgba(curCol, 0.88), null, 2)
+          const tickX = colOut + colOutW * (g.h / 1.1)
+          pen.strokeStyle = rgba(INK, 0.6)
+          pen.lineWidth = 1.1
+          pen.beginPath()
+          pen.moveTo(tickX, rMid - outH * 0.5 - 3)
+          pen.lineTo(tickX, rMid + outH * 0.5 + 3)
+          pen.stroke()
+        }
+      })
+
+      // Footer banner inside Center Card: counterfactual pulse or Perez 2018 ablation anchor
+      const banY = y + h - (narrow ? 24 : 28)
+      const banH = narrow ? 20 : 22
+      let banText, banBg, banCol
+      if (fixGamma > 0.25) {
+        banText = L('γ = 1 고정 → 반응 분리 붕괴!', 'Fix γ = 1 → separation collapses')
+        banBg = rgba(RED, 0.14)
+        banCol = RED
+      } else if (fixBeta > 0.25) {
+        banText = L('β = 0 고정 → 반응 분리 유지', 'Fix β = 0 → separation survives')
+        banBg = rgba(GREEN, 0.14)
+        banCol = GREEN
+      } else if (finalHold >= 0.5) {
+        banText = L('Perez 2018: γ −65.4% 대 β −1.0%', 'Perez 2018: γ −65.4% vs β −1.0%')
+        banBg = rgba(TEAL, 0.1)
+        banCol = TEAL
+      } else {
+        banText = activeDrugLabel
+        banBg = rgba(curCol, 0.09)
+        banCol = curCol
+      }
+      pill(pen, x + 10, banY, w - 20, banH, banBg, rgba(banCol, 0.45), 4)
+      text(pen, x + w * 0.5, banY + banH * 0.68, banText, 1, { size: 11, weight: 700, align: 'center', color: banCol })
+    }
+
+    /* ==== RIGHT CARD: VIRTUAL HEPATOCYTE + DIVERGING 6-GENE DELTA ==== */
+    paper(pen, ...right)
+    {
+      const [x, y, w, h] = right
+      const stressLevel = niluStart * clamp(resN[2].delta / 0.42) * (1 - 0.85 * fixGamma)
+
+      if (narrow) {
+        text(pen, x + 10, y + 18, L('가상 간세포 반응 Δ (모의)', 'Virtual hepatocyte Δ (sim.)'), 1, { size: 11.5, weight: 700, color: TEAL })
+        drawHepatocyte(pen, x + 46, y + 44, 17, stressLevel, 1)
+        // Compact legend next to cell
+        pen.fillStyle = rgba(TEAL, 0.9); pen.fillRect(x + 86, y + 32, 10, 8)
+        text(pen, x + 100, y + 40, 'Enzalutamide', 0.92, { size: 11, weight: 600, color: TEAL })
+        pen.fillStyle = rgba(CORAL, 0.9); pen.fillRect(x + 86, y + 47, 10, 8)
+        text(pen, x + 100, y + 55, 'Nilutamide', 0.92, { size: 11, weight: 600, color: CORAL })
+        text(pen, x + w - 10, y + 48, `L2 = ${l2Dist.toFixed(2)}`, Math.max(0.35, niluStart), { size: 11.5, weight: 700, align: 'right', color: fixGamma > 0.3 ? RED : TEAL })
+
+        // 6 diverging bars (2 columns x 3 rows or single crisp stack)
+        const plotL = x + 70, plotR = x + w - 14
+        const zeroX = plotL + (plotR - plotL) * 0.5
+        const maxD = 0.52
+        const barAreaY = y + 66
+        pen.strokeStyle = rgba(INK, 0.32)
+        pen.lineWidth = 1
+        pen.setLineDash([2.5, 2.5])
+        pen.beginPath(); pen.moveTo(zeroX, barAreaY); pen.lineTo(zeroX, barAreaY + 104); pen.stroke()
+        pen.setLineDash([])
+
+        GENES.forEach((g, i) => {
+          const gy = barAreaY + 10 + i * 17
+          text(pen, x + 10, gy + 4, g.name, 0.92, { size: 11, weight: 600, style: 'italic' })
+          const dE = resE[i].delta
+          const dN = resN[i].delta
+          const scaleW = (plotR - plotL) * 0.46 / maxD
+          if (enzaShow > 0.05) {
+            const wE = dE * scaleW
+            pen.fillStyle = rgba(TEAL, 0.88 * enzaShow)
+            pen.fillRect(wE >= 0 ? zeroX : zeroX + wE, gy - 5, Math.abs(wE), 5)
+          }
+          if (niluStart > 0.05) {
+            const wN = dN * scaleW
+            pen.fillStyle = rgba(CORAL, 0.9 * niluStart)
+            pen.fillRect(wN >= 0 ? zeroX : zeroX + wN, gy + 1, Math.abs(wN), 5)
+          }
+        })
+        text(pen, plotL, y + h - 6, L('← 억제 (담즙 수송)', '← Repressed'), 0.72, { size: 11 })
+        text(pen, plotR, y + h - 6, L('유도 (스트레스) →', 'Induced →'), 0.72, { size: 11, align: 'right' })
+      } else {
+        // Wide right card
+        text(pen, x + 12, y + 20, L('가상 간세포 반응 Δ', 'Virtual hepatocyte Δ'), 1, { size: 12, weight: 700, color: TEAL })
+
+        // Polygonal hepatocyte on top-left + legend on top-right
+        drawHepatocyte(pen, x + 54, y + 62, 24, stressLevel, 1)
+        pen.fillStyle = rgba(TEAL, 0.9); pen.fillRect(x + 98, y + 46, 10, 9)
+        text(pen, x + 112, y + 54, 'Enzalutamide', 0.95, { size: 11, weight: 600, color: TEAL })
+        pen.fillStyle = rgba(CORAL, 0.9); pen.fillRect(x + 98, y + 65, 10, 9)
+        text(pen, x + 112, y + 73, 'Nilutamide', 0.95, { size: 11, weight: 600, color: CORAL })
+        text(pen, x + 98, y + 90, L('(모의 발현 프로파일)', '(Simulated traces)'), 0.68, { size: 11 })
+
+        // Diverging 6-gene delta bar chart
+        const chartTop = y + 106
+        const chartBot = y + 300
+        const plotL = x + 70, plotR = x + w - 12
+        const zeroX = plotL + (plotR - plotL) * 0.5
+        const maxD = 0.52
+        const scaleW = (plotR - plotL) * 0.46 / maxD
+
+        text(pen, plotL, chartTop + 8, L('억제', 'Down'), 0.7, { size: 11 })
+        text(pen, zeroX, chartTop + 8, '0', 0.7, { size: 11, align: 'center' })
+        text(pen, plotR, chartTop + 8, L('유도', 'Up'), 0.7, { size: 11, align: 'right' })
+
+        pen.strokeStyle = rgba(INK, 0.32)
+        pen.lineWidth = 1
+        pen.setLineDash([3, 2.5])
+        pen.beginPath()
+        pen.moveTo(zeroX, chartTop + 14)
+        pen.lineTo(zeroX, chartBot)
+        pen.stroke()
+        pen.setLineDash([])
+
+        GENES.forEach((g, i) => {
+          const gy = chartTop + 30 + i * 30
+          text(pen, x + 10, gy + 4, g.name, 0.95, { size: 11, weight: 700, style: 'italic' })
+          const dE = resE[i].delta
+          const dN = resN[i].delta
+          if (enzaShow > 0.05) {
+            const wE = dE * scaleW
+            pen.fillStyle = rgba(TEAL, 0.88 * enzaShow)
+            pen.beginPath()
+            pen.roundRect(wE >= 0 ? zeroX : zeroX + wE, gy - 8, Math.abs(wE), 7, 2)
+            pen.fill()
+          }
+          if (niluStart > 0.05) {
+            const wN = dN * scaleW
+            pen.fillStyle = rgba(CORAL, 0.9 * niluStart)
+            pen.beginPath()
+            pen.roundRect(wN >= 0 ? zeroX : zeroX + wN, gy + 1, Math.abs(wN), 7, 2)
+            pen.fill()
+          }
+        })
+
+        // Live L2 divergence readout box at bottom of right card
+        const fY = y + h - 34
+        const l2Col = fixGamma > 0.3 ? RED : niluStart > 0.5 ? TEAL : INK
+        pill(pen, x + 10, fY, w - 20, 24, rgba(l2Col, 0.09), rgba(l2Col, 0.45), 4)
+        text(pen, x + 18, fY + 16, L('반응 거리 L2', 'Delta L2 gap'), 0.88, { size: 11, weight: 600 })
+        text(pen, x + w - 18, fY + 16, niluStart > 0.05 ? l2Dist.toFixed(2) : '—', 1, { size: 12, weight: 700, align: 'right', color: l2Col })
+      }
+    }
+
+    /* ==== BOTTOM SUMMARY ANCHOR STRIP ==== */
+    paper(pen, ...bottom)
+    {
+      const [x, y, w, h] = bottom
+      if (narrow) {
+        text(pen, x + 10, y + 19, L('구조 유사도 0.63은 두 약물을 묶는다', 'Tanimoto 0.63 merges both drugs'), 0.92, { size: 11, weight: 700, color: INK })
+        text(pen, x + 10, y + 38, L('FiLM γ_g가 간세포 반응을 갈라 낸다 (γ −65.4% 대 β −1.0%)', 'FiLM γ_g separates cell delta (γ −65.4% vs β −1.0%)'), 0.95, { size: 11, weight: 600, color: TEAL })
+      } else {
+        const midX = x + w * 0.47
+        text(pen, x + 14, y + 22, L('구조 공간: MACCS Tanimoto = 0.63 (근접)', 'Structure space: MACCS Tanimoto = 0.63 (close)'), 0.95, { size: 11.5, weight: 700, color: INK })
+        text(pen, x + 14, y + 42, L('지문 유사도만 쓰면 No-DILI와 Most-DILI가 겹친다', 'Structure-only similarity places No-DILI next to Most-DILI'), 0.78, { size: 11 })
+
+        pen.strokeStyle = rgba(INK, 0.16)
+        pen.lineWidth = 1
+        pen.beginPath(); pen.moveTo(midX, y + 10); pen.lineTo(midX, y + h - 10); pen.stroke()
+
+        text(pen, midX + 14, y + 22, L('FiLM 세포 반응 공간: 곱셈 척도 γ_g 주도', 'FiLM cell-response space: multiplicative γ_g driven'), 1, { size: 11.5, weight: 700, color: TEAL })
+        text(pen, midX + 14, y + 42, L('스트레스 유도와 담즙 수송 억제를 갈라 낸다 (γ −65.4% 대 β −1.0%)', 'Separates stress & bile repression (Perez 2018: γ −65.4% vs β −1.0%)'), 0.85, { size: 11 })
+      }
+    }
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 724] : [722, 460]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 6.0) {
+        return L(
+          'Enzalutamide(No-DILI)와 nilutamide(Most-DILI)가 MACCS Tanimoto 유사도 0.63을 공유하는 활성 절벽 상황이라고 가정해 보자. 핵심 골격이 겹쳐 구조 유사도만으로는 두 약물이 나란히 묶인다.',
+          'Enzalutamide (No-DILI) and nilutamide (Most-DILI) share a MACCS Tanimoto similarity of 0.63 across their core motif, so structure-only similarity places them side by side.'
+        )
+      }
+      if (time < 13.5) {
+        return L(
+          'Enzalutamide 임베딩과 5 µM 용량이 유전자별 FiLM 연산(γ_g ⊙ h_g + β_g)에 들어가면 대사 유전자(CYP3A4, CYP2B6)는 완만히 높아지지만 담즙 수송 유전자(ABCB11, SLC10A1)는 유지된다(모의 6유전자 반응).',
+          'Passing enzalutamide (5 µM) through per-gene FiLM modulation (γ_g ⊙ h_g + β_g) gently scales metabolic genes (CYP3A4, CYP2B6) while leaving bile-acid transporters (ABCB11, SLC10A1) intact (simulated six-gene traces).'
+        )
+      }
+      if (time < 21.5) {
+        return L(
+          '같은 연산에 nilutamide를 넣고 용량을 0.01에서 100 µM까지 높이면 γ_g가 스트레스 유전자 GDF15를 크게 증폭하고 ABCB11과 SLC10A1을 강하게 억제해 가상 간세포 반응이 뚜렷이 갈라진다.',
+          'Ramping nilutamide from 0.01 to 100 µM drives γ_g sharply upward on stress marker GDF15 and downward on ABCB11 and SLC10A1, separating the simulated hepatocyte response despite structural overlap.'
+        )
+      }
+      if (time < 27.5) {
+        return L(
+          '곱셈 계수 γ_g를 1로 고정하면 두 약물의 반응 차이가 무너지지만 가산 항 β_g를 0으로 두면 분리가 그대로 남는다. 실제 FiLM 제거 실험에서도 γ 제거 손실(−65.4%)이 β 제거(−1.0%)를 압도했다.',
+          'Fixing multiplicative gain γ_g = 1 collapses the separation whereas zeroing additive shift β_g = 0 preserves it, reflecting the classic FiLM ablation finding (−65.4% for γ versus −1.0% for β; Perez et al. 2018).'
+        )
+      }
+      return L(
+        'Enzalutamide(No-DILI)와 nilutamide(Most-DILI)는 MACCS Tanimoto 유사도 0.63을 공유하지만 유전자별 FiLM 연산(γ_g ⊙ h_g + β_g)은 용량에 따라 곱셈 계수 γ_g로 각 간세포 유전자의 활성 폭을 조절해(모의 6유전자 발현) 서로 다른 세포 반응을 갈라 낸다.',
+        'Enzalutamide (No-DILI) and nilutamide (Most-DILI) share a MACCS Tanimoto similarity of 0.63, so structure-only similarity places them side by side. Per-gene FiLM modulation (γ_g ⊙ h_g + β_g) scales each hepatic gene multiplicatively across dose (simulated six-gene traces), separating their cellular responses even when chemical fingerprints overlap.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '활성 절벽 약물 쌍 enzalutamide(No-DILI)와 nilutamide(Most-DILI, MACCS Tanimoto 0.63)가 여섯 개 간세포 유전자의 FiLM 연산(γ_g ⊙ h_g + β_g)을 거쳐 서로 다른 모의 간세포 발현 반응으로 갈라지는 과정을 담은 정지 그림',
+        'Activity-cliff pair enzalutamide (No-DILI) and nilutamide (Most-DILI, MACCS Tanimoto 0.63) passing through per-gene FiLM modulation (gamma times h plus beta) across six hepatic genes, showing divergent simulated hepatocyte responses despite structural similarity'
+      ),
+  })
+})()
+</script>
+</body>
+</html>
