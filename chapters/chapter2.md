@@ -36,7 +36,7 @@ Posterior ∝ Likelihood × Prior
 P(Hypothesis | Data) ∝ P(Data | Hypothesis) × P(Hypothesis)
 ```
 
-In words, the **posterior** (`P(H | D)`, the updated probability distribution over hypotheses after incorporating data) is proportional to the **likelihood** (`P(D | H)`, the probability of observing the data assuming a specific hypothesis) multiplied by the **prior** (`P(H)`, the probability assigned to a hypothesis before incorporating new observations; Table 2-1).
+In words, the **posterior** (`P(H | D)`, the updated probability distribution over hypotheses after incorporating data) is proportional to the **likelihood** (`P(D | H)`, the probability of observing the data assuming a specific hypothesis) multiplied by the **prior** (`P(H)`, the probability assigned to a hypothesis before incorporating new observations; **Table 2-1**).
 
 **Table 2-1. Prior, likelihood evidence, and posterior beliefs across four everyday and genomic scenarios.**
 
@@ -57,7 +57,7 @@ Biological systems operate as probability distributions across cells, conformati
 
 ### Single-Cell Gene Expression Distributions
 
-Single-cell RNA sequencing of genetically identical T cells drawn from the same donor, tissue, and time point reveals wide cell-to-cell dispersion in *IL2* (interleukin-2) transcript counts (Figure 2-1).
+Single-cell RNA sequencing of genetically identical T cells drawn from the same donor, tissue, and time point reveals wide cell-to-cell dispersion in *IL2* (interleukin-2) transcript counts (**Figure 2-1**).
 
 ![Single-cell IL2 mRNA molecule counts across ten genetically identical T cells](../assets/figures/ch02_fig01_il2_molecule_counts.png)
 
@@ -73,7 +73,7 @@ This dispersion reflects physical molecular stochasticity: transcription factors
 
 In a stochastic simulation of a single T cell, the *IL2* gene is active only while a transcription factor sits on its promoter, and each mRNA breaks down at its own random time, so the molecule count rises and falls continuously. Forty cells undergo the same random bursting out of phase with one another; lined up by mRNA count, the cells themselves form a broad distribution whose shape remains steady even as individual cells move between columns.
 
-Measuring hundreds or thousands of cells from that same population exposes a smooth, right-skewed probability distribution with substantial zero-inflation (Figure 2-2).
+Measuring hundreds or thousands of cells from that same population exposes a smooth, right-skewed probability distribution with substantial zero-inflation (**Figure 2-2**).
 
 ![Population-level distribution of IL2 mRNA expression across 1,000 T cells](../assets/figures/ch02_fig02_il2_distribution.png)
 
@@ -83,7 +83,7 @@ Stating that "*IL2* is expressed at 7.1 molecules per cell" reports only the cen
 
 ### Protein Conformational Ensembles
 
-In solution, a protein samples a thermodynamic ensemble of conformations governed by temperature, pH, post-translational modifications, and binding partners (Figure 2-3).
+In solution, a protein samples a thermodynamic ensemble of conformations governed by temperature, pH, post-translational modifications, and binding partners (**Figure 2-3**).
 
 ![Illustrative conformational occupancy across four structural states of a folded protein](../assets/figures/ch02_fig03_protein_conformations.png)
 
@@ -93,13 +93,13 @@ AlphaFold 2 outputs a single high-probability static structure—analogous pedag
 
 ### Evolutionary Selection as Distribution Updating
 
-Natural selection shifts trait frequencies across generations through a mathematical structure closely analogous to Bayesian updating. Under an idealized clonal-selection (replicator-equation) model—setting aside diploid recombination and incomplete heritability, which attenuate selection response in sexually reproducing populations—suppose an ancestral giraffe population begins with 80% short necks (<2 m), 15% medium necks, and 5% long necks (Figure 2-4).
+Natural selection shifts trait frequencies across generations through a mathematical structure closely analogous to Bayesian updating. Under an idealized clonal-selection (replicator-equation) model—setting aside diploid recombination and incomplete heritability, which attenuate selection response in sexually reproducing populations—suppose an ancestral giraffe population begins with 80% short necks (<2 m), 15% medium necks, and 5% long necks (**Figure 2-4**).
 
 ![Ancestral prior distribution of giraffe neck lengths before environmental shift](../assets/figures/ch02_fig04_giraffe_before.png)
 
 **Figure 2-4. Ancestral prior distribution of neck lengths before an environmental shift.** Before tall-canopy selection begins, the population comprises 80% short, 15% medium, and 5% long necks.
 
-When climate shifts favor tall canopy trees, suppose survival-to-reproduction probabilities (the fitness likelihoods) equal 8% for short necks, 35% for medium necks, and 72% for long necks. Multiplying prior frequencies by fitness likelihoods (`0.80 × 0.08 = 0.064`, `0.15 × 0.35 = 0.0525`, `0.05 × 0.72 = 0.036`; total `0.1525`) and normalizing yields the exact Generation 1 distribution: 42.0% short, 34.4% medium, and 23.6% long. Applying the same selection likelihood a second generation (`0.420 × 0.08 = 0.0336`, `0.344 × 0.35 = 0.1205`, `0.236 × 0.72 = 0.1700`; total `0.3240`) shifts the population to 10.4% short, 37.2% medium, and 52.5% long (Figure 2-5).
+When climate shifts favor tall canopy trees, suppose survival-to-reproduction probabilities (the fitness likelihoods) equal 8% for short necks, 35% for medium necks, and 72% for long necks. Multiplying prior frequencies by fitness likelihoods (`0.80 × 0.08 = 0.064`, `0.15 × 0.35 = 0.0525`, `0.05 × 0.72 = 0.036`; total `0.1525`) and normalizing yields the exact Generation 1 distribution: 42.0% short, 34.4% medium, and 23.6% long. Applying the same selection likelihood a second generation (`0.420 × 0.08 = 0.0336`, `0.344 × 0.35 = 0.1205`, `0.236 × 0.72 = 0.1700`; total `0.3240`) shifts the population to 10.4% short, 37.2% medium, and 52.5% long (**Figure 2-5**).
 
 ![Giraffe neck length frequency shift across two generations of selection](../assets/figures/ch02_fig05_giraffe_after.png)
 
@@ -113,7 +113,7 @@ P(trait | survival) ∝ P(survival | trait) × P(trait)
 
 ### Adaptive Immune Repertoire Updating
 
-The adaptive immune system executes sequential updating within a single organism. Before encountering a novel virus, naive B cells express millions of diverse receptors of which roughly 0.01% bind the pathogen effectively (a broad, diffuse prior). During infection, B cells whose receptors fail to bind undergo apoptosis while binding clones divide, expand, and undergo affinity maturation (likelihood selection). After clearance, memory B cells form an enriched posterior repertoire in which roughly 80% of antigen-specific memory clones bind effectively—an 8,000-fold enrichment—becoming an informed prior that enables rapid secondary responses upon re-exposure or vaccination. Across scales from single-cell transcription to genetic penetrance, point summaries compress away distributional information that full conditional probabilities preserve (Table 2-2).
+The adaptive immune system executes sequential updating within a single organism. Before encountering a novel virus, naive B cells express millions of diverse receptors of which roughly 0.01% bind the pathogen effectively (a broad, diffuse prior). During infection, B cells whose receptors fail to bind undergo apoptosis while binding clones divide, expand, and undergo affinity maturation (likelihood selection). After clearance, memory B cells form an enriched posterior repertoire in which roughly 80% of antigen-specific memory clones bind effectively—an 8,000-fold enrichment—becoming an informed prior that enables rapid secondary responses upon re-exposure or vaccination. Across scales from single-cell transcription to genetic penetrance, point summaries compress away distributional information that full conditional probabilities preserve (**Table 2-2**).
 
 **Table 2-2. Point summaries versus probabilistic distributions across biological phenomena.**
 
@@ -135,7 +135,7 @@ To make these ideas mathematically exact, return to Richard McElreath's globe-to
 
 ### Uniform Prior Over Discrete Hypotheses
 
-Begin with five discrete candidate proportions: `p = 0.00` (all land), `0.25`, `0.50`, `0.75`, and `1.00` (all ocean). With no prior preference among them, each candidate receives an equal uniform prior of 20% (`0.20`; Figure 2-6).
+Begin with five discrete candidate proportions: `p = 0.00` (all land), `0.25`, `0.50`, `0.75`, and `1.00` (all ocean). With no prior preference among them, each candidate receives an equal uniform prior of 20% (`0.20`; **Figure 2-6**).
 
 ![Uniform prior assigning equal 20% probability across five water-proportion hypotheses](../assets/figures/ch02_fig06_prior_uniform.png)
 
@@ -163,7 +163,7 @@ Three of the four-marble bags are traced toss by toss. At every toss, each survi
 
 ### Posterior Probabilities After Normalization
 
-Multiplying each hypothesis's path count (Figure 2-7(a)) by its equal uniform prior (`0.20`) and dividing by the total `1,268` surviving paths yields the exact discrete posterior distribution (Figure 2-7(b)):
+Multiplying each hypothesis's path count (**Figure 2-7a**) by its equal uniform prior (`0.20`) and dividing by the total `1,268` surviving paths yields the exact discrete posterior distribution (**Figure 2-7b**):
 
 - `p = 0.00`: `0 / 1,268 = 0.0%`
 - `p = 0.25`: `27 / 1,268 = 2.1%` (2.13%)
@@ -175,17 +175,17 @@ Multiplying each hypothesis's path count (Figure 2-7(a)) by its equal uniform pr
 
 **Figure 2-7. Exact discrete Bayesian normalization after 6 waters and 3 lands across four-marble hypotheses.** (a) Consistent path counts (`0, 27, 512, 729, 0`; total `1,268`). (b) Dividing by `1,268` yields the normalized posterior probabilities: `p = 0.75` carries 57.5%, `p = 0.50` retains 40.4%, `p = 0.25` drops to 2.1%, and extreme hypotheses (`0.00` and `1.00`) drop to 0.0%.
 
-After only nine tosses, `p = 0.75` leads at 57.5%, yet `p = 0.50` still holds 40.4% probability (Figure 2-7(b)), showing genuine small-sample uncertainty that leaves 50% water clearly plausible.
+After only nine tosses, `p = 0.75` leads at 57.5%, yet `p = 0.50` still holds 40.4% probability (**Figure 2-7b**), showing genuine small-sample uncertainty that leaves 50% water clearly plausible.
 
 ### Continuous Sequential Updating and Sample-Size Sharpening
 
-Extending the hypothesis grid from five discrete points to every continuous proportion `p ∈ [0, 1]` yields a smooth Beta posterior curve (`Beta(W + 1, L + 1)` under a uniform `Beta(1, 1)` prior) that shifts and narrows with every additional toss (Figure 2-8).
+Extending the hypothesis grid from five discrete points to every continuous proportion `p ∈ [0, 1]` yields a smooth Beta posterior curve (`Beta(W + 1, L + 1)` under a uniform `Beta(1, 1)` prior) that shifts and narrows with every additional toss (**Figure 2-8**).
 
 ![Sequential continuous Beta posterior updating from uniform prior through nine globe tosses](../assets/figures/ch02_fig08_bayesian_updating.png)
 
 **Figure 2-8. Sequential continuous updating from a flat uniform prior.** Curves progress from `Beta(1, 1)` through one water (`Beta(2, 1)`), one water and one land (`Beta(2, 2)`), and nine tosses with 6W and 3L (`Beta(7, 4)`, peaking at `p = 0.67`).
 
-Continuing to 100 tosses (71 water, 29 land) produces the much sharper `Beta(72, 30)` posterior (Figure 2-9). The parameter span containing a specified fraction (such as 95%) of posterior probability mass—the **credible interval**—narrows sharply as observations accumulate.
+Continuing to 100 tosses (71 water, 29 land) produces the much sharper `Beta(72, 30)` posterior (**Figure 2-9**). The parameter span containing a specified fraction (such as 95%) of posterior probability mass—the **credible interval**—narrows sharply as observations accumulate.
 
 ![Posterior distribution sharpening from 9 tosses to 100 tosses](../assets/figures/ch02_fig09_map_100tosses.png)
 
@@ -238,13 +238,13 @@ The exact path ratios from the four-marble bags match the binomial probability m
 
 ### Computational Trade-Offs and MAP Estimation
 
-Exact Bayesian inference computes and stores `Posterior(H | D)` over the entire parameter space. For a 300-amino-acid protein containing roughly 5,000 atoms and an astronomical ~10³⁰⁰ possible 3D conformations—or a neural network with millions of continuous weights—integrating over the entire posterior is computationally intractable. Standard deep learning adopts a tractable compromise called **maximum a posteriori (MAP)** estimation: gradient descent locates a single parameter point maximizing the posterior density without storing the entire distribution (Figure 2-10).
+Exact Bayesian inference computes and stores `Posterior(H | D)` over the entire parameter space. For a 300-amino-acid protein containing roughly 5,000 atoms and an astronomical ~10³⁰⁰ possible 3D conformations—or a neural network with millions of continuous weights—integrating over the entire posterior is computationally intractable. Standard deep learning adopts a tractable compromise called **maximum a posteriori (MAP)** estimation: gradient descent locates a single parameter point maximizing the posterior density without storing the entire distribution (**Figure 2-10**).
 
 ![Continuous Beta posterior density highlighting single MAP peak versus full 95% credible interval](../assets/figures/ch02_fig10_map_9tosses.png)
 
 **Figure 2-10. Continuous `Beta(7, 4)` posterior density after 9 tosses (6W, 3L).** Full Bayesian inference retains the entire density curve—whose 95% equal-tailed credible interval spans `0.35–0.88` (95% HPDI `0.37–0.89`)—whereas MAP estimation reports only the single peak at `p = 0.67` (67% water).
 
-For a single parameter `p` on the globe, storing the entire `Beta(7, 4)` curve is trivial, showing both its peak (`MAP = 0.67`) and its wide 95% credible interval (`0.35–0.88`; Figure 2-10). For protein structures or deep sequence models with millions of parameters, finding a single MAP estimate runs orders of magnitude faster while sacrificing automatic uncertainty intervals.
+For a single parameter `p` on the globe, storing the entire `Beta(7, 4)` curve is trivial, showing both its peak (`MAP = 0.67`) and its wide 95% credible interval (`0.35–0.88`; **Figure 2-10**). For protein structures or deep sequence models with millions of parameters, finding a single MAP estimate runs orders of magnitude faster while sacrificing automatic uncertainty intervals.
 
 ### Loss Functions and Negative Log-Likelihood
 
@@ -280,7 +280,7 @@ Using the natural logarithm turns products of independent probabilities into sum
 
 ### Neural Network Training as Posterior Maximization
 
-Training starts from random initial weights (high loss, low posterior density) and iteratively nudges parameters uphill on the posterior density curve (Figure 2-11(a))—equivalently descending the negative log-posterior loss landscape (Figure 2-11(b))—until successive updates no longer reduce error and the weights settle near the MAP peak.
+Training starts from random initial weights (high loss, low posterior density) and iteratively nudges parameters uphill on the posterior density curve (**Figure 2-11a**)—equivalently descending the negative log-posterior loss landscape (**Figure 2-11b**)—until successive updates no longer reduce error and the weights settle near the MAP peak.
 
 ![Dual view of neural network optimization ascending posterior density and descending negative log-posterior loss](../assets/figures/ch02_fig11_training_climb.png)
 
@@ -306,7 +306,7 @@ Suppose two models fit a training set nearly equally well: Model A uses compact 
 
 ### Correspondence Between Bayesian Inference and Deep Learning
 
-Each component of standard neural network training maps directly onto an element of Bayesian inference (Table 2-3).
+Each component of standard neural network training maps directly onto an element of Bayesian inference (**Table 2-3**).
 
 **Table 2-3. Correspondence between Bayesian inference concepts and deep-learning training components.**
 
@@ -332,7 +332,7 @@ A model output such as "94% pathogenic" is a posterior probability conditioned o
 
 ### Data Scaling and Posterior Uncertainty
 
-Just as expanding globe observations from 9 tosses to 100 shrinks the 95% credible interval from `0.35–0.88` to `0.62–0.79` (Figure 2-9), expanding genomic training sets from thousands to millions of variants or cells narrows parameter uncertainty and stabilizes generalization. Conversely, rare genetic syndromes, under-sampled cell states, and newly discovered regulatory classes sit in wide-posterior regimes where point predictions fluctuate sharply across training runs.
+Just as expanding globe observations from 9 tosses to 100 shrinks the 95% credible interval from `0.35–0.88` to `0.62–0.79` (**Figure 2-9**), expanding genomic training sets from thousands to millions of variants or cells narrows parameter uncertainty and stabilizes generalization. Conversely, rare genetic syndromes, under-sampled cell states, and newly discovered regulatory classes sit in wide-posterior regimes where point predictions fluctuate sharply across training runs.
 
 ### Out-of-Distribution Failure Modes
 
@@ -342,7 +342,7 @@ Standard neural networks are notoriously overconfident under **out-of-distributi
 
 Bayesian updating also structures multi-step experimental search. Diagnostic pipelines begin where prior probability is highest (coding exons in known disease genes), update downward when exome sequencing returns negative, and expand to whole-genome regulatory, structural, and epigenetic hypotheses. When laboratory capacity permits testing only 10 of 100 candidate variants, ranking candidates by combining computational evidence, biological prior plausibility, and expected value of information—as in active-learning loops from Chapter 1—extracts far more insight per experiment than testing raw top-score predictions blindly.
 
-Across biological scales—from single-cell *IL2* transcript counts and protein conformational ensembles to evolutionary selection and adaptive immune repertoires (Figures 2-1–2-5; Table 2-2)—living systems behave as probability distributions rather than fixed numbers. Formal Bayesian updating (`Posterior ∝ Likelihood × Prior`) preserves exact sample spaces and shrinks credible intervals as evidence grows (Figures 2-6–2-9), while standard deep-learning optimization performs tractable MAP estimation by pairing negative log-likelihood loss with L1 or L2 regularization priors (Figures 2-10 and 2-11; Table 2-3). Separating reducible epistemic uncertainty from irreducible aleatoric noise and calibrating predictions through ClinGen likelihood ratios, ensembles, distillation (DEGU), or conformal intervals (TISSUE) guards against out-of-distribution overconfidence. As statistician George Box observed, *"All models are wrong, but some are useful."*
+Across biological scales—from single-cell *IL2* transcript counts and protein conformational ensembles to evolutionary selection and adaptive immune repertoires (**Figures 2-1–2-5**; **Table 2-2**)—living systems behave as probability distributions rather than fixed numbers. Formal Bayesian updating (`Posterior ∝ Likelihood × Prior`) preserves exact sample spaces and shrinks credible intervals as evidence grows (**Figures 2-6–2-9**), while standard deep-learning optimization performs tractable MAP estimation by pairing negative log-likelihood loss with L1 or L2 regularization priors (**Figures 2-10 and 2-11**; **Table 2-3**). Separating reducible epistemic uncertainty from irreducible aleatoric noise and calibrating predictions through ClinGen likelihood ratios, ensembles, distillation (DEGU), or conformal intervals (TISSUE) guards against out-of-distribution overconfidence. As statistician George Box observed, *"All models are wrong, but some are useful."*
 
 ---
 

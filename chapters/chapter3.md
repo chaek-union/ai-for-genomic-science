@@ -8,11 +8,11 @@ Imagine a second-year biology student inspecting 200 DNA sequences, each 20 nucl
 
 ### Signal Integration in Biological Neurons
 
-A biological neuron integrates incoming chemical signals across four core operations: dendrites receive inputs from thousands of presynaptic neurons, the cell body sums excitatory and inhibitory currents, the axon hillock triggers an action potential once net depolarization crosses a firing threshold, and the axon transmits that spike downstream (`Dendrites [inputs] → Cell body [integration + threshold] → Axon [output]`; Figure 3-1(a)). Synaptic connections carry distinct strengths that adapt with experience, strengthening through long-term potentiation and weakening through long-term depression, while the firing response itself is nonlinear.
+A biological neuron integrates incoming chemical signals across four core operations: dendrites receive inputs from thousands of presynaptic neurons, the cell body sums excitatory and inhibitory currents, the axon hillock triggers an action potential once net depolarization crosses a firing threshold, and the axon transmits that spike downstream (`Dendrites [inputs] → Cell body [integration + threshold] → Axon [output]`; **Figure 3-1a**). Synaptic connections carry distinct strengths that adapt with experience, strengthening through long-term potentiation and weakening through long-term depression, while the firing response itself is nonlinear.
 
 ### Mathematical Structure of an Artificial Neuron
 
-An **artificial neuron** abstracts those four steps into a simple differentiable unit computing a weighted sum plus an offset followed by a nonlinear response (generalizing Rosenblatt's original step-function perceptron to smooth activations; Figure 3-1(b)):
+An **artificial neuron** abstracts those four steps into a simple differentiable unit computing a weighted sum plus an offset followed by a nonlinear response (generalizing Rosenblatt's original step-function perceptron to smooth activations; **Figure 3-1b**):
 
 ```
 Inputs:      x₁, x₂, x₃, ..., xₙ     (numerical features)
@@ -29,7 +29,7 @@ Consider a single neuron evaluating whether a coding variant is pathogenic from 
 z = (0.8 × conservation) + (−0.6 × frequency) + (0.5 × structural_impact) + (−0.1)
 ```
 
-Here `w₁ = 0.8` pushes strongly conserved variants toward pathogenicity, `w₂ = −0.6` pushes common population variants toward benign, `w₃ = 0.5` rewards predicted structural disruption, and `b = −0.1` sets a slight baseline preference toward benign. Together, the **weights** (learned parameters controlling the strength and sign of each input connection) and **bias** (a learned scalar offset shifting the activation threshold) store the relationship the neuron has learned between features and outcome, mirroring simplified signaling components of a biological neuron (Table 3-1).
+Here `w₁ = 0.8` pushes strongly conserved variants toward pathogenicity, `w₂ = −0.6` pushes common population variants toward benign, `w₃ = 0.5` rewards predicted structural disruption, and `b = −0.1` sets a slight baseline preference toward benign. Together, the **weights** (learned parameters controlling the strength and sign of each input connection) and **bias** (a learned scalar offset shifting the activation threshold) store the relationship the neuron has learned between features and outcome, mirroring simplified signaling components of a biological neuron (**Table 3-1**).
 
 **Table 3-1. Structural correspondence between biological and artificial neurons.**
 
@@ -56,11 +56,11 @@ Without a nonlinear **activation function** (a nonlinear map applied to a neuron
 
 ### Sigmoid, Tanh, and ReLU Activations
 
-The sigmoid function, `σ(z) = 1 / (1 + e⁻ᶻ)`, maps any real number smoothly into `(0, 1)`, mirroring a pharmacological dose-response curve that saturates at extreme doses. That bounded range makes sigmoid standard for binary classification output layers where predictions represent probabilities (for example, a 0.73 probability of pathogenicity). Its weakness appears inside deep hidden layers: when `|z|` grows large, the curve flattens and its slope approaches zero, stalling learning via **vanishing gradients**—the exponential decay of backpropagated error signals across saturating layers (Figure 3-2(a)).
+The sigmoid function, `σ(z) = 1 / (1 + e⁻ᶻ)`, maps any real number smoothly into `(0, 1)`, mirroring a pharmacological dose-response curve that saturates at extreme doses. That bounded range makes sigmoid standard for binary classification output layers where predictions represent probabilities (for example, a 0.73 probability of pathogenicity). Its weakness appears inside deep hidden layers: when `|z|` grows large, the curve flattens and its slope approaches zero, stalling learning via **vanishing gradients**—the exponential decay of backpropagated error signals across saturating layers (**Figure 3-2a**).
 
 The hyperbolic tangent, `tanh(z) = (eᶻ − e⁻ᶻ) / (eᶻ + e⁻ᶻ)`, maps inputs into `(−1, 1)` much like zero-centered gene expression log fold-changes, where positive values indicate upregulation and negative values indicate downregulation. Centering outputs near zero improves weight training compared with sigmoid, yet `tanh` still saturates and shrinks gradients at large positive or negative inputs.
 
-The **Rectified Linear Unit (ReLU)**, `ReLU(z) = max(0, z)`, outputs zero for all negative inputs and passes positive inputs unchanged, resembling a gene that stays transcriptionally silent below an activation threshold and scales linearly once activated. Because its derivative equals 1 everywhere for `z > 0`, ReLU avoids saturation-induced vanishing gradients and produces sparse activations that compute rapidly. Its main failure mode occurs when a unit's weights push `z < 0` across every training example, yielding zero output and zero gradient permanently ("dead neurons"); variants such as Leaky ReLU assign a small positive slope (for example, `0.01`) to negative inputs so gradients can still recover. Output ranges, typical placements, and gradient trade-offs distinguish these three activations (Table 3-2).
+The **Rectified Linear Unit (ReLU)**, `ReLU(z) = max(0, z)`, outputs zero for all negative inputs and passes positive inputs unchanged, resembling a gene that stays transcriptionally silent below an activation threshold and scales linearly once activated. Because its derivative equals 1 everywhere for `z > 0`, ReLU avoids saturation-induced vanishing gradients and produces sparse activations that compute rapidly. Its main failure mode occurs when a unit's weights push `z < 0` across every training example, yielding zero output and zero gradient permanently ("dead neurons"); variants such as Leaky ReLU assign a small positive slope (for example, `0.01`) to negative inputs so gradients can still recover. Output ranges, typical placements, and gradient trade-offs distinguish these three activations (**Table 3-2**).
 
 **Table 3-2. Comparison of common neural network activation functions.**
 
@@ -155,7 +155,7 @@ If `ŷ = 0.87`, the model assigns an 87% probability that the sequence is a func
 
 ### One-Hot Encoding of DNA Sequences
 
-Because neural networks operate on numerical arrays, categorical nucleotides (`A`, `C`, `G`, `T`) are converted into orthogonal four-element binary vectors via **one-hot encoding**, shown for the 5-base prefix `ATGCA` in Table 3-3.
+Because neural networks operate on numerical arrays, categorical nucleotides (`A`, `C`, `G`, `T`) are converted into orthogonal four-element binary vectors via **one-hot encoding**, shown for the 5-base prefix `ATGCA` in **Table 3-3**.
 
 **Table 3-3. Four-channel one-hot encoding of the 5-nucleotide DNA sequence ATGCA.**
 
@@ -166,7 +166,7 @@ Because neural networks operate on numerical arrays, categorical nucleotides (`A
 | G | 0 | 0 | 1 | 0 | 0 |
 | T | 0 | 1 | 0 | 0 | 0 |
 
-Encoding bases as `A = 1, C = 2, G = 3, T = 4` would impose false numerical ordering (implying `T > G` or `C` lies halfway between `A` and `G`). One-hot encoding treats all four nucleotides symmetrically as orthogonal categories, transforming a 20-nucleotide splice donor window into an unambiguous `4 × 20` matrix flattened into 80 numerical inputs (Figure 3-1(c)).
+Encoding bases as `A = 1, C = 2, G = 3, T = 4` would impose false numerical ordering (implying `T > G` or `C` lies halfway between `A` and `G`). One-hot encoding treats all four nucleotides symmetrically as orthogonal categories, transforming a 20-nucleotide splice donor window into an unambiguous `4 × 20` matrix flattened into 80 numerical inputs (**Figure 3-1c**).
 
 ![Biological neuron, artificial perceptron, and 4 by 20 DNA one-hot encoding](../assets/figures/ch03_fig01_neuron_onehot.png)
 
@@ -192,7 +192,7 @@ Evaluating three predictions illustrates how the natural logarithm penalizes con
 
 ### Dataset-Level Loss and Modern Genomic Loss Functions
 
-Across a training dataset of `N` examples, total loss is the mean per-example loss `(1 / N) Σ Lossᵢ`, and training seeks parameter values minimizing that average error. While binary cross-entropy handles peak-versus-background classification, quantitative functional genomics assays demand loss functions tailored to continuous and count-based measurements (Table 3-4).
+Across a training dataset of `N` examples, total loss is the mean per-example loss `(1 / N) Σ Lossᵢ`, and training seeks parameter values minimizing that average error. While binary cross-entropy handles peak-versus-background classification, quantitative functional genomics assays demand loss functions tailored to continuous and count-based measurements (**Table 3-4**).
 
 **Table 3-4. Common loss functions matched to genomic data modalities.**
 
@@ -285,7 +285,7 @@ Varying hidden-layer width illustrates the transition from underfitting (2–4 n
 
 </iframe>
 
-As hidden width increases toward 64 neurons, the optimal early-stopping point shifts earlier before validation loss rebounds, whereas adding L2 weight decay and dropout flattens that rebound. In practice, a wide gap such as a training loss of `0.08` alongside a validation loss of `0.95` diagnoses severe memorization under a wide Bayesian posterior; five complementary regularization strategies—including expanding sample size, applying L2 weight decay (`λ = 0.01`) and dropout (`p = 0.3–0.5`), reducing capacity, stopping at the validation minimum, and augmenting strand-symmetric DNA with reverse complements—constrain parameters away from fragile training-set peaks (Table 3-5).
+As hidden width increases toward 64 neurons, the optimal early-stopping point shifts earlier before validation loss rebounds, whereas adding L2 weight decay and dropout flattens that rebound. In practice, a wide gap such as a training loss of `0.08` alongside a validation loss of `0.95` diagnoses severe memorization under a wide Bayesian posterior; five complementary regularization strategies—including expanding sample size, applying L2 weight decay (`λ = 0.01`) and dropout (`p = 0.3–0.5`), reducing capacity, stopping at the validation minimum, and augmenting strand-symmetric DNA with reverse complements—constrain parameters away from fragile training-set peaks (**Table 3-5**).
 
 **Table 3-5. Core regularization strategies for preventing overfitting in genomic neural networks.**
 
@@ -299,7 +299,7 @@ As hidden width increases toward 64 neurons, the optimal early-stopping point sh
 
 ### Vanishing Gradients
 
-In deep networks built with sigmoid activations, the sigmoid derivative reaches its maximum value of `σ′(0) = 0.25` at `z = 0` and falls sharply toward zero elsewhere (Figure 3-2(a)). Multiplying derivatives across five consecutive sigmoid layers shrinks an error signal by at least `0.25⁵ = 0.00098` before it reaches Layer 1 (Figure 3-2(b)):
+In deep networks built with sigmoid activations, the sigmoid derivative reaches its maximum value of `σ′(0) = 0.25` at `z = 0` and falls sharply toward zero elsewhere (**Figure 3-2a**). Multiplying derivatives across five consecutive sigmoid layers shrinks an error signal by at least `0.25⁵ = 0.00098` before it reaches Layer 1 (**Figure 3-2b**):
 
 ```
 Layer 5 gradient: 0.25
@@ -317,7 +317,7 @@ Three architectural innovations mitigate vanishing gradients in deep genomic mod
 
 ### Hyperparameter Selection
 
-Unlike weights and biases learned via gradient descent, **hyperparameters**—architectural and optimization configurations chosen before weight fitting—govern learning dynamics and model capacity (Table 3-6).
+Unlike weights and biases learned via gradient descent, **hyperparameters**—architectural and optimization configurations chosen before weight fitting—govern learning dynamics and model capacity (**Table 3-6**).
 
 **Table 3-6. Core neural network hyperparameters and practical starting heuristics.**
 
@@ -329,7 +329,7 @@ Unlike weights and biases learned via gradient descent, **hyperparameters**—ar
 | Batch size | 32, 64, 128 | Start at 32 and scale up with GPU memory |
 | Epochs | 10–1,000 | Monitor held-out validation loss with early stopping |
 
-Starting with a compact baseline architecture before increasing capacity guards against silent overfitting on small biological datasets. Combining nonlinear artificial neurons on one-hot DNA or tabular annotations (Figure 3-1; Tables 3-1–3-3) with task-matched negative log-likelihood objectives (Table 3-4), gradient-stabilizing ReLU and residual paths overcoming sigmoid's `0.25ᵏ` decay (Figure 3-2), disciplined regularization (Tables 3-5 and 3-6), and attribution audits such as simplex-corrected gradients, TF-MoDISco, ChromBPNet, SQUID, and CREME turns multi-layer networks into reliable engines for genomic hypothesis generation.
+Starting with a compact baseline architecture before increasing capacity guards against silent overfitting on small biological datasets. Combining nonlinear artificial neurons on one-hot DNA or tabular annotations (**Figure 3-1**; **Tables 3-1–3-3**) with task-matched negative log-likelihood objectives (**Table 3-4**), gradient-stabilizing ReLU and residual paths overcoming sigmoid's `0.25ᵏ` decay (**Figure 3-2**), disciplined regularization (**Tables 3-5 and 3-6**), and attribution audits such as simplex-corrected gradients, TF-MoDISco, ChromBPNet, SQUID, and CREME turns multi-layer networks into reliable engines for genomic hypothesis generation.
 
 ---
 

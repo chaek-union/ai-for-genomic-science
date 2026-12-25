@@ -12,7 +12,7 @@ Modern genomics produces data and candidate hypotheses far faster than wet labor
 
 ## Hierarchy of Artificial Intelligence
 
-**Artificial intelligence (AI)** covers computational techniques built to perform tasks associated with human reasoning, perception, or decision-making, ranging from rule-driven diagnostic systems to protein structure prediction and cell-type classification. Outside AI altogether sit classical bioinformatics algorithms such as BLAST, which search databases using explicit seed-and-extend scoring heuristics programmed by humans. Within AI, symbolic or rule-based systems encode domain criteria into structured decision rules, **machine learning (ML)** infers statistical patterns directly from data, and **deep learning (DL)** is a specialized branch of ML built on multi-layered neural networks that learn hierarchical feature representations (Figure 1-1(a)).
+**Artificial intelligence (AI)** covers computational techniques built to perform tasks associated with human reasoning, perception, or decision-making, ranging from rule-driven diagnostic systems to protein structure prediction and cell-type classification. Outside AI altogether sit classical bioinformatics algorithms such as BLAST, which search databases using explicit seed-and-extend scoring heuristics programmed by humans. Within AI, symbolic or rule-based systems encode domain criteria into structured decision rules, **machine learning (ML)** infers statistical patterns directly from data, and **deep learning (DL)** is a specialized branch of ML built on multi-layered neural networks that learn hierarchical feature representations (**Figure 1-1a**).
 
 ### Machine Learning
 
@@ -28,11 +28,11 @@ Machine learning infers predictive rules directly from labeled or unlabeled **tr
 
 ### Deep Learning
 
-Deep learning stacks many layers of artificial neurons so that each layer transforms the representations computed by the previous layer. On regulatory DNA, early layers learn short local sequence motifs such as TATA or CAAT boxes, middle layers assemble those motifs into multi-motif regulatory modules, deeper layers capture context-dependent grammar, and final layers predict cell-type-specific enhancer activity. Because the network learns these hierarchical representations directly from raw sequence or molecular inputs without manual feature engineering (Figure 1-1(b)), deep learning scales well to high-dimensional genomic data.
+Deep learning stacks many layers of artificial neurons so that each layer transforms the representations computed by the previous layer. On regulatory DNA, early layers learn short local sequence motifs such as TATA or CAAT boxes, middle layers assemble those motifs into multi-motif regulatory modules, deeper layers capture context-dependent grammar, and final layers predict cell-type-specific enhancer activity. Because the network learns these hierarchical representations directly from raw sequence or molecular inputs without manual feature engineering (**Figure 1-1b**), deep learning scales well to high-dimensional genomic data.
 
 ### Classification of Genomic Tools
 
-Comparing how representative genomic tools map raw biological inputs to predictions clarifies where classical algorithms, symbolic rules, tabular machine learning, and end-to-end deep learning sit in practice (Figure 1-1; Table 1-1).
+Comparing how representative genomic tools map raw biological inputs to predictions clarifies where classical algorithms, symbolic rules, tabular machine learning, and end-to-end deep learning sit in practice (**Figure 1-1**; **Table 1-1**).
 
 ![Conceptual hierarchy and input-to-output workflows across computational paradigms in genomics](../assets/figures/ch01_fig01_ai_hierarchy.png)
 
@@ -51,7 +51,7 @@ Comparing how representative genomic tools map raw biological inputs to predicti
 
 ## Correlation and Causation in AI Inference
 
-AI models learn statistical associations from observational data; separating genuine cause-and-effect from correlation—the central task of **causal inference**—requires explicit structural assumptions and experimental design. Suppose RNA sequencing reveals that Gene X expression correlates tightly with Disease Y severity (*r* = 0.85, *p* < 0.001). From observational correlation alone, the valid conclusion is that Gene X expression and Disease Y are statistically associated. Concluding that Gene X causes Disease Y or that inhibiting Gene X will cure the disease goes beyond what the data support, because four distinct causal structures—including **confounding**, in which an unmeasured upstream factor drives both predictor and outcome—generate the exact same statistical correlation while demanding completely different interventions (Table 1-2).
+AI models learn statistical associations from observational data; separating genuine cause-and-effect from correlation—the central task of **causal inference**—requires explicit structural assumptions and experimental design. Suppose RNA sequencing reveals that Gene X expression correlates tightly with Disease Y severity (*r* = 0.85, *p* < 0.001). From observational correlation alone, the valid conclusion is that Gene X expression and Disease Y are statistically associated. Concluding that Gene X causes Disease Y or that inhibiting Gene X will cure the disease goes beyond what the data support, because four distinct causal structures—including **confounding**, in which an unmeasured upstream factor drives both predictor and outcome—generate the exact same statistical correlation while demanding completely different interventions (**Table 1-2**).
 
 **Table 1-2. Four causal structures generating identical observational correlation between Gene X and Disease Y.**
 
@@ -70,7 +70,7 @@ All four causal diagrams produce identical scatter plots in observational data, 
 
 </iframe>
 
-The animation counts Gene X mRNA and damaged cells in tissue from 28 simulated patients. It then replays three of the scenarios in Table 1-2: Gene X damages the cells, damaged cells switch on Gene X, or inflammation does both. All three end in the same tissue and the same scatter plot, so the plot cannot tell them apart. They separate only when CRISPR cuts Gene X, because the damage falls only where Gene X was the cause.
+The animation counts Gene X mRNA and damaged cells in tissue from 28 simulated patients. It then replays three of the scenarios in **Table 1-2**: Gene X damages the cells, damaged cells switch on Gene X, or inflammation does both. All three end in the same tissue and the same scatter plot, so the plot cannot tell them apart. They separate only when CRISPR cuts Gene X, because the damage falls only where Gene X was the cause.
 
 ### Molecular Experiments for Establishing Causation
 
@@ -90,7 +90,7 @@ Biologists routinely build causal models under the names of pathway diagrams and
 
 Applying a `do`-intervention at any node in the transcription factor cascade breaks the incoming regulatory edge into that node, leaving upstream regulators unchanged while downstream intermediates drop. In the confounded inflammation system, knocking out Gene X severs only the arrow from inflammation into Gene X and leaves Disease Y unchanged because upstream inflammation still drives pathology directly.
 
-Sketching the hypothesized DAG before interpreting a model's output clarifies which confounding paths exist and which perturbation cleanly tests the mechanism, linking computational variant triage (Figure 1-2(a)) directly to causal validation under confounding (Figure 1-2(b)).
+Sketching the hypothesized DAG before interpreting a model's output clarifies which confounding paths exist and which perturbation cleanly tests the mechanism, linking computational variant triage (**Figure 1-2a**) directly to causal validation under confounding (**Figure 1-2b**).
 
 ![Rare-disease variant triage funnel and causal intervention DAG](../assets/figures/ch01_fig02_discovery_causal_dag.png)
 
@@ -150,13 +150,13 @@ The animation runs three turns of this loop on simulated data. A model scores 90
 
 ### The AI Virtual Cell Roadmap
 
-A recent community Perspective proposed the concept of **AI Virtual Cells (AIVCs)**: a conceptual roadmap for multi-scale computational systems simulating molecular, cellular, and tissue responses *in silico* across species and experimental modalities ([Bunne et al. 2024, Cell](https://doi.org/10.1016/j.cell.2024.11.015); Figure 1-3). As a community roadmap—not yet an operational universal simulator—the AIVC concept highlights both the ambition of simulating perturbations with calibrated uncertainty before selecting bench assays and major unsolved scientific gaps, especially predicting perturbation responses in unseen cell types and contexts. Large-scale perturbation datasets such as X-Atlas/Orion, which profiled roughly 8 million dual-sgRNA cells at over 16,000 median UMIs per cell across HCT116 and HEK293T lines ([Huang et al. 2025, bioRxiv](https://doi.org/10.1101/2025.06.11.659105)), are now being built to supply the training scale required for dose-dependent virtual cell models.
+A recent community Perspective proposed the concept of **AI Virtual Cells (AIVCs)**: a conceptual roadmap for multi-scale computational systems simulating molecular, cellular, and tissue responses *in silico* across species and experimental modalities ([Bunne et al. 2024, Cell](https://doi.org/10.1016/j.cell.2024.11.015); **Figure 1-3**). As a community roadmap—not yet an operational universal simulator—the AIVC concept highlights both the ambition of simulating perturbations with calibrated uncertainty before selecting bench assays and major unsolved scientific gaps, especially predicting perturbation responses in unseen cell types and contexts. Large-scale perturbation datasets such as X-Atlas/Orion, which profiled roughly 8 million dual-sgRNA cells at over 16,000 median UMIs per cell across HCT116 and HEK293T lines ([Huang et al. 2025, bioRxiv](https://doi.org/10.1101/2025.06.11.659105)), are now being built to supply the training scale required for dose-dependent virtual cell models.
 
 ![Roadmap for the AI Virtual Cell integrating universal representations across modalities and species](../assets/figures/Bunne2024-Cell-Figure1.jpg)
 
 **Figure 1-3. Roadmap for the AI Virtual Cell (AIVC).** Universal representations (UR) integrate cell states across modalities and species (A) to support predictive modeling and *in silico* perturbation (B), contingent on open benchmarks, interpretability, privacy safeguards, and community collaboration (C). Source: Bunne, C. et al. (2024). How to build the virtual cell with artificial intelligence: Priorities and opportunities. *Cell*, 187(25):7045–7063 ([DOI](https://doi.org/10.1016/j.cell.2024.11.015)). License: CC BY 4.0.
 
-Table 1-3 gives an order-of-magnitude scale comparison showing why early-stage virtual triage attracts investment in pharmaceutical discovery; actual costs, timelines, and hit rates vary widely by therapeutic target and assay design.
+**Table 1-3** gives an order-of-magnitude scale comparison showing why early-stage virtual triage attracts investment in pharmaceutical discovery; actual costs, timelines, and hit rates vary widely by therapeutic target and assay design.
 
 **Table 1-3. Representative scale comparison between physical high-throughput screening and virtual pre-screening.**
 
@@ -175,7 +175,7 @@ Recent experimental benchmarks quantify how closed-loop active learning—connec
 
 ### Skill Tiers for Biological Researchers
 
-Effective engagement with genomic AI spans three practical competency tiers, from critically evaluating published predictions to building new architectures (Table 1-4).
+Effective engagement with genomic AI spans three practical competency tiers, from critically evaluating published predictions to building new architectures (**Table 1-4**).
 
 **Table 1-4. Practical AI competency tiers for biological researchers.**
 
@@ -189,7 +189,7 @@ Most experimental biologists operate across the Consumer and User tiers, combini
 
 ### Criteria for Applying AI
 
-Deciding between deep learning, compact statistical models, and direct wet-lab experiments depends on dataset size, pattern complexity, screening scale, and clinical stakes (Table 1-5).
+Deciding between deep learning, compact statistical models, and direct wet-lab experiments depends on dataset size, pattern complexity, screening scale, and clinical stakes (**Table 1-5**).
 
 **Table 1-5. Decision criteria for applying AI models versus classical statistics or direct experimentation.**
 
@@ -213,7 +213,7 @@ Mapping twelve representative genomic tasks by dataset size and pattern complexi
 
 ### Common Failure Modes and Empirical Lessons
 
-Empirical breakdowns in clinical and genomic machine learning repeatedly stem from four pitfalls—most notably **overfitting** (memorizing training-set noise or workflow artifacts at the expense of accuracy on unseen cohorts), excessive model complexity in sparse regimes, **population bias** (systematic error when training databases under-represent target genetic ancestries), and observational confounding (Table 1-6).
+Empirical breakdowns in clinical and genomic machine learning repeatedly stem from four pitfalls—most notably **overfitting** (memorizing training-set noise or workflow artifacts at the expense of accuracy on unseen cohorts), excessive model complexity in sparse regimes, **population bias** (systematic error when training databases under-represent target genetic ancestries), and observational confounding (**Table 1-6**).
 
 **Table 1-6. Recurring failure modes in genomic and clinical machine learning.**
 
@@ -232,4 +232,4 @@ Three classic diagnostic traps recur across genomic modeling: confounding in bul
 
 </iframe>
 
-Recognizing these inference traps—confounding in bulk RNA-seq, linkage disequilibrium tagging non-causal neighbors around a GWAS lead SNP, and workflow or split leakage in clinical cohorts—anchors responsible use of AI in genomics. Because modern sequencing and single-cell assays generate variants and regulatory hypotheses orders of magnitude faster than wet laboratories can validate them, computational prioritization across classical heuristics, rule-based interpreters, machine learning, and deep neural networks is indispensable for focusing experimental budgets (Figure 1-1; Table 1-1). Yet observational predictors capture statistical correlation rather than biological mechanism; establishing causation depends on explicit causal DAGs paired with controlled perturbations such as CRISPR knockout or pharmacological blockade (Figure 1-2; Table 1-2). Landmark systems spanning protein structure (AlphaFold 2 and 3), variant interpretation (DeepVariant, AlphaMissense, Enformer), single-cell foundation models (Geneformer, scGPT), and virtual screening show how iterative, scientist-guided active-learning loops accelerate discovery when researchers benchmark simple baselines first, audit for workflow shortcuts and ancestry bias across diverse populations, and confirm top computational leads experimentally (Figure 1-3; Table 1-6).
+Recognizing these inference traps—confounding in bulk RNA-seq, linkage disequilibrium tagging non-causal neighbors around a GWAS lead SNP, and workflow or split leakage in clinical cohorts—anchors responsible use of AI in genomics. Because modern sequencing and single-cell assays generate variants and regulatory hypotheses orders of magnitude faster than wet laboratories can validate them, computational prioritization across classical heuristics, rule-based interpreters, machine learning, and deep neural networks is indispensable for focusing experimental budgets (**Figure 1-1**; **Table 1-1**). Yet observational predictors capture statistical correlation rather than biological mechanism; establishing causation depends on explicit causal DAGs paired with controlled perturbations such as CRISPR knockout or pharmacological blockade (**Figure 1-2**; **Table 1-2**). Landmark systems spanning protein structure (AlphaFold 2 and 3), variant interpretation (DeepVariant, AlphaMissense, Enformer), single-cell foundation models (Geneformer, scGPT), and virtual screening show how iterative, scientist-guided active-learning loops accelerate discovery when researchers benchmark simple baselines first, audit for workflow shortcuts and ancestry bias across diverse populations, and confirm top computational leads experimentally (**Figure 1-3**; **Table 1-6**).
