@@ -455,7 +455,7 @@ This alphabetical glossary consolidates the key computational, statistical, and 
 ## U
 
 - **U-Net hybrid**: Encoder-decoder architecture with skip connections combining wide global context with fine spatial resolution (Chapter 4).
-- **UMI (Unique Molecular Identifier)**: Random oligonucleotide tag ligated to each individual RNA molecule before amplification so PCR duplicates collapse to a single molecule count (Chapter 18).
+- **UMI (Unique Molecular Identifier)**: Random oligonucleotide tag incorporated into each cDNA molecule via barcoded primers before amplification so PCR duplicates collapse to a single molecule count (Chapter 18).
 - **UniCure**: Multimodal drug-response model pairing UCE LoRA adaptation with chemical embeddings to achieve strong few-shot patient-tumor prediction (r ≈ 0.84–0.98 from 5% patient data) and survival stratification in lung and breast cancers (Chapter 22).
 - **Universal Cell Embedding (UCE)**: 33-layer (>650M parameter) cross-species transformer pretrained on 36M cells across 8 species by projecting expression-weighted genes in chromosomal order through frozen ESM-2 protein embeddings (Chapter 20).
 

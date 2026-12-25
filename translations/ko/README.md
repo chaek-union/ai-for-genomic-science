@@ -54,7 +54,7 @@
 
 ### 3부. 유전체학을 위한 딥러닝 (8–10장)
 
-convolutional neural network (CNN)과 트랜스포머(Transformer)가 DNA 서열로부터 조절 요소, 3차원 염색질 구조, 스플라이싱, 변이 효과를 어떻게 직접 예측하는지 살펴봅니다.
+Convolutional neural network (CNN)과 트랜스포머(Transformer)가 DNA 서열로부터 조절 요소, 3차원 염색질 구조, 스플라이싱, 변이 효과를 어떻게 직접 예측하는지 살펴봅니다.
 
 ### 4부. 유전체 언어 모델과 파운데이션 모델 (11–17장)
 
@@ -62,7 +62,7 @@ convolutional neural network (CNN)과 트랜스포머(Transformer)가 DNA 서열
 
 ### 5부. 단일세포 유전체학과 전세포 모델링 (18–23장)
 
-AI가 단일세포 해상도에서 세포 이질성을 규명하고 전사체, 종 간, 공간 및 다중모달 파운데이션 모델을 구축하며 세포 동역학과 perturbation 반응을 모델링하고 벤치마크와 해석 가능성을 감사하며 전세포 계산 모델(whole-cell computational model)로의 발전을 어떻게 이끌고 있는지 확인합니다.
+AI가 단일세포 해상도에서 세포 이질성을 규명하고 전사체, 종 간, 공간 및 멀티모달 파운데이션 모델을 구축하며 세포 동역학과 perturbation 반응을 모델링하고 벤치마크와 해석 가능성을 평가하며 전세포 계산 모델(whole-cell computational model)로의 발전을 어떻게 이끌고 있는지 확인합니다.
 
 ---
 
@@ -115,7 +115,7 @@ AI가 단일세포 해상도에서 세포 이질성을 규명하고 전사체, �
 
 * [11장. 언어 모델의 기초](chapters/chapter11.md)
 * [12장. 유전체학을 위한 파운데이션 모델](chapters/chapter12.md)
-* [13장. DNA 토큰화: 단일 뉴클레오타이드, k-mer, BPE와 학습형 표현](chapters/chapter13.md)
+* [13장. DNA 토큰화: 단일 뉴클레오타이드, k-mer, BPE와 학습 가능한 표현](chapters/chapter13.md)
 * [14장. 트랜스포머 DNA 인코더, 변이 인식 사전학습과 진화적 조건화](chapters/chapter14.md)
 * [15장. 염기 해상도 유전체 예측을 위한 다중 해상도 U-Net 하이브리드](chapters/chapter15.md)
 * [16장. 상태 공간 모델, long convolution과 sub-quadratic 하이브리드](chapters/chapter16.md)
@@ -125,9 +125,9 @@ AI가 단일세포 해상도에서 세포 이질성을 규명하고 전사체, �
 
 * [18장. 단일세포 오믹스 입문](chapters/chapter18.md)
 * [19장. 단일세포 전사체 파운데이션 모델](chapters/chapter19.md)
-* [20장. 종 간, 공간, 다중모달 및 생물학적 사전지식 기반 단일세포 모델](chapters/chapter20.md)
-* [21장. 생성형 세포 상태 다양체, 세포 동역학 및 perturbation 예측 모델](chapters/chapter21.md)
-* [22장. 단일세포 AI 모델의 벤치마킹, 해석 가능성 및 임상 적용성 평가](chapters/chapter22.md)
+* [20장. 종 간, 공간, 멀티모달 및 생물학적 사전지식 기반 단일세포 모델](chapters/chapter20.md)
+* [21장. 생성형 세포 상태 다양체, 세포 동역학 및 개입 모델링](chapters/chapter21.md)
+* [22장. 단일세포 AI 모델의 평가, 해석 및 중개 적용](chapters/chapter22.md)
 * [23장. 전세포 모델링을 향하여](chapters/chapter23.md)
 
 **부록**

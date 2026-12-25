@@ -74,7 +74,7 @@ Stochastic transport relaxes gradient restrictions further. A **Schrödinger bri
 >
 > *Entropic Sinkhorn optimal transport*
 >
-> Given `n` source cells `{x_i}` with weights `a` at `t₀`, `m` target cells `{y_j}` with weights `b` at `t₁`, and cost `C_ij = ‖x_i − y_j‖²`, entropic OT minimizes `Σ_ij C_ij π_ij + ε Σ_ij π_ij (log π_ij − 1)` over couplings `π` (`ε > 0` smooths the plan for fast Sinkhorn scaling). Replacing hard mass constraints (`π 1 = a`, `πᵀ 1 = b`) with Kullback–Leibler penalties `τ₁ KL(π 1 ‖ a) + τ₂ KL(πᵀ 1 ‖ b)` yields unbalanced OT where row sum `g_i = Σ_j π_ij / a_i` encodes proliferation (`g_i > 1`) or apoptosis (`g_i < 1`).
+> Given `n` source cells `{x_i}` with weights `a` at `t₀`, `m` target cells `{y_j}` with weights `b` at `t₁`, and cost `C_ij = ‖x_i − y_j‖²`, entropic OT minimizes `Σ_ij C_ij π_ij + ε Σ_ij π_ij (log π_ij − 1)` over couplings `π` (`ε > 0` smooths the plan for fast Sinkhorn scaling). Replacing hard mass constraints (`π 1 = a`, `πᵀ 1 = b`) with Kullback–Leibler penalties `τ₁ KL(π 1 ‖ a) + τ₂ KL(πᵀ 1 ‖ b)` yields unbalanced OT where normalized row sum `g_i = Σ_j π_ij / a_i` encodes proliferation (`g_i > 1`) or apoptosis (`g_i < 1`).
 >
 > *Conditional flow matching*
 >
