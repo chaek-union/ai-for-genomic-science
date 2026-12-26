@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: Context-separated transition operator, CFM velocity field with SIGReg, and transition-closure error</title>
+</head>
+<body>
+<noscript><img src="latent-transition-velocity-closure.png" alt="Three-stage mathematical diagram connecting context-separated operator T_Δt versus decoder D, conditional flow matching velocity field v_θ with SIGReg isotropic projections, and transition-closure error ε_close (295.67 vs 320.12 in GEARS)" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 24 (Section 032): latent-transition-velocity-closure
+ * Card 1 (top-left): Context-separated transition T_dt(s_t, G_t, a_t, C_bio) vs decoder D(s_t, C_obs)
+ *   - 6-node cellular graph G_t + internal state s_t advancing under (a_t, C_bio), invariant to oscillating C_obs.
+ * Card 2 (top-right): Latent CFM velocity field v_theta(z_tau, tau, C) + SIGReg (M = 1,024) isotropic projections
+ *   - 32 simulated cells flowing z_0 ~ N(0, I) -> x_j along z_tau = (1 - tau) z_0 + tau x_j, plus Epps-Pulley 1D N(0, 1) vs collapse spike.
+ * Card 3 (bottom full-width): Transition-closure error epsilon_close
+ *   - 30 simulated cells comparing direct {a_1, a_2} vs iterated a_1 -> a_2 drift, paired with visually separated
+ *     empirical Norman K562 GEARS bars (15,000 chains: Direct 295.67 vs Iterated 320.12, +24.46, 0% positive; Yu et al. 2026).
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const AMBER = [208, 138, 36]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Deterministic simulation state (seeded 2401) ---- */
+  const rand = seeded(2401)
+  const gauss = () => {
+    const u = Math.max(1e-6, rand())
+    const v = rand()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+  const clampRad = (dx, dy, rx, ry) => {
+    const d = Math.hypot(dx / rx, dy / ry)
+    return d > 1 ? [dx / d, dy / d] : [dx, dy]
+  }
+
+  // Card 1: 6-node biological graph G_t edges and 8 decoded gene bars
+  const G_EDGES = [
+    [0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0],
+    [0, 3], [1, 4], [2, 5],
+  ]
+  const G_BASE_W = [0.7, 0.35, 0.65, 0.4, 0.75, 0.5, 0.25, 0.3, 0.2]
+  const G_NEXT_W = [0.35, 0.85, 0.45, 0.9, 0.4, 0.8, 0.85, 0.25, 0.75]
+  const GENE_BASE = [0.42, 0.70, 0.30, 0.80, 0.50, 0.66, 0.36, 0.58]
+  const GENE_BIO = [0.68, 0.44, 0.74, 0.52, 0.78, 0.38, 0.64, 0.46]
+  const GENE_OBS_SENSE = [0.24, -0.22, 0.20, -0.25, 0.18, -0.20, 0.26, -0.18]
+
+  // Card 2: 32 simulated cells for CFM z_0 ~ N(0, I) -> target x_j
+  const N_CFM = 32
+  const Z0_CTR = [0.24, 0.42]
+  const XJ_CTR1 = [0.76, 0.68]
+  const XJ_CTR2 = [0.78, 0.30]
+  const CFM_CELLS = Array.from({ length: N_CFM }, (_, i) => {
+    const [ox, oy] = clampRad(gauss() * 0.09, gauss() * 0.11, 0.15, 0.19)
+    const upper = i < 20
+    const ctr = upper ? XJ_CTR1 : XJ_CTR2
+    const [tx, ty] = clampRad(gauss() * 0.068, gauss() * 0.085, 0.12, 0.14)
+    return {
+      z0: [Z0_CTR[0] + ox, Z0_CTR[1] + oy],
+      xj: [ctr[0] + tx, ctr[1] + ty],
+      upper,
+    }
+  })
+
+  // Card 2: 18 isotropic latent dots for SIGReg mini-dial
+  const SIG_DOTS = Array.from({ length: 18 }, () => {
+    const [dx, dy] = clampRad(gauss() * 0.44, gauss() * 0.44, 0.88, 0.88)
+    return [dx, dy]
+  })
+
+  // Card 3: 30 simulated cells for transition-closure manifold
+  const N_CLO = 30
+  const S0_CTR = [0.14, 0.47]
+  const DIR_CTR = [0.79, 0.74]
+  const S1_CTR = [0.48, 0.46]
+  const S2_CTR = [0.83, 0.23]
+  const CLO_CELLS = Array.from({ length: N_CLO }, () => {
+    const [ox, oy] = clampRad(gauss() * 0.042, gauss() * 0.08, 0.072, 0.13)
+    const [dx, dy] = clampRad(ox * 0.82 + gauss() * 0.018, oy * 0.82 + gauss() * 0.032, 0.072, 0.12)
+    const [m1x, m1y] = clampRad(ox * 0.9 + gauss() * 0.018, oy * 0.9 + gauss() * 0.032, 0.076, 0.13)
+    const [m2x, m2y] = clampRad(ox * 0.76 + gauss() * 0.018, oy * 0.76 + gauss() * 0.03, 0.068, 0.11)
+    return {
+      s0: [S0_CTR[0] + ox, S0_CTR[1] + oy],
+      dir: [DIR_CTR[0] + dx, DIR_CTR[1] + dy],
+      s1: [S1_CTR[0] + m1x, S1_CTR[1] + m1y],
+      s2: [S2_CTR[0] + m2x, S2_CTR[1] + m2y],
+    }
+  })
+
+  const END = 30
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 856,
+        c1: [10, 30, 330, 232],
+        c2: [10, 288, 330, 250],
+        c3: [10, 564, 330, 278],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 492,
+        c1: [14, 32, 340, 210],
+        c2: [368, 32, 340, 210],
+        c3: [14, 266, 694, 214],
+        font: view.font,
+      }
+    }
+  }
+
+  /* ---- Drawing primitives ---- */
+  function text(pen, x, y, str, alpha, { size = 11.5, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function pill(pen, x, y, w, h, fill, stroke, r = 4) {
+    pen.fillStyle = fill
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = 1.1
+      pen.stroke()
+    }
+  }
+
+  function simBadge(pen, rx, y, view) {
+    const label = view.L('모의', 'Simulated')
+    const bw = view.lang === 'ko' ? 34 : 62
+    pill(pen, rx - bw, y - 11.5, bw, 15.5, rgba(INK, 0.065), rgba(INK, 0.2), 3.5)
+    text(pen, rx - bw * 0.5, y, label, 0.85, { size: 11, weight: 600, align: 'center', color: INK })
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 1.6, head = 5.5, dashed = false) {
+    if (alpha <= 0.01) return
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const len = Math.hypot(dx, dy)
+    if (len < 3) return
+    const ux = dx / len
+    const uy = dy / len
+    pen.save()
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    if (dashed) pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1 - ux * head * 0.65, y1 - uy * head * 0.65)
+    pen.stroke()
+    pen.setLineDash([])
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.45, y1 - uy * head + ux * head * 0.45)
+    pen.lineTo(x1 - ux * head + uy * head * 0.45, y1 - uy * head - ux * head * 0.45)
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  function curvedArrow(pen, x0, y0, cx, cy, x1, y1, color, alpha, lw = 1.7, head = 6, dashed = false) {
+    if (alpha <= 0.01) return
+    pen.save()
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    if (dashed) pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.quadraticCurveTo(cx, cy, x1, y1)
+    pen.stroke()
+    pen.setLineDash([])
+    // Tangent at t = 1 is (x1 - cx, y1 - cy)
+    const dx = x1 - cx
+    const dy = y1 - cy
+    const len = Math.hypot(dx, dy) || 1
+    const ux = dx / len
+    const uy = dy / len
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.46, y1 - uy * head + ux * head * 0.46)
+    pen.lineTo(x1 - ux * head + uy * head * 0.46, y1 - uy * head - ux * head * 0.46)
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  /* ---- CARD 1: Context separation T_dt vs D ---- */
+  function drawCard1(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.c1
+    const { L } = view
+
+    text(pen, cx + 2, cy - 9, L('1. 문맥 분리 (T_Δt 대 D)', '1. Context separation (T_Δt vs D)'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    // Top row inside card
+    text(pen, cx + 11, cy + 19, 'T_Δt(s_t, G_t, a_t, C_bio)', 0.92, { size: 11.5, weight: 600, color: TEAL })
+    simBadge(pen, cx + cw - 10, cy + 19, view)
+
+    const pBio = phase(time, 1.4, 5.0)
+    const pBioGlow = phase(time, 1.4, 2.2) * (1 - phase(time, 4.4, 5.2)) * hardOff
+    const pObsActive = phase(time, 5.4, 6.2) * (1 - phase(time, 8.5, 9.4)) * hardOff
+    const obsWave = Math.sin((time - 5.4) * 3.1) * pObsActive
+
+    // Dynamics box (left) and Decoder zone (right)
+    const dynX = cx + 10
+    const dynY = cy + 28
+    const dynW = Math.round(cw * 0.53)
+    const dynH = ch - 54
+    pill(pen, dynX, dynY, dynW, dynH, rgba(TEAL, 0.05), rgba(TEAL, 0.28), 5)
+
+    // 6-node cellular graph G_t inside dynamics zone
+    const gCx = dynX + 52
+    const gCy = dynY + (P.narrow ? 68 : 60)
+    const gR = 25
+    const nodePts = Array.from({ length: 6 }, (_, k) => {
+      const ang = -Math.PI / 2 + (Math.PI * 2 * k) / 6
+      return [gCx + gR * Math.cos(ang), gCy + gR * Math.sin(ang)]
+    })
+
+    // Draw graph edges
+    for (let e = 0; e < G_EDGES.length; e++) {
+      const [i, j] = G_EDGES[e]
+      const w = mix(G_BASE_W[e], G_NEXT_W[e], pBio)
+      pen.strokeStyle = rgba(pBio > 0.35 ? TEAL : BLUE, 0.25 + 0.62 * w)
+      pen.lineWidth = 0.9 + 1.5 * w
+      pen.beginPath()
+      pen.moveTo(nodePts[i][0], nodePts[i][1])
+      pen.lineTo(nodePts[j][0], nodePts[j][1])
+      pen.stroke()
+    }
+    // Draw 6 nodes
+    for (let k = 0; k < 6; k++) {
+      const [nx, ny] = nodePts[k]
+      const col = (k % 2 === 0 ? pBio > 0.45 : pBio > 0.25) ? TEAL : BLUE
+      dot(pen, nx, ny, 4.2, col, 0.92, '#fff', 0.8)
+    }
+    text(pen, gCx, gCy + 4, 's_t, G_t', 0.95, { size: 11, weight: 600, align: 'center', color: INK, halo: 4 })
+
+    // Transition operator T_dt box
+    const tBoxW = 46
+    const tBoxH = 38
+    const tBoxX = dynX + dynW - tBoxW - 10
+    const tBoxY = gCy - tBoxH * 0.5
+    if (pBioGlow > 0.01) {
+      pill(pen, tBoxX - 4, tBoxY - 4, tBoxW + 8, tBoxH + 8, rgba(MARK, 0.55 * pBioGlow), null, 7)
+    }
+    pill(pen, tBoxX, tBoxY, tBoxW, tBoxH, '#fff', rgba(TEAL, 0.88), 5)
+    text(pen, tBoxX + tBoxW * 0.5, gCy + 4, 'T_Δt', 0.96, { size: 12, weight: 600, align: 'center', color: TEAL })
+
+    // Forward arrow G_t -> T_dt and cyclic return arc T_dt -> G_t
+    arrow(pen, gCx + gR + 5, gCy, tBoxX - 2, gCy, TEAL, 0.85, 1.5, 5)
+    curvedArrow(pen, tBoxX + tBoxW * 0.5, tBoxY - 2, (gCx + tBoxX + tBoxW * 0.5) * 0.5, dynY + 14, gCx + 10, gCy - gR - 4, TEAL, 0.85, 1.5, 5)
+    text(pen, (gCx + tBoxX + tBoxW * 0.5) * 0.5 + 4, dynY + 13, 's_{t+Δt}, G_{t+Δt}', 0.86, { size: 11, align: 'center', color: TEAL, halo: 3 })
+
+    // Rising biological inputs (a_t, C_bio) into T_dt
+    const inY = dynY + dynH - 25
+    const aPillW = 34
+    const bioPillW = 44
+    const bioStartX = dynX + 68
+    pill(pen, bioStartX, inY, aPillW, 19, rgba(PLUM, 0.14), rgba(PLUM, 0.78), 4)
+    text(pen, bioStartX + aPillW * 0.5, inY + 13, 'a_t', 0.95, { size: 11, weight: 600, align: 'center', color: PLUM })
+    pill(pen, bioStartX + aPillW + 5, inY, bioPillW, 19, rgba(BLUE, 0.14), rgba(BLUE, 0.78), 4)
+    text(pen, bioStartX + aPillW + 5 + bioPillW * 0.5, inY + 13, 'C_bio', 0.95, { size: 11, weight: 600, align: 'center', color: BLUE })
+    arrow(pen, tBoxX + tBoxW * 0.5, inY - 2, tBoxX + tBoxW * 0.5, tBoxY + tBoxH + 2, pBioGlow > 0.1 ? AMBER : TEAL, 0.9, 1.6, 5)
+
+    // Right Measurement Decoder zone D(s_t, C_obs) -> o_t
+    const decX = dynX + dynW + 10
+    const decW = cx + cw - decX - 10
+    const dTrapX = decX + 8
+    const dTrapW = 24
+    const dTrapY = gCy
+    // Arrow from T_dt to D
+    arrow(pen, tBoxX + tBoxW + 2, gCy, dTrapX - 2, gCy, INK, 0.75, 1.5, 5)
+
+    if (pObsActive > 0.01) {
+      pen.fillStyle = rgba(MARK, 0.5 * pObsActive)
+      pen.beginPath()
+      pen.roundRect(dTrapX - 4, dTrapY - 24, dTrapW + 8, 48, 5)
+      pen.fill()
+    }
+    pen.fillStyle = rgba(GREEN, 0.12)
+    pen.strokeStyle = rgba(GREEN, 0.85)
+    pen.lineWidth = 1.4
+    pen.beginPath()
+    pen.moveTo(dTrapX, dTrapY - 14)
+    pen.lineTo(dTrapX + dTrapW, dTrapY - 24)
+    pen.lineTo(dTrapX + dTrapW, dTrapY + 24)
+    pen.lineTo(dTrapX, dTrapY + 14)
+    pen.closePath()
+    pen.fill()
+    pen.stroke()
+    text(pen, dTrapX + dTrapW * 0.5, dTrapY + 4, 'D', 0.96, { size: 12, weight: 600, align: 'center', color: GREEN })
+
+    // 8 decoded gene bars o_t oscillating ONLY with C_obs
+    const barX0 = dTrapX + dTrapW + 12
+    const barAreaW = cx + cw - 14 - barX0
+    const barMaxH = 48
+    const barBaseY = dTrapY + 24
+    const nBars = 8
+    const bw = Math.max(4, (barAreaW - (nBars - 1) * 3) / nBars)
+    for (let i = 0; i < nBars; i++) {
+      const bioV = mix(GENE_BASE[i], GENE_BIO[i], pBio)
+      const obsShift = GENE_OBS_SENSE[i] * obsWave
+      const v = clamp(bioV + obsShift)
+      const h = Math.max(7, v * barMaxH)
+      const bx = barX0 + i * (bw + 3)
+      pen.fillStyle = rgba(pObsActive > 0.15 ? CORAL : GREEN, 0.85)
+      pen.beginPath()
+      pen.roundRect(bx, barBaseY - h, bw, h, 1.2)
+      pen.fill()
+    }
+    text(pen, barX0 + barAreaW * 0.5, barBaseY + 14, 'o_t ~ D(s_t, C_obs)', 0.88, { size: 11, align: 'center', color: INK })
+
+    // C_obs rising strictly into D + blocked-path X toward T_dt
+    const obsPillW = 46
+    const obsPillX = dTrapX + dTrapW * 0.5 - obsPillW * 0.5 + 10
+    if (pObsActive > 0.01) {
+      pill(pen, obsPillX - 3, inY - 3, obsPillW + 6, 25, rgba(MARK, 0.55 * pObsActive), null, 6)
+    }
+    pill(pen, obsPillX, inY, obsPillW, 19, rgba(CORAL, 0.16), rgba(CORAL, 0.85), 4)
+    text(pen, obsPillX + obsPillW * 0.5, inY + 13, 'C_obs', 0.96, { size: 11, weight: 600, align: 'center', color: RED })
+    arrow(pen, dTrapX + dTrapW * 0.5 + 2, inY - 2, dTrapX + dTrapW * 0.5 + 2, dTrapY + 19, CORAL, 0.9, 1.6, 5)
+
+    // Dashed blocked line from C_obs leftward toward C_bio / T_dt boundary with red X
+    const blkX0 = obsPillX - 3
+    const blkX1 = bioStartX + aPillW + 5 + bioPillW + 4
+    const blkY = inY + 9.5
+    pen.strokeStyle = rgba(RED, 0.65)
+    pen.lineWidth = 1.2
+    pen.setLineDash([3, 2.5])
+    pen.beginPath()
+    pen.moveTo(blkX0, blkY)
+    pen.lineTo(blkX1, blkY)
+    pen.stroke()
+    pen.setLineDash([])
+    const xMid = (blkX0 + blkX1) * 0.5
+    pen.strokeStyle = rgba(RED, 0.92)
+    pen.lineWidth = 2.0
+    pen.beginPath()
+    pen.moveTo(xMid - 4.5, blkY - 4.5)
+    pen.lineTo(xMid + 4.5, blkY + 4.5)
+    pen.moveTo(xMid + 4.5, blkY - 4.5)
+    pen.lineTo(xMid - 4.5, blkY + 4.5)
+    pen.stroke()
+
+    // Bottom status bar inside Card 1
+    const footY = cy + ch - 8
+    text(pen, cx + 11, footY, L('s_t: C_obs 변화에 불변', 's_t invariant to C_obs'), 0.9, { size: 11, weight: 600, color: TEAL })
+    text(pen, cx + cw - 11, footY, L('C_obs 차단 (T_Δt)', 'C_obs blocked from T_Δt'), 0.86, { size: 11, weight: 600, align: 'right', color: RED })
+  }
+
+  /* ---- CARD 2: CFM Velocity Field + SIGReg ---- */
+  function drawCard2(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.c2
+    const { L } = view
+
+    text(pen, cx + 2, cy - 9, L('2. CFM 속도장 (v_θ) 및 SIGReg', '2. CFM velocity (v_θ) & SIGReg'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    // Top bar
+    dot(pen, cx + 15, cy + 15, 2.6, TEAL, 0.92)
+    text(pen, cx + 23, cy + 19, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.85, { size: 11 })
+    simBadge(pen, cx + cw - 10, cy + 19, view)
+
+    const tau = phase(time, 10.2, 16.8)
+    const flowGlow = phase(time, 10.4, 11.4) * (1 - phase(time, 15.6, 16.6)) * hardOff
+    const pSig = phase(time, 14.8, 20.0)
+    const sigGlow = phase(time, 15.2, 16.0) * (1 - phase(time, 18.8, 19.6)) * hardOff
+
+    // Split Card 2 horizontally: left 57% CFM phase portrait, right 43% SIGReg
+    const splitX = cx + Math.round(cw * 0.58)
+    pen.strokeStyle = rgba(INK, 0.12)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(splitX, cy + 28)
+    pen.lineTo(splitX, cy + ch - 10)
+    pen.stroke()
+
+    /* -- Left Sub-zone: CFM Velocity Field -- */
+    const fx = cx + 12
+    const fy = cy + 30
+    const fw = splitX - fx - 10
+    const fh = ch - 76
+    const mapF = (u, v) => [fx + u * fw, fy + (1 - v) * fh]
+
+    // Subtle plane frame
+    pill(pen, fx, fy, fw, fh, rgba(INK, 0.025), rgba(INK, 0.18), 4)
+
+    // 5x5 velocity vector field grid v_theta(z_tau, tau, C)
+    for (let gx = 0; gx < 5; gx++) {
+      for (let gy = 0; gy < 5; gy++) {
+        const u = 0.12 + gx * 0.19
+        const v = 0.14 + gy * 0.18
+        const targetV = v > 0.48 ? 0.72 : 0.34
+        const du = 0.13
+        const dv = (targetV - v) * 0.28 + 0.04
+        const [x0, y0] = mapF(u, v)
+        const [x1, y1] = mapF(u + du * 0.72, v + dv * 0.72)
+        arrow(pen, x0, y0, x1, y1, INK, 0.25, 1.0, 3.6)
+      }
+    }
+
+    // Prior z_0 ~ N(0, I) contour and target x_j contours
+    const [z0x, z0y] = mapF(Z0_CTR[0], Z0_CTR[1])
+    pen.strokeStyle = rgba(BLUE, 0.55)
+    pen.lineWidth = 1.1
+    pen.setLineDash([3, 2.5])
+    pen.beginPath()
+    pen.ellipse(z0x, z0y, fw * 0.16, fh * 0.20, 0, 0, Math.PI * 2)
+    pen.stroke()
+    const [t1x, t1y] = mapF(XJ_CTR1[0], XJ_CTR1[1])
+    const [t2x, t2y] = mapF(XJ_CTR2[0], XJ_CTR2[1])
+    pen.strokeStyle = rgba(TEAL, 0.65)
+    pen.fillStyle = rgba(TEAL, 0.08)
+    pen.beginPath()
+    pen.ellipse(t1x, t1y, fw * 0.14, fh * 0.17, 0, 0, Math.PI * 2)
+    pen.fill()
+    pen.stroke()
+    pen.beginPath()
+    pen.ellipse(t2x, t2y, fw * 0.12, fh * 0.15, 0, 0, Math.PI * 2)
+    pen.fill()
+    pen.stroke()
+    pen.setLineDash([])
+
+    // Linear trajectories z_tau = (1 - tau) z_0 + tau x_j
+    for (let i = 0; i < N_CFM; i++) {
+      const c = CFM_CELLS[i]
+      const [x0, y0] = mapF(c.z0[0], c.z0[1])
+      const curU = mix(c.z0[0], c.xj[0], tau)
+      const curV = mix(c.z0[1], c.xj[1], tau)
+      const [xc, yc] = mapF(curU, curV)
+      if (tau > 0.02 && i % 2 === 0) {
+        pen.strokeStyle = rgba(TEAL, 0.22)
+        pen.lineWidth = 0.9
+        pen.beginPath()
+        pen.moveTo(x0, y0)
+        pen.lineTo(xc, yc)
+        pen.stroke()
+      }
+      // Faint ghost of prior z_0 so origin stays readable at print still
+      if (tau > 0.15 && i % 3 === 0) {
+        dot(pen, x0, y0, 1.8, BLUE, 0.25)
+      }
+      if (flowGlow > 0.02 && i % 3 === 0) {
+        dot(pen, xc, yc, 4.4, MARK, 0.35 * flowGlow)
+      }
+      const col = tau > 0.5 ? TEAL : BLUE
+      dot(pen, xc, yc, 2.3, col, 0.92, '#fff', 0.45)
+    }
+
+    text(pen, z0x, fy + fh - 5, 'z₀ ~ N(0, I)', 0.88, { size: 11, weight: 600, align: 'center', color: BLUE, halo: 3 })
+    text(pen, t1x, fy + 13, 'x_j', 0.92, { size: 11, weight: 600, align: 'center', color: TEAL, halo: 3 })
+    text(pen, fx + 6, fy + 13, 'C=(x_i, c̃_i, c̃_j)', 0.82, { size: 11, color: PLUM, halo: 3 })
+
+    // Live tau bar beneath CFM plane
+    const barY = fy + fh + 10
+    text(pen, fx, barY + 9, `τ = ${tau.toFixed(2)}`, 0.92, { size: 11, weight: 600, color: TEAL })
+    const tBarX = fx + 50
+    const tBarW = fw - 50
+    pill(pen, tBarX, barY + 1, tBarW, 8, rgba(INK, 0.09), null, 3)
+    if (tau > 0.01) {
+      pill(pen, tBarX, barY + 1, Math.max(5, tBarW * tau), 8, rgba(TEAL, 0.88), null, 3)
+    }
+    text(pen, fx + fw * 0.5, cy + ch - 8, 'z_τ=(1-τ)z₀+τx_j', 0.8, { size: 11, align: 'center', color: INK })
+
+    /* -- Right Sub-zone: SIGReg (M = 1,024) -- */
+    const rx = splitX + 10
+    const rw = cx + cw - rx - 10
+    const rCx = rx + rw * 0.5
+    text(pen, rCx, cy + 40, 'SIGReg (M=1,024)', 0.92, { size: 11, weight: 600, align: 'center', color: TEAL })
+
+    // Circular isotropic projection dial
+    const dialY = cy + (P.narrow ? 88 : 74)
+    const dialR = P.narrow ? 30 : 25
+    pen.strokeStyle = rgba(TEAL, 0.35)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.arc(rCx, dialY, dialR, 0, Math.PI * 2)
+    pen.stroke()
+
+    // 6 static unit vectors + 1 sweeping active projection vector u_m
+    for (let k = 0; k < 6; k++) {
+      const a = (Math.PI * k) / 6
+      pen.strokeStyle = rgba(INK, 0.16)
+      pen.lineWidth = 0.9
+      pen.beginPath()
+      pen.moveTo(rCx - (dialR + 4) * Math.cos(a), dialY - (dialR + 4) * Math.sin(a))
+      pen.lineTo(rCx + (dialR + 4) * Math.cos(a), dialY + (dialR + 4) * Math.sin(a))
+      pen.stroke()
+    }
+    const sweepAng = mix(0.25, Math.PI * 1.15, pSig)
+    if (sigGlow > 0.01) {
+      pen.strokeStyle = rgba(MARK, 0.8 * sigGlow)
+      pen.lineWidth = 5.5
+      pen.beginPath()
+      pen.moveTo(rCx - (dialR + 5) * Math.cos(sweepAng), dialY - (dialR + 5) * Math.sin(sweepAng))
+      pen.lineTo(rCx + (dialR + 5) * Math.cos(sweepAng), dialY + (dialR + 5) * Math.sin(sweepAng))
+      pen.stroke()
+    }
+    pen.strokeStyle = rgba(TEAL, 0.9)
+    pen.lineWidth = 1.6
+    pen.beginPath()
+    pen.moveTo(rCx - (dialR + 5) * Math.cos(sweepAng), dialY - (dialR + 5) * Math.sin(sweepAng))
+    pen.lineTo(rCx + (dialR + 5) * Math.cos(sweepAng), dialY + (dialR + 5) * Math.sin(sweepAng))
+    pen.stroke()
+
+    for (const [dx, dy] of SIG_DOTS) {
+      dot(pen, rCx + dx * (dialR - 3), dialY + dy * (dialR - 3), 2.0, TEAL, 0.88)
+    }
+
+    // 1D Marginal Density plot: N(0, 1) Gaussian (teal) vs collapsing spike (coral dashed)
+    const dTop = dialY + dialR + (P.narrow ? 22 : 14)
+    const dH = cy + ch - 26 - dTop
+    const dBase = dTop + dH
+    pen.strokeStyle = rgba(INK, 0.28)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(rx + 4, dBase)
+    pen.lineTo(rx + rw - 4, dBase)
+    pen.stroke()
+
+    // Filled teal N(0, 1) bell curve
+    pen.fillStyle = rgba(TEAL, 0.2)
+    pen.strokeStyle = rgba(TEAL, 0.92)
+    pen.lineWidth = 1.6
+    pen.beginPath()
+    const steps = 40
+    for (let i = 0; i <= steps; i++) {
+      const s = -3 + (6 * i) / steps
+      const px = rx + 6 + ((rw - 12) * i) / steps
+      const g = Math.exp(-0.5 * s * s)
+      const py = dBase - g * (dH * 0.72)
+      pen[i ? 'lineTo' : 'moveTo'](px, py)
+    }
+    pen.stroke()
+    pen.lineTo(rx + rw - 6, dBase)
+    pen.lineTo(rx + 6, dBase)
+    pen.closePath()
+    pen.fill()
+
+    // Unregularized collapse spike (coral dashed)
+    const spikeH = mix(0.28, 0.95, pSig)
+    const spikeW = mix(0.9, 0.24, pSig)
+    pen.strokeStyle = rgba(RED, 0.85)
+    pen.lineWidth = 1.4
+    pen.setLineDash([3, 2.5])
+    pen.beginPath()
+    for (let i = 0; i <= steps; i++) {
+      const s = -3 + (6 * i) / steps
+      const px = rx + 6 + ((rw - 12) * i) / steps
+      const g = Math.exp(-0.5 * (s / spikeW) * (s / spikeW))
+      const py = dBase - g * (dH * spikeH)
+      pen[i ? 'lineTo' : 'moveTo'](px, py)
+    }
+    pen.stroke()
+    pen.setLineDash([])
+
+    text(pen, rx + 2, dTop + 8, 'N(0,1)', 0.9, { size: 11, weight: 600, color: TEAL, halo: 3 })
+    text(pen, rx + rw - 2, dTop + 8, L('붕괴 z*', 'z* spike'), 0.88, { size: 11, weight: 600, align: 'right', color: RED, halo: 3 })
+    text(pen, rCx, cy + ch - 8, L('등방 N(0,I) 유지', 'Keeps N(0,I)'), 0.85, { size: 11, align: 'center', color: INK })
+  }
+
+  /* ---- CARD 3: Transition closure epsilon_close + GEARS empirical bars ---- */
+  function drawCard3(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.c3
+    const { L } = view
+
+    text(pen, cx + 2, cy - 9, L('3. Transition closure 오차 (ε_close)', '3. Transition-closure error (ε_close)'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    const pDir = phase(time, 20.6, 23.0)
+    const pS1 = phase(time, 22.8, 24.5)
+    const pS2 = phase(time, 24.3, 26.2)
+    const calGlow = phase(time, 24.2, 25.0) * (1 - phase(time, 25.8, 26.7)) * hardOff
+    const barP1 = phase(time, 21.4, 23.4)
+    const barP2 = phase(time, 24.0, 26.2)
+
+    // Header row inside Card 3
+    if (P.narrow) {
+      text(pen, cx + 11, cy + 18, 'ε_close: {a₁, a₂} vs a₁ → a₂', 0.92, { size: 11.5, weight: 600, color: INK })
+      simBadge(pen, cx + cw - 10, cy + 18, view)
+    } else {
+      text(pen, cx + 12, cy + 19, 'ε_close = ||D(T(T(s₀, a₁), a₂)) - D(T(s₀, {a₁, a₂}))||₂', 0.9, { size: 11.5, weight: 600, color: INK })
+      dot(pen, cx + 412, cy + 15, 2.6, BLUE, 0.9)
+      text(pen, cx + 420, cy + 19, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.82, { size: 11 })
+      simBadge(pen, cx + cw - 12, cy + 19, view)
+    }
+
+    // Geometry: wide splits left (manifold) / right (empirical bars); narrow stacks top (manifold) / bottom (empirical bars)
+    const manX = cx + 30
+    const manY = cy + 29
+    const manW = P.narrow ? cw - 44 : 374
+    const manH = P.narrow ? 120 : ch - 54
+    const mapM = (u, v) => [manX + u * manW, manY + (1 - v) * manH]
+
+    // Axes for simulated manifold
+    pen.strokeStyle = rgba(INK, 0.25)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(manX, manY)
+    pen.lineTo(manX, manY + manH)
+    pen.lineTo(manX + manW, manY + manH)
+    pen.stroke()
+    text(pen, manX + manW * 0.5, manY + manH + 13, 'PC1', 0.72, { size: 11, align: 'center' })
+    pen.save()
+    pen.translate(manX - 13, manY + manH * 0.5)
+    pen.rotate(-Math.PI / 2)
+    text(pen, 0, 0, 'PC2', 0.72, { size: 11, align: 'center' })
+    pen.restore()
+
+    if (P.narrow) {
+      dot(pen, manX + 8, manY + 9, 2.4, BLUE, 0.9)
+      text(pen, manX + 15, manY + 13, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.8, { size: 11 })
+    }
+
+    const [s0x, s0y] = mapM(S0_CTR[0], S0_CTR[1])
+    const [dx, dy] = mapM(DIR_CTR[0], DIR_CTR[1])
+    const [s1x, s1y] = mapM(S1_CTR[0], S1_CTR[1])
+    const [s2x, s2y] = mapM(S2_CTR[0], S2_CTR[1])
+
+    // Target joint basin {a1, a2}
+    const bRx = P.narrow ? 22 : 28
+    const bRy = P.narrow ? 13 : 19
+    pen.fillStyle = rgba(TEAL, 0.10)
+    pen.strokeStyle = rgba(TEAL, 0.8)
+    pen.lineWidth = 1.4
+    pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.ellipse(dx, dy, bRx, bRy, 0, 0, Math.PI * 2)
+    pen.fill()
+    pen.stroke()
+    pen.setLineDash([])
+    text(pen, dx, dy - bRy - 4, L('직접 {a₁, a₂}', 'Direct {a₁, a₂}'), 0.94, { size: 11, weight: 600, align: 'center', color: TEAL, halo: 4 })
+
+    // Ghost starting cells s_0
+    for (const c of CLO_CELLS) {
+      const [x, y] = mapM(c.s0[0], c.s0[1])
+      dot(pen, x, y, 2.2, BLUE, pS1 > 0.05 ? 0.36 : 0.88)
+    }
+    text(pen, s0x, s0y + (P.narrow ? 21 : 28), 's₀', 0.92, { size: 11.5, weight: 600, align: 'center', color: BLUE, halo: 3 })
+
+    // Direct jump arc & direct landing cells
+    if (pDir > 0) {
+      const endX = mix(s0x + 12, dx - bRx - 3, pDir)
+      const endY = mix(s0y - 6, dy + 2, pDir)
+      curvedArrow(pen, s0x + 12, s0y - 6, mix(s0x, dx, 0.45), Math.min(s0y, dy) - 12, endX, endY, TEAL, 0.9, 1.8, 6, false)
+      for (let i = 0; i < N_CLO; i++) {
+        const c = CLO_CELLS[i]
+        const [x, y] = mapM(mix(c.s0[0], c.dir[0], pDir), mix(c.s0[1], c.dir[1], pDir))
+        dot(pen, x, y, 2.2, TEAL, 0.85, '#fff', 0.4)
+      }
+    }
+
+    // Iterated path step 1 (a1 -> s'1) and step 2 (a2 -> s'2)
+    if (pS1 > 0) {
+      arrow(pen, s0x + 12, s0y + 4, mix(s0x + 12, s1x - 10, pS1), mix(s0y + 4, s1y + 1, pS1), AMBER, 0.92, 1.8, 5.8)
+      if (pS1 > 0.65) {
+        const a1 = phase(pS1, 0.65, 1)
+        pen.strokeStyle = rgba(AMBER, 0.55 * a1)
+        pen.lineWidth = 1.1
+        pen.setLineDash([2.5, 2.5])
+        pen.beginPath()
+        pen.arc(s1x, s1y, P.narrow ? 11 : 14, 0, Math.PI * 2)
+        pen.stroke()
+        pen.setLineDash([])
+        text(pen, s1x, s1y + (P.narrow ? 22 : 27), 's′₁ (a₁)', a1 * 0.92, { size: 11, weight: 600, align: 'center', color: AMBER, halo: 3 })
+      }
+    }
+    if (pS2 > 0) {
+      arrow(pen, s1x + 10, s1y + 4, mix(s1x + 10, s2x - 14, pS2), mix(s1y + 4, s2y - 2, pS2), RED, 0.95, 2.0, 6.2)
+    }
+
+    // Iterated 30 moving cells (moving s0 -> s1 -> s2)
+    if (pS1 > 0) {
+      for (const c of CLO_CELLS) {
+        let mx, my
+        if (pS2 > 0) {
+          mx = mix(c.s1[0], c.s2[0], pS2)
+          my = mix(c.s1[1], c.s2[1], pS2)
+        } else {
+          mx = mix(c.s0[0], c.s1[0], pS1)
+          my = mix(c.s0[1], c.s1[1], pS1)
+        }
+        const [x, y] = mapM(mx, my)
+        dot(pen, x, y, 2.3, pS2 > 0.15 ? RED : AMBER, 0.9, '#fff', 0.45)
+      }
+    }
+
+    // Closure caliper epsilon_close between direct target and iterated s'2
+    if (pS2 > 0.65) {
+      const aCal = phase(pS2, 0.65, 1)
+      const cx0 = dx + 4
+      const cy0 = dy + bRy + 2
+      const cx1 = s2x - 2
+      const cy1 = s2y - (P.narrow ? 12 : 16)
+      if (calGlow > 0.01) {
+        pen.strokeStyle = rgba(MARK, 0.85 * calGlow)
+        pen.lineWidth = 7
+        pen.lineCap = 'round'
+        pen.beginPath()
+        pen.moveTo(cx0, cy0)
+        pen.lineTo(cx1, cy1)
+        pen.stroke()
+      }
+      pen.strokeStyle = rgba(RED, 0.88 * aCal)
+      pen.lineWidth = 1.6
+      pen.setLineDash([3.5, 2.5])
+      pen.beginPath()
+      pen.moveTo(cx0, cy0)
+      pen.lineTo(cx1, cy1)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, (cx0 + cx1) * 0.5 + 8, (cy0 + cy1) * 0.5 + 4, 'ε_close', aCal, { size: 11.5, weight: 600, color: RED, halo: 4 })
+      text(pen, s2x, s2y + (P.narrow ? 20 : 24), L('s′₂ 이탈', 's′₂ drift'), aCal, { size: 11, weight: 600, align: 'center', color: RED, halo: 4 })
+    }
+
+    /* -- Visually Separated Empirical GEARS Panel -- */
+    const empX = P.narrow ? cx + 12 : cx + 422
+    const empY = P.narrow ? manY + manH + 22 : cy + 30
+    const empW = P.narrow ? cw - 24 : cx + cw - 12 - empX
+    const empH = P.narrow ? cy + ch - 10 - empY : ch - 42
+
+    pill(pen, empX, empY, empW, empH, '#f5f8f8', rgba(INK, 0.2), 5)
+    text(pen, empX + 10, empY + 17, L('실측: Norman K562 (GEARS)', 'Empirical: Norman K562 (GEARS)'), 0.95, { size: 11.5, weight: 600, color: INK })
+    if (!P.narrow) {
+      text(pen, empX + 10, empY + 32, L('15,000개 연쇄, 다양체 L2 오차', '15,000 chains, manifold L2 error'), 0.78, { size: 11, color: INK })
+    }
+
+    const bx = empX + 10
+    const bwMax = empW - 64
+    const maxVal = 360
+    const yRow1 = empY + (P.narrow ? 36 : 56)
+    const yRow2 = empY + (P.narrow ? 66 : 98)
+    const barH = P.narrow ? 12 : 16
+
+    // Bar 1: Direct {a1, a2} = 295.67
+    text(pen, bx, yRow1 - 4, L('직접 {a₁, a₂}', 'Direct {a₁, a₂}'), 0.9, { size: 11, weight: 600, color: TEAL })
+    pill(pen, bx, yRow1, bwMax, barH, rgba(INK, 0.07), null, 3)
+    const w1 = (295.67 / maxVal) * bwMax * Math.max(0.02, barP1)
+    pill(pen, bx, yRow1, w1, barH, rgba(TEAL, 0.9), null, 3)
+    if (barP1 > 0.2) {
+      text(pen, bx + w1 + 5, yRow1 + barH - 2, '295.67', barP1, { size: 11, weight: 600, color: TEAL })
+    }
+
+    // Bar 2: Iterated (a1 -> a2) = 320.12
+    text(pen, bx, yRow2 - 4, L('반복 a₁ → a₂', 'Iterated a₁ → a₂'), 0.92, { size: 11, weight: 600, color: RED })
+    pill(pen, bx, yRow2, bwMax, barH, rgba(INK, 0.07), null, 3)
+    const w2 = (320.12 / maxVal) * bwMax * Math.max(0.02, barP2)
+    pill(pen, bx, yRow2, w2, barH, rgba(RED, 0.88), null, 3)
+    if (barP2 > 0.2) {
+      text(pen, bx + w2 + 5, yRow2 + barH - 2, '320.12', barP2, { size: 11, weight: 600, color: RED })
+    }
+
+    // Zero-origin scale ticks (wide)
+    if (!P.narrow) {
+      const axisY = yRow2 + barH + 10
+      pen.strokeStyle = rgba(INK, 0.25)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.moveTo(bx, axisY)
+      pen.lineTo(bx + bwMax, axisY)
+      pen.stroke()
+      for (const v of [0, 120, 240, 360]) {
+        const tx = bx + (v / maxVal) * bwMax
+        pen.beginPath()
+        pen.moveTo(tx, axisY)
+        pen.lineTo(tx, axisY + 3)
+        pen.stroke()
+        text(pen, tx, axisY + 14, `${v}`, 0.72, { size: 11, align: 'center', color: INK })
+      }
+    }
+
+    // Empirical delta summary badge
+    text(pen, empX + 10, empY + empH - 9, L('+24.46 (개선 조합 0%, Yu 2026)', '+24.46 penalty (0% pos., Yu 2026)'), Math.max(0.35, barP2), { size: 11, weight: 600, color: RED })
+  }
+
+  function paint(pen, time, view) {
+    const { W, H } = P
+    const hardOff = 1 - phase(time, 25.8, 26.8)
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    drawCard1(pen, time, view, hardOff)
+    drawCard2(pen, time, view, hardOff)
+    drawCard3(pen, time, view, hardOff)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 856] : [722, 492]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 9.5) {
+        return L(
+          '세포 내부 상태와 기술적 측정 잡음을 분리해 예측한다고 가정해 보자. 개입 a_t와 생물학적 문맥 C_bio만 전이 연산자 T_Δt로 들어가 내부 상태 s_t와 그래프 G_t를 바꾸며 배치 공변량 C_obs는 디코더 D의 관측 출력 o_t에만 작용한다.',
+          'Suppose a world model separates cellular dynamics from technical assay noise. Only intervention a_t and biological context C_bio enter transition operator T_Δt to advance internal state s_t and graph G_t, while batch covariate C_obs acts strictly inside decoder D.'
+        )
+      }
+      if (time < 20.5) {
+        return L(
+          '다음으로 가우시안 잡음 z_0에서 출발한 모의 세포들이 조건 C = (x_i, c̃_i, c̃_j) 아래 속도장 v_θ(z_τ, τ, C)를 따라 표적 분포 x_j로 이동한다(τ: 0에서 1). 동시에 SIGReg는 무작위 단위 사영 M = 1,024개의 1차원 분포를 N(0, 1)로 유지해 표현 붕괴를 막는다.',
+          'Next, simulated cells sampled from Gaussian noise z_0 follow velocity field v_θ(z_τ, τ, C) conditioned on source x_i toward target distribution x_j (τ: 0 to 1), while SIGReg keeps M = 1,024 random 1D projections near N(0, 1) to prevent collapse.'
+        )
+      }
+      return L(
+        '마지막으로 두 perturbation을 동시에 적용한 상태와 차례로 적용한 상태를 견주면 오차 벡터 ε_close가 드러난다. GEARS의 15,000개 Norman K562 연쇄에서 반복 예측 L2 오차는 295.67에서 320.12로 커진다(Yu et al. 2026).',
+        'Finally, comparing direct joint perturbation {a_1, a_2} against sequential composition T(T(s_0, a_1), a_2) exposes closure error ε_close, rising from 295.67 to 320.12 L2 across 15,000 Norman K562 GEARS chains (Yu et al. 2026).'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '문맥 분리 연산자 T_Δt 대 디코더 D, 조건부 플로우 매칭 속도장 v_θ와 SIGReg 등방 사영, 그리고 GEARS 295.67 대 320.12 transition closure 오차 ε_close를 세 단계로 연결한 정지 그림',
+        'Three-stage mathematical diagram connecting context-separated operator T_Δt versus decoder D, conditional flow matching velocity field v_θ with SIGReg isotropic projections, and transition-closure error ε_close (295.67 vs 320.12 in GEARS)'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

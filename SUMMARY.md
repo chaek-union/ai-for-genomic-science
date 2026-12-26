@@ -33,9 +33,9 @@
 * [Chapter 20: Cross-Species, Spatial, Multimodal, and Prior-Guided Single-Cell Models](chapters/chapter20.md)
 * [Chapter 21: Generative Cell-State Manifolds, Cellular Dynamics, and Interventional Modeling](chapters/chapter21.md)
 * [Chapter 22: Evaluating, Interpreting, and Translating Single-Cell AI Models](chapters/chapter22.md)
-* [Chapter 23: Toward Whole-Cell Modeling](chapters/chapter23.md)
-* [Chapter 24: Virtual Cells and Drug Embeddings](chapters/chapter24.md)
-* [Chapter 25: World Models for Virtual Cells](chapters/chapter25.md)
+* [Chapter 23: Virtual Cells and Drug Embeddings](chapters/chapter23.md)
+* [Chapter 24: World Models for Virtual Cells](chapters/chapter24.md)
+* [Chapter 25: Toward Whole-Cell Modeling](chapters/chapter25.md)
 
 ## Back Matter
 * [Glossary](glossary.md)

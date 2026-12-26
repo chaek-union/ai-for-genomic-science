@@ -62,7 +62,7 @@ Discover how natural language processing techniques power biomedical language mo
 
 ### Part 5: Single-Cell Genomics and Whole-Cell Modeling (Chapters 18–25)
 
-See how AI resolves cellular heterogeneity at single-cell resolution, builds transcriptomic, cross-species, spatial, and multimodal foundation models, models cellular dynamics and perturbation responses, audits benchmarks and interpretability, drives progress toward whole-cell computational models, couples small-molecule drug embeddings and retrieval-augmented virtual hepatocytes to toxicity prediction, and formalizes spatiotemporal world models for virtual cells.
+See how AI resolves cellular heterogeneity at single-cell resolution, builds transcriptomic, cross-species, spatial, and multimodal foundation models, models cellular dynamics and perturbation responses, audits benchmarks and interpretability, couples small-molecule drug embeddings and retrieval-augmented virtual hepatocytes to toxicity prediction, formalizes spatiotemporal world models for virtual cells, and drives progress toward whole-cell computational models.
 
 ---
 
@@ -128,9 +128,9 @@ See how AI resolves cellular heterogeneity at single-cell resolution, builds tra
 * [Chapter 20: Cross-Species, Spatial, Multimodal, and Prior-Guided Single-Cell Models](chapters/chapter20.md)
 * [Chapter 21: Generative Cell-State Manifolds, Cellular Dynamics, and Interventional Modeling](chapters/chapter21.md)
 * [Chapter 22: Evaluating, Interpreting, and Translating Single-Cell AI Models](chapters/chapter22.md)
-* [Chapter 23: Toward Whole-Cell Modeling](chapters/chapter23.md)
-* [Chapter 24: Virtual Cells and Drug Embeddings](chapters/chapter24.md)
-* [Chapter 25: World Models for Virtual Cells](chapters/chapter25.md)
+* [Chapter 23: Virtual Cells and Drug Embeddings](chapters/chapter23.md)
+* [Chapter 24: World Models for Virtual Cells](chapters/chapter24.md)
+* [Chapter 25: Toward Whole-Cell Modeling](chapters/chapter25.md)
 
 **Back Matter**
 

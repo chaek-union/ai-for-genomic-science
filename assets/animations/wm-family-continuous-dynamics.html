@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: Family 2 spatiotemporal and continuous-dynamics models (Devo, Chreode, AnnFlux, and ProteinTalks)</title>
+</head>
+<body>
+<noscript><img src="wm-family-continuous-dynamics.png" alt="Four-quadrant comparison of Family 2 continuous-dynamics solvers: Devo 100-step Euler CFM flow, Chreode 1-step 64.8 ms Waddington jump, AnnFlux stochastic Euler-Maruyama neural SDE branching (sigma = 0.5), and ProteinTalks 0 to 48 h RK4 proteomics ODE" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 24 (Section 061, Family 2): wm-family-continuous-dynamics
+ * Card 1 (top-left): Devo — 100-step explicit Euler CFM flow in d_z = 200 (H <= 18, 160.9M; He et al. 2026).
+ * Card 2 (top-right): Chreode — 1-step arbitrary-Delta Waddington potential+curl+noise jump in scVI-128
+ *   (64.8 ms vs 194 ms PRESCIENT, 410 ms CellFlow; Weinreb W2 1.5133 / 1.6884; Qiu et al. 2026).
+ * Card 3 (bottom-left): AnnFlux — 25-step Euler-Maruyama latent neural SDE (sigma = 0.5) in 32-d DRVI
+ *   (Cook EMT MMD 0.085, SWD 0.179, PCC-Delta 0.978; Choi et al. 2026).
+ * Card 4 (bottom-right): ProteinTalks — real-hour RK4 proteomics ODE across 0, 6, 24, 48 h
+ *   (5,585 DIA-MS proteins, ~1,000x smaller than RNA FMs, PTNC AUPRC 0.94 vs 0.70-0.72; Sun et al. 2026).
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Deterministic simulation trajectories (seeded 2403) ---- */
+  const rand = seeded(2403)
+  const gauss = () => {
+    const u = Math.max(1e-6, rand())
+    const v = rand()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+  const clampRad = (dx, dy, rx, ry) => {
+    const d = Math.hypot(dx / rx, dy / ry)
+    return d > 1 ? [dx / d, dy / d] : [dx, dy]
+  }
+
+  // Card 1 (Devo): 24 simulated cells integrated smoothly across 100 Euler steps (u_0 -> u_1)
+  const N_CELLS = 24
+  const DEVO_CELLS = Array.from({ length: N_CELLS }, () => {
+    const [ox, oy] = clampRad(gauss() * 0.045, gauss() * 0.10, 0.075, 0.17)
+    const [tx, ty] = clampRad(ox * 0.8 + gauss() * 0.025, oy * 0.8 + gauss() * 0.035, 0.08, 0.16)
+    const arch = 0.14 + gauss() * 0.025
+    return {
+      x0: 0.14 + ox,
+      y0: 0.34 + oy,
+      x1: 0.84 + tx,
+      y1: 0.56 + ty,
+      arch,
+    }
+  })
+
+  // Card 2 (Chreode): 24 simulated cells leaping in 1 amortized jump across Waddington potential + curl + spread
+  const CHREODE_CELLS = Array.from({ length: N_CELLS }, () => {
+    const [ox, oy] = clampRad(gauss() * 0.045, gauss() * 0.11, 0.075, 0.18)
+    const [tx, ty] = clampRad(gauss() * 0.055, gauss() * 0.12, 0.09, 0.21)
+    return {
+      x0: 0.17 + ox,
+      y0: 0.64 + oy,
+      x1: 0.80 + tx,
+      y1: 0.42 + ty,
+    }
+  })
+
+  // Card 3 (AnnFlux): 24 genuine Euler-Maruyama SDE paths (25 steps, sigma = 0.5) splitting into 2 branches
+  const EM_STEPS = 25
+  const SDE_PATHS = Array.from({ length: N_CELLS }, (_, idx) => {
+    const [ox, oy] = clampRad(gauss() * 0.03, gauss() * 0.08, 0.05, 0.13)
+    let x = 0.10 + ox
+    let y = 0.50 + oy
+    const pts = [[x, y]]
+    const dt = 1 / EM_STEPS
+    const sqDt = Math.sqrt(dt)
+    const bias = idx % 2 === 0 ? 0.055 : -0.055
+    for (let s = 0; s < EM_STEPS; s++) {
+      const u = s / EM_STEPS
+      // Double-well pitchfork drift pushing smoothly after saddle u ~ 0.30
+      const dyDet = u < 0.22
+        ? (0.50 - y) * 1.1 + bias * 0.9
+        : (y >= 0.50 ? (0.71 - y) * 2.6 : (0.29 - y) * 2.6)
+      const noiseY = 0.5 * 0.25 * sqDt * gauss()
+      const noiseX = 0.5 * 0.045 * sqDt * gauss()
+      x = Math.min(0.86, Math.max(0.06, x + 0.72 * dt + noiseX))
+      y = Math.max(0.14, Math.min(0.84, y + dyDet * dt + noiseY))
+      pts.push([x, y])
+    }
+    return { pts, upper: pts[EM_STEPS][1] >= 0.50 }
+  })
+
+  // Card 4 (ProteinTalks): 4 coupled proteomics ODE curves integrated with true 4th-order Runge-Kutta (0..48 h)
+  function odeDeriv(t, y) {
+    // y = [p1 early peak, p2 sustained rise, p3 delayed wave, p4 repressed], staying smoothly inside [0.15, 0.88]
+    const stim = Math.exp(-t / 8.5)
+    const dp1 = 0.135 * stim - 0.062 * (y[0] - 0.24)
+    const dp2 = 0.095 * y[0] * (0.86 - y[1]) - 0.010 * (y[1] - 0.18)
+    const dp3 = 0.115 * y[1] * (0.76 - y[2]) - 0.036 * (y[2] - 0.34) * (t > 20 ? 1.15 : 0.25)
+    const dp4 = -0.062 * (y[0] + 0.35) * (y[3] - 0.16)
+    return [dp1, dp2, dp3, dp4]
+  }
+  const RK_N = 96 // 0.5 h steps over 0..48 h
+  const RK_DT = 48 / RK_N
+  const PROT_CURVES = [[], [], [], []]
+  {
+    let y = [0.24, 0.16, 0.42, 0.84]
+    for (let k = 0; k <= RK_N; k++) {
+      const t = k * RK_DT
+      for (let p = 0; p < 4; p++) PROT_CURVES[p].push([t, clamp(y[p])])
+      if (k === RK_N) break
+      const k1 = odeDeriv(t, y)
+      const k2 = odeDeriv(t + 0.5 * RK_DT, y.map((v, i) => v + 0.5 * RK_DT * k1[i]))
+      const k3 = odeDeriv(t + 0.5 * RK_DT, y.map((v, i) => v + 0.5 * RK_DT * k2[i]))
+      const k4 = odeDeriv(t + RK_DT, y.map((v, i) => v + RK_DT * k3[i]))
+      y = y.map((v, i) => v + (RK_DT / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]))
+    }
+  }
+  const PROT_COLORS = [BLUE, TEAL, PLUM, CORAL]
+  const MEAS_HOURS = [0, 6, 24, 48]
+
+  const END = 30
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 924,
+        c1: [10, 30, 330, 202],
+        c2: [10, 258, 330, 206],
+        c3: [10, 490, 330, 202],
+        c4: [10, 718, 330, 196],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 514,
+        c1: [14, 32, 340, 224],
+        c2: [368, 32, 340, 224],
+        c3: [14, 282, 340, 220],
+        c4: [368, 282, 340, 220],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 11.5, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function pill(pen, x, y, w, h, fill, stroke, r = 4) {
+    pen.fillStyle = fill
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = 1.1
+      pen.stroke()
+    }
+  }
+
+  function simBadge(pen, rx, y, view) {
+    const label = view.L('모의', 'Simulated')
+    const bw = view.lang === 'ko' ? 34 : 62
+    pill(pen, rx - bw, y - 11.5, bw, 15.5, rgba(INK, 0.065), rgba(INK, 0.2), 3.5)
+    text(pen, rx - bw * 0.5, y, label, 0.85, { size: 11, weight: 600, align: 'center', color: INK })
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 1.4, head = 5, dashed = false) {
+    if (alpha <= 0.01) return
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const len = Math.hypot(dx, dy)
+    if (len < 3) return
+    const ux = dx / len
+    const uy = dy / len
+    pen.save()
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    if (dashed) pen.setLineDash([3.5, 2.5])
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1 - ux * head * 0.65, y1 - uy * head * 0.65)
+    pen.stroke()
+    pen.setLineDash([])
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.45, y1 - uy * head + ux * head * 0.45)
+    pen.lineTo(x1 - ux * head + uy * head * 0.45, y1 - uy * head - ux * head * 0.45)
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  function curvedArrow(pen, x0, y0, cx, cy, x1, y1, color, alpha, lw = 2.0, head = 6.5) {
+    if (alpha <= 0.01) return
+    pen.save()
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.quadraticCurveTo(cx, cy, x1, y1)
+    pen.stroke()
+    const dx = x1 - cx
+    const dy = y1 - cy
+    const len = Math.hypot(dx, dy) || 1
+    const ux = dx / len
+    const uy = dy / len
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.45, y1 - uy * head + ux * head * 0.45)
+    pen.lineTo(x1 - ux * head + uy * head * 0.45, y1 - uy * head - ux * head * 0.45)
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  /* ---- CARD 1: Devo (100-step Euler CFM) ---- */
+  function drawCard1(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.c1
+    const { L } = view
+
+    text(pen, cx + 2, cy - 9, L('1. Devo: 100단계 오일러 CFM', '1. Devo: 100-step Euler CFM'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    dot(pen, cx + 15, cy + 15, 2.5, TEAL, 0.92)
+    text(pen, cx + 23, cy + 19, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.84, { size: 11 })
+    simBadge(pen, cx + cw - 10, cy + 19, view)
+
+    const pDevo = phase(time, 0.6, 6.8)
+    const devoGlow = phase(time, 0.8, 1.5) * (1 - phase(time, 6.2, 7.0)) * hardOff
+
+    const px = cx + 12
+    const py = cy + 28
+    const pw = cw - 24
+    const ph = ch - 84
+    const map = (u, v) => [px + u * pw, py + (1 - v) * ph]
+
+    pill(pen, px, py, pw, ph, rgba(INK, 0.025), rgba(INK, 0.16), 4)
+
+    // 6x4 deterministic Euler velocity arrows
+    for (let gx = 0; gx < 6; gx++) {
+      for (let gy = 0; gy < 4; gy++) {
+        const u = 0.09 + gx * 0.16
+        const v = 0.16 + gy * 0.22
+        const dv = 0.12 * Math.cos((u - 0.1) * Math.PI)
+        const [x0, y0] = map(u, v)
+        const [x1, y1] = map(u + 0.095, v + dv * 0.6)
+        arrow(pen, x0, y0, x1, y1, INK, 0.25, 1.0, 3.6)
+      }
+    }
+
+    // 5 sub-integration milestone rings along path for clear print-still progression
+    for (let s = 0; s < 5; s++) {
+      const f = s / 4
+      if (pDevo > f + 0.08 && s < 4) {
+        for (let i = 0; i < N_CELLS; i += 3) {
+          const c = DEVO_CELLS[i]
+          const u = mix(c.x0, c.x1, f)
+          const v = mix(c.y0, c.y1, f) + c.arch * Math.sin(Math.PI * f)
+          const [bx, by] = map(u, v)
+          dot(pen, bx, by, 1.7, TEAL, 0.22)
+        }
+      }
+    }
+
+    // Active 24 cells gliding smoothly across 100 Euler increments
+    for (const c of DEVO_CELLS) {
+      const u = mix(c.x0, c.x1, pDevo)
+      const v = mix(c.y0, c.y1, pDevo) + c.arch * Math.sin(Math.PI * pDevo)
+      const [x, y] = map(u, v)
+      if (devoGlow > 0.02) dot(pen, x, y, 4.3, MARK, 0.3 * devoGlow)
+      dot(pen, x, y, 2.4, pDevo > 0.35 ? TEAL : BLUE, 0.92, '#fff', 0.45)
+    }
+
+    text(pen, px + 8, py + ph - 6, 'u₀', 0.85, { size: 11, weight: 600, color: BLUE })
+    text(pen, px + pw - 8, py + 15, 'u₁ (d_z=200)', 0.9, { size: 11, weight: 600, align: 'right', color: TEAL, halo: 3 })
+
+    // Live Euler step counter bar
+    const bY = py + ph + 10
+    const stepNum = Math.round(pDevo * 100)
+    text(pen, px, bY + 10, L('오일러 적분', 'Euler steps'), 0.88, { size: 11, weight: 600, color: INK })
+    const mX = px + (view.lang === 'ko' ? 62 : 68)
+    const mW = pw - (view.lang === 'ko' ? 62 : 68) - 52
+    if (devoGlow > 0.01) {
+      pill(pen, mX - 2, bY - 1, mW + 4, 14, rgba(MARK, 0.55 * devoGlow), null, 4)
+    }
+    pill(pen, mX, bY + 1, mW, 10, rgba(INK, 0.08), null, 3)
+    if (pDevo > 0.01) {
+      pill(pen, mX, bY + 1, Math.max(5, mW * pDevo), 10, rgba(TEAL, 0.9), null, 3)
+    }
+    text(pen, px + pw, bY + 10, `${stepNum}/100`, 0.94, { size: 11, weight: 600, align: 'right', color: TEAL })
+
+    // Bottom empirical metadata
+    text(pen, px, cy + ch - 9, 'H ≤ 18, 160.9M', 0.9, { size: 11, weight: 600, color: TEAL })
+    text(pen, px + pw, cy + ch - 9, 'He et al. 2026', 0.72, { size: 11, align: 'right', color: INK })
+  }
+
+  /* ---- CARD 2: Chreode (1-step arbitrary-Delta Waddington jump) ---- */
+  function drawCard2(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.c2
+    const { L } = view
+
+    text(pen, cx + 2, cy - 9, L('2. Chreode: 1단계 Waddington 도약', '2. Chreode: 1-step Waddington jump'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    dot(pen, cx + 15, cy + 15, 2.5, TEAL, 0.92)
+    text(pen, cx + 23, cy + 19, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.84, { size: 11 })
+    simBadge(pen, cx + cw - 10, cy + 19, view)
+
+    const pJump = phase(time, 8.2, 11.4)
+    const jumpGlow = phase(time, 8.2, 9.0) * (1 - phase(time, 12.6, 13.6)) * hardOff
+    const pRace = phase(time, 8.2, 14.0)
+
+    const px = cx + 12
+    const py = cy + 28
+    const pw = cw - 24
+    const ph = P.narrow ? 94 : 106
+    const map = (u, v) => [px + u * pw, py + (1 - v) * ph]
+
+    pill(pen, px, py, pw, ph, rgba(INK, 0.025), rgba(INK, 0.16), 4)
+
+    // Topographic Waddington potential contours (-grad U_theta) + rotational curl arrows (S_theta z)
+    const [wx, wy] = map(0.79, 0.42)
+    for (let r = 1; r <= 4; r++) {
+      pen.strokeStyle = rgba(TEAL, 0.44 - r * 0.08)
+      pen.lineWidth = 1.1
+      pen.beginPath()
+      pen.ellipse(wx, wy, r * 14, r * 9.5, -0.18, 0, Math.PI * 2)
+      pen.stroke()
+    }
+    // Hill contour on left
+    const [hx, hy] = map(0.18, 0.64)
+    for (let r = 1; r <= 2; r++) {
+      pen.strokeStyle = rgba(BLUE, 0.35 - r * 0.1)
+      pen.lineWidth = 1
+      pen.beginPath()
+      pen.ellipse(hx, hy, r * 15, r * 11, 0.1, 0, Math.PI * 2)
+      pen.stroke()
+    }
+    // Subtle curl arrows S_theta z near center
+    const [mx, my] = map(0.49, 0.50)
+    curvedArrow(pen, mx - 18, my + 8, mx, my + 19, mx + 20, my + 5, PLUM, 0.62, 1.3, 4.5)
+    text(pen, mx, py + ph - 7, '-∇U_θ + S_θ z + σ_θ⊙ε', 0.82, { size: 11, align: 'center', color: PLUM, halo: 3 })
+
+    // Direct 1-step amortized jump arc across interval Delta
+    if (pJump > 0.01) {
+      const [sx, sy] = map(0.22, 0.66)
+      const [ex, ey] = map(mix(0.22, 0.72, pJump), mix(0.66, 0.48, pJump))
+      const [ctrlX, ctrlY] = map(0.48, 0.90)
+      if (jumpGlow > 0.01) {
+        pen.strokeStyle = rgba(MARK, 0.78 * jumpGlow)
+        pen.lineWidth = 7
+        pen.lineCap = 'round'
+        pen.beginPath()
+        pen.moveTo(sx, sy)
+        pen.quadraticCurveTo(ctrlX, ctrlY, ex, ey)
+        pen.stroke()
+      }
+      curvedArrow(pen, sx, sy, ctrlX, ctrlY, ex, ey, TEAL, 0.94, 2.1, 6.5)
+      if (pJump > 0.35) {
+        text(pen, ctrlX, py + 14, L('1회 순전파 (임의 Δ)', '1 forward pass (Δ)'), phase(pJump, 0.35, 0.8), { size: 11, weight: 600, align: 'center', color: TEAL, halo: 4 })
+      }
+    }
+
+    // Ghost start cells + 24 jumping cells
+    for (const c of CHREODE_CELLS) {
+      const [gx, gy] = map(c.x0, c.y0)
+      if (pJump > 0.15) dot(pen, gx, gy, 1.7, BLUE, 0.24)
+      const u = mix(c.x0, c.x1, pJump)
+      const v = mix(c.y0, c.y1, pJump) + 0.14 * Math.sin(Math.PI * pJump)
+      const [x, y] = map(u, v)
+      dot(pen, x, y, 2.3, pJump > 0.45 ? TEAL : BLUE, 0.92, '#fff', 0.45)
+    }
+
+    // Compact empirical latency race bars (Chreode 64.8 ms vs PRESCIENT 194 ms vs CellFlow 410 ms)
+    const rTop = py + ph + 7
+    const bars = [
+      { name: 'Chreode', ms: 64.8, col: TEAL, txt: '64.8 ms' },
+      { name: 'PRESCIENT', ms: 194, col: BLUE, txt: '194 ms' },
+      { name: 'CellFlow', ms: 410, col: CORAL, txt: '410 ms' },
+    ]
+    const lblW = 68
+    const bX = px + lblW
+    const bMaxW = pw - lblW - 50
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i]
+      const y = rTop + i * 16
+      text(pen, px, y + 10, b.name, 0.88, { size: 11, weight: i === 0 ? 600 : 400, color: i === 0 ? TEAL : INK })
+      pill(pen, bX, y + 2, bMaxW, 8, rgba(INK, 0.07), null, 3)
+      // Fill scales smoothly with race progress; Chreode finishes fast, slower solvers take longer
+      const prog = clamp(pRace * (410 / b.ms))
+      const w = (b.ms / 410) * bMaxW * Math.max(0.06, prog)
+      pill(pen, bX, y + 2, w, 8, rgba(b.col, 0.88), null, 3)
+      text(pen, px + pw, y + 10, b.txt, 0.9, { size: 11, weight: i === 0 ? 600 : 400, align: 'right', color: i === 0 ? TEAL : INK })
+    }
+
+    // Bottom empirical metadata
+    text(pen, px, cy + ch - 8, 'scVI-128, W2 1.51/1.69', 0.88, { size: 11, weight: 600, color: TEAL })
+    text(pen, px + pw, cy + ch - 8, 'Qiu et al. 2026', 0.72, { size: 11, align: 'right', color: INK })
+  }
+
+  /* ---- CARD 3: AnnFlux (Stochastic Euler-Maruyama Neural SDE) ---- */
+  function drawCard3(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.c3
+    const { L } = view
+
+    text(pen, cx + 2, cy - 9, L('3. AnnFlux: 확률 신경 SDE (σ=0.5)', '3. AnnFlux: neural SDE (σ=0.5)'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    dot(pen, cx + 15, cy + 15, 2.5, PLUM, 0.92)
+    text(pen, cx + 23, cy + 19, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.84, { size: 11 })
+    simBadge(pen, cx + cw - 10, cy + 19, view)
+
+    const pSDE = phase(time, 14.8, 21.0)
+    const sadGlow = phase(time, 15.4, 16.3) * (1 - phase(time, 20.0, 21.0)) * hardOff
+
+    const px = cx + 12
+    const py = cy + 28
+    const pw = cw - 24
+    const ph = ch - 72
+    const map = (u, v) => [px + u * pw, py + (1 - v) * ph]
+
+    pill(pen, px, py, pw, ph, rgba(INK, 0.025), rgba(INK, 0.16), 4)
+
+    // Bifurcation saddle marker
+    const [sx, sy] = map(0.32, 0.50)
+    if (sadGlow > 0.01) {
+      dot(pen, sx, sy, 18, MARK, 0.55 * sadGlow)
+    }
+    pen.strokeStyle = rgba(INK, 0.25)
+    pen.lineWidth = 1.1
+    pen.setLineDash([3, 2.5])
+    pen.beginPath()
+    pen.arc(sx, sy, 12, 0, Math.PI * 2)
+    pen.stroke()
+    pen.setLineDash([])
+    text(pen, sx, sy + 24, L('분기점', 'Saddle'), 0.78, { size: 11, align: 'center', color: INK, halo: 3 })
+
+    // Draw jagged Euler-Maruyama stochastic sample paths + moving cells
+    const curStep = pSDE * EM_STEPS
+    const stepFloor = Math.floor(curStep)
+    const stepFrac = curStep - stepFloor
+    for (let i = 0; i < N_CELLS; i++) {
+      const path = SDE_PATHS[i]
+      const col = path.upper ? TEAL : PLUM
+      if (curStep > 0.2) {
+        pen.strokeStyle = rgba(col, 0.34)
+        pen.lineWidth = 1.05
+        pen.beginPath()
+        for (let s = 0; s <= stepFloor; s++) {
+          const [x, y] = map(path.pts[s][0], path.pts[s][1])
+          pen[s ? 'lineTo' : 'moveTo'](x, y)
+        }
+        if (stepFloor < EM_STEPS) {
+          const p0 = path.pts[stepFloor]
+          const p1 = path.pts[stepFloor + 1]
+          const [x, y] = map(mix(p0[0], p1[0], stepFrac), mix(p0[1], p1[1], stepFrac))
+          pen.lineTo(x, y)
+        }
+        pen.stroke()
+      }
+      // Active cell position
+      const p0 = path.pts[Math.min(EM_STEPS, stepFloor)]
+      const p1 = path.pts[Math.min(EM_STEPS, stepFloor + 1)]
+      const [cxP, cyP] = map(mix(p0[0], p1[0], stepFrac), mix(p0[1], p1[1], stepFrac))
+      dot(pen, cxP, cyP, 2.4, curStep > 6 ? col : BLUE, 0.92, '#fff', 0.45)
+    }
+
+    // Labels for fate branches & noise sigma = 0.5
+    text(pen, px + 8, py + 15, '25 EM steps, σ = 0.5', 0.9, { size: 11, weight: 600, color: PLUM, halo: 3 })
+    if (pSDE > 0.55) {
+      const aB = phase(pSDE, 0.55, 0.9)
+      text(pen, px + pw - 7, py + 15, L('운명 가지 A', 'Fate A'), aB, { size: 11, weight: 600, align: 'right', color: TEAL, halo: 4 })
+      text(pen, px + pw - 7, py + ph - 6, L('운명 가지 B', 'Fate B'), aB, { size: 11, weight: 600, align: 'right', color: PLUM, halo: 4 })
+    }
+
+    // Bottom empirical metadata
+    text(pen, px, cy + ch - 23, L('32차원 DRVI, AdaLN-Zero + 브라운 잡음', '32-d DRVI, AdaLN-Zero + Brownian noise'), 0.82, { size: 11, color: INK })
+    text(pen, px, cy + ch - 8, 'EMT MMD 0.085, PCC-Δ 0.978', 0.92, { size: 11, weight: 600, color: TEAL })
+    text(pen, px + pw, cy + ch - 8, 'Choi et al. 2026', 0.72, { size: 11, align: 'right', color: INK })
+  }
+
+  /* ---- CARD 4: ProteinTalks (Real-hour RK4 proteomics ODE) ---- */
+  function drawCard4(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.c4
+    const { L } = view
+
+    text(pen, cx + 2, cy - 9, L('4. ProteinTalks: 실제 시간 RK4 ODE', '4. ProteinTalks: real-hour RK4 ODE'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    text(pen, cx + 12, cy + 19, L('5,585개 DIA-MS 단백질', '5,585 DIA-MS proteins'), 0.9, { size: 11, weight: 600, color: BLUE })
+    simBadge(pen, cx + cw - 10, cy + 19, view)
+
+    const pRK = phase(time, 21.6, 26.4)
+    const curHour = pRK * 48
+    const curGlow = phase(time, 21.8, 22.6) * (1 - phase(time, 25.8, 26.7)) * hardOff
+
+    const px = cx + 30
+    const py = cy + 30
+    const pw = cw - 44
+    const ph = ch - 88
+    const mapP = (h, v) => [px + 8 + (h / 48) * (pw - 16), py + 14 + (1 - v) * (ph - 20)]
+
+    pill(pen, px, py, pw, ph, rgba(INK, 0.025), rgba(INK, 0.16), 4)
+
+    // Physical hour vertical guides and ticks: 0, 6, 24, 48 h
+    for (const h of MEAS_HOURS) {
+      const [gx] = mapP(h, 0)
+      pen.strokeStyle = rgba(INK, 0.14)
+      pen.lineWidth = 1
+      pen.setLineDash([2.5, 2.5])
+      pen.beginPath()
+      pen.moveTo(gx, py + 2)
+      pen.lineTo(gx, py + ph)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, gx, py + ph + 13, `${h} h`, 0.85, { size: 11, weight: h === 48 ? 600 : 400, align: 'center', color: INK })
+    }
+
+    // Y-axis title
+    pen.save()
+    pen.translate(px - 14, py + ph * 0.5)
+    pen.rotate(-Math.PI / 2)
+    text(pen, 0, 0, L('단백질 양', 'Abundance'), 0.72, { size: 11, align: 'center' })
+    pen.restore()
+
+    // Live sweeping physical time cursor
+    if (pRK > 0.01 && pRK < 0.995) {
+      const [tx] = mapP(curHour, 0)
+      if (curGlow > 0.01) {
+        pen.strokeStyle = rgba(MARK, 0.65 * curGlow)
+        pen.lineWidth = 6
+        pen.beginPath()
+        pen.moveTo(tx, py + 2)
+        pen.lineTo(tx, py + ph - 2)
+        pen.stroke()
+      }
+      pen.strokeStyle = rgba(TEAL, 0.75)
+      pen.lineWidth = 1.4
+      pen.beginPath()
+      pen.moveTo(tx, py + 2)
+      pen.lineTo(tx, py + ph - 2)
+      pen.stroke()
+    }
+
+    // Draw 4 RK4 integrated continuous protein abundance curves
+    const maxK = pRK * RK_N
+    const kFloor = Math.floor(maxK)
+    const kFrac = maxK - kFloor
+    for (let p = 0; p < 4; p++) {
+      const curve = PROT_CURVES[p]
+      const col = PROT_COLORS[p]
+      if (maxK > 0.2) {
+        pen.strokeStyle = rgba(col, 0.9)
+        pen.lineWidth = 1.9
+        pen.beginPath()
+        for (let k = 0; k <= kFloor; k++) {
+          const [x, y] = mapP(curve[k][0], curve[k][1])
+          pen[k ? 'lineTo' : 'moveTo'](x, y)
+        }
+        if (kFloor < RK_N) {
+          const hCur = mix(curve[kFloor][0], curve[kFloor + 1][0], kFrac)
+          const vCur = mix(curve[kFloor][1], curve[kFloor + 1][1], kFrac)
+          const [x, y] = mapP(hCur, vCur)
+          pen.lineTo(x, y)
+        }
+        pen.stroke()
+      }
+      // Measured hour anchor dots (0, 6, 24, 48 h)
+      for (const h of MEAS_HOURS) {
+        if (curHour >= h - 0.1) {
+          const kIdx = Math.round(h / RK_DT)
+          const [mx, my] = mapP(curve[kIdx][0], curve[kIdx][1])
+          dot(pen, mx, my, 2.8, col, 0.95, '#fff', 0.7)
+        }
+      }
+    }
+
+    // Top-right curve legend tag
+    text(pen, px + pw - 6, py + 13, L('단백질 1-4 (모의)', 'Protein 1-4 (sim.)'), 0.84, { size: 11, align: 'right', color: INK, halo: 3 })
+
+    // Bottom empirical metadata
+    text(pen, cx + 12, cy + ch - 23, L('RNA 모델 대비 약 1,000배 소형, 4차 RK4', '~1,000x smaller than RNA FMs, 4th-order RK4'), 0.82, { size: 11, color: INK })
+    text(pen, cx + 12, cy + ch - 8, 'PTNC AUPRC 0.94 (vs 0.70-0.72)', 0.92, { size: 11, weight: 600, color: TEAL })
+    text(pen, cx + cw - 12, cy + ch - 8, 'Sun et al. 2026', 0.72, { size: 11, align: 'right', color: INK })
+  }
+
+  function paint(pen, time, view) {
+    const { W, H } = P
+    const hardOff = 1 - phase(time, 25.8, 26.8)
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+    drawCard1(pen, time, view, hardOff)
+    drawCard2(pen, time, view, hardOff)
+    drawCard3(pen, time, view, hardOff)
+    drawCard4(pen, time, view, hardOff)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 924] : [722, 514]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 7.5) {
+        return L(
+          '같은 연속 시간 세포 변화를 서로 다른 4개 수치 해석기로 시뮬레이션한다고 가정해 보자. Devo는 d_z = 200 잠재 공간에서 100단계 오일러 적분으로 조건부 플로우 매칭 속도장을 따라 세포 집단을 밀어낸다(H ≤ 18, He et al. 2026).',
+          'Suppose we simulate continuous cellular evolution with four distinct solvers. Devo integrates a conditional flow-matching velocity field across 100 explicit Euler steps inside a d_z = 200 latent bottleneck (H ≤ 18, He et al. 2026).'
+        )
+      }
+      if (time < 14.5) {
+        return L(
+          '반복 적분 대신 Chreode는 scVI-128 잠재 공간의 Waddington 퍼텐셜 기울기, 회전 항, 잡음을 합쳐 임의 간격 Δ를 단 한 번의 순전파(64.8 ms)로 건너뛴다(Weinreb W2 1.5133 및 1.6884, Qiu et al. 2026).',
+          'Instead of iterative integration, Chreode combines Waddington potential, curl, and noise over scVI-128 latents to jump across an arbitrary interval Δ in one 64.8 ms forward pass (Weinreb W2 1.5133 and 1.6884, Qiu et al. 2026).'
+        )
+      }
+      if (time < 21.5) {
+        return L(
+          'AnnFlux는 32차원 DRVI 잠재 공간에서 브라운 잡음(σ = 0.5)이 포함된 오일러-마루야마 신경 SDE를 풀어 같은 전구세포 집단이 두 운명 가지로 확률적으로 갈라지는 궤적을 그린다(Cook EMT MMD 0.085, Choi et al. 2026).',
+          'AnnFlux solves an Euler–Maruyama neural SDE with Brownian diffusion (σ = 0.5) in a 32-dimensional DRVI latent space so one progenitor cloud branches stochastically (Cook EMT MMD 0.085 ± 0.001, Choi et al. 2026).'
+        )
+      }
+      return L(
+        'ProteinTalks는 5,585개 단백질의 실제 측정 시점(0, 6, 24, 48시간)을 4차 Runge–Kutta 신경 ODE로 적분해 RNA 모델보다 약 1,000배 작은 규모로 PTNC AUPRC 0.94에 도달한다(Sun et al. 2026).',
+        'ProteinTalks integrates 5,585 bulk DIA-MS proteins across real physical hours (0, 6, 24, 48 h) with a fourth-order Runge–Kutta neural ODE at ~1,000× smaller scale, reaching PTNC AUPRC 0.94 (Sun et al. 2026).'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        'Devo의 100단계 오일러 CFM 흐름, Chreode의 64.8 ms 단일 단계 Waddington 도약, AnnFlux의 σ = 0.5 확률 신경 SDE 분기 궤적, ProteinTalks의 0에서 48시간 4차 Runge–Kutta 단백질체 ODE를 2 × 2 사분면으로 비교한 정지 그림',
+        'Four-quadrant comparison of Family 2 continuous-dynamics solvers: Devo 100-step Euler CFM flow, Chreode 1-step 64.8 ms Waddington jump, AnnFlux stochastic Euler–Maruyama neural SDE branching (σ = 0.5), and ProteinTalks 0 to 48 h RK4 proteomics ODE'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

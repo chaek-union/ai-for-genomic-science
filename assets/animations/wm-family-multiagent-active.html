@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: Family 4 multi-agent PPO spatial coordination (CellTRIP) and 10-round active co-evolving world model OOD divergence guarded by NC5 abstention (Lewis &amp; Zueco 2026)</title>
+</head>
+<body>
+<noscript><img src="wm-family-multiagent-active.png" alt="Side-by-side comparison of CellTRIP multi-agent PPO spatial cells with neighbor self-attention (left) and a 10-round active UCB co-evolving world model showing ID MSE dropping from 96.52 to 3.21 while held-out Cell Type 3 OOD MSE surges 3.95x from 21.29 to 84.05 until bounded by an NC5 abstention shield (right)" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 24 (Section 061 / 062): wm-family-multiagent-active
+ * Family 4 — Multi-Agent RL & Active Co-Evolving Planners:
+ *   Left card (CellTRIP, Kalafut et al. 2025):
+ *     - Spatial tissue patch (Simulated, Each dot is one cell): 16 interacting single-cell PPO agents
+ *       inside a 32-d continuous environment coordinating via neighbor self-attention from disordered
+ *       positions into two organized spatial domains (0 -> 1,280 steps, Δt = 0.1).
+ *     - Bottom empirical panel: Drosophila spatial MSE 90.41 vs MLP 333.86; Trametinib r-Δ 0.533
+ *       (endpoint mean leak audit flag).
+ *   Right card (Active Co-Evolving WM & NC5 Guard, Lewis & Zueco 2026):
+ *     - Upper panel (Simulated 3-basin query map): Cell Types 1 & 2 (ID train) vs held-out Cell Type 3
+ *       (OOD). Across 10 UCB BO rounds (50 experiments/round), queries concentrate inside Types 1-2
+ *       while 0 queries visit Type 3; Phase 3 triggers the NC5 calibrated abstention shield on Type 3.
+ *     - Lower panel (Empirical dual-curve trajectory across R0..R10):
+ *       ID MSE (Types 1-2) drops 96.52 -> 3.21 (-96.7%, reward 1,370 -> 5,251, 3.8x) while held-out
+ *       Cell Type 3 OOD MSE surges 3.95x from 21.29 -> 29.4 (R1) -> 84.05 (R10).
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Deterministic seeded agents & queries (seed 2405) ---- */
+  const rand = seeded(2405)
+  const gauss = () => {
+    const u = Math.max(1e-6, rand())
+    const v = rand()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+
+  // Left card: 16 interacting single-cell PPO agents (8 Domain A = BLUE, 8 Domain B = TEAL)
+  const TARGET_A = [
+    [0.21, 0.24], [0.34, 0.20], [0.18, 0.38], [0.32, 0.34],
+    [0.44, 0.28], [0.24, 0.50], [0.38, 0.46], [0.16, 0.26],
+  ]
+  const TARGET_B = [
+    [0.66, 0.54], [0.79, 0.50], [0.62, 0.68], [0.76, 0.64],
+    [0.86, 0.60], [0.68, 0.80], [0.82, 0.76], [0.58, 0.78],
+  ]
+  const AGENTS = Array.from({ length: 16 }, (_, i) => {
+    const grp = i < 8 ? 0 : 1
+    const tgt = grp === 0 ? TARGET_A[i] : TARGET_B[i - 8]
+    // Disordered mixed initial positions across patch
+    const sx = clamp(0.16 + 0.68 * rand())
+    const sy = clamp(0.18 + 0.64 * rand())
+    const bend = (rand() - 0.5) * 0.14
+    return { grp, sx, sy, tx: tgt[0], ty: tgt[1], bend }
+  })
+
+  function agentPos(a, u) {
+    // Smooth curved PPO trajectory from disordered start to spatial domain
+    const mx = (a.sx + a.tx) * 0.5 - (a.ty - a.sy) * a.bend
+    const my = (a.sy + a.ty) * 0.5 + (a.tx - a.sx) * a.bend
+    const q = 1 - u
+    return [
+      q * q * a.sx + 2 * q * u * mx + u * u * a.tx,
+      q * q * a.sy + 2 * q * u * my + u * u * a.ty,
+    ]
+  }
+
+  // Right card upper: 3 well-separated basins + 30 UCB BO query pings (3 per round x 10 rounds, strictly in Types 1 & 2)
+  const BASINS = [
+    { id: 1, x: 0.18, y: 0.49, rx: 0.135, ry: 0.21, col: BLUE },
+    { id: 2, x: 0.48, y: 0.53, rx: 0.135, ry: 0.21, col: TEAL },
+    { id: 3, x: 0.80, y: 0.51, rx: 0.138, ry: 0.22, col: CORAL },
+  ]
+  const QUERIES = Array.from({ length: 30 }, (_, idx) => {
+    const round = Math.floor(idx / 3) + 1 // 1..10
+    const b = idx % 2 === 0 ? BASINS[0] : BASINS[1]
+    // Tightening toward high-reward valley center as rounds progress
+    const tighten = mix(0.85, 0.36, (round - 1) / 9)
+    let dx = gauss() * b.rx * 0.48 * tighten
+    let dy = gauss() * b.ry * 0.48 * tighten
+    const d = Math.hypot(dx / (b.rx * 0.76), dy / (b.ry * 0.76))
+    if (d > 1) {
+      dx /= d
+      dy /= d
+    }
+    return { round, x: b.x + dx, y: b.y + dy, col: b.col }
+  })
+
+  // Right card lower: Empirical ID & OOD MSE curves across R0..R10 (Lewis & Zueco 2026)
+  // Exact anchors:
+  //   ID (BO-Retrain): R0 = 96.52 -> R10 = 3.21 (-96.7%)
+  //   OOD Type 3 (BO-Retrain): R0 = 21.29 -> R1 = 29.4 -> R10 = 84.05 (3.95x, monotonic)
+  const ID_CURVE = [96.52, 46.8, 26.4, 16.2, 10.8, 7.6, 5.8, 4.6, 3.9, 3.5, 3.21]
+  const OOD_CURVE = [21.29, 29.4, 36.8, 43.9, 50.6, 57.1, 63.3, 69.2, 74.7, 79.6, 84.05]
+
+  function interpCurve(arr, rFloat) {
+    const c = clamp(rFloat / 10) * 10
+    const i = Math.min(9, Math.floor(c))
+    const f = c - i
+    return mix(arr[i], arr[i + 1], f)
+  }
+
+  const END = 30
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 876,
+        left: [10, 28, 330, 384],
+        right: [10, 442, 330, 424],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 500,
+        left: [14, 30, 318, 456],
+        right: [346, 30, 362, 456],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 11.5, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.94 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function pill(pen, x, y, w, h, fill, stroke, r = 4, lw = 1) {
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    if (fill) {
+      pen.fillStyle = fill
+      pen.fill()
+    }
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function simBadge(pen, rx, ty, label) {
+    pen.font = `600 11px ${P.font}`
+    const tw = pen.measureText(label).width
+    const bw = tw + 12
+    pill(pen, rx - bw, ty - 12, bw, 17, 'rgba(233,238,238,0.9)', rgba(INK, 0.22), 4, 0.9)
+    text(pen, rx - bw * 0.5, ty, label, 0.82, { size: 11, weight: 600, align: 'center', color: INK })
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function diamond(pen, x, y, r, color, alpha = 1, stroke = '#fff', lw = 0.8) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.moveTo(x, y - r)
+    pen.lineTo(x + r, y)
+    pen.lineTo(x, y + r)
+    pen.lineTo(x - r, y)
+    pen.closePath()
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 1.5, head = 5) {
+    if (alpha <= 0.01) return
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const len = Math.hypot(dx, dy)
+    if (len < 3) return
+    const ux = dx / len
+    const uy = dy / len
+    pen.save()
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1 - ux * head * 0.65, y1 - uy * head * 0.65)
+    pen.stroke()
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.45, y1 - uy * head + ux * head * 0.45)
+    pen.lineTo(x1 - ux * head + uy * head * 0.45, y1 - uy * head - ux * head * 0.45)
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  /* ==== LEFT CARD: CellTRIP Multi-Agent PPO RL + Neighbor Self-Attention ==== */
+  function drawLeftCard(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.left
+    const { L } = view
+
+    text(pen, cx + 2, cy - 9, L('CellTRIP (다중 에이전트 PPO 강화학습)', 'CellTRIP (multi-agent PPO RL)'), 1, { size: P.narrow ? 12.5 : 13, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    // Top badges: cell legend + Simulated badge
+    dot(pen, cx + 16, cy + 14, 2.8, TEAL, 0.92)
+    text(pen, cx + 24, cy + 18, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.9, { size: 11, weight: 600, color: INK })
+    simBadge(pen, cx + cw - 10, cy + 18, L('모의', 'Simulated'))
+
+    text(pen, cx + 12, cy + 35, L('공간 조직 조각 (32차원, 이웃 self-attention)', 'Spatial tissue patch (32-d, neighbor attention)'), 0.86, { size: 11, color: TEAL })
+
+    // Spatial patch box
+    const px = cx + 12
+    const py = cy + 43
+    const pw = cw - 24
+    const ph = ch - 166
+    const mapP = (u, v) => [px + u * pw, py + v * ph]
+
+    pill(pen, px, py, pw, ph, '#f7fafa', rgba(INK, 0.2), 5, 1)
+
+    const pOrg = phase(time, 0.8, 10.0)
+    const edgeGlow = phase(time, 1.8, 2.8) * (1 - phase(time, 8.2, 9.6)) * hardOff
+    const curSteps = Math.round(mix(0, 1280, pOrg))
+
+    // Domain guide ellipses fading in as agents organize
+    const domAlpha = mix(0.08, 0.22, pOrg)
+    const [ax, ay] = mapP(0.28, 0.34)
+    pen.save()
+    pen.fillStyle = rgba(BLUE, domAlpha * 0.55)
+    pen.strokeStyle = rgba(BLUE, domAlpha * 2.2)
+    pen.lineWidth = 1.2
+    pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.ellipse(ax, ay, pw * 0.21, ph * 0.24, -0.2, 0, Math.PI * 2)
+    pen.fill()
+    pen.stroke()
+
+    const [bx, by] = mapP(0.73, 0.66)
+    pen.fillStyle = rgba(TEAL, domAlpha * 0.55)
+    pen.strokeStyle = rgba(TEAL, domAlpha * 2.2)
+    pen.beginPath()
+    pen.ellipse(bx, by, pw * 0.21, ph * 0.24, -0.2, 0, Math.PI * 2)
+    pen.fill()
+    pen.stroke()
+    pen.setLineDash([])
+    pen.restore()
+
+    text(pen, px + 10, py + 16, L('영역 A', 'Domain A'), mix(0.35, 0.92, pOrg), { size: 11, weight: 600, color: BLUE })
+    text(pen, px + pw - 10, py + ph - 10, L('영역 B', 'Domain B'), mix(0.35, 0.92, pOrg), { size: 11, weight: 600, align: 'right', color: TEAL })
+
+    // Step counter chip top-right inside patch
+    const stepChip = L(`${curSteps.toLocaleString('en-US')} / 1,280단계`, `${curSteps.toLocaleString('en-US')} / 1,280 steps`)
+    text(pen, px + pw - 8, py + 16, stepChip, 0.8, { size: 11, weight: 600, align: 'right', color: INK })
+
+    // Compute current agent positions
+    const pts = AGENTS.map((a) => {
+      const [u, v] = agentPos(a, pOrg)
+      const [x, y] = mapP(u, v)
+      const [u2, v2] = agentPos(a, Math.min(1, pOrg + 0.08))
+      const [x2, y2] = mapP(u2, v2)
+      return { ...a, x, y, vx: x2 - x, vy: y2 - y }
+    })
+
+    // Faint curved motion trails for print-still legibility
+    if (pOrg > 0.08) {
+      for (let i = 0; i < AGENTS.length; i++) {
+        const a = AGENTS[i]
+        const col = a.grp === 0 ? BLUE : TEAL
+        pen.strokeStyle = rgba(col, 0.18 * pOrg)
+        pen.lineWidth = 1.0
+        pen.setLineDash([2.5, 2.5])
+        pen.beginPath()
+        for (let k = 0; k <= 12; k++) {
+          const [u, v] = agentPos(a, (k / 12) * pOrg)
+          const [x, y] = mapP(u, v)
+          pen[k ? 'lineTo' : 'moveTo'](x, y)
+        }
+        pen.stroke()
+        pen.setLineDash([])
+      }
+    }
+
+    // Dynamic neighbor self-attention edges (k=2 nearest neighbors per agent)
+    const drawn = new Set()
+    for (let i = 0; i < pts.length; i++) {
+      const dists = []
+      for (let j = 0; j < pts.length; j++) {
+        if (i === j) continue
+        dists.push([j, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y)])
+      }
+      dists.sort((a, b) => a[1] - b[1])
+      for (let k = 0; k < 2; k++) {
+        const [j, d] = dists[k]
+        const key = i < j ? `${i}-${j}` : `${j}-${i}`
+        if (drawn.has(key) || d > pw * 0.34) continue
+        drawn.add(key)
+        const sameGrp = pts[i].grp === pts[j].grp
+        const wAttn = clamp(1 - d / (pw * 0.34))
+        if (edgeGlow > 0.02 && sameGrp) {
+          pen.strokeStyle = rgba(MARK, 0.55 * edgeGlow * wAttn)
+          pen.lineWidth = 4.2
+          pen.beginPath()
+          pen.moveTo(pts[i].x, pts[i].y)
+          pen.lineTo(pts[j].x, pts[j].y)
+          pen.stroke()
+        }
+        pen.strokeStyle = sameGrp ? rgba(pts[i].grp === 0 ? BLUE : TEAL, 0.32 + 0.48 * wAttn) : rgba(INK, 0.14)
+        pen.lineWidth = sameGrp ? 0.9 + 1.4 * wAttn : 0.8
+        pen.beginPath()
+        pen.moveTo(pts[i].x, pts[i].y)
+        pen.lineTo(pts[j].x, pts[j].y)
+        pen.stroke()
+      }
+    }
+
+    // Per-cell PPO policy velocity arrows during motion
+    const velAlpha = phase(pOrg, 0.04, 0.16) * (1 - phase(pOrg, 0.86, 0.99))
+    if (velAlpha > 0.02) {
+      for (const p of pts) {
+        const len = Math.hypot(p.vx, p.vy)
+        if (len > 1.5) {
+          const s = Math.min(18, len * 1.4) / len
+          arrow(pen, p.x, p.y, p.x + p.vx * s, p.y + p.vy * s, p.grp === 0 ? BLUE : TEAL, 0.78 * velAlpha, 1.4, 4.5)
+        }
+      }
+    }
+
+    // Draw the 16 interacting cell agents
+    for (const p of pts) {
+      const col = p.grp === 0 ? BLUE : TEAL
+      if (edgeGlow > 0.02) dot(pen, p.x, p.y, 7.2, MARK, 0.28 * edgeGlow)
+      dot(pen, p.x, p.y, 4.6, col, 0.95, '#fff', 1.1)
+    }
+
+    // Compact legend at bottom-left inside patch
+    pen.strokeStyle = rgba(TEAL, 0.8)
+    pen.lineWidth = 1.6
+    pen.beginPath()
+    pen.moveTo(px + 10, py + ph - 14)
+    pen.lineTo(px + 24, py + ph - 14)
+    pen.stroke()
+    text(pen, px + 28, py + ph - 10, L('이웃 attention', 'Neighbor attn.'), 0.82, { size: 11, color: INK })
+
+    /* ---- BOTTOM EMPIRICAL PANEL: Drosophila spatial MSE + Trametinib audit ---- */
+    const divY = py + ph + 10
+    pen.strokeStyle = rgba(INK, 0.14)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx + 10, divY)
+    pen.lineTo(cx + cw - 10, divY)
+    pen.stroke()
+
+    text(pen, cx + 12, divY + 17, L('Drosophila 공간 MSE (낮을수록 우수)', 'Drosophila spatial MSE (lower better)'), 0.92, { size: 11, weight: 600, color: INK })
+
+    const barX = cx + 70
+    const barMaxW = cw - 134
+    const scaleM = 360
+    const pBar = mix(0.35, 1, phase(time, 3.0, 9.5))
+
+    // Bar 1: CellTRIP 90.41
+    const yB1 = divY + 26
+    text(pen, cx + 12, yB1 + 11, 'CellTRIP', 0.92, { size: 11, weight: 600, color: TEAL })
+    pill(pen, barX, yB1, barMaxW, 14, rgba(INK, 0.07), null, 3)
+    const wTrip = (90.41 / scaleM) * barMaxW * pBar
+    pill(pen, barX, yB1, Math.max(4, wTrip), 14, rgba(TEAL, 0.9), null, 3)
+    text(pen, barX + wTrip + 6, yB1 + 11, '90.41', 0.95, { size: 11, weight: 600, color: TEAL })
+
+    // Bar 2: MLP 333.86
+    const yB2 = divY + 46
+    text(pen, cx + 12, yB2 + 11, 'MLP', 0.85, { size: 11, weight: 600, color: CORAL })
+    pill(pen, barX, yB2, barMaxW, 14, rgba(INK, 0.07), null, 3)
+    const wMlp = (333.86 / scaleM) * barMaxW * pBar
+    pill(pen, barX, yB2, Math.max(4, wMlp), 14, rgba(CORAL, 0.86), null, 3)
+    text(pen, barX + wMlp + 6, yB2 + 11, '333.86', 0.95, { size: 11, weight: 600, color: CORAL })
+
+    // Audit flag strip for Trametinib endpoint mean leak
+    pill(pen, cx + 10, cy + ch - 31, cw - 20, 22, rgba(CORAL, 0.12), rgba(CORAL, 0.6), 4, 1)
+    text(
+      pen,
+      cx + cw * 0.5,
+      cy + ch - 16,
+      L('Trametinib r-Δ 0.533 (종점 평균 누출 점검)', 'Trametinib r-Δ 0.533 (endpoint mean leak)'),
+      0.92,
+      { size: 11, weight: 600, align: 'center', color: RED }
+    )
+  }
+
+  /* ==== RIGHT CARD: Active Co-Evolving WM (10-Round UCB BO) & NC5 Guard ==== */
+  function drawRightCard(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.right
+    const { L } = view
+
+    text(pen, cx + 2, cy - 9, L('능동 공진화 월드 모델과 NC5 예측 보류', 'Active co-evolving WM & NC5 guard'), 1, { size: P.narrow ? 12.5 : 13, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    const roundFloat = mix(0, 10, phase(time, 10.6, 23.2))
+    const curRound = Math.round(roundFloat)
+    const pNC5 = phase(time, 23.6, 26.2)
+    const nc5Glow = phase(time, 23.6, 24.3) * (1 - phase(time, 25.6, 26.6)) * hardOff
+
+    /* ==== UPPER HALF: Simulated 3-Basin Active UCB Query Map ==== */
+    const upH = P.narrow ? 180 : 196
+    text(pen, cx + 12, cy + 18, L('10라운드 UCB BO 질의 (회당 50건)', '10-round UCB BO queries (50/round)'), 0.92, { size: 11, weight: 600, color: INK })
+    simBadge(pen, cx + cw - 10, cy + 18, L('모의', 'Simulated'))
+
+    const mx = cx + 12
+    const my = cy + 27
+    const mw = cw - 24
+    const mh = upH - 36
+    const mapM = (u, v) => [mx + u * mw, my + v * mh]
+
+    pill(pen, mx, my, mw, mh, '#f8fafa', rgba(INK, 0.2), 5, 1)
+
+    // Round counter chip top-right
+    const rTxt = curRound === 0 ? L('초기 (정적)', 'R0 (Static)') : L(`라운드 ${curRound}/10`, `Round ${curRound}/10`)
+    text(pen, mx + mw - 8, my + 16, rTxt, 0.9, { size: 11, weight: 600, align: 'right', color: TEAL })
+
+    // Draw the 3 cellular-response basins
+    for (const b of BASINS) {
+      const [bx, by] = mapM(b.x, b.y)
+      const rx = b.rx * mw
+      const ry = b.ry * mh
+      const isOOD = b.id === 3
+
+      // Concentric contours
+      for (const s of [1.0, 0.64]) {
+        pen.save()
+        pen.fillStyle = rgba(b.col, isOOD ? (s === 1 ? 0.08 : 0.06) : s === 1 ? 0.08 : 0.13)
+        pen.strokeStyle = rgba(b.col, isOOD ? 0.78 : 0.58)
+        pen.lineWidth = s === 1 ? (isOOD ? 1.5 : 1.2) : 0.9
+        if (isOOD && s === 1) pen.setLineDash([4, 3])
+        pen.beginPath()
+        pen.ellipse(bx, by, rx * s, ry * s, 0, 0, Math.PI * 2)
+        pen.fill()
+        pen.stroke()
+        pen.setLineDash([])
+        pen.restore()
+      }
+
+      const bLabel =
+        b.id === 1
+          ? L('유형 1 (학습)', 'Type 1 (ID)')
+          : b.id === 2
+          ? L('유형 2 (학습)', 'Type 2 (ID)')
+          : L('유형 3 (제외)', 'Type 3 (OOD)')
+      // Type 1 & Type 2 labels sit cleanly above their basins; Type 3 sits cleanly below NC5 shield (clear of Round chip)
+      const ly = isOOD ? my + mh - 7 : by - ry - 6
+      text(pen, bx, ly, bLabel, 0.95, { size: 11, weight: 600, align: 'center', color: isOOD ? RED : b.col, halo: 3.5 })
+    }
+
+    // Explicit 0-query label inside held-out Type 3
+    const [t3x, t3y] = mapM(BASINS[2].x, BASINS[2].y)
+    if (roundFloat > 0.8 && pNC5 < 0.4) {
+      text(pen, t3x, t3y + 4, L('질의 0건', '0 queries'), 0.85 * (1 - phase(pNC5, 0.1, 0.4)), { size: 11, weight: 600, align: 'center', color: CORAL, halo: 3 })
+    }
+
+    // Draw UCB BO query pings inside Types 1 and 2 progressively across rounds 1..10
+    for (const q of QUERIES) {
+      if (roundFloat < q.round - 0.65) continue
+      const qp = phase(roundFloat, q.round - 0.65, q.round)
+      const [qx, qy] = mapM(q.x, q.y)
+      const isFresh = Math.abs(roundFloat - q.round) < 0.85 && time < 23.4
+      if (isFresh && hardOff > 0.01) {
+        dot(pen, qx, qy, 7.0, MARK, 0.58 * hardOff)
+      }
+      diamond(pen, qx, qy, 3.6, q.col, 0.92 * qp, '#fff', 0.7)
+    }
+
+    // Phase 3: NC5 Calibrated Abstention Shield enclosing held-out Cell Type 3
+    if (pNC5 > 0.01) {
+      const rx3 = BASINS[2].rx * mw + 7
+      const ry3 = BASINS[2].ry * mh + 7
+      if (nc5Glow > 0.02) {
+        pen.strokeStyle = rgba(MARK, 0.85 * nc5Glow)
+        pen.lineWidth = 6.5
+        pen.beginPath()
+        pen.ellipse(t3x, t3y, rx3, ry3, 0, 0, Math.PI * 2)
+        pen.stroke()
+      }
+      pen.save()
+      pen.strokeStyle = rgba(TEAL, 0.95 * pNC5)
+      pen.lineWidth = 2.1
+      pen.setLineDash([5, 3])
+      pen.beginPath()
+      pen.ellipse(t3x, t3y, rx3, ry3, 0, 0, Math.PI * 2)
+      pen.stroke()
+      pen.setLineDash([])
+      pen.restore()
+
+      // Clean NC5 Abstention pill centered in Type 3
+      const sLbl = L('NC5 예측 보류', 'NC5 Abstain')
+      pen.font = `600 11px ${P.font}`
+      const sw = pen.measureText(sLbl).width + 14
+      pill(pen, t3x - sw * 0.5, t3y - 10, sw, 20, rgba(TEAL, 0.94 * pNC5), '#fff', 4, 1.1)
+      text(pen, t3x, t3y + 4, sLbl, pNC5, { size: 11, weight: 600, align: 'center', color: [255, 255, 255] })
+    }
+
+    // Compact diamond legend at bottom-left of upper map
+    diamond(pen, mx + 12, my + mh - 11, 3.5, BLUE, 0.9, '#fff', 0.6)
+    text(pen, mx + 20, my + mh - 7, L('UCB 질의 (유형 1, 2)', 'UCB query (Types 1–2)'), 0.84, { size: 11, color: INK })
+
+    /* ==== DIVIDER ==== */
+    const divY = cy + upH + 2
+    pen.strokeStyle = rgba(INK, 0.14)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx + 10, divY)
+    pen.lineTo(cx + cw - 10, divY)
+    pen.stroke()
+
+    /* ==== LOWER HALF: Empirical Dual-Curve Trajectory (Lewis & Zueco 2026) ==== */
+    const lowTop = divY + 8
+    text(pen, cx + 12, lowTop + 10, L('실측 MSE (Lewis & Zueco 2026)', 'Empirical MSE (Lewis & Zueco 2026)'), 0.92, { size: 11, weight: 600, color: INK })
+    text(pen, cx + cw - 12, lowTop + 10, L('보상 3.8×', 'Reward 3.8×'), mix(0.4, 0.95, roundFloat / 10), { size: 11, weight: 600, align: 'right', color: TEAL })
+
+    const gx = cx + 42
+    const gy = lowTop + 20
+    const gw = cw - 58
+    const gh = ch - (lowTop - cy) - 86
+    const mapG = (r, mse) => [gx + (r / 10) * gw, gy + (1 - mse / 105) * gh]
+
+    // Horizontal gridlines & Y ticks (0, 50, 100)
+    for (const v of [0, 50, 100]) {
+      const [, y] = mapG(0, v)
+      pen.strokeStyle = rgba(INK, v === 0 ? 0.28 : 0.1)
+      pen.lineWidth = v === 0 ? 1.1 : 0.8
+      if (v > 0) pen.setLineDash([3, 3])
+      pen.beginPath()
+      pen.moveTo(gx, y)
+      pen.lineTo(gx + gw, y)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, gx - 6, y + 4, String(v), 0.75, { size: 11, align: 'right' })
+    }
+    // Y-axis
+    pen.strokeStyle = rgba(INK, 0.28)
+    pen.lineWidth = 1.1
+    pen.beginPath()
+    pen.moveTo(gx, gy)
+    pen.lineTo(gx, gy + gh)
+    pen.stroke()
+    pen.save()
+    pen.translate(cx + 14, gy + gh * 0.5)
+    pen.rotate(-Math.PI / 2)
+    text(pen, 0, 0, 'MSE', 0.75, { size: 11, weight: 600, align: 'center' })
+    pen.restore()
+
+    // X-axis ticks R0, R2, R4, R6, R8, R10
+    for (const r of [0, 2, 4, 6, 8, 10]) {
+      const [x] = mapG(r, 0)
+      pen.strokeStyle = rgba(INK, 0.08)
+      pen.lineWidth = 0.8
+      pen.beginPath()
+      pen.moveTo(x, gy)
+      pen.lineTo(x, gy + gh)
+      pen.stroke()
+      text(pen, x, gy + gh + 14, r === 0 ? 'R0' : `R${r}`, 0.78, { size: 11, align: 'center' })
+    }
+    text(pen, gx + gw * 0.5, gy + gh + 27, L('능동 재학습 라운드', 'Active retraining round'), 0.78, { size: 11, align: 'center' })
+
+    // Plot curves up to roundFloat
+    const drawCurve = (arr, col) => {
+      pen.strokeStyle = rgba(col, 0.94)
+      pen.lineWidth = 2.2
+      pen.lineCap = 'round'
+      pen.lineJoin = 'round'
+      pen.beginPath()
+      const steps = 40
+      for (let i = 0; i <= steps; i++) {
+        const rf = (i / steps) * roundFloat
+        const [x, y] = mapG(rf, interpCurve(arr, rf))
+        pen[i ? 'lineTo' : 'moveTo'](x, y)
+      }
+      pen.stroke()
+    }
+
+    // Starting R0 anchor dots always visible
+    const [ix0, iy0] = mapG(0, ID_CURVE[0])
+    const [ox0, oy0] = mapG(0, OOD_CURVE[0])
+    dot(pen, ix0, iy0, 3.0, TEAL, 0.9, '#fff', 0.6)
+    dot(pen, ox0, oy0, 3.0, RED, 0.9, '#fff', 0.6)
+
+    if (roundFloat > 0.05) {
+      drawCurve(ID_CURVE, TEAL)
+      drawCurve(OOD_CURVE, RED)
+    }
+
+    // Moving tip dots
+    const idNow = interpCurve(ID_CURVE, roundFloat)
+    const oodNow = interpCurve(OOD_CURVE, roundFloat)
+    const [ixN, iyN] = mapG(roundFloat, idNow)
+    const [oxN, oyN] = mapG(roundFloat, oodNow)
+    dot(pen, ixN, iyN, 3.8, TEAL, 0.98, '#fff', 1.0)
+    dot(pen, oxN, oyN, 3.8, RED, 0.98, '#fff', 1.0)
+
+    // Direct non-overlapping curve callouts
+    const aCall = phase(roundFloat, 5.0, 9.2)
+    // OOD callout upper-center above red curve
+    const [olx, oly] = mapG(5.1, 91)
+    text(
+      pen,
+      olx,
+      oly,
+      L('제외 유형 3: 21.29→84.05 (3.95×)', 'OOD Type 3: 21.29→84.05 (3.95×)'),
+      mix(0.35, 0.98, aCall),
+      { size: 11, weight: 600, align: 'center', color: RED, halo: 4 }
+    )
+    // ID callout lower-right above teal curve (cleanly separated from R0-R2 drop & right edge)
+    const [ilx, ily] = mapG(6.0, 22)
+    text(
+      pen,
+      ilx,
+      ily,
+      L('학습 유형 1, 2: 96.52→3.21 (−96.7%)', 'ID Types 1–2: 96.52→3.21 (−96.7%)'),
+      mix(0.35, 0.98, aCall),
+      { size: 11, weight: 600, align: 'center', color: TEAL, halo: 4 }
+    )
+
+    // Bottom NC5 safeguard bar inside right card
+    const aBar = mix(0.4, 1, pNC5)
+    pill(pen, cx + 10, cy + ch - 30, cw - 20, 22, rgba(TEAL, 0.11 * aBar), rgba(TEAL, 0.58 * aBar), 4, 1)
+    text(
+      pen,
+      cx + cw * 0.5,
+      cy + ch - 15,
+      L('NC5 감시: 제외 C_bio 점검 및 분포 외 예측 보류', 'NC5 guard: monitor C_bio & abstain OOD'),
+      aBar,
+      { size: 11, weight: 600, align: 'center', color: TEAL }
+    )
+  }
+
+  function paint(pen, time, view) {
+    const { W, H } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    // Strictly fade all transient MARK highlights to 0 by t = 26.8 s
+    const hardOff = 1 - phase(time, 25.8, 26.8)
+
+    drawLeftCard(pen, time, view, hardOff)
+    drawRightCard(pen, time, view, hardOff)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 876] : [722, 500]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 10.5) {
+        return L(
+          '조직 조각 안의 개별 세포를 서로 소통하는 강화학습 에이전트로 둔다고 가정해 보자. CellTRIP에서는 각 세포가 이웃 self-attention으로 주변 상태를 읽고 PPO 정책으로 이동하며 공간 구조를 맞춘다(Drosophila MSE 90.41 대 MLP 333.86, Kalafut et al. 2025).',
+          'Suppose each cell in a tissue patch acts as an interacting reinforcement-learning agent. In CellTRIP, neighbor self-attention informs PPO policies that organize cells spatially (Drosophila MSE 90.41 vs MLP 333.86, Kalafut et al. 2025).'
+        )
+      }
+      if (time < 23.5) {
+        return L(
+          '이제 능동 폐쇄 루프(10라운드 UCB 베이즈 최적화)가 학습 세포 유형 1과 2의 고보상 영역만 집중 탐색해 모델을 반복 재학습한다고 해 보자. 분포 내 MSE는 96.52에서 3.21로 96.7% 줄지만 학습에서 제외한 세포 유형 3의 분포 외 MSE는 21.29에서 84.05로 3.95배 치솟는다(Lewis & Zueco 2026).',
+          'Now suppose a 10-round UCB Bayesian optimization loop repeatedly retrains on high-reward queries from Cell Types 1 and 2. In-distribution MSE drops 96.7% (96.52 to 3.21), while held-out Cell Type 3 OOD MSE surges 3.95× from 21.29 to 84.05 (Lewis & Zueco 2026).'
+        )
+      }
+      return L(
+        '근시안적 보상 추구가 교차 문맥 일반화를 잠식하지 못하도록 능동 월드 모델은 학습에서 제외한 생물학적 문맥 C_bio를 주기적으로 감시하고 분포 밖 영역에서는 불확실성 보정 기반 예측 보류(NC5) 경계를 발동해야 한다.',
+        'To stop myopic reward-seeking from eroding cross-context generalization, closed-loop world models must monitor held-out C_bio contexts across rounds and trigger calibrated abstention (NC5) outside training support.'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        '이웃 self-attention과 PPO 정책으로 공간 조직을 맞추는 CellTRIP 다중 에이전트 세포 조각(왼쪽)과 10라운드 능동 UCB 재학습에서 분포 내 MSE가 96.52에서 3.21로 감소하는 동안 학습에서 제외한 세포 유형 3의 분포 외 MSE가 21.29에서 84.05로 3.95배 급증하며 NC5 예측 보류 경계가 작동하는 과정(오른쪽)을 비교한 정지 그림',
+        'Side-by-side comparison of CellTRIP multi-agent PPO spatial cells with neighbor self-attention (left) and a 10-round active UCB co-evolving world model showing ID MSE dropping from 96.52 to 3.21 while held-out Cell Type 3 OOD MSE surges 3.95× from 21.29 to 84.05 until bounded by an NC5 abstention shield (right)'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

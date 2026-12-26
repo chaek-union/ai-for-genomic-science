@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation: Family 3 mechanism-centric, whole-transcriptome, and knowledge-guided cellular world models (VCLMU, Lingshu-Cell, AlphaCell, VCWorld)</title>
+</head>
+<body>
+<noscript><img src="wm-family-mechanism-centric.png" alt="Four-quadrant view of Family 3 models showing VCLMU sparse LMU routing (Jaccard 0.0079), Lingshu-Cell 281-bin masked UMI diffusion, AlphaCell seen-versus-unseen ID lookup boundary, and VCWorld knowledge-graph retrieval with RANDOM baseline audit flag" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script>
+/*
+ * Ch 24 (Section 061): wm-family-mechanism-centric
+ * Family 3 — Mechanism-Centric, Whole-Transcriptome & Knowledge-Guided Models:
+ *   Card 1 (Top-Left): VCLMU — dynamic sparse routing to 2 of 6 modular Latent Mechanism Units (LMUs)
+ *     + 6x6 slot-overlap heatmap (median pairwise Jaccard 0.0079; 86.6% of 1,101 held-out perturbations
+ *     enriched at 19.9x; Stage-2 disables dynamics-alignment/target-grounding losses; Miao et al. 2026).
+ *   Card 2 (Top-Right): Lingshu-Cell — masked discrete diffusion denoising 12 illustrative gene bars
+ *     (18,080 genes x 281 UMI bins; N=3 conditional steps; PBMC MMD 0.0088; VCC H1 MAE 0.052, r-Δ 0.306;
+ *     audit: 100/100 H1 test targets in external training data; Zhang et al. 2026).
+ *   Card 3 (Bottom-Left): AlphaCell — Bi-Mamba + MoE OT-CFM transporting 16 simulated cells for seen
+ *     perturbation ID #42 vs hard lookup barrier for unseen ID ? (19,253 HGNC genes; Recon AUROC >0.96;
+ *     Chuai et al. 2026).
+ *   Card 4 (Bottom-Right): VCWorld — biological KG retrieval + stepwise LLM reasoning (GeneTAK DE F1 0.63
+ *     vs GAT 0.49, State 0.17) paired with empirical audit flags (RANDOM AUPRC 0.58-0.78 beats baselines;
+ *     Gemini DE AUROC <0.50 on 3/5 cell lines: 0.42, 0.47, 0.46; Wei et al. 2025).
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const INK = [38, 56, 58]
+  const TEAL = [45, 106, 106]
+  const MARK = [255, 205, 72]
+  const BLUE = [92, 126, 178]
+  const CORAL = [214, 106, 84]
+  const GREEN = [58, 142, 128]
+  const PLUM = [150, 112, 168]
+  const RED = [196, 70, 52]
+  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+
+  /* ---- Deterministic seeded geometry & data (seed 2404) ---- */
+  const rand = seeded(2404)
+  const gauss = () => {
+    const u = Math.max(1e-6, rand())
+    const v = rand()
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+  }
+
+  // Card 1: 6x6 LMU pairwise Jaccard overlap matrix (diagonal = 1.0, off-diagonal median = 0.0079)
+  const OFF_VALS = [
+    0.0021, 0.0044, 0.0062, 0.0079, 0.0095,
+    0.0033, 0.0058, 0.0079, 0.0112, 0.0148,
+    0.0019, 0.0071, 0.0086, 0.0124, 0.0165,
+  ]
+  const LMU_OVERLAP = Array.from({ length: 6 }, (_, i) =>
+    Array.from({ length: 6 }, (_, j) => (i === j ? 1.0 : 0))
+  )
+  let ovIdx = 0
+  for (let i = 0; i < 6; i++) {
+    for (let j = i + 1; j < 6; j++) {
+      const v = OFF_VALS[ovIdx++]
+      LMU_OVERLAP[i][j] = v
+      LMU_OVERLAP[j][i] = v
+    }
+  }
+  const ACTIVE_LMUS = new Set([1, 4]) // M2 and M5 illuminated
+
+  // Card 2: 12 illustrative gene UMI bins (out of 18,080 genes x 281 UMI bins)
+  // unmaskStep: 0 = observed from start, 1..3 = denoised across N=3 conditional steps
+  const LINGSHU_BARS = [
+    { bin: 112, step: 0 },
+    { bin: 218, step: 1 },
+    { bin: 76, step: 0 },
+    { bin: 168, step: 2 },
+    { bin: 244, step: 3 },
+    { bin: 94, step: 0 },
+    { bin: 186, step: 1 },
+    { bin: 52, step: 0 },
+    { bin: 228, step: 2 },
+    { bin: 132, step: 3 },
+    { bin: 158, step: 0 },
+    { bin: 204, step: 2 },
+  ]
+
+  // Card 3: 16 simulated cells for AlphaCell OT-CFM seen ID transport
+  const N_CELLS = 16
+  const ALPHA_CELLS = Array.from({ length: N_CELLS }, () => {
+    const sx = clamp(0.2 + gauss() * 0.075)
+    const sy = clamp(0.5 + gauss() * 0.16)
+    const tx = clamp(0.8 + (sx - 0.2) * 0.72 + gauss() * 0.045)
+    const ty = clamp(0.48 + (sy - 0.5) * 0.75 + gauss() * 0.06)
+    return { sx, sy, tx, ty }
+  })
+
+  // Card 4: Exact Gemini DE AUROC on the 3 failing cell lines (<0.50) from Wei et al. 2025
+  const GEMINI_FAIL = [
+    { label: 'L1', val: 0.42 },
+    { label: 'L2', val: 0.47 },
+    { label: 'L3', val: 0.46 },
+  ]
+
+  const END = 30
+  let P
+
+  function setup(view) {
+    const { narrow } = view
+    if (narrow) {
+      P = {
+        narrow,
+        W: 350,
+        H: 1036,
+        cards: [
+          [10, 28, 330, 228],
+          [10, 286, 330, 228],
+          [10, 544, 330, 228],
+          [10, 802, 330, 224],
+        ],
+        font: view.font,
+      }
+    } else {
+      P = {
+        narrow,
+        W: 722,
+        H: 526,
+        cards: [
+          [14, 28, 340, 232],
+          [368, 28, 340, 232],
+          [14, 286, 340, 228],
+          [368, 286, 340, 228],
+        ],
+        font: view.font,
+      }
+    }
+  }
+
+  function text(pen, x, y, str, alpha, { size = 11.5, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
+    if (alpha <= 0) return
+    pen.font = `${weight} ${size}px ${P.font}`
+    pen.textAlign = align
+    if (halo) {
+      pen.lineWidth = halo
+      pen.lineJoin = 'round'
+      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
+      pen.strokeText(str, x, y)
+    }
+    pen.fillStyle = rgba(color, alpha)
+    pen.fillText(str, x, y)
+  }
+
+  function paper(pen, x, y, w, h, r = 5, blur = 10) {
+    pen.save()
+    pen.shadowColor = 'rgba(28,52,56,0.2)'
+    pen.shadowBlur = blur
+    pen.shadowOffsetY = 2.5
+    pen.fillStyle = '#fff'
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    pen.fill()
+    pen.restore()
+  }
+
+  function pill(pen, x, y, w, h, fill, stroke, r = 4, lw = 1) {
+    pen.beginPath()
+    pen.roundRect(x, y, w, h, r)
+    if (fill) {
+      pen.fillStyle = fill
+      pen.fill()
+    }
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function simBadge(pen, rx, ty, label) {
+    pen.font = `600 11px ${P.font}`
+    const tw = pen.measureText(label).width
+    const bw = tw + 12
+    pill(pen, rx - bw, ty - 12, bw, 17, 'rgba(233,238,238,0.9)', rgba(INK, 0.22), 4, 0.9)
+    text(pen, rx - bw * 0.5, ty, label, 0.82, { size: 11, weight: 600, align: 'center', color: INK })
+  }
+
+  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
+    if (alpha <= 0) return
+    pen.beginPath()
+    pen.arc(x, y, r, 0, Math.PI * 2)
+    pen.fillStyle = rgba(color, alpha)
+    pen.fill()
+    if (stroke) {
+      pen.strokeStyle = stroke
+      pen.lineWidth = lw
+      pen.stroke()
+    }
+  }
+
+  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 1.6, head = 5.5, dashed = false) {
+    if (alpha <= 0.01) return
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const len = Math.hypot(dx, dy)
+    if (len < 3) return
+    const ux = dx / len
+    const uy = dy / len
+    pen.save()
+    pen.strokeStyle = rgba(color, alpha)
+    pen.lineWidth = lw
+    pen.lineCap = 'round'
+    if (dashed) pen.setLineDash([3.5, 3])
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.lineTo(x1 - ux * head * 0.65, y1 - uy * head * 0.65)
+    pen.stroke()
+    pen.setLineDash([])
+    pen.fillStyle = rgba(color, alpha)
+    pen.beginPath()
+    pen.moveTo(x1, y1)
+    pen.lineTo(x1 - ux * head - uy * head * 0.45, y1 - uy * head + ux * head * 0.45)
+    pen.lineTo(x1 - ux * head + uy * head * 0.45, y1 - uy * head - ux * head * 0.45)
+    pen.closePath()
+    pen.fill()
+    pen.restore()
+  }
+
+  /* ==== CARD 1: VCLMU — Dynamic Sparse LMU Routing & Disjoint Overlap ==== */
+  function drawVCLMU(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.cards[0]
+    const { L } = view
+
+    text(pen, cx + 2, cy - 8, L('1. VCLMU: 모듈형 잠재 기전 단위', '1. VCLMU: Latent Mechanism Units'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    text(pen, cx + 12, cy + 18, L('동적 희소 라우팅 (6개 중 2개 활성)', 'Sparse routing (2 of 6 LMUs active)'), 0.92, { size: 11, weight: 600, color: TEAL })
+    simBadge(pen, cx + cw - 10, cy + 18, L('모의', 'Simulated'))
+
+    const pRoute = phase(time, 0.8, 3.6)
+    const pHeat = phase(time, 3.0, 6.4)
+    const routeGlow = phase(time, 1.0, 1.8) * (1 - phase(time, 5.4, 6.6)) * hardOff
+
+    // Left routing diagram: perturbation token -> radial spokes -> 6 LMU rings
+    const srcX = cx + 36
+    const srcY = cy + 102
+    const arcCx = cx + 54
+    const arcCy = cy + 102
+    const arcR = 65
+    const angles = [-62, -37.2, -12.4, 12.4, 37.2, 62].map((d) => (d * Math.PI) / 180)
+
+    // Perturbation token pill
+    pill(pen, srcX - 25, srcY - 16, 50, 32, rgba(BLUE, 0.14), rgba(BLUE, 0.85), 5, 1.3)
+    text(pen, srcX, srcY - 2, L('개입', 'Perturb'), 0.92, { size: 11, weight: 600, align: 'center', color: BLUE })
+    text(pen, srcX, srcY + 11, 'a_t', 0.92, { size: 11, weight: 600, align: 'center', color: INK })
+
+    // Routing spokes & 6 LMU pathway rings
+    for (let i = 0; i < 6; i++) {
+      const ang = angles[i]
+      const nx = arcCx + arcR * Math.cos(ang)
+      const ny = arcCy + arcR * Math.sin(ang)
+      const active = ACTIVE_LMUS.has(i)
+      const actP = active ? pRoute : 0
+
+      // Spoke from right edge of token pill to left edge of LMU ring
+      const sx0 = srcX + 26
+      const sy0 = srcY + (i - 2.5) * 3.4
+      const dx = nx - sx0
+      const dy = ny - sy0
+      const dist = Math.hypot(dx, dy)
+      const ex = nx - (dx / dist) * 14
+      const ey = ny - (dy / dist) * 14
+
+      if (active && routeGlow > 0.01) {
+        pen.strokeStyle = rgba(MARK, 0.78 * routeGlow)
+        pen.lineWidth = 6
+        pen.lineCap = 'round'
+        pen.beginPath()
+        pen.moveTo(sx0, sy0)
+        pen.lineTo(mix(sx0, ex, actP), mix(sy0, ey, actP))
+        pen.stroke()
+      }
+
+      if (active) {
+        arrow(pen, sx0, sy0, mix(sx0, ex, Math.max(0.15, actP)), mix(sy0, ey, Math.max(0.15, actP)), TEAL, mix(0.25, 0.95, actP), 2.0, 5.5)
+      } else {
+        pen.strokeStyle = rgba(INK, 0.2)
+        pen.lineWidth = 1
+        pen.setLineDash([2.5, 2.5])
+        pen.beginPath()
+        pen.moveTo(sx0, sy0)
+        pen.lineTo(ex, ey)
+        pen.stroke()
+        pen.setLineDash([])
+      }
+
+      // Modular pathway ring (r=11.5)
+      if (active && routeGlow > 0.01) {
+        dot(pen, nx, ny, 15, MARK, 0.42 * routeGlow)
+      }
+      pen.beginPath()
+      pen.arc(nx, ny, 11.5, 0, Math.PI * 2)
+      pen.fillStyle = active ? rgba(TEAL, mix(0.08, 0.22, actP)) : 'rgba(233,238,238,0.65)'
+      pen.fill()
+      pen.strokeStyle = active ? rgba(TEAL, mix(0.4, 0.95, actP)) : rgba(INK, 0.3)
+      pen.lineWidth = active ? 1.8 : 1.0
+      pen.stroke()
+
+      // Small pathway triad dots inside active ring edge
+      if (active && actP > 0.4) {
+        for (let d = 0; d < 3; d++) {
+          const da = (d * Math.PI * 2) / 3 - Math.PI / 2
+          dot(pen, nx + 7.5 * Math.cos(da), ny + 7.5 * Math.sin(da), 1.5, GREEN, 0.7 * actP)
+        }
+      }
+      text(pen, nx, ny + 4, `M${i + 1}`, active ? 0.98 : 0.62, {
+        size: 11,
+        weight: active ? 600 : 400,
+        align: 'center',
+        color: active ? TEAL : INK,
+      })
+    }
+
+    // Subtle divider between routing & overlap matrix
+    const sepX = cx + (P.narrow ? 142 : 148)
+    pen.strokeStyle = rgba(INK, 0.12)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(sepX, cy + 32)
+    pen.lineTo(sepX, cy + ch - 40)
+    pen.stroke()
+
+    // Right: 6x6 pairwise slot-overlap heatmap centered in right half
+    const cell = 13.5
+    const matW = cell * 6
+    const rMid = (sepX + cx + cw - 8) * 0.5
+    const hx = rMid - matW * 0.5 + 4
+    const hy = cy + 45
+    text(pen, rMid, hy - 8, L('슬롯 겹침 (6×6)', 'Slot overlap (6×6)'), 0.88, { size: 11, weight: 600, align: 'center', color: INK })
+
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 6; c++) {
+        const v = LMU_OVERLAP[r][c]
+        const x = hx + c * cell
+        const y = hy + r * cell
+        const reveal = r === c ? 1 : pHeat
+        const fillAlpha = r === c ? 0.92 : clamp(v * 14) * reveal
+        pen.fillStyle = r === c ? rgba(TEAL, 0.9) : rgba(BLUE, 0.07 + fillAlpha)
+        pen.fillRect(x, y, cell - 1, cell - 1)
+        pen.strokeStyle = rgba(INK, 0.12)
+        pen.lineWidth = 0.6
+        pen.strokeRect(x, y, cell - 1, cell - 1)
+      }
+    }
+    // Compact axis indices 1 and 6
+    text(pen, hx - 5, hy + 11, '1', 0.65, { size: 11, align: 'right' })
+    text(pen, hx - 5, hy + matW - 2, '6', 0.65, { size: 11, align: 'right' })
+    text(pen, hx + 6, hy + matW + 12, '1', 0.65, { size: 11, align: 'center' })
+    text(pen, hx + matW - 7, hy + matW + 12, '6', 0.65, { size: 11, align: 'center' })
+    text(pen, hx + matW * 0.5, hy + matW + 12, 'LMU', 0.68, { size: 11, align: 'center' })
+
+    // Empirical Jaccard & enrichment readouts cleanly centered in right half
+    const aStat = mix(0.35, 0.96, pHeat)
+    text(pen, rMid, hy + matW + 29, L('Jaccard 중앙값 0.0079', 'Median Jaccard 0.0079'), aStat, { size: 11, weight: 600, align: 'center', color: TEAL })
+    text(pen, rMid, hy + matW + 45, L('86.6% enrichment (19.9×)', '86.6% enriched (19.9×)'), aStat, { size: 11, weight: 600, align: 'center', color: GREEN })
+
+    // Bottom empirical footer strip
+    const fy = cy + ch - 30
+    pen.strokeStyle = rgba(INK, 0.12)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx + 10, fy)
+    pen.lineTo(cx + cw - 10, fy)
+    pen.stroke()
+    text(pen, cx + 12, cy + ch - 11, L('제외 개입 1,101종', '1,101 held-out perts'), 0.82, { size: 11, color: INK })
+    text(pen, cx + cw - 12, cy + ch - 11, L('2단계 동역학 손실 해제', 'Stage-2 dyn. loss off'), 0.88, { size: 11, weight: 600, align: 'right', color: CORAL })
+  }
+
+  /* ==== CARD 2: Lingshu-Cell — Masked Discrete Diffusion (281 UMI Bins) ==== */
+  function drawLingshu(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.cards[1]
+    const { L } = view
+
+    text(pen, cx + 2, cy - 8, L('2. Lingshu-Cell: 이산 UMI 마스크 확산', '2. Lingshu-Cell: Masked UMI Diffusion'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    text(pen, cx + 12, cy + 18, L('18,080유전자 × 281 UMI 구간', '18,080 genes × 281 UMI bins'), 0.92, { size: 11, weight: 600, color: TEAL })
+    simBadge(pen, cx + cw - 10, cy + 18, L('모의', 'Simulated'))
+
+    // 3 discrete denoising steps across Phase 2 (t = 7.5..14.5)
+    const s1 = phase(time, 8.0, 9.6)
+    const s2 = phase(time, 9.8, 11.4)
+    const s3 = phase(time, 11.6, 13.2)
+    const stepIdx = s3 > 0.5 ? 3 : s2 > 0.5 ? 2 : s1 > 0.5 ? 1 : 0
+
+    // Denoising step badge
+    const stepStr = L(`복원 단계 ${stepIdx}/3`, `Denoise step ${stepIdx}/3`)
+    text(pen, cx + cw - 12, cy + 37, stepStr, 0.88, { size: 11, weight: 600, align: 'right', color: stepIdx > 0 ? TEAL : INK })
+
+    // Legend top-left inside plot header
+    pill(pen, cx + 12, cy + 28, 9, 9, rgba(BLUE, 0.78), null, 2)
+    text(pen, cx + 25, cy + 37, L('관측', 'Observed'), 0.8, { size: 11, color: INK })
+    pill(pen, cx + (view.lang === 'ko' ? 60 : 88), cy + 28, 9, 9, rgba(TEAL, 0.85), null, 2)
+    text(pen, cx + (view.lang === 'ko' ? 73 : 101), cy + 37, L('복원', 'Denoised'), 0.8, { size: 11, color: TEAL })
+
+    // Plot area for 12 discretized gene bars
+    const px = cx + 40
+    const py = cy + 50
+    const pw = cw - 54
+    const ph = 82
+
+    // Discrete horizontal bin guides (0, 140, 281)
+    const ticks = [
+      { v: 0, lbl: '0' },
+      { v: 140, lbl: '140' },
+      { v: 281, lbl: '281' },
+    ]
+    for (const tk of ticks) {
+      const y = py + ph - (tk.v / 281) * ph
+      pen.strokeStyle = rgba(INK, tk.v === 0 ? 0.28 : 0.1)
+      pen.lineWidth = tk.v === 0 ? 1.1 : 0.8
+      if (tk.v > 0) pen.setLineDash([3, 3])
+      pen.beginPath()
+      pen.moveTo(px, y)
+      pen.lineTo(px + pw, y)
+      pen.stroke()
+      pen.setLineDash([])
+      text(pen, px - 5, y + 4, tk.lbl, 0.72, { size: 11, align: 'right' })
+    }
+    // Y-axis line
+    pen.strokeStyle = rgba(INK, 0.28)
+    pen.lineWidth = 1.1
+    pen.beginPath()
+    pen.moveTo(px, py)
+    pen.lineTo(px, py + ph)
+    pen.stroke()
+
+    const nB = LINGSHU_BARS.length
+    const gap = 5.5
+    const bw = (pw - 8 - (nB - 1) * gap) / nB
+
+    for (let i = 0; i < nB; i++) {
+      const b = LINGSHU_BARS[i]
+      const bx = px + 4 + i * (bw + gap)
+      const targetH = Math.max(8, (b.bin / 281) * ph)
+      const stepProg = b.step === 0 ? 1 : b.step === 1 ? s1 : b.step === 2 ? s2 : s3
+      const activeGlow =
+        b.step === 0
+          ? 0
+          : (b.step === 1
+              ? phase(time, 7.9, 8.5) * (1 - phase(time, 9.2, 10.0))
+              : b.step === 2
+              ? phase(time, 9.7, 10.3) * (1 - phase(time, 11.0, 11.8))
+              : phase(time, 11.5, 12.1) * (1 - phase(time, 12.8, 13.6))) * hardOff
+
+      if (b.step > 0 && stepProg < 0.05) {
+        // Masked [M] discrete slot with crisp hatching
+        const mh = ph * 0.82
+        const my = py + ph - mh
+        pill(pen, bx, my, bw, mh, 'rgba(218,224,225,0.58)', rgba(INK, 0.35), 2, 0.9)
+        pen.save()
+        pen.beginPath()
+        pen.roundRect(bx, my, bw, mh, 2)
+        pen.clip()
+        pen.strokeStyle = rgba(INK, 0.16)
+        pen.lineWidth = 1
+        for (let k = -mh; k < bw + mh; k += 6) {
+          pen.beginPath()
+          pen.moveTo(bx + k, my)
+          pen.lineTo(bx + k - mh * 0.5, my + mh)
+          pen.stroke()
+        }
+        pen.restore()
+        text(pen, bx + bw * 0.5, my + mh * 0.5 + 4, 'M', 0.65, { size: 11, weight: 600, align: 'center', color: INK })
+      } else {
+        // Discrete quantized bar (snap steps of 8px to convey discrete UMI bins)
+        const curH = b.step === 0 ? targetH : mix(ph * 0.82, targetH, stepProg)
+        const by = py + ph - curH
+        if (activeGlow > 0.02) {
+          pill(pen, bx - 2.5, by - 2.5, bw + 5, curH + 4, rgba(MARK, 0.62 * activeGlow), null, 3)
+        }
+        const col = b.step === 0 ? BLUE : TEAL
+        pill(pen, bx, by, bw, curH, rgba(col, 0.84), rgba(col, 0.95), 2, 0.8)
+        // Discrete bin notch lines inside bar
+        pen.strokeStyle = 'rgba(255,255,255,0.45)'
+        pen.lineWidth = 0.8
+        for (let ny = py + ph - 10; ny > by + 3; ny -= 10) {
+          pen.beginPath()
+          pen.moveTo(bx + 1, ny)
+          pen.lineTo(bx + bw - 1, ny)
+          pen.stroke()
+        }
+      }
+    }
+
+    text(pen, px + pw * 0.5, py + ph + 14, L('샘플 유전자 12개 (전체 18,080개 중 예시)', '12 sample genes (of 18,080 total)'), 0.72, { size: 11, align: 'center' })
+
+    // Bottom empirical benchmark + audit warning strip
+    const divY = cy + ch - 64
+    pen.strokeStyle = rgba(INK, 0.12)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx + 10, divY)
+    pen.lineTo(cx + cw - 10, divY)
+    pen.stroke()
+
+    text(pen, cx + 12, divY + 18, 'PBMC MMD 0.0088', 0.92, { size: 11, weight: 600, color: TEAL })
+    text(pen, cx + cw - 12, divY + 18, 'H1 MAE 0.052, r-Δ 0.306', 0.9, { size: 11, weight: 600, align: 'right', color: INK })
+
+    const aAudit = mix(0.4, 1, phase(time, 12.6, 14.2))
+    pill(pen, cx + 10, cy + ch - 32, cw - 20, 23, rgba(CORAL, 0.13 * aAudit), rgba(CORAL, 0.65 * aAudit), 4, 1.1)
+    text(
+      pen,
+      cx + cw * 0.5,
+      cy + ch - 16,
+      L('점검: 평가 H1 표적 100/100 외부 자료 학습 포함', 'Audit: 100/100 H1 test targets in ext. train'),
+      aAudit,
+      { size: 11, weight: 600, align: 'center', color: RED }
+    )
+  }
+
+  /* ==== CARD 3: AlphaCell — Bi-Mamba + MoE OT-CFM & ID Lookup Boundary ==== */
+  function drawAlphaCell(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.cards[2]
+    const { L } = view
+
+    text(pen, cx + 2, cy - 8, L('3. AlphaCell: Bi-Mamba+MoE OT-CFM', '3. AlphaCell: Bi-Mamba + MoE OT-CFM'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    dot(pen, cx + 16, cy + 14, 2.7, BLUE, 0.9)
+    text(pen, cx + 23, cy + 18, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.88, { size: 11, weight: 600, color: INK })
+    simBadge(pen, cx + cw - 10, cy + 18, L('모의', 'Simulated'))
+
+    const pSeen = phase(time, 15.0, 18.2)
+    const pBlock = phase(time, 18.4, 21.0)
+    const seenGlow = phase(time, 14.8, 15.5) * (1 - phase(time, 17.6, 18.4)) * hardOff
+    const blockGlow = phase(time, 18.4, 19.1) * (1 - phase(time, 20.6, 21.4)) * hardOff
+
+    const laneX = cx + 10
+    const laneW = cw - 20
+
+    /* ---- UPPER TRACK: Seen KO ID #42 -> Lookup hit -> OT-CFM transport ---- */
+    const uY = cy + 28
+    const uH = 74
+    pill(pen, laneX, uY, laneW, uH, rgba(TEAL, 0.05), rgba(TEAL, 0.25), 5, 1)
+
+    // Seen KO pill
+    const bX = laneX + 6
+    const bW = P.narrow ? 58 : 62
+    pill(pen, bX, uY + 20, bW, 34, '#fff', rgba(TEAL, 0.8), 4, 1.3)
+    text(pen, bX + bW * 0.5, uY + 34, L('학습 KO', 'Seen KO'), 0.92, { size: 11, weight: 600, align: 'center', color: TEAL })
+    text(pen, bX + bW * 0.5, uY + 48, 'ID #42', 0.9, { size: 11, align: 'center', color: INK })
+
+    // Discrete ID lookup table
+    const tblX = bX + bW + 14
+    const tblW = P.narrow ? 72 : 76
+    arrow(pen, bX + bW + 1, uY + 37, tblX - 2, uY + 37, TEAL, 0.85, 1.5, 4.5)
+    pill(pen, tblX, uY + 8, tblW, 58, '#fff', rgba(INK, 0.3), 4, 1)
+    text(pen, tblX + tblW * 0.5, uY + 21, L('ID 조회 표', 'ID lookup'), 0.85, { size: 11, weight: 600, align: 'center', color: INK })
+    text(pen, tblX + tblW * 0.5, uY + 35, '#41  ...', 0.45, { size: 11, align: 'center' })
+    // Highlighted hit row #42
+    if (seenGlow > 0.02) {
+      pill(pen, tblX + 3, uY + 38, tblW - 6, 17, rgba(MARK, 0.55 * seenGlow), null, 3)
+    } else {
+      pill(pen, tblX + 3, uY + 38, tblW - 6, 17, rgba(TEAL, 0.16), null, 3)
+    }
+    text(pen, tblX + tblW * 0.5, uY + 50, '#42  ✓', 0.95, { size: 11, weight: 600, align: 'center', color: TEAL })
+
+    // OT-CFM cell transport box
+    const fmX = tblX + tblW + 16
+    const fmW = laneX + laneW - fmX - 6
+    const fmY = uY + 8
+    const fmH = 58
+    arrow(pen, tblX + tblW + 1, uY + 37, fmX - 2, uY + 37, TEAL, 0.85, 1.5, 4.5)
+    pill(pen, fmX, fmY, fmW, fmH, '#fff', rgba(TEAL, 0.45), 4, 1)
+    text(pen, fmX + fmW * 0.5, fmY + 13, 'OT-CFM', 0.9, { size: 11, weight: 600, align: 'center', color: TEAL })
+
+    // Faint start ghosts & moving 16 cells
+    const cPadX = 10
+    const cTop = fmY + 18
+    const cH = fmH - 24
+    const cW = fmW - cPadX * 2
+    // Subtle directional OT-CFM arrow behind transported cells
+    if (pSeen > 0.25) {
+      arrow(pen, fmX + cPadX + 0.34 * cW, cTop + cH * 0.5, fmX + cPadX + 0.66 * cW, cTop + cH * 0.5, TEAL, 0.42 * pSeen, 1.4, 4.5)
+    }
+    for (const c of ALPHA_CELLS) {
+      const x0 = fmX + cPadX + c.sx * cW
+      const y0 = cTop + c.sy * cH
+      const x1 = fmX + cPadX + c.tx * cW
+      const y1 = cTop + c.ty * cH
+      // Ghost origin
+      dot(pen, x0, y0, 2.0, BLUE, pSeen > 0.08 ? 0.25 : 0.85)
+      if (pSeen > 0.05) {
+        pen.strokeStyle = rgba(TEAL, 0.22 * pSeen)
+        pen.lineWidth = 0.8
+        pen.beginPath()
+        pen.moveTo(x0, y0)
+        pen.lineTo(mix(x0, x1, pSeen), mix(y0, y1, pSeen))
+        pen.stroke()
+      }
+      const mx = mix(x0, x1, pSeen)
+      const my = mix(y0, y1, pSeen)
+      if (seenGlow > 0.02) dot(pen, mx, my, 4.2, MARK, 0.35 * seenGlow)
+      dot(pen, mx, my, 2.4, pSeen > 0.5 ? TEAL : BLUE, 0.92, '#fff', 0.45)
+    }
+
+    /* ---- LOWER TRACK: Unseen KO ID ? -> Blocked discrete ID wall ---- */
+    const lY = uY + uH + 8
+    const lH = 74
+    pill(pen, laneX, lY, laneW, lH, rgba(CORAL, 0.06), rgba(CORAL, 0.32), 5, 1)
+
+    // Unseen KO pill
+    pill(pen, bX, lY + 20, bW, 34, '#fff', rgba(CORAL, 0.9), 4, 1.3)
+    text(pen, bX + bW * 0.5, lY + 34, L('미학습', 'Unseen'), 0.95, { size: 11, weight: 600, align: 'center', color: RED })
+    text(pen, bX + bW * 0.5, lY + 48, 'ID ?', 0.95, { size: 11, weight: 600, align: 'center', color: INK })
+
+    // Arrow approaching & colliding with blocked lookup barrier
+    const arrEnd = mix(bX + bW + 6, tblX - 2, Math.max(0.25, pBlock))
+    arrow(pen, bX + bW + 1, lY + 37, arrEnd, lY + 37, RED, mix(0.45, 0.95, pBlock), 1.7, 5)
+
+    // Blocked discrete lookup slot
+    if (blockGlow > 0.02) {
+      pill(pen, tblX - 3, lY + 5, tblW + 6, 64, rgba(MARK, 0.55 * blockGlow), null, 6)
+    }
+    pill(pen, tblX, lY + 8, tblW, 58, rgba(CORAL, 0.14), rgba(RED, 0.85), 4, 1.4)
+    text(pen, tblX + tblW * 0.5, lY + 25, L('ID 항목 없음', 'No ID entry'), 0.95, { size: 11, weight: 600, align: 'center', color: RED })
+    // Crisp X barrier symbol
+    const xx = tblX + tblW * 0.5
+    const xy = lY + 46
+    pen.strokeStyle = rgba(RED, 0.9)
+    pen.lineWidth = 2.2
+    pen.lineCap = 'round'
+    pen.beginPath()
+    pen.moveTo(xx - 7, xy - 7)
+    pen.lineTo(xx + 7, xy + 7)
+    pen.moveTo(xx + 7, xy - 7)
+    pen.lineTo(xx - 7, xy + 7)
+    pen.stroke()
+
+    // Right unreachable prediction box
+    pen.save()
+    pen.strokeStyle = rgba(CORAL, 0.55)
+    pen.lineWidth = 1.2
+    pen.setLineDash([4, 3])
+    pen.beginPath()
+    pen.roundRect(fmX, lY + 8, fmW, 58, 4)
+    pen.stroke()
+    pen.setLineDash([])
+    pen.restore()
+    text(pen, fmX + fmW * 0.5, lY + 33, L('미학습 개입', 'Unseen KO'), mix(0.45, 0.95, pBlock), { size: 11, weight: 600, align: 'center', color: RED })
+    text(pen, fmX + fmW * 0.5, lY + 49, L('예측 불가', 'blocked'), mix(0.45, 0.95, pBlock), { size: 11, weight: 600, align: 'center', color: CORAL })
+
+    // Bottom empirical footer
+    const fy = cy + ch - 30
+    pen.strokeStyle = rgba(INK, 0.12)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx + 10, fy)
+    pen.lineTo(cx + cw - 10, fy)
+    pen.stroke()
+    text(pen, cx + 12, cy + ch - 11, L('19,253 HGNC; 복원 AUROC >0.96', '19,253 HGNC; Recon AUROC >0.96'), 0.9, { size: 11, weight: 600, color: TEAL })
+    text(pen, cx + cw - 12, cy + ch - 11, '1.2B MoE', 0.8, { size: 11, align: 'right', color: INK })
+  }
+
+  /* ==== CARD 4: VCWorld — KG Retrieval + Stepwise LLM & Audit Flag ==== */
+  function drawVCWorld(pen, time, view, hardOff) {
+    const [cx, cy, cw, ch] = P.cards[3]
+    const { L } = view
+
+    text(pen, cx + 2, cy - 8, L('4. VCWorld: KG 추론과 점검 경고', '4. VCWorld: KG Reasoning & Audit'), 1, { size: 12.5, weight: 600 })
+    paper(pen, cx, cy, cw, ch)
+
+    text(pen, cx + 12, cy + 18, L('지식 그래프 검색 + 단계 추론', 'KG retrieval + stepwise LLM'), 0.92, { size: 11, weight: 600, color: TEAL })
+    simBadge(pen, cx + cw - 10, cy + 18, L('모의 KG', 'Sim. KG'))
+
+    const pKG = phase(time, 21.6, 24.0)
+    const pFlag = phase(time, 23.8, 26.2)
+    const kgGlow = phase(time, 21.8, 22.4) * (1 - phase(time, 23.6, 24.4)) * hardOff
+    const flagGlow = phase(time, 24.0, 24.6) * (1 - phase(time, 25.8, 26.6)) * hardOff
+
+    const splitX = cx + (P.narrow ? 142 : 148)
+
+    /* ---- LEFT HALF: Illustrative biological KG subgraph & 2 reasoning ticks ---- */
+    const nGene = [cx + 42, cy + 52]
+    const nPath = [splitX - 38, cy + 78]
+    const nPhen = [cx + 48, cy + 114]
+    const nLit = [splitX - 36, cy + 122]
+
+    // Passive context edge to literature node
+    pen.strokeStyle = rgba(INK, 0.22)
+    pen.lineWidth = 1
+    pen.setLineDash([2.5, 2.5])
+    pen.beginPath()
+    pen.moveTo(nPath[0], nPath[1] + 12)
+    pen.lineTo(nLit[0], nLit[1] - 10)
+    pen.stroke()
+    pen.setLineDash([])
+
+    // Active retrieval edges: Gene -> Pathway -> Phenotype
+    if (kgGlow > 0.02) {
+      pen.strokeStyle = rgba(MARK, 0.72 * kgGlow)
+      pen.lineWidth = 5.5
+      pen.lineCap = 'round'
+      pen.beginPath()
+      pen.moveTo(nGene[0] + 16, nGene[1] + 6)
+      pen.lineTo(nPath[0] - 18, nPath[1] - 4)
+      pen.lineTo(nPhen[0] + 18, nPhen[1] - 6)
+      pen.stroke()
+    }
+    arrow(pen, nGene[0] + 22, nGene[1] + 6, nPath[0] - 24, nPath[1] - 4, TEAL, mix(0.3, 0.95, pKG), 1.6, 5)
+    arrow(pen, nPath[0] - 18, nPath[1] + 11, nPhen[0] + 24, nPhen[1] - 6, PLUM, mix(0.3, 0.95, phase(pKG, 0.35, 1)), 1.6, 5)
+
+    // Biological entity pills
+    pill(pen, nGene[0] - 26, nGene[1] - 11, 52, 22, rgba(BLUE, 0.14), rgba(BLUE, 0.85), 11, 1.2)
+    text(pen, nGene[0], nGene[1] + 4, L('유전자', 'Gene'), 0.95, { size: 11, weight: 600, align: 'center', color: BLUE })
+
+    pill(pen, nPath[0] - 27, nPath[1] - 11, 54, 22, rgba(TEAL, 0.14), rgba(TEAL, 0.88), 11, 1.2)
+    text(pen, nPath[0], nPath[1] + 4, L('경로', 'Pathway'), 0.95, { size: 11, weight: 600, align: 'center', color: TEAL })
+
+    pill(pen, nPhen[0] - 29, nPhen[1] - 11, 58, 22, rgba(PLUM, 0.14), rgba(PLUM, 0.88), 11, 1.2)
+    text(pen, nPhen[0], nPhen[1] + 4, L('표현형', 'Phenot.'), 0.95, { size: 11, weight: 600, align: 'center', color: PLUM })
+
+    pill(pen, nLit[0] - 20, nLit[1] - 9, 40, 18, 'rgba(233,238,238,0.8)', rgba(INK, 0.25), 9, 0.9)
+    text(pen, nLit[0], nLit[1] + 4, L('문헌', 'Lit.'), 0.72, { size: 11, align: 'center', color: INK })
+
+    // Stepwise LLM summary chips below KG
+    pill(pen, cx + 10, cy + 138, splitX - cx - 18, 20, rgba(TEAL, 0.08), rgba(TEAL, 0.4), 4, 0.9)
+    text(pen, cx + 16, cy + 152, L('1단계: KG 검색', '1. KG retrieve'), mix(0.45, 0.95, pKG), { size: 11, weight: 600, color: TEAL })
+
+    pill(pen, cx + 10, cy + 162, splitX - cx - 18, 20, rgba(TEAL, 0.12), rgba(TEAL, 0.65), 4, 1)
+    text(pen, cx + 16, cy + 176, L('2단계: DE F1 0.63', '2. DE F1 0.63'), mix(0.45, 0.98, pKG), { size: 11, weight: 600, color: TEAL })
+
+    /* ---- Vertical separator ---- */
+    pen.strokeStyle = rgba(INK, 0.14)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(splitX, cy + 30)
+    pen.lineTo(splitX, cy + ch - 34)
+    pen.stroke()
+
+    /* ---- RIGHT HALF: Empirical Audit Flags (Wei et al. 2025) ---- */
+    const rx = splitX + 10
+    const rw = cx + cw - rx - 10
+    const aF = mix(0.42, 1, pFlag)
+
+    text(pen, rx, cy + 40, L('실측 점검 경고', 'Empirical audit flag'), aF, { size: 11, weight: 600, color: RED })
+
+    // Sub-block A: RANDOM AUPRC 0.58-0.78 > GAT/State/CPA
+    text(pen, rx, cy + 58, L('RANDOM AUPRC: 0.58–0.78', 'RANDOM AUPRC: 0.58–0.78'), aF, { size: 11, weight: 600, color: INK })
+    const bY = cy + 64
+    const bH = 14
+    // Full 0..1 track
+    pill(pen, rx, bY, rw, bH, rgba(INK, 0.08), null, 3)
+    const x58 = rx + 0.58 * rw
+    const x78 = rx + 0.78 * rw
+    if (flagGlow > 0.02) {
+      pill(pen, x58 - 3, bY - 3, x78 - x58 + 6, bH + 6, rgba(MARK, 0.68 * flagGlow), null, 4)
+    }
+    // Lower range up to 0.58 muted, highlight range 0.58-0.78 strong RED
+    pill(pen, rx, bY, 0.58 * rw * pFlag, bH, rgba(CORAL, 0.35 * aF), null, 3)
+    pill(pen, x58, bY, Math.max(4, (x78 - x58) * pFlag), bH, rgba(RED, 0.9 * aF), rgba(RED, 1), 3, 0.9)
+    text(pen, rx, bY + 26, L('GAT, State, CPA보다 높음', 'Beats GAT, State, CPA'), aF * 0.92, { size: 11, weight: 600, color: RED })
+
+    // Sub-block B: Gemini DE AUROC < 0.50 on 3/5 cell lines (0.42, 0.47, 0.46)
+    const gTop = cy + 110
+    text(pen, rx, gTop, L('Gemini AUROC <0.50 (3/5)', 'Gemini AUROC <0.50 (3/5)'), aF, { size: 11, weight: 600, color: INK })
+
+    const chartY = gTop + 8
+    const chartH = 48
+    const maxV = 0.65
+    const y050 = chartY + chartH - (0.5 / maxV) * chartH
+
+    // Baseline & 0.50 chance dashed line
+    pen.strokeStyle = rgba(INK, 0.25)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(rx, chartY + chartH)
+    pen.lineTo(rx + rw, chartY + chartH)
+    pen.stroke()
+
+    pen.strokeStyle = rgba(INK, 0.65)
+    pen.lineWidth = 1.1
+    pen.setLineDash([3, 2.5])
+    pen.beginPath()
+    pen.moveTo(rx, y050)
+    pen.lineTo(rx + rw, y050)
+    pen.stroke()
+    pen.setLineDash([])
+    text(pen, rx + rw, y050 - 3, '0.50', 0.85, { size: 11, weight: 600, align: 'right', color: INK })
+
+    const gBarW = 30
+    const gGap = 14
+    const gStart = rx + 6
+    for (let i = 0; i < GEMINI_FAIL.length; i++) {
+      const gf = GEMINI_FAIL[i]
+      const bh = (gf.val / maxV) * chartH * mix(0.3, 1, pFlag)
+      const bx = gStart + i * (gBarW + gGap)
+      const by = chartY + chartH - bh
+      if (flagGlow > 0.02) {
+        pill(pen, bx - 2, by - 2, gBarW + 4, bh + 3, rgba(MARK, 0.55 * flagGlow), null, 3)
+      }
+      pill(pen, bx, by, gBarW, bh, rgba(CORAL, 0.88 * aF), rgba(RED, 0.9 * aF), 2.5, 0.9)
+      text(pen, bx + gBarW * 0.5, chartY + chartH + 13, gf.val.toFixed(2), aF, { size: 11, weight: 600, align: 'center', color: RED })
+    }
+
+    // Bottom empirical footer
+    const fy = cy + ch - 30
+    pen.strokeStyle = rgba(INK, 0.12)
+    pen.lineWidth = 1
+    pen.beginPath()
+    pen.moveTo(cx + 10, fy)
+    pen.lineTo(cx + cw - 10, fy)
+    pen.stroke()
+    text(pen, cx + 12, cy + ch - 11, 'GeneTAK DE F1: 0.63 (GAT 0.49, State 0.17)', 0.88, { size: 11, weight: 600, color: INK })
+  }
+
+  function paint(pen, time, view) {
+    const { W, H } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#e9eeee'
+    pen.fillRect(0, 0, W, H)
+
+    // Strictly fade all transient MARK highlights to 0 by t = 26.8 s
+    const hardOff = 1 - phase(time, 25.8, 26.8)
+
+    drawVCLMU(pen, time, view, hardOff)
+    drawLingshu(pen, time, view, hardOff)
+    drawAlphaCell(pen, time, view, hardOff)
+    drawVCWorld(pen, time, view, hardOff)
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 1036] : [722, 526]),
+    setup(view) {
+      setup(view)
+    },
+    paint,
+    caption(time, { L }) {
+      if (time < 7.5) {
+        return L(
+          '같은 perturbation 입력을 기전 중심 모델 4종에 차례로 통과시킨다고 가정해 보자. VCLMU는 입력을 서로 거의 겹치지 않는 모듈형 잠재 기전 단위(LMU, 쌍별 Jaccard 중앙값 0.0079)로 동적 라우팅해 학습에서 제외한 1,101개 perturbation의 86.6%에서 enrichment(19.9배)를 달성한다(Miao et al. 2026).',
+          'Suppose we trace how mechanism-centric models process a perturbation. VCLMU dynamically routes signals into near-disjoint Latent Mechanism Units (median pairwise Jaccard 0.0079), enriching 86.6% of 1,101 held-out perturbations (Miao et al. 2026).'
+        )
+      }
+      if (time < 14.5) {
+        return L(
+          'Lingshu-Cell은 18,080개 유전자의 281개 이산 UMI 구간에서 가려진 유전자 막대를 단계적으로 복원하며(PBMC MMD 0.0088) 다만 평가 대상 H1 표적 100개 전부의 외부 세포주 자료가 학습에 포함되었다(Zhang et al. 2026).',
+          'Lingshu-Cell denoises masked discrete UMI bars across 18,080 genes and 281 bins (PBMC MMD 0.0088), though external cell-line profiles for all 100 H1 test targets entered training (Zhang et al. 2026).'
+        )
+      }
+      if (time < 21.5) {
+        return L(
+          'AlphaCell은 Bi-Mamba와 MoE OT-CFM으로 학습된 perturbation ID의 세포 전이를 예측하지만 이산 ID 조회 표에 없는 미학습 perturbation에서는 입력 경계에 가로막힌다(Chuai et al. 2026).',
+          'AlphaCell transports cells via Bi-Mamba and MoE OT-CFM for seen perturbation IDs across 19,253 HGNC genes, but its discrete ID lookup table blocks unseen perturbations (Chuai et al. 2026).'
+        )
+      }
+      return L(
+        'VCWorld는 지식 그래프 검색과 단계별 언어 모델 추론으로 GeneTAK DE F1 0.63을 보고했지만 점검 결과 RANDOM 기준선이 0.58–0.78 AUPRC를 기록하고 5개 세포주 중 3개에서 Gemini AUROC가 0.50 미만이었다(Wei et al. 2025).',
+        'VCWorld pairs knowledge-graph retrieval with stepwise reasoning (GeneTAK DE F1 0.63), yet auditing flags RANDOM AUPRC of 0.58–0.78 beating baselines and Gemini AUROC below 0.50 on 3 of 5 cell lines (Wei et al. 2025).'
+      )
+    },
+    alt: ({ L }) =>
+      L(
+        'VCLMU의 희소 모듈 LMU 라우팅(Jaccard 0.0079), Lingshu-Cell의 281구간 이산 UMI 마스크 확산, AlphaCell의 이산 ID 조회 한계, VCWorld의 지식 그래프 추론 및 RANDOM 기준선 점검 경고를 2 × 2 사분면으로 정리한 정지 그림',
+        'Four-quadrant view of Family 3 models showing VCLMU sparse LMU routing (Jaccard 0.0079), Lingshu-Cell 281-bin masked UMI diffusion, AlphaCell seen-versus-unseen ID lookup boundary, and VCWorld knowledge-graph retrieval with RANDOM baseline audit flag'
+      ),
+  })
+})()
+</script>
+</body>
+</html>
