@@ -2,7 +2,7 @@
 
 Author: [Joon-Yong An, Korea University](https://joonanlab.github.io/team/)
 
-*Last updated: December 26, 2026*
+*Last updated: December 27, 2026*
 
 ![Front cover of AI for Genomic Science](assets/ai-for-genomic-science-cover-en-v2.png)
 
@@ -44,23 +44,23 @@ Learn from peer-reviewed research papers and real genomic datasets—from rare-d
 
 This textbook is organized into **five parts**:
 
-### Part 1: Foundations of AI for Biology (Chapters 1–4)
+### Part 1: Foundations of AI for Biology
 
 Learn the essential AI concepts every biologist should know—from causal reasoning and Bayesian intuition to neural network architectures.
 
-### Part 2: Genomics Foundations and Traditional Methods (Chapters 5–7)
+### Part 2: Genomics Foundations and Traditional Methods
 
 Understand how sequencing technologies, evolutionary conservation, population constraint, and machine learning ensembles characterize genetic variation and interpret variant effects.
 
-### Part 3: Deep Learning for Genomics (Chapters 8–10)
+### Part 3: Deep Learning for Genomics
 
 Explore how convolutional neural networks and transformers predict regulatory elements, 3D chromatin organization, splicing, and variant effects directly from DNA sequences.
 
-### Part 4: Genomic Language Models and Foundation Models (Chapters 11–17)
+### Part 4: Genomic Language Models and Foundation Models
 
 Discover how natural language processing techniques power biomedical language models, DNA tokenization, transformer encoders, multi-resolution U-Net hybrids, sub-quadratic state-space models, and generative genomic benchmarks.
 
-### Part 5: Single-Cell Genomics and Whole-Cell Modeling (Chapters 18–25)
+### Part 5: Single-Cell Genomics and Whole-Cell Modeling
 
 See how AI resolves cellular heterogeneity at single-cell resolution, builds transcriptomic, cross-species, spatial, and multimodal foundation models, models cellular dynamics and perturbation responses, audits benchmarks and interpretability, couples small-molecule drug embeddings and retrieval-augmented virtual hepatocytes to toxicity prediction, formalizes spatiotemporal world models for virtual cells, and drives progress toward whole-cell computational models.
 
@@ -87,54 +87,6 @@ See how AI resolves cellular heterogeneity at single-cell resolution, builds tra
 - **Biology**: Molecular biology and genetics (sophomore/junior level)
 - **Math**: Algebra and basic probability/statistics (reviewed as needed)
 - **Programming**: None required—computational concepts are introduced from first principles
-
----
-
-## Quick Navigation
-
-**Part 1: Foundations of AI for Biology**
-
-* [Chapter 1: Why AI for Genomic Science?](chapters/chapter1.md)
-* [Chapter 2: From Biological Intuition to Deep Learning](chapters/chapter2.md)
-* [Chapter 3: Neural Networks — How Machines Learn Patterns](chapters/chapter3.md)
-* [Chapter 4: Neural Network Architectures](chapters/chapter4.md)
-
-**Part 2: Genomics Foundations and Traditional Methods**
-
-* [Chapter 5: Genetic Variation and Genomic Technologies](chapters/chapter5.md)
-* [Chapter 6: Evolutionary Conservation and Traditional Tools](chapters/chapter6.md)
-* [Chapter 7: Machine Learning Ensemble Methods for Variant Interpretation](chapters/chapter7.md)
-
-**Part 3: Deep Learning for Genomics**
-
-* [Chapter 8: The Rise of Deep Learning in Genomics](chapters/chapter8.md)
-* [Chapter 9: CNN-Based Regulatory Sequence Analysis](chapters/chapter9.md)
-* [Chapter 10: Transformer-Based Models for Genomics](chapters/chapter10.md)
-
-**Part 4: Genomic Language Models and Foundation Models**
-
-* [Chapter 11: Introduction to Language Models](chapters/chapter11.md)
-* [Chapter 12: Foundation Models for Genomics](chapters/chapter12.md)
-* [Chapter 13: DNA Tokenization: Single-Nucleotide, k-Mer, BPE, and Learnable Representations](chapters/chapter13.md)
-* [Chapter 14: Transformer DNA Encoders, Variant-Aware Pretraining, and Evolutionary Conditioning](chapters/chapter14.md)
-* [Chapter 15: Multi-Resolution U-Net Hybrids for Base-Pair Genomic Prediction](chapters/chapter15.md)
-* [Chapter 16: State-Space Models, Long Convolutions, and Sub-Quadratic Hybrids](chapters/chapter16.md)
-* [Chapter 17: Generative Genomic Models, Benchmarks, and Evaluation Reliability](chapters/chapter17.md)
-
-**Part 5: Single-Cell Genomics and Whole-Cell Modeling**
-
-* [Chapter 18: Introduction to Single-Cell Omics](chapters/chapter18.md)
-* [Chapter 19: Single-Cell Transcriptomic Foundation Models](chapters/chapter19.md)
-* [Chapter 20: Cross-Species, Spatial, Multimodal, and Prior-Guided Single-Cell Models](chapters/chapter20.md)
-* [Chapter 21: Generative Cell-State Manifolds, Cellular Dynamics, and Interventional Modeling](chapters/chapter21.md)
-* [Chapter 22: Evaluating, Interpreting, and Translating Single-Cell AI Models](chapters/chapter22.md)
-* [Chapter 23: Virtual Cells and Drug Embeddings](chapters/chapter23.md)
-* [Chapter 24: World Models for Virtual Cells](chapters/chapter24.md)
-* [Chapter 25: Toward Whole-Cell Modeling](chapters/chapter25.md)
-
-**Back Matter**
-
-* [Glossary](glossary.md)
 
 ---
 
