@@ -93,11 +93,11 @@ Four mathematical expressions govern how modern cellular world models separate b
 >
 > `L = L_pred + λ SIGReg(Z)`
 >
-> where `SIGReg(Z)` projects minibatch latent states `Z` onto `M = 1,024` random unit vectors and sums univariate Epps–Pulley normality statistics so that every one-dimensional marginal—and by the Cramér–Wold theorem the joint latent distribution—stays close to `N(0, I)`.
+> where `SIGReg(Z)` projects minibatch latent states `Z` onto `M = 1,024` random unit vectors and sums univariate Epps–Pulley normality statistics so that every one-dimensional marginal stays close to `N(0, 1)`—and by the Cramér–Wold theorem, the joint latent distribution stays close to `N(0, I)`.
 >
-> *Transition-closure commutativity error ([Yu et al. 2026](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint)*
+> *Transition-closure compositional error ([Yu et al. 2026](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint)*
 >
-> Applying two perturbations `a_1` and `a_2` sequentially should land near the state produced by applying their joint perturbation `{a_1, a_2}` directly from the same starting state `s_0`:
+> In order-independent combinatorial screens, applying two perturbations `a_1` and `a_2` sequentially should land near the state produced by applying their joint perturbation `{a_1, a_2}` directly from the same starting state `s_0`:
 >
 > `ε_close(s_0; a_1, a_2) = ‖D(T(T(s_0, a_1), a_2)) − D(T(s_0, {a_1, a_2}))‖₂`
 >
