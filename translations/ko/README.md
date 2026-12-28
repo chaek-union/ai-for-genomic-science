@@ -2,7 +2,7 @@
 
 지은이: [안준용, 고려대학교](https://joonanlab.github.io/team/)
 
-*마지막 수정: 2026년 12월 28일*
+*마지막 수정: 2026년 12월 29일*
 
 ![유전체 과학을 위한 인공지능 표지](assets/ai-for-genomic-science-cover-ko-v2.png)
 
