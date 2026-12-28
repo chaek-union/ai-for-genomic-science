@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Animation: climbing from random splits to unseen tumor OOD collapses accuracy while uncalibrated confidence stays high until an abstention gate intervenes</title>
+<title>A simulated classifier can stay confident as accuracy falls</title>
 </head>
 <body>
-<noscript><img src="holdout-ood-calibration.png" alt="A four-rung claim-matched hold-out ladder showing confidence diverging from collapsing accuracy at unseen-assay and OOD tumor rungs, a calibrated abstention lane, and the 346/22/0 uncertainty audit bar across 368 single-cell AI models" style="width:100%"></noscript>
+<noscript><img src="holdout-ood-calibration.png" alt="Three simulated test sets with confidence near 95% and declining accuracy, an example of withholding predictions and a separate survey of uncertainty reporting in 368 models." style="width:100%"></noscript>
 <script src="player.js"></script>
 <script>
 /*
- * Ch 19: holdout-ood-calibration
+ * Ch 22: holdout-ood-calibration
  * 4-rung claim-matched hold-out ladder with real cell dots (One dot = one cell):
  *   Rung 1: Random cell split (same donor/plate leakage; Ali 2026 PBMC 80.4%, islet 77.0%)
  *   Rung 2: Unseen donor / platform (scTab ~0.4 macro-F1, MVCBench leave-plate <= 0.109)
  *   Rung 3: Unseen primary tumor + drug OOD (Pham 2026 CRC Spearman -0.0422, 61.35% sign flip)
- *   Rung 4: Calibrated abstention gate routing OOD cells to lab verification (null L2 -81.5%, SCimilarity 43.8% flagged)
+ *   Rung 4: Hypothetical abstention rule. Post-hoc adjustment is a separate result, not an effect of abstaining.
  * Right top: Simulated confidence (94% -> 93% -> 95%) vs observed accuracy (93% -> 52% -> 21%) + abstention cut.
  * Right bottom: Choi et al. 2026 CMH 368-model uncertainty audit (346 unreported 94.0% | 22 uncalibrated 6.0% | 0 calibrated 0.0%).
  */
@@ -158,7 +158,7 @@
           glow: pR1Glow,
           col: BLUE,
           title: L('1단: 무작위 세포 분할 (동일 공여자)', '1. Random cell split (same donor)'),
-          sub: L('PBMC 80.4%, 췌장 77.0% 오염 (Ali 2026)', 'PBMC 80.4%, islet 77.0% leak (Ali 2026)'),
+          sub: L('같은 공여자의 세포가 양쪽에 포함', 'Donors overlap across sets'),
         },
         {
           idx: 1,
@@ -166,7 +166,7 @@
           glow: pR2Glow,
           col: PLUM,
           title: L('2단: 미관측 공여자 및 타 플랫폼', '2. Unseen donor & platform'),
-          sub: L('scTab ~0.4 F1, MVCBench ≤0.109', 'scTab ~0.4 F1, MVCBench ≤0.109'),
+          sub: L('새 공여자와 다른 측정 플랫폼', 'Both donor and platform change'),
         },
         {
           idx: 2,
@@ -174,15 +174,15 @@
           glow: pR3Glow,
           col: RED,
           title: L('3단: 원발 환자 종양 + 신규 약물 (OOD)', '3. Unseen primary tumor + drug (OOD)'),
-          sub: L('CRC −0.042, 부호 반전 61.35% (Pham 2026)', 'CRC −0.042, 61.35% sign flip (Pham 2026)'),
+          sub: L('새 조직과 약물을 함께 평가', 'Both tissue and treatment change'),
         },
         {
           idx: 3,
           prog: pR4,
           glow: pR4Glow,
           col: TEAL,
-          title: L('4단: 보정 불확실성 보류 관문', '4. Calibrated abstention gate'),
-          sub: L('null L2 −81.5% (Pham), OOD 43.8% 플래깅', 'Null L2 −81.5% (Pham), 43.8% flagged'),
+          title: L('4단. 예측을 보류하는 예시', '4. Example of abstention'),
+          sub: L('불확실한 예측을 따로 검사', 'Check uncertain predictions separately'),
         },
       ]
 
@@ -372,7 +372,7 @@
         text(pen, cx, plotB + 15, L(`${st.rung}단`, `R${st.rung}`), 0.9, { size: 11, weight: 600, align: 'center' })
       })
 
-      // Column 4: Abstention gate effect (Pham 2026 null L2 -81.5%)
+      // Separate null-test result. Its box has no value on the accuracy axis.
       {
         const cx = plotL + 3.5 * colW
         const u = pR4
@@ -386,10 +386,10 @@
           pen.roundRect(cx - bw4 * 0.5, plotB - boxH, bw4, boxH, 4)
           pen.fill()
           pen.stroke()
-          text(pen, cx, plotB - boxH * 0.56, L('환각', 'Null L2'), u, { size: 11, weight: 600, align: 'center', color: GREEN })
+          text(pen, cx, plotB - boxH * 0.56, L('Null L2', 'Null L2'), u, { size: 11, weight: 600, align: 'center', color: GREEN })
           text(pen, cx, plotB - boxH * 0.30, '−81.5%', u, { size: 11, weight: 700, align: 'center', color: GREEN })
         }
-        text(pen, cx, plotB + 15, L('4단 보류', 'R4 gate'), 0.9, { size: 11, weight: 600, align: 'center', color: TEAL })
+        text(pen, cx, plotB + 15, L('별도 연구', 'Study'), 0.9, { size: 11, weight: 600, align: 'center', color: TEAL })
       }
 
       // Overconfidence callout footer
@@ -459,37 +459,37 @@
     caption(time, { L }) {
       if (time < 11.0) {
         return L(
-          '단일세포 분류기를 네 단계 평가 사다리에서 시험한다고 가정해 보자. 같은 공여자나 플레이트에서 세포를 무작위로 나눈 1단에서는 데이터 누수 때문에 예측 신뢰도와 실제 정확도가 모두 90% 넘게 맞물린다.',
-          'Under a random cell split drawn from seen donors and plates, data leakage keeps both predicted confidence and observed accuracy high above 90%.'
+          '이 모의실험에서는 같은 공여자의 세포를 학습용과 평가용으로 나눴습니다. 정확도와 신뢰도가 모두 90%를 넘습니다.',
+          'In this simulation, cells from the same donors appear in training and test sets. Accuracy and confidence both exceed 90%.'
         )
       }
       if (time < 16.0) {
         return L(
-          '미관측 공여자와 다른 시퀀싱 플랫폼으로 옮긴 2단에서는 실제 정확도가 크게 떨어지지만 미보정 모델의 신뢰도는 거의 내려오지 않는다.',
-          'Moving to unseen donors and assays lowers observed accuracy sharply while an uncalibrated model keeps outputting near-constant high confidence.'
+          '새 공여자의 자료를 다른 플랫폼에서 측정하면 모의 분류기의 정확도는 52%로 떨어지고 신뢰도는 93%로 유지됩니다.',
+          'For new donors on a different platform, simulated accuracy drops to 52% and confidence remains at 93%.'
         )
       }
       if (time < 22.5) {
         return L(
-          '미관측 원발 환자 종양과 신규 약물이 겹친 3단(OOD)에서는 실제 정확도가 무너지고 부호 반전 오류가 속출하는데도 미보정 모델은 여전히 95% 확신을 출력한다.',
-          'At the joint unseen-tumor and unseen-drug OOD rung, observed accuracy collapses with frequent sign inversions while the uncalibrated classifier still reports 95% confidence.'
+          '새 종양의 새 약물 반응을 예측할 때 모의 분류기의 신뢰도는 95%이지만 실제로 맞힌 비율은 21%입니다.',
+          'The simulated classifier is 95% confident when predicting responses to a new drug in a new tumor and only 21% are correct.'
         )
       }
       if (time < 30.0) {
         return L(
-          '4단에서 보정된 불확실성 보류 관문을 켜면 분포 외 세포가 자동으로 실험 확인 통로로 걸러져 거짓 확신과 환각 오차를 크게 줄인다(사후 보정 시 null L2 −81.5%).',
-          'Enabling a calibrated abstention gate routes high-uncertainty OOD cells to experimental review rather than emitting overconfident errors, cutting null-perturbation hallucination norms by 81.5% in post-hoc calibration audits.'
+          '예측을 보류하는 경우를 가정해 봅시다. 별도 연구에서 사후 보정으로 변화가 없어야 할 때 예측한 변화량이 81.5% 줄었습니다.',
+          'Withholding a prediction is one option. In a separate study, post-hoc adjustment reduced the predicted change on a null test by 81.5%.'
         )
       }
       return L(
-        '368개 단일세포 AI 모델 감사에서 불확실성 보정을 보고한 모델은 0개(미보고 346개, 미보정 22개)에 불과해 임상 중개 전에 보류 관문과 주장에 맞는 분할 평가가 필수다.',
-        'Across 368 cataloged single-cell AI models, 346 report no uncertainty, 22 report uncalibrated estimates, and 0 report calibrated uncertainty supporting clinical abstention.'
+        '모델 368개 중 346개는 불확실성을 보고하지 않았습니다. 보정하지 않고 보고한 모델은 22개였고 보정한 값을 보고한 모델은 0개였습니다.',
+        'In a review of 368 models, 346 did not report uncertainty, 22 reported it without calibration and 0 reported calibrated uncertainty.'
       )
     },
     alt: ({ L }) =>
       L(
-        '4단계 평가 사다리에서 미관측 플랫폼과 원발 종양 OOD 단계로 갈수록 신뢰도와 정확도가 벌어지는 비교 막대, 보정 보류 통로, 368개 단일세포 AI 모델의 346/22/0 불확실성 감사 띠를 함께 담은 정지 그림',
-        'A four-rung claim-matched hold-out ladder showing confidence diverging from collapsing accuracy at unseen-assay and OOD tumor rungs, a calibrated abstention lane, and the 346/22/0 uncertainty audit bar across 368 single-cell AI models'
+        '모의 평가 자료 세 개에서 신뢰도는 95% 안팎이지만 정확도는 떨어집니다. 예측 보류 예시와 모델 368개의 불확실성 보고 현황을 따로 보여 줍니다.',
+        'Three simulated test sets with confidence near 95% and declining accuracy, an example of withholding predictions and a separate survey of uncertainty reporting in 368 models.'
       ),
   })
 })()

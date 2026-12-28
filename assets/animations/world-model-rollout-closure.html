@@ -10,7 +10,7 @@
 <script src="player.js"></script>
 <script>
 /*
- * Ch 25: world-model-rollout-closure
+ * Ch 24: world-model-rollout-closure
  * Left card (L1 one-step perturbation regressor):
  *   - Upper panel: transition-closure failure under action chaining c0 -> c'1 -> c'2 vs direct {a1, a2}
  *     (36 simulated cells; empirical anchor: GEARS on 15,000 Norman K562 chains, Direct L2 = 295.67 vs
@@ -264,9 +264,9 @@
     // Yellow active highlight during chained action overshoot ONLY (0 by t=13.0)
     const pChainGlow = phase(time, 5.2, 6.2) * (1 - phase(time, 11.4, 12.6))
 
-    text(pen, cx + 12, cy + 19, L('연쇄 개입 시험 (GEARS, K562)', 'Action chaining (GEARS, K562)'), 0.92, { size: 11.5, weight: 600, color: INK })
+    text(pen, cx + 12, cy + 19, L('GEARS (K562)', 'GEARS (K562)'), 0.92, { size: 11.5, weight: 600, color: INK })
     dot(pen, cx + cw - (view.lang === 'ko' ? 114 : 114), cy + 15, 2.6, BLUE, 0.9)
-    text(pen, cx + cw - 10, cy + 19, L('점 하나가 세포 하나', 'Each dot is one cell'), 0.78, { size: 11, align: 'right' })
+    text(pen, cx + cw - 10, cy + 19, L('점 하나가 모의 세포 하나', 'Simulated cells'), 0.78, { size: 11, align: 'right' })
 
     const px = cx + 30
     const py = cy + 28
@@ -404,7 +404,7 @@
     const aDir = phase(time, 3.6, 4.8)
     const aIt = phase(time, 10.6, 12.0)
     text(pen, cx + 12, mY, L('직접 L2 295.67', 'Direct L2 295.67'), mix(0.35, 0.95, aDir), { size: 11, weight: 600, color: GREEN })
-    text(pen, cx + cw - 12, mY, L('반복 320.12 (+24.46, 0%)', 'Iterated 320.12 (+24.46, 0%)'), aIt, { size: 11, weight: 600, align: 'right', color: RED })
+    text(pen, cx + cw - 12, mY, L('두 단계 L2 320.12', 'Two steps L2 320.12'), aIt, { size: 11, weight: 600, align: 'right', color: RED })
 
     /* ==== DIVIDER ==== */
     const divY = cy + upH + 4
@@ -836,19 +836,19 @@
     caption(time, { L }) {
       if (time < 12.0) {
         return L(
-          '같은 세포 집단에 두 perturbation을 차례로 적용한다고 가정해 보자. 단일 단계 예측기는 이전 예측 출력을 다음 입력으로 다시 넣을 때 세포 상태 다양체 밖으로 밀려난다(GEARS L2 295.67에서 320.12로 증가, Yu et al. 2026).',
-          'Suppose we apply two perturbations one after another to the same cell population. A one-step regressor drifts off-manifold when its own output becomes the next input (GEARS L2 295.67 to 320.12, Yu et al. 2026).'
+          '두 유전자의 효과를 한 번에 예측할 수도 있고 첫 예측을 다음 단계의 입력으로 쓸 수도 있습니다. Norman K562 자료에서 GEARS의 평균 L2 오차는 각각 295.67과 320.12였습니다(Yu et al. 2026).',
+          'We can predict the combined effect of two genes directly or use the first prediction as input to a second step. For GEARS on Norman K562, the mean L2 errors were 295.67 and 320.12, respectively (Yu et al. 2026).'
         )
       }
       if (time < 22.0) {
         return L(
-          '여러 발달 단계(E8.5에서 E12.5)를 연속 전개하면 닫히지 않은 예측기는 오차가 쌓여 한 구역으로 붕괴하는 반면 잠재 공간 월드 모델은 단계마다 내부 상태 z_t를 갱신하며 궤적을 유지한다.',
-          'Across multi-step developmental rollouts (E8.5 to E12.5), unclosed predictors accumulate error and collapse onto a single basin, while a latent world model updates an internal state z_t at every step.'
+          '이 모의 예에서는 E8.5에서 E12.5까지 예측을 반복합니다. 왼쪽에서는 오차가 쌓여 예측이 한곳에 모입니다. 오른쪽에서는 모델이 단계마다 내부 상태 z_t를 갱신하며 서로 다른 경로를 유지합니다.',
+          'This simulation runs from E8.5 to E12.5. On the left, errors accumulate and predictions converge on one region. On the right, a model updates the internal state z_t at every step and maintains distinct paths.'
         )
       }
       return L(
-        'E12.5에서 E13.5 구간에서 선형 외삽은 방향을 벗어나지만 잠재 공간 월드 모델은 비단조 발현 반전을 따라 꺾이며 필요할 때만 유전자 수준 상태를 복원한다.',
-        'At E12.5 to E13.5, the latent world model turns along non-monotonic biological reversals where linear extrapolation overshoots, decoding gene-level states only when queried.'
+        '마지막 구간에서는 발현량의 변화 방향이 바뀝니다. 이 예에서 이전 추세를 직선으로 연장한 예측은 이 전환을 놓칩니다.',
+        'In the final interval, gene expression changes direction. In this example, extending the earlier trend in a straight line misses the turn.'
       )
     },
     alt: ({ L }) =>

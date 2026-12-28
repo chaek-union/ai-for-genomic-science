@@ -12,19 +12,19 @@ Human judgment continuously blends background expectations with new observations
 
 #### First-Semester College Weight at Korea University
 
-Before matriculating, your mother reassures you that busy campus walks and independent living mean you will probably lose weight in college, setting your prior belief near a 65% probability of losing weight. During your first semester at Korea University, new evidence accumulates rapidly: makgeolli gatherings at Central Plaza twice a week, three continuous days of Daedongje festival food and drinks, Goyeonjeon celebrations, post-exam late-night chimaek, and 1 AM convenience-store ramyeon during finals. By the end of the term you have gained 7 kg. Because that social-dining record strongly contradicts the weight-loss hypothesis, your posterior belief shifts sharply—down to roughly 5% for losing weight, up to 85% for gaining weight (leaving 10% for staying stable). Strong evidence overwhelmed an optimistic prior without any conscious probability calculation.
+Before you start at Korea University, suppose you expect to lose weight from walking between classrooms. That expectation is your prior belief. Once classes begin, you enjoy late nights over fried chicken and beer after exams. During finals, you often have instant noodles as a midnight snack. What you have observed so far is how you eat. Even before you step on the scale, you are less sure that you have lost weight. That is your updated belief. The number you see when you finally step on the scale is your measured weight.
 
 #### Reliability of an Easy Exam Announcement
 
-Two weeks before midterms, a professor whose last three exams averaged 68%, 71%, and 65% announces that the upcoming exam will be easy. Drawing on past semesters—when "easy" still meant difficult roughly four times out of five—your prior of 70% confidence that the exam will be hard shifts only modestly downward to a posterior of 55%. When the exam actually averages 87%, that outcome becomes strong new evidence; the updated posterior turns into your next prior, dropping your expectation of a brutal exam to roughly 45% the next time the same professor makes that promise.
+Suppose your professor announces that the exam will be easy. How often did the professor say that in past semesters when the exam turned out to be hard? How often did the professor say it when the exam turned out to be easy? If the announcement was more common before easy exams, hearing it makes a hard exam less likely in your judgment. If the professor made the announcement equally often in both cases, the probability you assign to a hard exam stays the same.
 
 #### Differential Gene Expression Evidence
 
-In an RNA-seq experiment with `n = 3` biological replicates per condition, Gene X averages 45.3 TPM in controls and 52.1 TPM after treatment (*p* = 0.048). Weighing every piece of evidence together gives a much clearer picture than *p* < 0.05 alone: a *p*-value measures only the tail probability `P(data as extreme or more extreme | H₀)` under the null hypothesis of zero difference, not the posterior probability that the gene is genuinely altered. Here the fold-change is modest (`52.1 / 45.3 = 1.15`, an absolute shift of 6.8 TPM), the *p*-value sits right on the threshold, and `n = 3` carries wide sampling uncertainty (analogous to comparing overlapping distributions such as `50 ± 5` versus `55 ± 8` TPM at *p* = 0.04), yet Gene X sits in a pathway previously known to respond to the drug. A Bayesian assessment combines that pathway prior with the weak statistical likelihood and asks for the posterior probability that the true fold-change exceeds a biologically meaningful threshold (such as 1.5-fold), yielding a calibrated moderate judgment—roughly 65% confidence—that motivates confirmation via qRT-PCR or an independent cohort such as TCGA before building a mechanism around it.
+Consider hypothetical RNA-seq data for Gene X with three biological replicates per group, written as `n = 3`. Mean expression is 45.3 TPM in controls and 52.1 TPM in treated samples, so the ratio is `52.1 / 45.3 ≈ 1.15`. Suppose an appropriate test of no change gives p = 0.048. What is the probability that the true fold change exceeds 1.5? A p-value is a tail probability under the null hypothesis. A posterior probability for that threshold needs a prior on effect sizes and a likelihood that includes variability among replicates. A known pathway response may inform that prior, but these summary statistics alone cannot give the posterior.
 
 #### Variant Call Verification
 
-Inspecting whole-genome sequencing reads at `chr7:55,242,466` (reference `A`, called alternate `G`), you see 8 `G` reads and 2 `A` reads at 10× total depth, mostly Q30+ base quality, inside a moderately repetitive locus. Most positions in a human genome match the reference (~99.9% prior), and low coverage in a repetitive track raises error risk, yet observing 8 high-quality `G` reads is far more plausible under a true heterozygous `A/G` genotype (sampling variation around 50/50) than under a ~2% per-read sequencing error rate, lifting your posterior confidence to roughly 70%. Checking gnomAD adds decisive external evidence: this exact substitution appears in 15 of 280,000 alleles (~140,000 diploid individuals; allele frequency ~0.00005; [Karczewski et al. 2020, Nature](https://doi.org/10.1038/s41586-020-2308-7)) across multiple populations with no artifact flags, pushing your posterior to roughly 95%. Deep neural callers such as DeepVariant ([Poplin et al. 2018, Nature Biotechnology](https://doi.org/10.1038/nbt.4235)) automate this exact inference across billions of genomic sites.
+Imagine that 8 of 10 reads show G and 2 show the reference A at a repetitive site. Compare the genotypes A/A, A/G and G/G. If the reads are independent and equally likely to carry A or G under A/G, the probability of exactly 8 G reads is `45 / 1,024 ≈ 4.4%`, because 45 of the 1,024 equally likely read patterns have 8 G reads. This is the probability of the data given a genotype. Posterior probabilities require likelihoods and priors for all candidate genotypes. Reads that are misaligned together can violate independence. Population data such as gnomAD inform allele frequencies ([Karczewski et al. 2020](https://doi.org/10.1038/s41586-020-2308-7)). DeepVariant learns to classify genotypes from read evidence ([Poplin et al. 2018](https://doi.org/10.1038/nbt.4235)).
 
 ### Formal Structure of Bayes' Rule
 
@@ -38,14 +38,14 @@ P(Hypothesis | Data) ∝ P(Data | Hypothesis) × P(Hypothesis)
 
 In words, the **posterior** (`P(H | D)`, the updated probability distribution over hypotheses after incorporating data) is proportional to the **likelihood** (`P(D | H)`, the probability of observing the data assuming a specific hypothesis) multiplied by the **prior** (`P(H)`, the probability assigned to a hypothesis before incorporating new observations; **Table 2-1**).
 
-**Table 2-1. Prior, likelihood evidence, and posterior beliefs across four everyday and genomic scenarios.**
+**Table 2-1. How evidence changes a prior belief.** Numerical posteriors need a probability model for the observations under each hypothesis.
 
-| Scenario | Prior | Likelihood evidence | Posterior |
+| Situation | Prior belief | Observed evidence | Updated judgment |
 |----------|-------|---------------------|-----------|
-| First-semester weight | Lose weight (65%) | Central Plaza makgeolli, Daedongje, Goyeonjeon, late-night chimaek | Gain weight (85%) |
-| Professor's "easy exam" | Hard exam (70%) | Announcement historically reliable ~20% of the time | Still likely hard (55%) |
-| RNA-seq Gene X | Pathway responsive (~60%) | Fold-change 1.15, `p = 0.048`, `n = 3` | Moderate confidence (~65%) |
-| WGS variant `chr7:55,242,466` | Reference match (~99.9%) | 8/10 Q30+ reads plus 15/280,000 gnomAD alleles | High confidence (~95%) |
+| Weight after starting university | You expect to lose weight by walking between classrooms. | You have fried chicken and beer after exams and often eat instant noodles late at night during finals. | Even before you weigh yourself, you are less sure you have lost weight. |
+| Exam difficulty | You have an initial estimate of the probability of a hard exam. | The professor announces that the exam will be easy. | If the professor made this announcement equally often before hard and easy exams, your estimate stays the same. |
+| Expression of gene X in an RNA-seq experiment | Gene X belongs to a pathway that responds to the drug, so you expect its expression may change. | With 3 biological replicates per group, expression in the treated group is 1.15 times that in the control group (p = 0.048). | To estimate the probability that the true expression ratio exceeds 1.5, you need a prior distribution for the effect size and a likelihood model that accounts for variation among replicates. |
+| Genotype at a site in a repetitive region | You assign prior probabilities to A/A, A/G, and G/G. | Of 10 reads, 8 show G. | To update the genotype probabilities, compare the likelihood of this observation under each genotype and account for possible alignment errors. |
 
 Strong observations (an entire semester of late-night snacks or independent population sightings in gnomAD) override an initial prior, whereas noisy or low-reliability cues budge beliefs only slightly.
 
@@ -89,7 +89,7 @@ In solution, a protein samples a thermodynamic ensemble of conformations governe
 
 **Figure 2-3. Illustrative conformational occupancy of a folded protein.** In solution, molecules populate the lowest-energy native state (75%) alongside alternative conformations (20%), partially unfolded states (4%), and unfolded states (1%).
 
-AlphaFold 2 outputs a single high-probability static structure—analogous pedagogically to a MAP point estimate—paired with a per-residue confidence score (pLDDT), without returning a full conformational posterior. Quantitatively, pLDDT correlates closely with experimental local accuracy (lDDT-Cα, *r* = 0.76 across 10,795 protein chains; [Jumper et al. 2021, Nature](https://doi.org/10.1038/s41586-021-03819-2)), corresponding to median Cα coordinate errors of 0.6 Å for pLDDT > 90, 1.1 Å for 80–90, 1.5 Å for 70–80, and 3.5 Å below 70 ([Terwilliger et al. 2023, Nature Methods](https://doi.org/10.1038/s41592-023-02087-4)). Low pLDDT (<50) often marks intrinsically disordered or flexible segments, yet high static confidence (`pLDDT > 90`) still reflects structural priors learned from the Protein Data Bank—roughly 140,000 experimental structures at AlphaFold 2's April 2018 training cutoff and more than 200,000 entries today, heavily enriched for stable crystallizable domains. Predictions can therefore diverge from experimental crystal or cryo-EM structures whenever missing ligands, binding partners, post-translational modifications, crystal-packing shifts, or fold-switching conformations alter the native state, and mutation-induced shifts in pLDDT (ΔpLDDT) fail to predict thermodynamic stability changes ΔΔG (*r* = −0.17; [Pak et al. 2023, PLOS ONE](https://doi.org/10.1371/journal.pone.0282689)).
+AlphaFold 2 outputs a single high-probability static structure—analogous pedagogically to a MAP point estimate—paired with a per-residue confidence score (pLDDT), without returning a full conformational posterior. Quantitatively, pLDDT correlates closely with experimental local accuracy (lDDT-Cα, *r* = 0.76 across 10,795 protein chains; [Jumper et al. 2021](https://doi.org/10.1038/s41586-021-03819-2)), corresponding to median Cα coordinate errors of 0.6 Å for pLDDT > 90, 1.1 Å for 80–90, 1.5 Å for 70–80, and 3.5 Å below 70 ([Terwilliger et al. 2023](https://doi.org/10.1038/s41592-023-02087-4)). Low pLDDT (<50) often marks intrinsically disordered or flexible segments, yet high static confidence (`pLDDT > 90`) still reflects structural priors learned from the Protein Data Bank—roughly 140,000 experimental structures at AlphaFold 2's April 2018 training cutoff and more than 200,000 entries today, heavily enriched for stable crystallizable domains. Predictions can therefore diverge from experimental crystal or cryo-EM structures whenever missing ligands, binding partners, post-translational modifications, crystal-packing shifts, or fold-switching conformations alter the native state, and mutation-induced shifts in pLDDT (ΔpLDDT) fail to predict thermodynamic stability changes ΔΔG (*r* = −0.17; [Pak et al. 2023](https://doi.org/10.1371/journal.pone.0282689)).
 
 ### Evolutionary Selection as Distribution Updating
 
@@ -119,11 +119,11 @@ The adaptive immune system executes sequential updating within a single organism
 
 | Biological phenomenon | Single-number caricature | Full probabilistic view |
 |-----------------------|--------------------------|-------------------------|
-| Gene expression | "*IL2* = 7.1 molecules/cell" | `P(mRNA count | cell type, state, time)` |
-| Protein structure | "Protein X adopts fold S" | `P(conformation | sequence, environment)` |
-| Evolution | "Population has long necks" | `P(trait | selection regime, generation)` |
-| Immune memory | "Antibody Y neutralizes virus Z" | `P(binding efficacy | antigen, exposure history)` |
-| Genetic penetrance | "Variant causes disease" | `P(phenotype | genotype, background, environment)` |
+| Gene expression | "*IL2* = 7.1 molecules/cell" | `P(mRNA count ∣ cell type, state, time)` |
+| Protein structure | "Protein X adopts fold S" | `P(conformation ∣ sequence, environment)` |
+| Evolution | "Population has long necks" | `P(trait ∣ selection regime, generation)` |
+| Immune memory | "Antibody Y neutralizes virus Z" | `P(binding efficacy ∣ antigen, exposure history)` |
+| Genetic penetrance | "Variant causes disease" | `P(phenotype ∣ genotype, background, environment)` |
 
 Because biological measurements arise from distributions, genomic AI systems gain reliability when they report calibrated uncertainty alongside point predictions.
 
@@ -131,7 +131,7 @@ Because biological measurements arise from distributions, genomic AI systems gai
 
 ## Formal Bayesian Updating in the Globe-Tossing Experiment
 
-To make these ideas mathematically exact, return to Richard McElreath's globe-tossing experiment from *Statistical Rethinking* (McElreath 2020). From nine tosses (`W L W W W L W L W`, giving 6 water and 3 land), the sample fraction `6 / 9 = 0.67` provides a point estimate, while Bayesian inference assigns plausibility across every candidate water proportion `p`.
+To make these ideas mathematically exact, return to Richard McElreath's globe-tossing experiment from *Statistical Rethinking* ([McElreath 2020](https://doi.org/10.1201/9780429029608)). From nine tosses (`W L W W W L W L W`, giving 6 water and 3 land), the sample fraction `6 / 9 = 0.67` provides a point estimate, while Bayesian inference assigns plausibility across every candidate water proportion `p`.
 
 ### Uniform Prior Over Discrete Hypotheses
 
@@ -163,7 +163,7 @@ Three of the four-marble bags are traced toss by toss. At every toss, each survi
 
 ### Posterior Probabilities After Normalization
 
-Multiplying each hypothesis's path count (**Figure 2-7a**) by its equal uniform prior (`0.20`) and dividing by the total `1,268` surviving paths yields the exact discrete posterior distribution (**Figure 2-7b**):
+Five bags with four marbles each represent five possible fractions of water on a globe, with blue marbles for water, white marbles for land, and a prior probability of `0.20` for each bag. After six waters and three lands, the numbers of compatible paths in order are `0, 27, 512, 729, 0` (**Figure 2-7a**). To get posterior probabilities, multiply each count by its prior and divide by the sum of these weighted counts. Because the prior is common to every hypothesis, it cancels from the numerator and the denominator. Dividing each count by `1,268` therefore yields the posterior probabilities (**Figure 2-7b**).
 
 - `p = 0.00`: `0 / 1,268 = 0.0%`
 - `p = 0.25`: `27 / 1,268 = 2.1%` (2.13%)
@@ -278,9 +278,9 @@ Using the natural logarithm turns products of independent probabilities into sum
 >
 > Different likelihood families correspond directly to standard deep-learning losses: Bernoulli/binomial negative log-likelihood yields binary cross-entropy, while Gaussian negative log-likelihood with constant variance yields mean squared error (MSE).
 
-### Neural Network Training as Posterior Maximization
+### Maximum Likelihood and Posterior Modes
 
-Training starts from random initial weights (high loss, low posterior density) and iteratively nudges parameters uphill on the posterior density curve (**Figure 2-11a**)—equivalently descending the negative log-posterior loss landscape (**Figure 2-11b**)—until successive updates no longer reduce error and the weights settle near the MAP peak.
+Suppose the parameter is the water fraction on a globe. Under a uniform prior the likelihood and the posterior peak at the same value. Moving uphill on the posterior or downhill on its negative logarithm targets the same mode (**Figure 2-11**). A neural network trained by minimizing negative log likelihood aims for maximum likelihood. Adding the negative log prior gives a maximum a posteriori (MAP) objective. A finite run of gradient descent need not find its global optimum.
 
 ![Dual view of neural network optimization ascending posterior density and descending negative log-posterior loss](../assets/figures/ch02_fig11_training_climb.png)
 
@@ -306,21 +306,21 @@ Suppose two models fit a training set nearly equally well: Model A uses compact 
 
 ### Correspondence Between Bayesian Inference and Deep Learning
 
-Each component of standard neural network training maps directly onto an element of Bayesian inference (**Table 2-3**).
+Once we specify a likelihood and a prior distribution, we can interpret some learning objectives in terms of Bayesian inference (**Table 2-3**).
 
 **Table 2-3. Correspondence between Bayesian inference concepts and deep-learning training components.**
 
 | Bayesian inference | Deep-learning counterpart | Practical role |
 |--------------------|---------------------------|----------------|
-| Likelihood `P(D | θ)` | Negative log-likelihood loss (cross-entropy, MSE, Poisson) | Scores how well parameters explain training labels |
+| Likelihood `P(D ∣ θ)` | Negative log-likelihood loss (cross-entropy, MSE, Poisson) | Scores how well parameters explain training labels |
 | Prior `P(θ)` | Regularization penalty (L1 = Laplace, L2 = Gaussian) | Constrains parameter complexity toward simpler solutions |
-| Posterior `P(θ | D)` | Trained parameter distribution | Integrates data evidence with prior constraints |
-| Point summary (MAP) | Standard trained network weights | Fast single-mode solution tractable across millions of parameters |
-| Sequential updating | Gradient descent / fine-tuning | Iteratively moves parameters toward higher posterior probability |
+| Posterior distribution | The distribution of network weights after you observe the data | A single set of weights cannot tell you how wide this distribution is. |
+| Maximum a posteriori (MAP) estimation | Minimize the sum of the negative log likelihood and the negative log prior density. | The resulting estimate is a parameter value at which the posterior density is highest. |
+| Sequential Bayesian updating | When new data arrive, use the previous posterior distribution as the prior distribution. | Repeating a gradient descent step on the same sample gives you no new observation. |
 
 ### Epistemic Uncertainty, Aleatoric Uncertainty, and Practical Approximations
 
-Because MAP training discards the width of the posterior, modern genomic machine learning deploys lightweight approximations—including deep ensembles, Monte Carlo dropout, variational inference, and conformal prediction—to recover uncertainty at practical cost. Crucially, uncertainty divides into two distinct sources: **epistemic uncertainty** reflects limited training data or model disagreement and shrinks as new measurements arrive, whereas **aleatoric uncertainty** reflects irreducible biological stochasticity or assay replicate noise that persists even with infinite data. In regulatory genomics, DEGU distills an ensemble's mean and spread into a single student model with separate epistemic and aleatoric heads; distilling DeepSTARR on just 25% of STARR-seq training sequences matches standard full-data training accuracy while preserving calibrated uncertainty ([Zhou et al. 2026, npj Artificial Intelligence](https://doi.org/10.1038/s44387-025-00053-3)). For single-cell spatial transcriptomics, TISSUE provides model-agnostic conformal prediction intervals whose 67% interval widths correlate with actual absolute prediction error at Spearman `0.67` across datasets, flagging uncertain spatial imputations before downstream statistical testing ([Sun et al. 2024, Nature Methods](https://doi.org/10.1038/s41592-024-02184-y)).
+Because MAP training discards the width of the posterior, modern genomic machine learning deploys lightweight approximations—including deep ensembles, Monte Carlo dropout, variational inference, and conformal prediction—to recover uncertainty at practical cost. Crucially, uncertainty divides into two distinct sources: **epistemic uncertainty** reflects limited training data or model disagreement and shrinks as new measurements arrive, whereas **aleatoric uncertainty** reflects irreducible biological stochasticity or assay replicate noise that persists even with infinite data. In regulatory genomics, DEGU distills an ensemble's mean and spread into a single student model with separate epistemic and aleatoric heads; distilling DeepSTARR on just 25% of STARR-seq training sequences matches standard full-data training accuracy while preserving calibrated uncertainty ([Zhou et al. 2026a](https://doi.org/10.1038/s44387-025-00053-3)). For single-cell spatial transcriptomics, TISSUE provides model-agnostic conformal prediction intervals whose 67% interval widths correlate with actual absolute prediction error at Spearman `0.67` across datasets, flagging uncertain spatial imputations before downstream statistical testing ([Sun et al. 2024](https://doi.org/10.1038/s41592-024-02184-y)).
 
 ---
 
@@ -328,21 +328,21 @@ Because MAP training discards the width of the posterior, modern genomic machine
 
 ### Confidence Calibration and Clinical Likelihood Ratios
 
-A model output such as "94% pathogenic" is a posterior probability conditioned on the training dataset's label distribution and feature coverage, not an absolute guarantee. Evaluating whether stated confidence probabilities agree with empirical accuracy rates—known as **calibration**—is critical before acting on model predictions. Even neural variant callers such as DeepVariant ([Poplin et al. 2018, Nature Biotechnology](https://doi.org/10.1038/nbt.4235)) emit posterior genotype probabilities conditioned on the implicit prior and error distribution of their training benchmarks: at an ultra-rare candidate *de novo* locus (where polymorphic sites occur at ~0.1% per base genome-wide and only ~70 *de novo* single-nucleotide variants arise across 3 billion bases), low read depth (10× vs 100×) or local repetitive tracks can push local error rates well above benchmark averages, so a nominal 95% call still requires inspecting read pileups, checking gnomAD frequencies, verifying parental segregation, and confirming orthogonally. Clinical genetics formalizes how computational scores enter Bayesian variant classification: the ClinGen Sequence Variant Interpretation working group calibrated 13 missense variant predictors into ACMG/AMP PP3 (pathogenic) and BP4 (benign) evidence tiers using a 4.41% gnomAD prior probability of pathogenicity and local positive likelihood ratios (`LR+ = 2.41` for supporting, `5.79` for moderate, `33.53` for strong, and `1,124` for very strong evidence; [Pejaver et al. 2022, American Journal of Human Genetics](https://doi.org/10.1016/j.ajhg.2022.10.013)). Treating model outputs as calibrated likelihood ratios that combine with clinical phenotype, segregation, and functional assays prevents over-interpreting raw softmax probabilities.
+A model can assign a variant a score of 0.94. A calibrated probability requires observing how often similar variants with that score are pathogenic in the population of interest. A model such as DeepVariant predicts genotypes from reads ([Poplin et al. 2018](https://doi.org/10.1038/nbt.4235)). Calling a genotype and judging whether it explains a disease are two different questions. For missense variants the ClinGen framework estimates how strongly particular score ranges favor pathogenic or benign variants ([Pejaver et al. 2022](https://doi.org/10.1016/j.ajhg.2022.10.013)). A likelihood ratio multiplies prior odds. It should only be combined with other evidence after checking independence.
 
 ### Data Scaling and Posterior Uncertainty
 
-Just as expanding globe observations from 9 tosses to 100 shrinks the 95% credible interval from `0.35–0.88` to `0.62–0.79` (**Figure 2-9**), expanding genomic training sets from thousands to millions of variants or cells narrows parameter uncertainty and stabilizes generalization. Conversely, rare genetic syndromes, under-sampled cell states, and newly discovered regulatory classes sit in wide-posterior regimes where point predictions fluctuate sharply across training runs.
+As independent tosses accumulate, the interval for the unknown water fraction narrows (**Figure 2-9**). A larger single-cell data set may add thousands of cells from the same donor. Such cells can clarify that donor's cell-state distribution while leaving variation between donors poorly estimated. Include new donors to evaluate predictions for new people.
 
 ### Out-of-Distribution Failure Modes
 
-Standard neural networks are notoriously overconfident under **out-of-distribution (OOD) shift**—mismatch between training data and new test populations, tissues, or experimental conditions. Benchmark evaluations under dataset shift—including genomic out-of-distribution tests—show that vanilla neural networks and post-hoc temperature scaling become confidently wrong as shift grows, whereas deep ensembles remain substantially better calibrated ([Ovadia et al. 2019, NeurIPS](https://doi.org/10.48550/arxiv.1906.02530)). Recent evaluation of genomic language models confirms the same pattern: in-distribution calibration is strong (<8% expected calibration error, ECE), yet calibration degrades sharply under regulatory shift from promoters to enhancers; adding a lightweight epistemic network (epinet) halves HyenaDNA's promoter-to-enhancer ECE from 16.3% to 8.1% ([Hearne et al. 2026, bioRxiv](https://doi.org/10.64898/2026.03.19.712858)). Whenever a model trained predominantly on European cohorts or reference cell lines is applied to an underrepresented ancestry or novel tissue, true uncertainty rises even if the reported point score stays high.
+Standard neural networks are notoriously overconfident under **out-of-distribution (OOD) shift**—mismatch between training data and new test populations, tissues, or experimental conditions. Benchmark evaluations under dataset shift—including genomic out-of-distribution tests—show that vanilla neural networks and post-hoc temperature scaling become confidently wrong as shift grows, whereas deep ensembles remain substantially better calibrated ([Ovadia et al. 2019](https://doi.org/10.48550/arxiv.1906.02530)). Recent evaluation of genomic language models confirms the same pattern: in-distribution calibration is strong (<8% expected calibration error, ECE), yet calibration degrades sharply under regulatory shift from promoters to enhancers; adding a lightweight epistemic network (epinet) halves HyenaDNA's promoter-to-enhancer ECE from 16.3% to 8.1% ([Hearne et al. 2026](https://doi.org/10.64898/2026.03.19.712858)). Whenever a model trained predominantly on European cohorts or reference cell lines is applied to an underrepresented ancestry or novel tissue, true uncertainty rises even if the reported point score stays high.
 
 ### Bayesian Experimental Design
 
 Bayesian updating also structures multi-step experimental search. Diagnostic pipelines begin where prior probability is highest (coding exons in known disease genes), update downward when exome sequencing returns negative, and expand to whole-genome regulatory, structural, and epigenetic hypotheses. When laboratory capacity permits testing only 10 of 100 candidate variants, ranking candidates by combining computational evidence, biological prior plausibility, and expected value of information—as in active-learning loops from Chapter 1—extracts far more insight per experiment than testing raw top-score predictions blindly.
 
-Across biological scales—from single-cell *IL2* transcript counts and protein conformational ensembles to evolutionary selection and adaptive immune repertoires (**Figures 2-1–2-5**; **Table 2-2**)—living systems behave as probability distributions rather than fixed numbers. Formal Bayesian updating (`Posterior ∝ Likelihood × Prior`) preserves exact sample spaces and shrinks credible intervals as evidence grows (**Figures 2-6–2-9**), while standard deep-learning optimization performs tractable MAP estimation by pairing negative log-likelihood loss with L1 or L2 regularization priors (**Figures 2-10 and 2-11**; **Table 2-3**). Separating reducible epistemic uncertainty from irreducible aleatoric noise and calibrating predictions through ClinGen likelihood ratios, ensembles, distillation (DEGU), or conformal intervals (TISSUE) guards against out-of-distribution overconfidence. As statistician George Box observed, *"All models are wrong, but some are useful."*
+When we ask how much the expression of a gene varies from cell to cell, we study the distribution of the measured values themselves (**Figures 2-1–2-5**, **Table 2-2**). In the globe example, the fraction of the surface covered by water stays fixed, but each observation updates the distribution that describes our uncertainty about that fraction (**Figures 2-6–2-9**). The point of highest posterior density alone tells us nothing about the width of the posterior distribution (**Figures 2-10 and 2-11**, **Table 2-3**). In a population absent from the training data, we must check calibration again by comparing predicted probabilities with observed frequencies.
 
 ---
 
