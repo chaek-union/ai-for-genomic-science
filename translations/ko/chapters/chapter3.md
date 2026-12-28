@@ -126,7 +126,7 @@ z = (0.8 × conservation) + (−0.6 × frequency) + (0.5 × structural_impact) +
 
 </iframe>
 
-진화적 보존도가 높은 희귀 유전변이에서는 병원성 관련 은닉 유닛이 강하게 활성화되는 반면 흔한 다형성(polymorphism) 감지 유닛은 출력이 0으로 제한된 상태를 유지합니다. 반대로 allele 빈도가 높아지면 은닉 유닛 `h₂`가 활성화되어 예측된 병원성 확률을 낮춥니다. DeepVariant([Poplin et al. 2018, Nature Biotechnology](https://doi.org/10.1038/nbt.4235))나 AlphaFold 같은 실제 생물정보학 모델은 바로 이 원리를 수십 개 층과 수백만 개의 매개변수로 확장한 것입니다.
+진화적 보존도가 높은 희귀 유전변이에서는 병원성 관련 은닉 유닛이 강하게 활성화되는 반면 흔한 다형성(polymorphism) 감지 유닛은 출력이 0으로 제한된 상태를 유지합니다. 반대로 allele 빈도가 높아지면 은닉 유닛 `h₂`가 활성화되어 예측된 병원성 확률을 낮춥니다. DeepVariant([Poplin et al. 2018](https://doi.org/10.1038/nbt.4235))나 AlphaFold 같은 실제 생물정보학 모델은 바로 이 원리를 수십 개 층과 수백만 개의 매개변수로 확장한 것입니다.
 
 ### 심층 신경망의 계층적 표현
 
@@ -151,7 +151,7 @@ z = (0.8 × conservation) + (−0.6 × frequency) + (0.5 × structural_impact) +
   z_out = Σₖ₌₁..₅ wₖ hₖ + b_out,   ŷ = σ(z_out)
 ```
 
-`ŷ = 0.87`이라면 모델은 해당 서열이 기능성 스플라이스 공여 부위일 확률을 87%로 부여합니다. 모든 순전파 과정은 반복적인 행렬-벡터 곱셈(matrix-vector multiplication) 뒤에 원소별 비선형 활성화(element-wise nonlinear activation)를 적용하는 연산으로 귀결됩니다.
+분류기(classifier)가 후보 스플라이스 공여 부위(splice donor)에 대해 `ŷ = 0.87`을 출력합니다. 보정(calibration)을 확인하려면 0.87 근처의 점수를 받은 독립적인 검증 예시를 모읍니다. 그중 약 87%가 기능적인 스플라이스 공여 부위일까요? 사용하려는 환경에서 얻은 레이블 예시가 충분히 있으면 그 비율을 추정할 수 있습니다. 행렬과 벡터의 곱(matrix-vector product)과 활성화 함수(activation function)가 이 점수를 만듭니다. 보정은 데이터에 따라 달라지며 데이터셋마다 바뀔 수 있습니다.
 
 ### DNA 서열의 원-핫 인코딩
 
@@ -178,7 +178,7 @@ z = (0.8 × conservation) + (−0.6 × frequency) + (0.5 × structural_impact) +
 
 ### 이진 교차 엔트로피
 
-2장에서 살펴보았듯이 관측된 정답 대비 예측 오차를 정량화하는 목적 함수(objective function)인 음의 로그 우도(negative log-likelihood) **손실 함수**(loss function)를 최소화하는 일은 모델 매개변수가 관측 레이블(label)을 얼마나 잘 설명하는지를 최대화하는 것과 일치합니다. 정답 레이블이 `y ∈ {0, 1}`이고 예측 확률이 `ŷ ∈ (0, 1)`인 이진 분류에서 **이진 교차 엔트로피**(binary cross-entropy)는 자연로그(natural logarithm, `ln`)를 사용합니다.
+관측된 정답 대비 예측 오차를 정량화하는 목적 함수(objective function)인 음의 로그 우도(negative log-likelihood) **손실 함수**(loss function)를 최소화하는 일은 모델 매개변수가 관측 레이블(label)을 얼마나 잘 설명하는지를 최대화하는 것과 일치합니다. 정답 레이블이 `y ∈ {0, 1}`이고 예측 확률이 `ŷ ∈ (0, 1)`인 이진 분류에서 **이진 교차 엔트로피**(binary cross-entropy)는 자연로그(natural logarithm, `ln`)를 사용합니다.
 
 ```
 Loss = −[y · ln(ŷ) + (1 − y) · ln(1 − ŷ)]
@@ -201,7 +201,7 @@ Loss = −[y · ln(ŷ) + (1 − y) · ln(1 − ŷ)]
 | 이진 교차 엔트로피 (`ln`) | 이진 레이블 (0/1) | 유전변이 병원성, 스플라이스 부위 또는 ChIP-seq 피크 분류 (DeepSEA) |
 | 평균 제곱 오차(mean squared error, MSE) | 연속 실수값 | MPRA(massively parallel reporter assay) 활성 회귀 |
 | 푸아송 음의 로그 우도(Poisson negative log-likelihood) | 구간별 시퀀싱 read 수(read count) | 정량적 염색질 및 발현 트랙(chromatin and expression track) 예측 (Basenji, Enformer, Borzoi) |
-| 다항분포 기반 프로파일(multinomial profile) + 로그 카운트 MSE | 단일 염기 수준(base-resolution)의 가닥별 read profile과 총 카운트 | BPNet([Avsec et al. 2021, Nature Genetics](https://doi.org/10.1038/s41588-021-00782-6)) 및 효소 편향을 분리한 ChromBPNet([Pampari et al. 2024, bioRxiv](https://doi.org/10.1101/2024.12.25.630221))에서 염기쌍 수준의 결합 프로파일 형태와 전체 결합 점유량을 분리 |
+| 다항분포 기반 프로파일(multinomial profile) + 로그 카운트 MSE | 단일 염기 수준(base-resolution)의 가닥별 read profile과 총 카운트 | BPNet([Avsec et al. 2021b](https://doi.org/10.1038/s41588-021-00782-6)) 및 효소 편향을 분리한 ChromBPNet([Pampari et al. 2024](https://doi.org/10.1101/2024.12.25.630221))에서 염기쌍 수준의 결합 프로파일 형태와 전체 결합 점유량을 분리 |
 
 프로파일 형태(다항분포 음의 로그 우도, multinomial negative log-likelihood)와 전체 신호 강도(로그 read count의 MSE)를 분리하면 BPNet 같은 단일 염기 수준 조절 모델이 시퀀싱 깊이(sequencing depth) 변동에 압도되지 않고 염기 수준의 전사인자(transcription factor, TF) 결합 문법(binding syntax)을 학습할 수 있습니다.
 
@@ -251,19 +251,19 @@ Loss = −[y · ln(ŷ) + (1 − y) · ln(1 − ŷ)]
 
 병원성(`1`) 또는 비병원성(Benign, `0`)으로 레이블이 부여된 ClinVar 코딩 영역 유전변이 10,000개로 소형 다층 퍼셉트론(multi-layer perceptron, MLP)을 학습하는 상황을 생각해 봅시다. 각 유전변이는 진화적 보존도, 집단 allele 빈도, 예측된 구조적 영향, 단백질 활성 부위(protein active site)까지의 거리 그리고 gene constraint(유전자 내 변이에 대한 선택적 제약; 여기서는 loss-of-function 변이에 대한 불내성을 평가하는 pLI 점수로 측정)라는 다섯 가지 특성으로 기술됩니다. 이 입력을 뉴런 16개와 8개로 구성된 두 개의 ReLU 은닉층을 거쳐 단일 시그모이드 출력(`5 → 16 → 8 → 1`)으로 연결하면 총 학습 가능 매개변수는 `(5 × 16 + 16) + (16 × 8 + 8) + (8 × 1 + 1) = 96 + 136 + 9 = 241`개가 됩니다. 무작위 가중치로 시작하는 1에폭에서 평균 이진 교차 엔트로피는 정보 없는 50/50 추측에 해당하는 `0.693 = ln(2)` 부근에 놓입니다. 10에폭(손실 약 0.42)에 이르면 1차 기울기(first-order gradient)가 진화적 보존도가 높은 위치와 제약이 적은 잔기(residue)를 구분합니다. 50에폭(손실 약 0.18)에는 은닉 유닛이 희귀성, 진화적 보존도 및 구조적 손상을 결합합니다. 100에폭(손실 약 0.12)에 이르면 신경망은 활성 부위 근처의 진화적 보존도가 높은 희귀 유전변이는 병원성으로 판별하되 건강한 집단에서 흔하게 관찰되는 유전변이의 경우에는 높은 진화적 보존도가 병원성 예측에 미치는 영향을 상쇄하는 비선형 상호작용을 포착하며 이는 오직 손실을 최소화하기 위해 241개 매개변수를 조정하는 과정만으로 발견됩니다.
 
-단일 ancestry(유전적 계통) 내부에서 높은 테스트 정확도를 얻었다고 해서 다른 집단에서도 임상적 일반화(generalization)가 보장되는 것은 아닙니다. 주로 유럽계 ancestry 코호트로 학습한 유전변이 병원성 분류기가 유럽계 ancestry를 가진 개인의 genome에서는 94%의 정확도를 달성하면서 아프리카계 ancestry를 가진 개인의 genome에서는 71%로 떨어진다면 이 격차는 분포 이동(distribution shift)에 따른 과적합(overfitting)과 population ascertainment bias(집단별 연구 대상 선정 및 변이 확인 과정에서 발생하는 편향)를 반영합니다. 아프리카계 ancestry의 genome은 1000 Genomes Project가 보고한 genome당 410만–500만 개 유전변이 위치(variant site)의 상단에 해당하는 더 높은 유전적 다양성(genetic diversity)을 지니기 때문에([1000 Genomes Project Consortium 2015, Nature](https://doi.org/10.1038/nature15393)) 아프리카 집단에서 흔한 많은 비병원성 allele이 유럽 중심 참조 데이터베이스(reference database)에서는 희귀하거나 없는 것으로 나타나 병원성으로 오분류됩니다([Pathak et al. 2026, Nature Genetics](https://doi.org/10.1038/s41588-026-02873-8)). 이러한 격차를 해소하려면 다양한 ancestry를 포함하는 학습 데이터셋, ancestry별 층화 검증(ancestry-stratified validation) 벤치마크, 집단 맞춤형 allele 빈도 특성 그리고 population-free(인구집단별 변이 정보에 의존하지 않는) 서열 또는 구조 예측기가 필요합니다.
+분류기(classifier)가 유전적 계통이 다른 두 집단 중 한 집단에서 올바른 판정을 적게 내린다고 가정해 보십시오. 이 차이를 해석하려면 어떤 변이에 믿을 만한 레이블이 있는지와 참조 빈도를 어떻게 추정했는지와 훈련 데이터가 어떤 집단을 대표하는지를 물어야 합니다([The 1000 Genomes Project Consortium 2015](https://doi.org/10.1038/nature15393)). missense variant 예측 도구를 비교한 연구에서 일부 도구는 과소대표 집단의 변이에 해로움 레이블을 더 큰 비율로 붙였습니다([Pathak et al. 2026](https://doi.org/10.1038/s41588-026-02873-8)). 해롭다고 예측된 비율은 어떤 레이블이 맞는지 몰라도 측정할 수 있습니다. 집단별 오류율을 추정하려면 비교할 수 있는 독립적인 정답 레이블이 필요합니다. 이 구분을 분명하게 유지해야 합니다.
 
 ---
 
 ## 모델 기여도 분석과 서열 해석 가능성
 
-기울기를 역방향으로 계산하는 일은 학습 중 가중치를 갱신하는 데 그치지 않습니다. 학습된 모델의 출력을 원-핫 DNA 입력 행렬에 대해 미분하는 **기울기 기여도 분석**(gradient attribution)은 모델 기여도 분석(model attribution)의 핵심 기법으로 어떤 구체적인 염기가 예측을 이끌었는지 밝혀 줍니다. 원-핫 DNA에 대한 보정 전 입력 기울기는 임의의 입력 변화가 네 염기 simplex 밖으로 벗어나기 때문에 simplex 이탈 잡음(off-simplex noise)의 영향을 받습니다. 실제로 convolutional neural network (CNN) 합성 벤치마크에서는 서열 위치의 20%에서 40%가 simplex에서 30° 이상 벗어난 기울기 각도를 보입니다. 각 서열 위치에서 네 염기에 대한 평균 기울기를 빼면 기울기가 simplex의 접공간(tangent space)으로 투영되어 off-simplex noise가 줄어들고 motif map이 훨씬 명확해집니다([Majdandzic et al. 2023, Genome Biology](https://doi.org/10.1186/s13059-023-02956-3)). 개별 locus의 saliency track(서열 위치별 모델 예측 민감도를 나타낸 트랙)을 넘어 전역적 조절 문법(global regulatory syntax)을 파악하기 위해 BPNet은 단일 염기 수준의 DeepLIFT 기여도 점수를 TF-MoDISco([Shrikumar et al. 2018, arXiv](https://doi.org/10.48550/arxiv.1811.00416))와 결합하여 실제 서열의 기여도 점수(actual importance score)와 각 위치에 다른 염기가 존재한다고 가정한 기여도 점수(hypothetical importance score)를 바탕으로 반복 등장하는 seqlet(모델 예측에 대한 중요도가 높은 짧은 서열 구간)들을 군집화(clustering)해 통합 기여도 가중치 행렬(Contribution Weight Matrix, CWM)로 정리합니다([Avsec et al. 2021, Nature Genetics](https://doi.org/10.1038/s41588-021-00782-6)).
+기울기를 역방향으로 계산하는 일은 학습 중 가중치를 갱신하는 데 그치지 않습니다. 학습된 모델의 출력을 원-핫 DNA 입력 행렬에 대해 미분하는 **기울기 기여도 분석**(gradient attribution)은 모델 기여도 분석(model attribution)의 핵심 기법으로 어떤 구체적인 염기가 예측을 이끌었는지 밝혀 줍니다. 원-핫 DNA에 대한 보정 전 입력 기울기는 임의의 입력 변화가 네 염기 simplex 밖으로 벗어나기 때문에 simplex 이탈 잡음(off-simplex noise)의 영향을 받습니다. 실제로 convolutional neural network (CNN) 합성 벤치마크에서는 서열 위치의 20%에서 40%가 simplex에서 30° 이상 벗어난 기울기 각도를 보입니다. 각 서열 위치에서 네 염기에 대한 평균 기울기를 빼면 기울기가 simplex의 접공간(tangent space)으로 투영되어 off-simplex noise가 줄어들고 motif map이 훨씬 명확해집니다([Majdandzic et al. 2023](https://doi.org/10.1186/s13059-023-02956-3)). 개별 locus의 saliency track(서열 위치별 모델 예측 민감도를 나타낸 트랙)을 넘어 전역적 조절 문법(global regulatory syntax)을 파악하기 위해 BPNet은 단일 염기 수준의 DeepLIFT 기여도 점수를 TF-MoDISco([Shrikumar et al. 2018](https://doi.org/10.48550/arxiv.1811.00416))와 결합하여 실제 서열의 기여도 점수(actual importance score)와 각 위치에 다른 염기가 존재한다고 가정한 기여도 점수(hypothetical importance score)를 바탕으로 반복 등장하는 seqlet(모델 예측에 대한 중요도가 높은 짧은 서열 구간)들을 군집화(clustering)해 통합 기여도 가중치 행렬(Contribution Weight Matrix, CWM)로 정리합니다([Avsec et al. 2021b](https://doi.org/10.1038/s41588-021-00782-6)).
 
-모델 해석 가능성(interpretability) 분석은 신경망이 실제 생물학적 신호 대신 실험 과정에서 비롯된 편향에 의존하는 예측 패턴과 비선형 *cis*-조절 문법(nonlinear *cis*-regulatory grammar)도 드러냅니다. 편향 보정 없이 학습한 ATAC-seq 프로파일 모델에서는 신경망이 학습한 상위 서열 motif가 전사인자 결합이 아니라 Tn5 트랜스포세이즈(transposase)의 삽입 선호도를 반영하는 경우가 많습니다(발견된 상위 프로파일 motif의 38%, 10%, 8% 차지). ChromBPNet은 효소 서열 선호도를 전담하는 별도의 편향 모델(bias model)을 학습시켜 생물학적 chromatin accessibility(염색질이 전사인자나 효소에 열려 접근 가능한 정도) 예측 헤드(prediction head)에서 분리함으로써 이 기술적 artifact(실험이나 데이터 처리에서 비롯된 비생물학적 신호 왜곡)를 제거합니다([Pampari et al. 2024, bioRxiv](https://doi.org/10.1101/2024.12.25.630221)). 잡음이 있거나 경미하게 과적합된 가중치 아래에서 보정 전 기울기 기여도가 흔들릴 때는 전역 epistasis와 MAVE-NN을 결합해 해당 연구 분야에 특화된 국소 대리 모델(surrogate model)을 구성하는 SQUID가 *in silico* mutagenesis, Saliency, DeepLIFT 및 DeepSHAP보다 motif 기여도의 분산을 줄여 줍니다([Seitz et al. 2024, Nature Machine Intelligence](https://doi.org/10.1038/s42256-024-00851-5)). 더 큰 genome 규모에서는 CREME 같은 체계적인 *in silico* perturbation 도구가 조절 신경망 내부에서 조절 요소의 필요성(necessity), 충분성(sufficiency) 및 주변 서열 환경의 교체(context swap) 효과를 직접 검증하며 일례로 활성 인핸서의 주변 서열 환경을 교체하면 Enformer에서 예측된 전사 개시 부위(transcription start site) 활성이 평균 약 50% 감소함을 보여 줍니다([Toneyan & Koo 2024, Nature Genetics](https://doi.org/10.1038/s41588-024-01923-3)).
+모델 해석 가능성(interpretability) 분석은 신경망이 실제 생물학적 신호 대신 실험 과정에서 비롯된 편향에 의존하는 예측 패턴과 비선형 *cis*-조절 문법(nonlinear *cis*-regulatory grammar)도 드러냅니다. 편향 보정 없이 학습한 ATAC-seq 프로파일 모델에서는 신경망이 학습한 상위 서열 motif가 전사인자 결합이 아니라 Tn5 트랜스포세이즈(transposase)의 삽입 선호도를 반영하는 경우가 많습니다(발견된 상위 프로파일 motif의 38%, 10%, 8% 차지). ChromBPNet은 효소 서열 선호도를 전담하는 별도의 편향 모델(bias model)을 학습시켜 생물학적 chromatin accessibility(염색질이 전사인자나 효소에 열려 접근 가능한 정도) 예측 헤드(prediction head)에서 분리함으로써 이 기술적 artifact(실험이나 데이터 처리에서 비롯된 비생물학적 신호 왜곡)를 제거합니다([Pampari et al. 2024](https://doi.org/10.1101/2024.12.25.630221)). 잡음이 있거나 경미하게 과적합된 가중치 아래에서 보정 전 기울기 기여도가 흔들릴 때는 전역 epistasis와 MAVE-NN을 결합해 해당 연구 분야에 특화된 국소 대리 모델(surrogate model)을 구성하는 SQUID가 *in silico* mutagenesis, Saliency, DeepLIFT 및 DeepSHAP보다 motif 기여도의 분산을 줄여 줍니다([Seitz et al. 2024](https://doi.org/10.1038/s42256-024-00851-5)). 더 큰 genome 규모에서는 CREME 같은 체계적인 *in silico* perturbation 도구가 조절 신경망 내부에서 조절 요소의 필요성(necessity), 충분성(sufficiency) 및 주변 서열 환경의 교체(context swap) 효과를 직접 검증하며 일례로 활성 인핸서의 주변 서열 환경을 교체하면 Enformer에서 예측된 전사 개시 부위(transcription start site) 활성이 평균 약 50% 감소함을 보여 줍니다([Toneyan & Koo 2024](https://doi.org/10.1038/s41588-024-01923-3)).
 
 ---
 
-## 학습 함정과 정칙화
+## 학습 함정과 규제
 
 ### 과적합
 
@@ -277,23 +277,23 @@ Loss = −[y · ln(ŷ) + (1 − y) · ln(1 − ŷ)]
 
 이 애니메이션은 암기가 일어나는 과정을 그대로 보여 줍니다. 매개변수 337개짜리 신경망이 모의 유전변이 40개로 학습하며 이 중 몇 개는 일반 규칙을 따르지 않습니다. 왼쪽에는 학습 유전변이가 놓여 있고 오른쪽에는 같은 결정 경계가 새로운 유전변이 40개 위에 그려집니다. 학습 초반에는 경계가 매끄럽고 두 세트 모두에 잘 맞습니다. 시간이 지나면 경계가 예외 사례 하나하나를 감싸기 시작합니다. 학습 손실(training loss)은 거의 0으로 떨어지지만 새로운 유전변이에 대한 손실은 오히려 올라갑니다. 조기 종료(early stopping)는 학습에 사용되지 않은 유전변이에서의 손실이 가장 낮았던 시점의 신경망을 보존합니다.
 
-은닉층 너비를 바꾸어 보면 과소적합(underfitting; 뉴런 2–4개)에서 최적 일반화(뉴런 8–16개)를 거쳐 과적합(뉴런 32–64개)으로 넘어가는 전환과 함께 L2 가중치 감쇠(weight decay) 및 학습 중 은닉 활성화를 무작위로 0으로 만드는 확률적 정칙화(regularization)인 **드롭아웃**(dropout)의 안정화 효과를 확인할 수 있습니다.
+은닉층 너비를 바꾸어 보면 과소적합(underfitting; 뉴런 2–4개)에서 최적 일반화(뉴런 8–16개)를 거쳐 과적합(뉴런 32–64개)으로 넘어가는 전환과 함께 L2 가중치 감쇠(weight decay) 및 학습 중 은닉 활성화를 무작위로 0으로 만드는 확률적 규제(regularization)인 **드롭아웃**(dropout)의 안정화 효과를 확인할 수 있습니다.
 
-<iframe src="../assets/interactive/ch03-bias-variance.html" title="모델 용량, 과적합 및 정칙화 손실 곡선 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:607px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/interactive/ch03-bias-variance.html" title="모델 용량, 과적합 및 규제 손실 곡선 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:607px;margin:1.5em 0 1em;border:0">
 
-![은닉층 너비에 따른 과소적합, 조기 종료 및 정칙화 효과를 보여 주는 학습 손실 대 검증 손실 곡선 인터랙티브 화면](../assets/interactive/ch03-bias-variance.png)
+![은닉층 너비에 따른 과소적합, 조기 종료 및 규제 효과를 보여 주는 학습 손실 대 검증 손실 곡선 인터랙티브 화면](../assets/interactive/ch03-bias-variance.png)
 
 </iframe>
 
-은닉층 너비가 뉴런 64개 쪽으로 커질수록 검증 손실(validation loss)이 반등하기 전 최적 조기 종료 시점이 더 앞당겨지는 반면 L2 가중치 감쇠와 드롭아웃을 추가하면 그 반등 폭이 완화됩니다. 실제 분석에서 학습 손실 `0.08`과 검증 손실 `0.95`처럼 큰 격차가 벌어지면 모델이 학습 데이터의 개별 특성을 과도하게 암기했음을 뜻합니다. 표본 크기 확대, L2 가중치 감쇠(`λ = 0.01`)와 드롭아웃(`p = 0.3–0.5`) 적용, 모델 용량 축소, 검증 손실 최솟값에서의 조기 종료 그리고 DNA 가닥 방향에 대한 대칭성(strand symmetry)이 성립하는 예측 과제에서 역상보 서열(reverse complement)을 이용해 학습 데이터를 증강하는 다섯 가지 상호 보완적 정칙화 전략은 매개변수가 학습 데이터에만 특화된 불안정한 최적점에 갇히지 않도록 제약합니다(**표3-5**).
+은닉층 너비가 뉴런 64개 쪽으로 커질수록 검증 손실(validation loss)이 반등하기 전 최적 조기 종료 시점이 더 앞당겨지는 반면 L2 가중치 감쇠와 드롭아웃을 추가하면 그 반등 폭이 완화됩니다. 실제 분석에서 학습 손실 `0.08`과 검증 손실 `0.95`처럼 큰 격차가 벌어지면 모델이 학습 데이터의 개별 특성을 과도하게 암기했음을 뜻합니다. 표본 크기 확대, L2 가중치 감쇠(`λ = 0.01`)와 드롭아웃(`p = 0.3–0.5`) 적용, 모델 용량 축소, 검증 손실 최솟값에서의 조기 종료 그리고 DNA 가닥 방향에 대한 대칭성(strand symmetry)이 성립하는 예측 과제에서 역상보 서열(reverse complement)을 이용해 학습 데이터를 증강하는 다섯 가지 상호 보완적 규제 전략은 매개변수가 학습 데이터에만 특화된 불안정한 최적점에 갇히지 않도록 제약합니다(**표3-5**).
 
-**표 3-5. 유전체 신경망에서 과적합을 방지하는 핵심 정칙화 전략.**
+**표 3-5. 유전체 신경망에서 과적합을 방지하는 핵심 규제 전략.**
 
-| 정칙화 전략 | 작동 원리 | 실질적 효과 |
+| 규제 전략 | 작동 원리 | 실질적 효과 |
 |-------------------------|-----------|------------------|
 | 추가 학습 데이터 확보 | 매개변수 수 대비 표본 다양성 확장 | 드문 특이 사례의 암기 방지 |
 | 드롭아웃 | 각 학습 단계마다 은닉 유닛의 일정 비율을 무작위로 0으로 설정 | 중복되고 일반화 가능한 특성 조합 학습 유도 |
-| 가중치 정칙화 (L1/L2) | 손실에 복잡도 벌점(complexity penalty)에 해당하는 2장의 라플라스 또는 가우시안 사전분포(prior) 추가 | 가중치를 작게 유지하고 결정 경계를 매끄럽게 유지 |
+| 가중치 규제 (L1/L2) | 손실에 복잡도 벌점(complexity penalty)에 해당하는 2장의 라플라스 또는 가우시안 사전분포(prior) 추가 | 가중치를 작게 유지하고 결정 경계를 매끄럽게 유지 |
 | 조기 종료 | 별도 검증 세트의 손실이 더 이상 개선되지 않으면 학습 중단 | 암기가 시작되기 전의 매개변수 보존 |
 | 역상보 데이터 증강(reverse-complement augmentation) | 가닥 대칭 과제에서 두 DNA 가닥을 모두 사용해 학습 | 학습에 사용하는 서열 사례를 늘리고 가닥 방향에 대한 대칭적 예측 유도 |
 
@@ -329,7 +329,7 @@ Loss = −[y · ln(ŷ) + (1 − y) · ln(1 − ŷ)]
 | 배치 크기(batch size) | 32, 64, 128 | 32에서 시작해 GPU 메모리에 맞추어 확대 |
 | 에폭 | 10–1,000 | 조기 종료를 적용하며 별도 검증 세트의 손실 관찰 |
 
-용량을 키우기 전에 소형 기준 아키텍처(baseline architecture)로 출발하면 소규모 생물학 데이터셋에서 쉽게 드러나지 않는 과적합을 막을 수 있습니다. 원-핫 DNA나 표 형식 주석에 적용하는 비선형 인공 뉴런(**그림3-1**, **표3-1–3-3**), 과제에 맞춘 음의 로그 우도 목적 함수(**표3-4**), 시그모이드의 `0.25ᵏ` 감쇠를 극복하는 기울기 안정화 ReLU와 잔차 연결(**그림3-2**), 체계적인 정칙화(**표3-5**와 **표3-6**) 그리고 simplex 보정 기울기, TF-MoDISco, ChromBPNet, SQUID, CREME 같은 기여도 분석을 통한 모델 검증을 결합하면 다층 신경망은 유전체 가설 생성을 위한 신뢰할 만한 도구가 됩니다.
+용량을 키우기 전에 소형 기준 아키텍처(baseline architecture)로 출발하면 소규모 생물학 데이터셋에서 쉽게 드러나지 않는 과적합을 막을 수 있습니다. 원-핫 DNA나 표 형식 주석에 적용하는 비선형 인공 뉴런(**그림3-1**, **표3-1–3-3**), 과제에 맞춘 음의 로그 우도 목적 함수(**표3-4**), 시그모이드의 `0.25ᵏ` 감쇠를 극복하는 기울기 안정화 ReLU와 잔차 연결(**그림3-2**), 체계적인 규제(**표3-5**와 **표3-6**) 그리고 simplex 보정 기울기, TF-MoDISco, ChromBPNet, SQUID, CREME 같은 기여도 분석을 통한 모델 검증을 결합하면 다층 신경망은 유전체 가설 생성을 위한 신뢰할 만한 도구가 됩니다.
 
 ---
 

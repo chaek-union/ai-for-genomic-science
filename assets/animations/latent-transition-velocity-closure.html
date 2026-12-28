@@ -6,7 +6,7 @@
 <title>Animation: Context-separated transition operator, CFM velocity field with SIGReg, and transition-closure error</title>
 </head>
 <body>
-<noscript><img src="latent-transition-velocity-closure.png" alt="Three-stage mathematical diagram connecting context-separated operator T_Δt versus decoder D, conditional flow matching velocity field v_θ with SIGReg isotropic projections, and transition-closure error ε_close (295.67 vs 320.12 in GEARS)" style="width:100%"></noscript>
+<noscript><img src="latent-transition-velocity-closure.png" alt="Three-stage mathematical diagram connecting context-separated operator T_Δt versus decoder D, conditional flow matching velocity field v_θ with SIGReg isotropic projections, and the gap between two predictions (ε_close) alongside the two GEARS errors against observations (295.67 and 320.12)" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script>
 /*
@@ -401,7 +401,7 @@
 
     // Bottom status bar inside Card 1
     const footY = cy + ch - 8
-    text(pen, cx + 11, footY, L('s_t: C_obs 변화에 불변', 's_t invariant to C_obs'), 0.9, { size: 11, weight: 600, color: TEAL })
+    text(pen, cx + 11, footY, L('목표: s_t의 불변성', 'Goal: invariant s_t'), 0.9, { size: 11, weight: 600, color: TEAL })
     text(pen, cx + cw - 11, footY, L('C_obs 차단 (T_Δt)', 'C_obs blocked from T_Δt'), 0.86, { size: 11, weight: 600, align: 'right', color: RED })
   }
 
@@ -613,7 +613,7 @@
 
     text(pen, rx + 2, dTop + 8, 'N(0,1)', 0.9, { size: 11, weight: 600, color: TEAL, halo: 3 })
     text(pen, rx + rw - 2, dTop + 8, L('붕괴 z*', 'z* spike'), 0.88, { size: 11, weight: 600, align: 'right', color: RED, halo: 3 })
-    text(pen, rCx, cy + ch - 8, L('등방 N(0,I) 유지', 'Keeps N(0,I)'), 0.85, { size: 11, align: 'center', color: INK })
+    text(pen, rCx, cy + ch - 8, L('목표 N(0,I)', 'Target N(0,I)'), 0.85, { size: 11, align: 'center', color: INK })
   }
 
   /* ---- CARD 3: Transition closure epsilon_close + GEARS empirical bars ---- */
@@ -779,7 +779,7 @@
     pill(pen, empX, empY, empW, empH, '#f5f8f8', rgba(INK, 0.2), 5)
     text(pen, empX + 10, empY + 17, L('실측: Norman K562 (GEARS)', 'Empirical: Norman K562 (GEARS)'), 0.95, { size: 11.5, weight: 600, color: INK })
     if (!P.narrow) {
-      text(pen, empX + 10, empY + 32, L('15,000개 연쇄, 다양체 L2 오차', '15,000 chains, manifold L2 error'), 0.78, { size: 11, color: INK })
+      text(pen, empX + 10, empY + 32, L('15,000개 연쇄, 평균 L2 오차', '15,000 chains, mean L2 error'), 0.78, { size: 11, color: INK })
     }
 
     const bx = empX + 10
@@ -827,7 +827,7 @@
     }
 
     // Empirical delta summary badge
-    text(pen, empX + 10, empY + empH - 9, L('+24.46 (개선 조합 0%, Yu 2026)', '+24.46 penalty (0% pos., Yu 2026)'), Math.max(0.35, barP2), { size: 11, weight: 600, color: RED })
+    text(pen, empX + 10, empY + empH - 9, L('관측값과 비교 (Yu 2026)', 'vs observations (Yu 2026)'), Math.max(0.35, barP2), { size: 11, weight: 600, color: RED })
   }
 
   function paint(pen, time, view) {
@@ -851,25 +851,25 @@
     caption(time, { L }) {
       if (time < 9.5) {
         return L(
-          '세포 내부 상태와 기술적 측정 잡음을 분리해 예측한다고 가정해 보자. 개입 a_t와 생물학적 문맥 C_bio만 전이 연산자 T_Δt로 들어가 내부 상태 s_t와 그래프 G_t를 바꾸며 배치 공변량 C_obs는 디코더 D의 관측 출력 o_t에만 작용한다.',
-          'Suppose a world model separates cellular dynamics from technical assay noise. Only intervention a_t and biological context C_bio enter transition operator T_Δt to advance internal state s_t and graph G_t, while batch covariate C_obs acts strictly inside decoder D.'
+          '측정 조건 C_obs는 디코더 D에만 직접 전달합니다. 내부 상태 s_t에 측정 조건의 정보가 남는지는 별도로 확인해야 합니다.',
+          'The measurement condition C_obs goes directly to the decoder D. We still need to test whether the internal state s_t carries information about C_obs.'
         )
       }
       if (time < 20.5) {
         return L(
-          '다음으로 가우시안 잡음 z_0에서 출발한 모의 세포들이 조건 C = (x_i, c̃_i, c̃_j) 아래 속도장 v_θ(z_τ, τ, C)를 따라 표적 분포 x_j로 이동한다(τ: 0에서 1). 동시에 SIGReg는 무작위 단위 사영 M = 1,024개의 1차원 분포를 N(0, 1)로 유지해 표현 붕괴를 막는다.',
-          'Next, simulated cells sampled from Gaussian noise z_0 follow velocity field v_θ(z_τ, τ, C) conditioned on source x_i toward target distribution x_j (τ: 0 to 1), while SIGReg keeps M = 1,024 random 1D projections near N(0, 1) to prevent collapse.'
+          '모의 세포들이 표적 분포로 이동합니다. τ는 이 경로 위의 위치를 나타냅니다. SIGReg는 1차원으로 사영한 값의 분포가 표준정규분포에 가까워지도록 유도합니다.',
+          'Simulated cells move toward the target distribution. The coordinate τ marks progress along that path. SIGReg encourages one-dimensional projections to follow a standard normal distribution.'
         )
       }
       return L(
-        '마지막으로 두 perturbation을 동시에 적용한 상태와 차례로 적용한 상태를 견주면 오차 벡터 ε_close가 드러난다. GEARS의 15,000개 Norman K562 연쇄에서 반복 예측 L2 오차는 295.67에서 320.12로 커진다(Yu et al. 2026).',
-        'Finally, comparing direct joint perturbation {a_1, a_2} against sequential composition T(T(s_0, a_1), a_2) exposes closure error ε_close, rising from 295.67 to 320.12 L2 across 15,000 Norman K562 GEARS chains (Yu et al. 2026).'
+        'ε_close는 직접 예측과 두 단계 예측 사이의 거리입니다. 막대는 각 예측을 관측값과 비교한 결과입니다. Norman K562 자료에서 GEARS의 평균 L2 오차는 직접 예측이 295.67, 두 단계 예측이 320.12였습니다(Yu et al. 2026).',
+        'The distance ε_close compares the two predictions. Each bar compares one prediction with observations. For GEARS on Norman K562, mean L2 error was 295.67 for direct prediction and 320.12 for two steps (Yu et al. 2026).'
       )
     },
     alt: ({ L }) =>
       L(
-        '문맥 분리 연산자 T_Δt 대 디코더 D, 조건부 플로우 매칭 속도장 v_θ와 SIGReg 등방 사영, 그리고 GEARS 295.67 대 320.12 transition closure 오차 ε_close를 세 단계로 연결한 정지 그림',
-        'Three-stage mathematical diagram connecting context-separated operator T_Δt versus decoder D, conditional flow matching velocity field v_θ with SIGReg isotropic projections, and transition-closure error ε_close (295.67 vs 320.12 in GEARS)'
+        '문맥 분리 연산자 T_Δt 대 디코더 D, 조건부 플로우 매칭 속도장 v_θ와 SIGReg 등방 사영, 그리고 예측 간 거리 ε_close와 관측값에 대한 GEARS의 두 오차(295.67과 320.12)를 세 단계로 연결한 정지 그림',
+        'Three-stage mathematical diagram connecting context-separated operator T_Δt versus decoder D, conditional flow matching velocity field v_θ with SIGReg isotropic projections, and the gap between two predictions (ε_close) alongside the two GEARS errors against observations (295.67 and 320.12)'
       ),
   })
 })()

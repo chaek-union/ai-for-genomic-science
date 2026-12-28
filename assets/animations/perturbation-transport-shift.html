@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Animation: rigid mean-shift vectors collapse bimodal drug responses whereas distributional optimal transport preserves sensitive and resistant subpopulations</title>
+<title>A common shift moves the mean and preserves the distance between groups</title>
 </head>
 <body>
-<noscript><img src="perturbation-transport-shift.png" alt="Side-by-side comparison of a rigid mean-shift translation collapsing 48 cells into one peak versus state-dependent optimal transport preserving bimodal drug-sensitive and drug-tolerant subpopulations, with SciPlex MMD metrics" style="width:100%"></noscript>
+<noscript><img src="perturbation-transport-shift.png" alt="In a simulation of 48 cells, an equal shift in the same direction preserves the original gap on the left, while on the right the groups move in different directions and come closer to the target distribution." style="width:100%"></noscript>
 <script src="player.js"></script>
 <script>
 /*
- * Ch 18: perturbation-transport-shift
+ * Ch 21: perturbation-transport-shift
  * 48 simulated cancer cells (32 drug-sensitive prone, 16 drug-tolerant prone).
- * Compares rigid mean-shift translation x' = x + delta against state-dependent OT T_theta(x, c)
+ * Compares rigid mean-shift translation x' = x + delta against illustrative state-dependent shifts, using a jittered target, without fitting an OT model
  * with live RBF-kernel MMD^2 calculation and marginal density histograms.
- * Empirical anchor: SciPlex 187 held-out drugs at 10,000 nM (Driessen et al. 2026):
+ * Empirical anchor: SciPlex 21-fold held-out evaluation across 187 drugs at 10,000 nM (Driessen et al. 2026):
  * chemCPA R^2 0.760 / MMD 0.195 vs CMonge-RDKit R^2 0.781 / MMD 0.020 vs CMonge-MoA R^2 0.900 / MMD 0.013.
  */
 (() => {
@@ -61,7 +61,7 @@
     const ty = (sens ? -0.50 : 0.60) + tdy
     TARGET.push({ x: tx, y: ty, sens })
 
-    // State-dependent OT prediction (tracks target basin accurately with realistic bounded jitter)
+    // Constructed target with bounded jitter, purely for illustration
     const [odx, ody] = clampRad(tdx + gauss() * 0.06, tdy + gauss() * 0.06, sens ? 0.25 : 0.21, sens ? 0.21 : 0.19)
     OT_PRED.push({ x: (sens ? 0.64 : -0.14) + odx, y: (sens ? -0.50 : 0.60) + ody, sens })
   }
@@ -377,7 +377,7 @@
       pen.lineTo(mx + 14, my - 22)
       pen.stroke()
       pen.setLineDash([])
-      text(pen, px + pw - 6, by, L('평균 일치, 단봉 붕괴', 'Mean ok, bimodal lost'), la, { size: 11, weight: 600, align: 'right', color: RED, halo: 5 })
+      text(pen, px + pw - 6, by, L('평균 일치, 간격 유지', 'Mean fits, gap fixed'), la, { size: 11, weight: 600, align: 'right', color: RED, halo: 5 })
     }
 
     // Live computed metrics footer inside card
@@ -434,7 +434,7 @@
     )
 
     // Right card: state-dependent OT
-    text(pen, right[0] + 2, right[1] - 11, L('상태 의존 최적 수송 T(x, c)', 'State-dependent OT T(x, c)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
+    text(pen, right[0] + 2, right[1] - 11, L('상태별 이동 예시 T(x, c)', 'State-dependent shift T(x, c)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
     drawTransportCard(
       pen,
       right,
@@ -449,17 +449,17 @@
       view
     )
 
-    // Bottom empirical strip: SciPlex 187 held-out drugs (Driessen et al. 2026)
+    // Bottom empirical strip: SciPlex 21-fold evaluation with 187 drugs (Driessen et al. 2026)
     paper(pen, ...bottom)
     const [bx, by, bw, bh] = bottom
     const a = mix(0.45, 1, empIn)
     if (narrow) {
-      text(pen, bx + 12, by + 19, L('SciPlex 187개 약물 (점 하나가 세포 하나)', 'SciPlex 187 drugs (One dot = one cell)'), a, { size: 11, weight: 600, color: TEAL })
+      text(pen, bx + 12, by + 19, L('별도 평가 (SciPlex 약물 187개)', 'Separate test (187 SciPlex drugs)'), a, { size: 11, weight: 600, color: TEAL })
       text(pen, bx + 12, by + 40, 'chemCPA: R² 0.760, MMD 0.195', a, { size: 11.5, color: RED, weight: 600 })
       text(pen, bx + 12, by + 59, 'CMonge-RDKit: R² 0.781, MMD 0.020', a, { size: 11.5, color: GREEN, weight: 600 })
-      text(pen, bx + 12, by + 78, L('CMonge-MoA: R² 0.900, MMD 0.013 (약 10× ↓)', 'CMonge-MoA: R² 0.900, MMD 0.013 (~10× ↓)'), a, { size: 11.5, color: TEAL, weight: 600 })
+      text(pen, bx + 12, by + 78, L('CMonge-MoA: R² 0.900, MMD 0.013', 'CMonge-MoA: R² 0.900, MMD 0.013'), a, { size: 11.5, color: TEAL, weight: 600 })
     } else {
-      text(pen, bx + 14, by + 22, L('SciPlex 187개 약물 21-fold OOS (10,000 nM, Driessen 2026)', 'SciPlex 187 held-out drugs, 21-fold OOS (10,000 nM, Driessen 2026)'), a, { size: 11.5, weight: 600, color: TEAL })
+      text(pen, bx + 14, by + 22, L('SciPlex 약물 187개, 21겹 교차검증 (10,000 nM, Driessen 2026)', 'SciPlex, 187 drugs, 21-fold test (10,000 nM, Driessen 2026)'), a, { size: 11.5, weight: 600, color: TEAL })
       dot(pen, bx + bw - (view.lang === 'ko' ? 196 : 190), by + 18, 3, GREEN, 0.9)
       text(pen, bx + bw - 14, by + 22, L('점 하나가 세포 하나 (48개 모의)', 'One dot = one cell (48 simulated)'), 0.82, { size: 11, align: 'right' })
       const rows = [
@@ -497,37 +497,37 @@
     caption(time, { L }) {
       if (time < 8.5) {
         return L(
-          '약물에 민감한 세포와 내성 세포가 섞인 암세포 집단에 약물을 처리했다고 가정해 보자. 모든 세포에 같은 평균 이동 벡터 δ를 더하면 집단 중심은 맞지만 두 아집단의 갈라짐이 하나의 봉우리로 무너진다.',
-          'Translating every control cell by one shared mean vector δ matches the population centroid yet collapses distinct drug-sensitive and drug-tolerant subpopulations into one peak.'
+          '모든 세포에 같은 벡터 δ를 더하면 평균은 목표에 맞고 세포 사이의 거리는 그대로입니다.',
+          'Adding the same vector δ to each cell matches the target mean and preserves all distances between cells.'
         )
       }
       if (time < 12.0) {
         return L(
-          '평균 지표(R²)만 보면 그럴듯해 보여도 실제 이봉 분포와의 거리(MMD)는 크게 벌어져 내성 세포 집단을 포착하지 못한다.',
-          'Population-mean metrics can remain deceptively high even while distributional mismatch (MMD) stays large and the resistant subpopulation disappears.'
+          '평균이 일치해도 두 집단 사이의 간격이 목표보다 좁으면 MMD²가 클 수 있습니다.',
+          'Even with matching means, MMD² can be large if the groups are closer together than in the target.'
         )
       }
       if (time < 22.5) {
         return L(
-          '조건부 최적 수송(CellOT, CMonge)과 집합 전이 모델(State)은 각 세포의 초기 상태에 따라 다른 수송 경로 T(x, c)를 적용한다.',
-          'Conditional optimal transport (CellOT, CMonge) and set-level transition transformers (State) apply state-dependent transport vectors T(x, c) across heterogeneous cells.'
+          '오른쪽 모의 예시는 처리 전 세포의 상태에 따라 이동량이 달라지는 경우를 보여 줍니다.',
+          'The simulation on the right shows how the shift can vary with each cell’s state before treatment.'
         )
       }
       if (time < 26.0) {
         return L(
-          '민감 아집단은 경로 억제 상태로, 내성 아집단은 스트레스 잔존 상태로 갈라져 이동하면서 실제 이봉 분포와 주변 밀도를 함께 복원한다.',
-          'Sensitive cells move sharply along pathway suppression while tolerant cells stay near their resistant basin, recovering both peaks and marginal densities.'
+          '오른쪽에서는 두 집단이 서로 다른 방향으로 이동해 세포 분포가 처리 후 분포에 가까워집니다.',
+          'On the right, the groups move in different directions and better match the distribution after treatment.'
         )
       }
       return L(
-        'SciPlex 187개 약물 미관측 평가에서 조건부 Monge 수송(CMonge-RDKit MMD 0.020, MoA 0.013)은 평균으로 수렴하는 chemCPA(MMD 0.195)보다 분포 오차를 약 10배 줄였다.',
-        'Across 187 held-out SciPlex drugs, conditional Monge transport cuts distributional MMD nearly tenfold (0.020 RDKit, 0.013 MoA) relative to chemCPA (0.195).'
+        'SciPlex 약물 187개로 진행한 별도 평가에서 CMonge-RDKit의 MMD는 0.020, chemCPA의 MMD는 0.195였습니다.',
+        'In a separate experiment on 187 SciPlex drugs, CMonge-RDKit had MMD 0.020 versus 0.195 for chemCPA.'
       )
     },
     alt: ({ L }) =>
       L(
-        '48개 세포에 고정 평균 이동을 적용해 단봉으로 무너진 왼쪽 분포와 상태 의존 최적 수송으로 민감군과 내성군 이봉 분포를 보존한 오른쪽 분포, SciPlex MMD 수치를 함께 대비한 정지 그림',
-        'Side-by-side comparison of a rigid mean-shift translation collapsing 48 cells into one peak versus state-dependent optimal transport preserving bimodal drug-sensitive and drug-tolerant subpopulations, with SciPlex MMD metrics'
+        '모의 세포 48개가 왼쪽에서는 모두 같은 방향으로 같은 거리만큼 이동해 처리 전 간격을 유지하고 오른쪽에서는 두 집단이 서로 다른 방향으로 이동해 목표 분포에 가까워집니다.',
+        'In a simulation of 48 cells, an equal shift in the same direction preserves the original gap on the left, while on the right the groups move in different directions and come closer to the target distribution.'
       ),
   })
 })()

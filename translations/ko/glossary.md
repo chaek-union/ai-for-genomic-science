@@ -12,7 +12,7 @@
 - **Activity cliff** (활성 절벽): 같은 약리 계열 안에서 구조 유사도가 높지만(예: MACCS Tanimoto 유사도 0.6 이상) 생물학적 활성이나 임상 독성이 정반대로 갈리는 화합물 쌍입니다. Enzalutamide(No-DILI)와 nilutamide(Most-DILI, Tanimoto 0.63)가 대표 사례입니다 (23장).
 - **Adaptive LayerNorm-Zero (AdaLN-Zero)**: 약물 perturbation 벡터나 시간 벡터에서 채널별 LayerNorm 척도, 이동량, 0으로 초기화된 잔차 게이트를 예측하는 조건화 연산입니다. 학습 초기에는 정확한 항등 사상을 유지한 채 비선형 동역학을 점진적으로 키웁니다([Peebles & Xie 2023](https://doi.org/10.1109/iccv51070.2023.00387)) (23장).
 - **Agent-based modeling** (에이전트 기반 모델링): 개별 세포를 내부 분자 상태, 확산으로 연결된 환경, 분열 및 사멸 규칙을 지닌 자율 에이전트로 모델링하여 창발적 조직 구역을 재현하는 공간 시뮬레이션입니다 (25장).
-- **AI Virtual Cell (AIVC)** (AI 가상세포): 다중 스케일 범용 표현(Universal Representation, UR)과 Decoder 및 Manipulator 가상 도구(Virtual Instrument, VI)를 결합하여 세포 상태와 perturbation 전이를 *in silico*로 시뮬레이션하는 연구 공동체 로드맵입니다(Bunne et al. 2024) (1장, 25장).
+- **AI Virtual Cell (AIVC)** (AI 가상세포): 다중 스케일 범용 표현(Universal Representation, UR)과 Decoder 및 Manipulator 가상 도구(Virtual Instrument, VI)를 결합하여 세포 상태와 perturbation 전이를 *in silico*로 시뮬레이션하는 연구 공동체 로드맵입니다([Bunne et al. 2024](https://doi.org/10.1016/j.cell.2024.11.015)) (1장, 25장).
 - **Akita / Orca / C.Origami**: 1 Mb에서 256 Mb 범위에 걸쳐 Hi-C 및 Micro-C 염색질 접촉 지도를 예측하고 structural variant에 따른 TAD 재배선을 전망하는 서열 기반 3차원 구조 예측 신경망 아키텍처입니다 (9장, 14장).
 - **Aleatoric uncertainty**: 생물학적 확률성이나 실험 측정 잡음처럼 데이터 자체의 내재적 특성에서 비롯되어 줄일 수 없는 불확실성입니다 (2장).
 - **ALiBi (Attention with Linear Biases)**: 어텐션 점수에 거리에 비례하는 선형 벌점을 더해 DNABERT-2 같은 모델이 학습 구간을 넘어선 길이로 외삽할 수 있게 하는 위치 인코딩 메커니즘입니다 (11장, 13장).
@@ -22,7 +22,7 @@
 - **AlphaGenome Atlas (AVI)**: 인간 참조 유전체에서 가능한 약 90억 개 SNV와 1억 개 이상의 indel을 *in silico* mutagenesis로 사전 계산하고 18개 특성을 통합한 AlphaGenome Variant Impact(AVI) 종합 점수를 제공하는 전장 변이 아틀라스입니다 (15장).
 - **Ambient RNA**: 용해된 세포에서 현탁액으로 방출되어 여러 액적에 함께 포획되는 세포 외 세포질 mRNA이며 SoupX나 CellBender 같은 도구로 추정하여 제거합니다 (18장).
 - **Analytic Pearson residuals** (해석적 Pearson 잔차): 음이항 표본추출 null model 아래에서 폐형식(closed-form)으로 유도한 분산 안정화 잔차이며 SCTransform의 반복적 기울기 과잉 지정 없이 read depth 교란에 의한 위양성 발견을 방지합니다 (18장).
-- **AnnFlux**: 유전자(STRING Node2Vec 또는 ESM2)와 약물(LINCS-L1000 또는 Morgan 대체)을 유형별 슬롯으로 인코딩해 32차원 DRVI 음이항 세포 공간 위의 3블록 AdaLN-Zero 신경 확률미분방정식(SDE)으로 화합물 perturbation과 연속 시간 세포 동역학을 모델링하는 방법입니다(Cook A549 EMT 1일 hold-out 평가 MMD 0.085; [Choi et al. 2026](https://doi.org/10.64898/2026.09.01.748703), preprint) (23장, 24장).
+- **AnnFlux**: 유전자(STRING Node2Vec 또는 ESM2)와 약물(LINCS-L1000 또는 Morgan 대체)을 유형별 슬롯으로 인코딩해 32차원 DRVI 음이항 세포 공간 위의 3블록 AdaLN-Zero 신경 확률미분방정식(SDE)으로 화합물 perturbation과 연속 시간 세포 동역학을 모델링하는 방법입니다(Cook A549 EMT 1일 hold-out 평가 MMD 0.085; [Choi et al. 2026b](https://doi.org/10.64898/2026.09.01.748703), preprint) (23장, 24장).
 - **ARTEMIS**: 슈뢰딩거 브리지 경로를 따라 전사 변화와 함께 세포 증식 및 사멸 속도를 함께 반영하는 확률적 궤적 모델입니다 (21장).
 - **Artificial intelligence (AI)** (인공지능): 추론, 지각 또는 의사결정과 관련된 과제를 수행하도록 설계된 계산 방법입니다 (1장).
 - **Artificial neuron** (인공 뉴런): 가중합에 편향항(bias)을 더한 뒤 비선형 활성화 함수를 적용하는 계산 단위입니다(계단 함수 퍼셉트론의 일반화) (3장).
@@ -44,13 +44,13 @@
 - **Batch effect** (배치 효과): 서로 다른 공여자, sequencing chemistry, 실험 날짜 또는 연구실에 걸쳐 시료를 처리하면서 유입되는 체계적 기술 변동이며 통합 보정 없이는 생물학적 변동을 압도할 수 있습니다 (18장).
 - **Bayesian inference** (베이즈 추론): 관측 데이터가 주어졌을 때 베이즈 정리를 통해 가설에 대한 확률 분포를 갱신하는 방법입니다 (2장).
 - **Bemis–Murcko scaffold split** (Bemis-Murcko scaffold 분할): 분자의 핵심 고리 구조와 연결부를 기준으로 화합물을 묶어 학습 집합과 시험 집합 사이에 동일한 화학 골격(scaffold)이 겹치지 않도록 나누는 cross-validation 분할 방식입니다([Bemis & Murcko 1996](https://doi.org/10.1021/jm9602928)) (23장).
-- **BEND**: 가중치를 고정한 임베딩(frozen embedding)에 2층 CNN 헤드를 붙여 지도 학습 기준 모델과 비교 평가하는 7개 과제 인간 DNA 언어 모델 벤치마크(512 bp–100 kb)입니다(Marin et al. 2024) (12장).
+- **BEND**: 가중치를 고정한 임베딩(frozen embedding)에 2층 CNN 헤드를 붙여 지도 학습 기준 모델과 비교 평가하는 7개 과제 인간 DNA 언어 모델 벤치마크(512 bp–100 kb)입니다([Marin et al. 2024](https://doi.org/10.48550/arxiv.2311.12570)) (12장).
 - **Bias** (편향항): 뉴런의 활성화 임계값을 이동시키는 학습 가능한 스칼라 오프셋입니다 (3장).
 - **Bidirectional LSTM** (양방향 LSTM): 정방향과 역방향 순환층을 짝지어 상류와 하류 서열 문맥을 모두 결합하는 구조입니다 (4장).
 - **BiMamba**: 공유 투영 가중치를 사용해 DNA 서열을 정방향과 역방향으로 처리하며 O(L) 복잡도를 달성하는 양방향 Mamba 블록입니다 (16장).
 - **Binary cross-entropy** (이진 교차 엔트로피): 이진 분류에 사용하는 자연로그 기반 음의 로그 우도 손실 함수입니다 (3장).
 - **BioBERT**: 일반 BERT-Base에서 초기화한 뒤 PubMed 초록(45억 단어)과 PMC 전문(135억 단어)으로 연속 사전학습한 의생명 인코더입니다 (11장).
-- **Biological versus observational context split (C_bio / C_obs)** (생물학적 문맥과 관측 문맥 분리): 세포 동역학을 좌우하는 변수(세포 유형, 공여자 유전 배경, 발달 단계, spatial niche; C_bio)는 전이 연산자 T_Δt에 입력하고 측정 변수(시퀀싱 플랫폼, 배치, 광학 조건; C_obs)는 관측 디코더에만 제한하는 VCWM 정식화 원칙입니다([Yu et al. 2026](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint) (24장).
+- **Biological versus observational context split (C_bio / C_obs)** (생물학적 문맥과 관측 문맥 분리): 세포 동역학을 좌우하는 변수(세포 유형, 공여자 유전 배경, 발달 단계, spatial niche; C_bio)는 전이 연산자 T_Δt에 입력하고 측정 변수(시퀀싱 플랫폼, 배치, 광학 조건; C_obs)는 관측 디코더에만 제한하는 VCWM 정식화 원칙입니다([Yu et al. 2026b](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint) (24장).
 - **biolord**: 적대적 판별기를 완전성과 최소성 제약 아래의 잠재 표현 직접 최적화로 대체해 sci-Plex 3의 학습에 포함되지 않은 약물 r²를 0.76으로 끌어올린 latent disentanglement perturbation 모델입니다 (21장, 23장, 25장).
 - **BioMod**: 12,895개 유전자를 660개 경로 및 모듈 토큰으로 집약해 전체 전사체 유전자 토큰 인코더 대비 약 200배 빠른 추론을 달성하는 생물학적 모듈 기반 단일세포 트랜스포머입니다 (19장).
 - **Borzoi**: 524 kb CNN-트랜스포머-U-Net 모델로 32 bp RNA 시퀀싱 커버리지와 후성유전체 트랙(인간 7,611개 트랙)을 예측하여 발현, 스플라이싱, 폴리아데닐화를 통합합니다 (10장).
@@ -68,9 +68,9 @@
 - **Calibrated uncertainty (abstention)** (불확실성 보정 기반 예측 보류): 모델이 예측한 불확실성이 실제 분포 외 오차와 일치하여 근거가 부족한 입력에서 예측을 보류할 수 있게 하는 성질이며 CMH 평가 대상 368개 단일세포 AI 모델 중 0개만 이를 보고했습니다 (21장, 22장).
 - **Calibration** (보정): 모델이 제시한 신뢰 확률과 실제 경험적 정확도 사이의 일치 정도입니다 (2장).
 - **Candidate cis-regulatory element (cCRE)** (후보 *cis*-조절 요소): Chromatin accessibility, 히스톤 표지, CTCF 결합으로 정의되는 생화학적 주석 기반 비코딩 DNA 요소(프로모터, 인핸서, 사일런서 또는 인슐레이터)입니다 (5장).
-- **Capability ladder (L_dyn, L_int, L_scale)** (3축 역량 단계): 서로 다른 가상세포 아키텍처를 단일 월드 모델 명칭으로 뭉뚱그리지 않고 동역학(L_dyn), 개입(L_int), 스케일 간 결합(L_scale) 세 항목을 각각 L0에서 L3까지 독립적으로 평가하는 지표 벡터입니다([Yu et al. 2026](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint) (24장).
-- **CARBON**: 단계적 교차 엔트로피에서 FNS 학습으로 전환하며 Genomic-NIAH에서 최대 786 kb에 도달하는 Llama 3 기반 3B 및 8B 자기회귀 6-mer DNA 언어 모델입니다 (17장).
-- **Carry-forward offset baseline (Copy Effect)** (초기 변위 이월 기준선): 초기 시점의 perturbation 변화량을 후기 야생형(wild-type) 대조군 세포에 그대로 더해 고정된 초기 상태 오프셋(제브라피시 tbx16+msgn1)과 후기 발달과 동역학적으로 상호작용하는 유전적 이상(cdx4+cdx1a)을 구분하는 동역학 기준선입니다([He et al. 2026](https://doi.org/10.64898/2026.12.13.773672), preprint) (24장).
+- **Capability ladder (L_dyn, L_int, L_scale)** (3축 역량 단계): 서로 다른 가상세포 아키텍처를 단일 월드 모델 명칭으로 뭉뚱그리지 않고 동역학(L_dyn), 개입(L_int), 스케일 간 결합(L_scale) 세 항목을 각각 L0에서 L3까지 독립적으로 평가하는 지표 벡터입니다([Yu et al. 2026b](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint) (24장).
+- **CARBON**: 겹치지 않는 6-mer 단위로 입력을 읽는 Llama 3 기반의 자기회귀 DNA 모델입니다. 추론할 때 CARBON-3B는 최대 393,216개, CARBON-8B는 최대 786,432개의 염기를 입력받습니다. 이 한도만으로 긴 서열에서 필요한 정보를 얼마나 정확히 찾는지 알 수는 없습니다([Ben Allal et al. 2026](https://doi.org/10.64898/2026.05.22.727119), 사전 공개 논문). (17장)
+- **Carry-forward offset baseline (Copy Effect)** (초기 변위 이월 기준선): 초기 시점의 perturbation 변화량을 후기 야생형(wild-type) 대조군 세포에 그대로 더해 고정된 초기 상태 오프셋(제브라피시 tbx16+msgn1)과 후기 발달과 동역학적으로 상호작용하는 유전적 이상(cdx4+cdx1a)을 구분하는 동역학 기준선입니다([He et al. 2026b](https://doi.org/10.64898/2026.12.13.773672), preprint) (24장).
 - **Causal inference** (인과 추론): 관찰적 연관성으로부터 인과관계를 구별하기 위한 이론적 틀과 실험 설계입니다 (1장).
 - **CausCell**: 반사실적 perturbation 생성을 제약하기 위해 단일세포 합성 과정에 구조적 인과 그래프 사전지식을 통합한 인과 확산 모델입니다 (21장).
 - **Cell barcoding** (세포 바코딩): 시료를 합치기 전에 전사산물(transcript)에 세포 특이적 DNA 바코드와 분자별 고유 분자 식별자(UMI)를 부착해 역다중화와 PCR 중복 제거를 가능하게 하는 분자 태깅(tagging) 기법입니다 (18장).
@@ -78,7 +78,7 @@
 - **Cell-state manifold** (세포 상태 다양체): 고차원 유전자 발현 공간 안에서 살아 있는 세포가 차지하는 유효한 전사 상태와 연속적 전이를 포착하는 저차원 기하학적 부분공간입니다 (21장).
 - **Cell2fate**: 스플라이싱 반응속도를 시간에 따라 변하는 활성화 속도를 지닌 전사 모듈로 분해해 포유류 간 재생 등에 적용하는 동역학 RNA velocity 모델입니다 (21장).
 - **Cell2Sentence (C2S) / C2S-Scale**: 각 세포의 상위 발현 유전자 이름을 자연어 순위 문장으로 직렬화해 매개변수 4억 1,000만 개에서 270억 개 규모의 대규모 언어 모델로 학습하는 프레임워크입니다 (20장).
-- **CellFlow**: 사이토카인이 최소 1명의 공여자에서 관측될 때 DEG R² = 0.76에 도달하지만 전혀 관측되지 않은 사이토카인에서는 zero-donor 한계에 부딪히고 다단계 발달 전개에서는 붕괴하는 최적수송 조건부 플로우 매칭 모델입니다([He et al. 2026](https://doi.org/10.64898/2026.12.13.773672), preprint) (21장, 24장).
+- **CellFlow**: 사이토카인이 최소 1명의 공여자에서 관측될 때 DEG R² = 0.76에 도달하지만 전혀 관측되지 않은 사이토카인에서는 zero-donor 한계에 부딪히고 다단계 발달 전개에서는 붕괴하는 최적수송 조건부 플로우 매칭 모델입니다([He et al. 2026b](https://doi.org/10.64898/2026.12.13.773672), preprint) (21장, 24장).
 - **CellFM**: 이차 복잡도 셀프 어텐션을 선형 복잡도 ERetNet retention 층으로 대체한 대규모 단일세포 파운데이션 모델(매개변수 8,000만 및 8억 개, 인간 세포 1억 230만 개)입니다 (19장).
 - **CellOS**: 세포주 간 상태 전이를 위해 3억 9,050만 개 세포에서 Expression-to-Perception JEPA 목적 함수로 사전학습한 매개변수 120억 개 희소 Mixture-of-Experts 단일세포 파운데이션 모델이며 시간 전이를 모델링하지 않는 `(L0, L0, L0)` 정적 표현 기반에 머뭅니다 (21장, 24장).
 - **CellOT**: 대조군과 perturbation 단일세포 분포 간 대응 관계가 없는 최적수송을 풀어 세포 간 분산과 고차 적률을 보존하는 쌍대 구조의 입력 볼록 신경망(input-convex neural network, ICNN)입니다 (21장, 25장).
@@ -89,7 +89,7 @@
 - **CellWhisperer**: 108만 개 세포-설명 쌍으로 CLIP 정렬 학습을 수행해 자연어 세포 검색(AUROC 0.927)과 177개 세포 유형 제로샷 주석을 지원하는 멀티모달 전사체-텍스트 모델입니다 (20장).
 - **chemCPA**: 이산 약물 조회표를 가중치가 고정된 분자 인코더(예: RDKit-2D descriptor)와 화학 구조 조건부 용량 스케일러로 대체해 학습에 포함되지 않은 약물에 대한 단일세포 반응을 예측하는 CPA 확장 모델입니다([Hetzel et al. 2022](https://doi.org/10.52202/068431-1937)) (23장).
 - **ChIP-seq (Chromatin Immunoprecipitation Sequencing)**: 특정 생물학적 시료에서 DNA 전반의 전사인자 결합 부위나 히스톤 변형을 지도화하는 유전체 전역 분석법입니다 (5장, 8장).
-- **Chreode**: 가중치가 고정된 scVI-128 잠재 공간 위에서 생쥐 배아 세포 248만 개로 사전학습한 단일 단계 Waddington-DiT 세포 월드 모델로 임의 시간 간격 전이를 퍼텐셜 기울기, 반대칭 curl 성분, 확률적 분산으로 분해해 64.8 ms 한 번의 순전파로 계산합니다([Qiu et al. 2026](https://doi.org/10.48550/arXiv.2605.28111), preprint) (24장).
+- **Chreode**: 가중치가 고정된 scVI-128 잠재 공간 위에서 생쥐 배아 세포 248만 개로 사전학습한 단일 단계 Waddington-DiT 세포 월드 모델로 임의 시간 간격 전이를 퍼텐셜 기울기, 반대칭 curl 성분, 확률적 분산으로 분해해 64.8 ms 한 번의 순전파로 계산합니다([Qiu et al. 2026](https://doi.org/10.48550/arxiv.2605.28111), preprint) (24장).
 - **Chromatin accessibility**: DNA가 전사인자와 핵산분해효소에 물리적으로 열려 있는 정도이며 DNase-seq이나 ATAC-seq으로 유전체 전역에서 측정합니다 (8장).
 - **CINEMA-OT**: independent component analysis (ICA)와 Chatterjee 의존성 분리를 결합해 교란 요인을 제거하고 개별 처리 효과(ITE)를 추정하는 인과적 최적수송 방법입니다 (21장).
 - **CITE-seq / WNN**: scRNA-seq과 DNA 바코드 표면 항체를 결합한 멀티모달 분석법이며 세포마다 RNA와 단백질 모달리티의 가중치를 조절하는 가중 최근접 이웃(Weighted Nearest Neighbors, WNN)으로 통합합니다 (18장).
@@ -98,7 +98,7 @@
 - **ClinGen PP3/BP4 calibration** (ClinGen PP3/BP4 보정): 국소 positive 우도비를 이용해 연속형 계산 예측기 점수를 ACMG/AMP의 지지(Supporting), 중등도(Moderate) 또는 강력(Strong) 병원성(pathogenic) 및 비병원성(benign) 근거로 확률적으로 사상하는 절차입니다 (7장).
 - **CLM-X**: scRNA-seq 3,600만 개와 scATAC-seq 280만 개 프로파일로 사전학습해 BMMC 통합에서 MultiVI(0.540)를 앞선 ARI 0.718을 달성한 다방향 RNA 및 chromatin accessibility 파운데이션 모델입니다 (20장).
 - **CMonge**: 단일 전역 조건부 Monge gap 최적수송 사상으로 다봉성 세포 아집단을 보존하면서 학습에 포함되지 않은 화학 perturbation에 대해 chemCPA 대비 약 10분의 1 수준의 MMD를 달성하는 모델입니다 (21장, 23장, 25장).
-- **Co-evolving world model** (공진화 월드 모델): 지속적으로 재학습되는 상태 전이 모델과 능동적 perturbation 계획기(신뢰 상한 기반 베이즈 최적화[UCB BO] 등)를 폐쇄 루프로 결합한 구조입니다. 근시안적 질의가 이어지면 분포 내 오차를 95% 이상 줄이는 동시에 분포 외 오차를 약 4배까지 키울 수 있습니다(Lewis & Zueco 2026, preprint) (24장).
+- **Co-evolving world model** (공진화 월드 모델): 지속적으로 재학습되는 상태 전이 모델과 능동적 perturbation 계획기(신뢰 상한 기반 베이즈 최적화[UCB BO] 등)를 폐쇄 루프로 결합한 구조입니다. 근시안적 질의가 이어지면 분포 내 오차를 95% 이상 줄이는 동시에 분포 외 오차를 약 4배까지 키울 수 있습니다([Lewis & Zueco 2026](https://openreview.net/forum?id=64iwpu7HO0), preprint) (24장).
 - **Composition effect** (구성 효과): 각 세포 계통의 세포 내 발현량은 일정한데 세포 유형 비율이 달라져 벌크 유전자 발현의 fold change가 변한 것처럼 보이는 현상입니다 (18장).
 - **Compositional Perturbation Autoencoder (CPA)**: 적대적 판별기를 이용해 기저 세포 상태를 가산적 perturbation, 공변량, 연속 용량-시간 임베딩과 분리하는 오토인코더입니다 (21장, 23장, 25장).
 - **Compounding rollout error** (전개 누적 오차): 전이 모델이 미세한 편향이 포함된 자신의 예측 출력을 다음 단계 입력으로 반복 투입할 때 전개 구간 H에 따라 초선형으로 커지는 오차로 닫히지 않은 단일세포 예측기를 생물학적 다양체 밖으로 이탈시킵니다 (24장).
@@ -111,17 +111,17 @@
 - **Copy-number variant (CNV)**: DNA 카피 수(copy number)와 gene dosage를 변화시키는 50 bp 초과의 불균형 structural variant(결실 또는 중복)이며 SV의 하위 집합입니다 (5장).
 - **Count-aware variational autoencoder** (count-aware 변분 오토인코더): scVI로 대표되는 확률적 생성 모델로 라이브러리 크기와 배치 공변량을 명시적으로 모델링하면서 신경 인코더와 음이항 카운트 우도를 결합합니다 (21장).
 - **Credible interval** (신용구간): 사후확률 질량의 지정된 비율(예: 95%)을 포함하는 매개변수 구간입니다 (2장).
-- **CREOLA**: LLM이 생성한 임상 기록의 환각 비율(1.47%)과 누락 비율(3.45%)을 정량화하는 임상의 주석 기반 평가 프레임워크입니다(Asgari et al. 2025) (11장).
+- **CREOLA**: LLM이 생성한 임상 기록의 환각 비율(1.47%)과 누락 비율(3.45%)을 정량화하는 임상의 주석 기반 평가 프레임워크입니다([Asgari et al. 2025](https://doi.org/10.1038/s41746-025-01670-7)) (11장).
 - **CRISPR knockout / knockdown**: 유전자의 인과적 기능을 검증하기 위해 사용하는 표적 genome 또는 전사 perturbation 기법입니다 (1장).
 - **CrispyDrug**: Sinkhorn Wasserstein 균형 손실로 규제한 공유 K562 ZINB 잠재 공간에 유전 perturbation(ESM2)과 화합물 perturbation(MoLFormer와 로그 용량)을 함께 정렬하는 인과 프레임워크입니다(preprint) (23장).
-- **Critical temporal measurement interval (Δ)** (임계 시간 측정 간격): 파괴적 단일세포 스냅샷 사이의 잠재 집단 대응 관계를 복원하는 문제가 선형 동역학에서도 NP-hard로 전환되는 이론적 표본추출 간격 임계값으로 실제 2i 리프로그래밍에서 12시간과 36시간 간격 사이에 MMD²가 약 3배 뛰는 현상으로 나타납니다(Jafari et al. 2026) (24장).
+- **Critical temporal measurement interval (Δ)** (임계 시간 측정 간격): 파괴적 단일세포 스냅샷 사이의 잠재 집단 대응 관계를 복원하는 문제가 선형 동역학에서도 NP-hard로 전환되는 이론적 표본추출 간격 임계값으로 실제 2i 리프로그래밍에서 12시간과 36시간 간격 사이에 MMD²가 약 3배 뛰는 현상으로 나타납니다([Jafari et al. 2026](https://proceedings.mlr.press/v306/jafari26a.html)) (24장).
 - **Cryptic splice site**: 평소에는 스플라이소좀이 무시하지만 유전변이에 의해 활성화되어 비정상 스플라이싱이나 pseudoexon 포함을 유도할 수 있는 잠재적 GT/AG 유사 서열입니다 (10장).
 
 ---
 
 ## D
 
-- **DART-Eval**: 230만 개 ENCODE cCRE와 1,443개 HOCOMOCO motif에 걸쳐 ChromBPNet 대비 counterfactual QTL 격차를 드러내는 5개 과제 조절 DNA 언어 모델 벤치마크입니다(Patel et al. 2024) (12장).
+- **DART-Eval**: 230만 개 ENCODE cCRE와 1,443개 HOCOMOCO motif에 걸쳐 ChromBPNet 대비 counterfactual QTL 격차를 드러내는 5개 과제 조절 DNA 언어 모델 벤치마크입니다([Patel et al. 2024](https://doi.org/10.52202/079017-1981)) (12장).
 - **De novo variant**: 생물학적 부모 양쪽에는 없지만 자녀에게서 새로 나타난 생식세포(germline) mutation입니다(인간 genome당 약 70개) (5장).
 - **Decoder-only transformer** (디코더 전용 트랜스포머): 다음 토큰 예측과 서열 설계를 위해 하삼각 인과 마스크를 사용하는 자기회귀 아키텍처입니다 (11장).
 - **Deep learning (DL)** (딥러닝): 다층 신경망을 사용해 계층적 특성 표현을 학습하는 머신러닝의 하위 분야입니다 (1장).
@@ -129,7 +129,7 @@
 - **Deep neural network** (심층 신경망): 여러 은닉층이 순차적으로 쌓여 구성된 신경망입니다 (3장).
 - **DeepLiver**: 간 소엽 전역에서 간세포 공간 구역화(zonation)를 조절하는 인핸서 서열 문법을 해독하는 딥러닝 모델입니다 (20장).
 - **DeepSEA**: 딥러닝 기반 서열 분석기(Deep learning–based SEQuence Analyzer)로 1,000 bp 구간 중앙의 200 bp 구간에서 919개 염색질 특성(전사인자 690개, DHS 125개, 히스톤 104개)을 예측하는 3개 합성곱층 다중 과제 CNN입니다 (9장).
-- **Devo**: gradient 전달을 차단한(detached) 오토인코더(d_z = 200), 4-토큰 causal 마스크 트랜스포머(매개변수 1억 6,090만 개), 조건부 플로우 매칭, 집단 적률 일치 손실을 결합해 척추동물 배아발생 18단계 전개를 수행하고 MERFISH 뇌 노화와 Visium 폐암 진행용 2-토큰 Spatial Devo(5,870만 개)를 포함한 시공간 세포 월드 모델입니다([He et al. 2026](https://doi.org/10.64898/2026.12.13.773672), preprint) (24장).
+- **Devo**: gradient 전달을 차단한(detached) 오토인코더(d_z = 200), 4-토큰 causal 마스크 트랜스포머(매개변수 1억 6,090만 개), 조건부 플로우 매칭, 집단 적률 일치 손실을 결합해 척추동물 배아발생 18단계 전개를 수행하고 MERFISH 뇌 노화와 Visium 폐암 진행용 2-토큰 Spatial Devo(5,870만 개)를 포함한 시공간 세포 월드 모델입니다([He et al. 2026b](https://doi.org/10.64898/2026.12.13.773672), preprint) (24장).
 - **Differentiable hybrid ODE model** (미분 가능한 하이브리드 상미분방정식 모델): CellBox로 대표되는 기전 기반 상미분방정식 네트워크로 동역학 상호작용 가중치를 perturbation 데이터에 대해 자동 미분을 통해 end-to-end로 학습합니다 (25장).
 - **Dilated convolution**: 커널 요소(필터 탭) 사이에 일정한 간격을 두어 매개변수 수를 늘리지 않고도 깊이에 따라 수용장이 지수적으로 확장되게 하는 확장 합성곱층입니다 (4장, 9장).
 - **DILImap**: 약물 유발 간손상 예측(ToxPredictor 민감도 88%, 특이도 100%)을 위해 300종 화합물을 4개 용량으로 일차 인간 간세포에서 프로파일링한 화합물 perturbation 검증 자원입니다 (22장, 23장).
@@ -186,7 +186,7 @@
 - **Five-tier domain evidence hierarchy** (5단계 도메인 근거 체계): CMH 임상 준비도 평가에서 모델을 Tier 0(도메인 근거 없음, 348/368)부터 Tier 1(데이터 포함), Tier 2(도메인 평가), Tier 3(독립 외부 검증, 1/368), Tier 4(전향적 기능 검증, 0/368)까지 분류하는 5단계 체계입니다 (22장).
 - **FlashAttention**: `Q × Kᵀ` 행렬 블록을 GPU SRAM 안에서 타일링해 주 메모리에 전체 `L × L` 어텐션 행렬을 생성하지 않고도 정확한 셀프 어텐션을 계산하는 하드웨어 인식 알고리즘입니다 (11장, 16장).
 - **Flow matching** (플로우 매칭): 시뮬레이션 반복 없이 신경 속도장 `dx/dt = v_θ(x, t, c)`를 학습해 출발 세포 분포에서 목표 세포 분포로 표본을 연속 수송하는 생성 학습 목적 함수입니다 (21장).
-- **Flow-JEPA**: 결정론적 단일 단계 자기회귀 잠재 회귀를 궤적 수준 조건부 플로우 매칭과 SIGReg 규제로 대체한 Joint-Embedding Predictive Architecture 모델로 잡음이 없는 계획 성공률을 86%에서 92%로, 잡음 조건 성공률을 67%에서 86%로 높였습니다([Huo et al. 2026](https://doi.org/10.48550/arXiv.2608.29029), preprint) (24장).
+- **Flow-JEPA**: 결정론적 단일 단계 자기회귀 잠재 회귀를 궤적 수준 조건부 플로우 매칭과 SIGReg 규제로 대체한 Joint-Embedding Predictive Architecture 모델로 잡음이 없는 계획 성공률을 86%에서 92%로, 잡음 조건 성공률을 67%에서 86%로 높였습니다([Huo et al. 2026](https://doi.org/10.48550/arxiv.2608.29029), preprint) (24장).
 - **Flux balance analysis (FBA)** (플럭스 균형 분석): 화학량론적 정상 상태 질량 보존(S · v = 0)과 용량 경계(v_min ≤ v ≤ v_max) 제약 아래에서 세포 목적 함수(b = cᵀ · v)를 최대화하는 제약 기반 선형 계획법입니다 (25장).
 - **Forward propagation** (순전파): 입력을 출력 예측값으로 변환하는 층별 순차 계산 과정입니다 (3장).
 - **Foundation model** (파운데이션 모델): 방대한 레이블 없는 생물학 또는 텍스트 데이터 모음에서 자기지도 학습으로 사전학습한 뒤 다양한 downstream task에 적응시키는 대규모 모델입니다 (1장, 12장, 19장).
@@ -216,7 +216,7 @@
 - **GRouNdGAN**: 생성기 내부에 gene regulatory network 구조를 통합해 모의 단일세포 프로파일이 알려진 전사인자-표적 의존성을 따르도록 하는 인과적 생성적 적대 신경망입니다 (21장).
 - **GROVER**: 빈도 균형 601개 토큰 BPE 어휘를 사용하는 인간 서열 전용 12층 BERT 인코더입니다(약 2.1 kb 구간, 마스킹 비율 2.2%) (14장).
 - **GUANinE v1.1**: 지도 학습 서열-기능 모델(chromatin propensity 우세)과 비지도 유전체 언어 모델(진화적 보존 우세) 사이의 과제별 상보성을 입증한 다중 과제 벤치마크입니다 (17장).
-- **GUE (Genome Understanding Evaluation)**: DNA 파운데이션 모델을 비교하기 위한 28개 데이터셋, 7개 과제 표준 유전체 벤치마크(70–1,000 bp; GUE+는 최대 10 kb)입니다(Zhou et al. 2024) (12장).
+- **GUE (Genome Understanding Evaluation)**: DNA 파운데이션 모델을 비교하기 위한 28개 데이터셋, 7개 과제 표준 유전체 벤치마크(70–1,000 bp; GUE+는 최대 10 kb)입니다([Zhou et al. 2024](https://doi.org/10.48550/arxiv.2306.15006)) (12장).
 
 ---
 
@@ -260,18 +260,18 @@
 - **Lab-in-the-loop active learning**: 가상세포의 불확실성 추정 및 멀티모달 획득 전략(IterPert, DiscoBAX 등)과 표적 wet-lab Perturb-seq 스크리닝을 결합해 모델을 반증하고 갱신하는 반복 순환 과정입니다 (25장).
 - **LangCell**: 제로샷 세포 유형 주석(PBMC10K F1 89.6%)을 위해 Geneformer 임베딩과 OBO Cell Ontology 텍스트 설명을 대조 정렬한 세포-언어 인코더입니다 (20장).
 - **Latent disentanglement** (잠재 표현 요인 분리): 조합적 일반화를 위해 세포의 학습된 잠재 표현을 기저 상태, perturbation, 용량, 공변량 부분공간으로 분리하는 기법입니다 (21장, 25장).
-- **Latent Mechanism Unit (LMU / VCLMU)** (잠재 기전 단위): VCLMU에서 perturbation 전이 중 동적으로 선택되는 객체 중심 희소 경로 슬롯으로 학습에서 제외한 CRISPR perturbation의 86.6%에서 enrichment(19.9배)를 포착하며 슬롯 간 중복이 거의 없습니다(중앙값 Jaccard 0.0079)([Miao et al. 2026](https://doi.org/10.48550/arXiv.2610.04475), preprint) (24장).
+- **Latent Mechanism Unit (LMU / VCLMU)** (잠재 기전 단위): VCLMU에서 perturbation 전이 중 동적으로 선택되는 객체 중심 희소 경로 슬롯으로 학습에서 제외한 CRISPR perturbation의 86.6%에서 enrichment(19.9배)를 포착하며 슬롯 간 중복이 거의 없습니다(중앙값 Jaccard 0.0079)([Miao et al. 2026](https://doi.org/10.48550/arxiv.2610.04475), preprint) (24장).
 - **Learning rate** (학습률): 경사 하강법에서 매개변수 갱신 크기를 조절하는 하이퍼파라미터입니다 (3장).
 - **Leiden clustering** (Leiden 군집화): k-최근접 이웃 세포 그래프 위에서 잘 연결된 군집을 보장하는 그래프 커뮤니티 탐지 알고리즘이며 Louvain보다 선호됩니다 (18장).
 - **lentiMPRA**: 바코드가 부착된 수십만 개의 후보 조절 요소를 염색체 DNA에 통합하는 렌티바이러스 기반 MPRA 분석법입니다 (8장).
-- **LeWorldModel (LeWM)**: 예측 손실과 SIGReg 두 항만으로 end-to-end로 학습하는 매개변수 1,500만 개 규모의 경량 JEPA 월드 모델로 DINO-WM보다 48배 빠르게 계획하면서 동등하거나 높은 제어 성능을 달성합니다([Maes et al. 2026](https://doi.org/10.48550/arXiv.2603.19312), preprint) (24장).
+- **LeWorldModel (LeWM)**: 예측 손실과 SIGReg 두 항만으로 end-to-end로 학습하는 매개변수 1,500만 개 규모의 경량 JEPA 월드 모델로 DINO-WM보다 48배 빠르게 계획하면서 동등하거나 높은 제어 성능을 달성합니다([Maes et al. 2026](https://doi.org/10.48550/arxiv.2603.19312), preprint) (24장).
 - **Likelihood P(D | H)** (우도): 특정 가설이 참이라고 가정할 때 해당 데이터를 관측할 확률입니다 (2장).
-- **Lingshu-Cell**: 18,080개 유전자의 UMI 카운트를 281개 구간으로 이산화해 분류기 없는 안내(CFG)와 외부 사전지식 주입으로 전사체 전체를 생성하는 마스크 이산 확산 모델입니다([Zhang et al. 2026](https://doi.org/10.48550/arXiv.2603.25240), preprint) (24장).
+- **Lingshu-Cell**: 18,080개 유전자의 UMI 카운트를 281개 구간으로 이산화해 분류기 없는 안내(CFG)와 외부 사전지식 주입으로 전사체 전체를 생성하는 마스크 이산 확산 모델입니다([Zhang et al. 2026c](https://doi.org/10.48550/arxiv.2603.25240), preprint) (24장).
 - **Liver-Chip**: Tier 4 전향적 기능 검증의 기준 플랫폼으로 간 생리와 약물 독성을 구현하는 미세유체 다세포 인간 장기 칩(organ-on-chip)입니다 (22장).
 - **LOEUF (Loss-of-Function Observed/Expected Upper Bound Fraction)**: gnomAD에서 유전자의 관측 대 기대 pLoF 비율에 대한 90% 신뢰상한이며 값이 낮을수록 더 강한 이형접합 제약을 뜻합니다 (6장).
 - **Log-likelihood ratio (LLR)** (로그 우도비): alternate allele이 학습된 서열 통계에서 얼마나 벗어나는지를 정량화하는 제로샷 변이 점수 `log P(alt | context) − log P(ref | context)`입니다 (14장).
 - **Long short-term memory (LSTM)** (장단기 메모리): 망각, 입력, 출력 게이트를 사용해 장거리 셀 상태(cell state) 기억을 보존하는 게이트 순환 아키텍처입니다 (4장).
-- **LoRA (Low-Rank Adaptation)** (저랭크 적응): 학습 가능한 저랭크 행렬 `B × A`를 고정된 가중치 `W₀` 옆에 추가해 추론 지연 증가 없이 수행하는 매개변수 효율적 파인튜닝 기법입니다(Hu et al. 2022) (12장).
+- **LoRA (Low-Rank Adaptation)** (저랭크 적응): 학습 가능한 저랭크 행렬 `B × A`를 고정된 가중치 `W₀` 옆에 추가해 추론 지연 증가 없이 수행하는 매개변수 효율적 파인튜닝 기법입니다([Hu et al. 2022](https://doi.org/10.48550/arxiv.2106.09685)) (12장).
 - **Loss function** (손실 함수): 관측된 목표값 대비 예측 오차를 정량화하고 학습 중 최소화하는 수학적 목적 함수입니다 (1장, 3장).
 
 ---
@@ -287,7 +287,7 @@
 - **Max pooling** (최대 풀링): 각 구간 안에서 가장 강한 활성화 값만 남기는 국소 다운샘플링 연산입니다 (4장).
 - **Maximum a posteriori (MAP)** (최대 사후확률 추정): 사후확률 밀도를 최대화하는 단일 매개변수 점 추정치입니다 (2장).
 - **Measurement-noise scaling law** (측정 잡음 스케일링 법칙): 2,328개 모델(R² = 0.967 ± 0.004)에서 전사체 표현 충실도가 UMI 포획 깊이에 따라 어떻게 변하는지를 규명하고 순위 트랜스포머와 scVI 간 강건성-정보 용량 트레이드오프를 드러낸 경험적 법칙입니다 (19장).
-- **Mechanism Fidelity Score (MFS)** (기전 충실도 점수): 벤치마크 `scDrugPerturb-Bench`에서 예측된 perturbation 반응이 일반적 스트레스 shortcut으로 전체 상관만 맞추는 대신 선별된 경로와 표적 유전자의 발현 변화 방향(증가와 감소)을 보존하는지 평가하는 지표입니다([Li et al. 2026](https://doi.org/10.64898/2026.08.19.745729), preprint) (23장).
+- **Mechanism Fidelity Score (MFS)** (기전 충실도 점수): 벤치마크 `scDrugPerturb-Bench`에서 예측된 perturbation 반응이 일반적 스트레스 shortcut으로 전체 상관만 맞추는 대신 선별된 경로와 표적 유전자의 발현 변화 방향(증가와 감소)을 보존하는지 평가하는 지표입니다([Li et al. 2026g](https://doi.org/10.64898/2026.08.19.745729), preprint) (23장).
 - **MergeDNA**: 국소 창(16 bp) ToMe 유사도 병합과 이진 소스 행렬 S를 사용해 토큰 길이를 기능 요소에 적응시키는 매개변수 3억 8,000만 개의 문맥 적응형 동적 토큰화 모델입니다 (13장).
 - **Meta-PDS**: 예측된 전사 변화가 벤치마크 전반에서 각 표적 perturbation을 다른 경쟁 perturbation과 얼마나 정확히 구별하는지 종합하는 perturbation 판별 지표입니다 (22장).
 - **Meta-predictor** (메타 예측기): 기존 개별 변이 예측기들이 출력한 점수를 결합하는 2차 모델(MetaLR, MetaSVM, REVEL 등)입니다 (7장).
@@ -309,7 +309,7 @@
 ## N
 
 - **Named entity recognition (NER)** (개체명 인식): 텍스트에서 유전자, 단백질, 유전변이, 질환, 화합물 같은 의생명 개체 구간을 식별하고 유형을 분류하는 서열 레이블링 과제입니다 (11장).
-- **NC1–NC5 verification criteria** (NC1–NC5 검증 기준): 후보 가상세포 월드 모델이 충족해야 하는 5가지 반증 가능 필수 조건으로 명시적 유지 상태(NC1), 반복 호출 가능한 전이 연산자(NC2), 개입 조건부 전이(NC3), 동일 시작 상태 기반 대안 미래 평가(NC4), 보정된 불확실성 및 예측 보류 경계(NC5)로 구성됩니다([Yu et al. 2026](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint) (24장).
+- **NC1–NC5 verification criteria** (NC1–NC5 검증 기준): 후보 가상세포 월드 모델이 충족해야 하는 5가지 반증 가능 필수 조건으로 명시적 유지 상태(NC1), 반복 호출 가능한 전이 연산자(NC2), 개입 조건부 전이(NC3), 동일 시작 상태 기반 대안 미래 평가(NC4), 보정된 불확실성 및 예측 보류 경계(NC5)로 구성됩니다([Yu et al. 2026b](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint) (24장).
 - **NCEM (Node-Centric Expression Modeling)**: 세포의 유전자 발현이 물리적 조직 niche의 세포 유형 조성과 리간드-수용체 신호에 어떻게 좌우되는지 모델링하는 명시적 공간 그래프 신경 프레임워크입니다 (20장).
 - **Negative log-likelihood** (음의 로그 우도): 예측을 관측값에 맞추기 위해 최소화하는 손실 함수 −ln P(D | θ)입니다 (2장).
 - **Negative-synergy ceiling** (음의 시너지 한계): 보조 모달리티가 상보적 공간 맥락 대신 잡음을 더해 멀티모달 융합 성능이 최선 단일 모달리티보다 떨어지는(음의 SIS) 경험적 한계 영역입니다 (20장).
@@ -328,7 +328,7 @@
 
 - **One-hot encoding** (원-핫 인코딩): 범주형 뉴클레오타이드(A, C, G, T)를 모든 염기 사이의 기하학적 거리가 같은 직교 이진 벡터로 표현해 `4 × L` 행렬(`A = [1, 0, 0, 0]`, `C = [0, 1, 0, 0]`, `G = [0, 0, 1, 0]`, `T = [0, 0, 0, 1]`)을 구성하는 방식입니다 (3장, 8장).
 - **Optimal transport (Waddington-OT)** (최적수송): 불균형 주변 분포를 통해 세포 증식과 사멸을 반영하면서 발달 시점 간 대응 관계가 없는 세포 분포 사이의 최소 비용 확률 결합을 계산하는 수학적 틀입니다 (21장).
-- **Orca**: 1 Mb에서 256 Mb 범위의 3차원 염색질 접촉 행렬을 예측하는 다중 스케일 지도 학습 CNN(Nature Genetics, 2022)입니다(Hi-C 대비 r = 0.73–0.85) (9장, 14장).
+- **Orca**: 1 Mb에서 256 Mb 범위의 3차원 염색질 접촉 행렬을 예측하는 다중 스케일 지도 학습 CNN([Zhou 2022](https://doi.org/10.1038/s41588-022-01065-4))입니다(Hi-C 대비 r = 0.73–0.85) (9장, 14장).
 - **Ortholog**: 마지막 공통 조상의 단일 유전자에서 유래해 서로 다른 종에 존재하는 직계상동유전자입니다 (6장, 20장).
 - **Out-of-distribution (OOD) shift** (분포 외 이동): 학습 데이터와 새로운 테스트 집단, 조직 또는 실험 조건 사이의 분포 불일치입니다 (2장).
 - **Overexpression** (과발현): 특정 표현형에 대한 충분성을 검증하기 위해 유전자 발현을 실험적으로 높이는 조작입니다 (1장).
@@ -375,7 +375,7 @@
 - **Pseudobulk differential expression**: 세포 수준 의사반복(pseudoreplication)을 피하기 위해 동일 세포 유형 내에서 생물학적 공여자나 반복 시료별로 단일세포 카운트를 합산한 뒤 벌크 카운트 모델(DESeq2, edgeR, limma)을 적용하는 조건별 통계 검정입니다 (18장).
 - **Pseudotime**: 물리적 경과 시간이 아니라 추론된 전사 진행 경로상의 상대적 생물학적 상태를 반영하는 데이터 기반 세포 순서 지표입니다 (21장).
 - **PubMedBERT**: PubMed에서 구축한 WordPiece 어휘로 1,400만 개 PubMed 초록을 처음부터 사전학습한 의생명 인코더입니다(BLURB 81.16) (11장).
-- **PubMind**: 4,168만 개 PubMed 초록과 543만 개 PMC 전문에서 약 130만 개의 고유 유전변이를 추출한 문헌 규모 LLM 변이 마이닝 자원입니다(Wang et al. 2026) (11장).
+- **PubMind**: 4,168만 개 PubMed 초록과 543만 개 PMC 전문에서 약 130만 개의 고유 유전변이를 추출한 문헌 규모 LLM 변이 마이닝 자원입니다([Wang & Wang 2026](https://doi.org/10.1038/s41467-026-76834-4)) (11장).
 
 ---
 
@@ -448,9 +448,9 @@
 - **Self-attention** (셀프 어텐션): 모든 서열 위치 쌍에 대해 정규화된 관련성 가중치(softmax(QKᵀ / √d))를 동시에 계산하는 메커니즘입니다 (4장).
 - **Sequence-to-function model** (서열-기능 예측 모델): 가공되지 않은 DNA 서열에서 생화학적 염색질 상태, 전사인자 결합 또는 리포터 활성을 직접 예측하는 신경망입니다 (8장).
 - **SIFT (Sorting Intolerant From Tolerant)**: 아미노산 치환을 0에서 1 사이 점수로 평가하는 ortholog 기반 missense 예측기입니다(`< 0.05`이면 유해로 판정) (6장).
-- **Signal dilution** (신호 희석): perturbation당 평균 DEG가 3.25개인 Replogle GWPS 같은 희소 유전체 전역 스크리닝에서 perturbation에 반응하지 않는 배경 유전자가 비보정 MSE를 압도해 기술적 반복 측정(technical duplicate)조차 평균 기준 모델에 뒤처지는 평가 artifact입니다 (22장).
+- **Signal dilution** (신호 희석): 교란에 반응하는 유전자가 적으면 수천 개 유전자에 걸쳐 오차를 평균할 때 그 반응이 잘 드러나지 않는 현상입니다. Replogle K562에서는 교란 하나당 평균 3.25개 유전자에서 발현 차이가 나타났습니다. Technical duplicate 항목도 참고하세요. (22장)
 - **Signal, Bounds, and Baselines (SBB)**: 보정 가중 지표와 함께 다출력 선형 회귀, 전역 epistasis, target scaling 같은 데이터로부터 학습한 강한 기준 모델을 포함하는 perturbation 평가 프로토콜입니다 (22장).
-- **Sketched-Isotropic-Gaussian Regularizer (SIGReg)**: LeWorldModel과 Flow-JEPA에서 잠재 표현 붕괴를 막기 위해 잠재 벡터를 무작위 단위 방향 M = 1,024개에 사영한 뒤 단변량 Epps–Pulley 정규성 검정으로 1차원 주변분포를 N(0, 1)에, 결합 잠재 분포를 N(0, I)에 맞추는 규제항입니다([Maes et al. 2026](https://doi.org/10.48550/arXiv.2603.19312), preprint) (24장).
+- **Sketched-Isotropic-Gaussian Regularizer (SIGReg)**: SIGReg는 은닉 표현(hidden representation)이 하나의 상수로 붕괴하는 것을 억제합니다. 벡터 묶음(batch)을 무작위로 고른 방향에 투영(projection)하고 그 방향에서 표준 정규분포(standard normal distribution)에서 벗어난 정도에 벌점을 줍니다. 유한한 개수의 투영만으로는 결합 가우시안 분포(joint Gaussian distribution)를 보장할 수 없습니다([Maes et al. 2026](https://doi.org/10.48550/arxiv.2603.19312), preprint). (24장)
 - **SMILES (Simplified Molecular-Input Line-Entry System)**: 분자의 원자, 결합, 고리, 방향족성, 입체화학을 선형 ASCII 문자열로 표기하는 표기법입니다. Canonical SMILES, Kekulé형, 원자 번호 재배열형처럼 서로 다른 문자열이 완전히 같은 화합물을 나타낼 수 있습니다 (23장).
 - **SMILES serialization fragility** (SMILES 직렬화 취약성): 토큰 기반 가상세포 모델에 화학적으로 동일한 분자를 Kekulé형이나 무작위 유효 SMILES로 입력했을 때 예측 반응 상관이 급락하고(`r = 0.291–0.331`) 최대 73.3%의 유전자 발현 변화 방향이 뒤집히는 결함 양상입니다([Choi 2026](https://doi.org/10.26434/chemrxiv.15013466/v1), preprint) (23장).
 - **Sparse autoencoder (SAE)** (희소 오토인코더): DNA 모델(Evo 2)의 ORF, 인트론, 엑손 경계, 프레임시프트나 단일세포 트랜스포머의 경로 프로그램처럼 밀집된 은닉 상태를 단일 개념 대응 feature(monosemantic feature)로 분해하는 딕셔너리 학습(dictionary learning) 해석 도구입니다 (16장, 22장).
@@ -463,7 +463,7 @@
 - **Stack**: 기울기 갱신 없이 학습에 포함되지 않은 perturbation 맥락에 적응하기 위해 다중 세포 프롬프트(100개 모듈에 걸친 256–512개 세포)에 어텐션을 적용하는 인컨텍스트 단일세포 파운데이션 모델입니다 (21장).
 - **State (SE / ST)**: Tahoe-100M, Parse-PBMC, Replogle-Nadig의 대응 세포 집단 위에서 상태 임베딩(SE) 인코더와 상태 전이(ST) 어텐션 solver를 결합한 Arc Institute의 2모듈 집합 수준 트랜스포머이며 Devo의 18단계 배아 전개에서는 1단계 정확도의 약 1/3을 잃습니다 (21장, 24장, 25장).
 - **State-space model (SSM)** (상태 공간 모델): 고정 크기의 은닉 상태 h(t)를 위치를 따라 O(L) 시간에 전개하는 순환 서열 모델입니다 (16장).
-- **StateXDiff**: Uni-Mol, L1000, HeteroSAGE 약물 표현과 품질 기반 게이팅을 적용한 pseudo-protein 표현을 결합한 8,500만 매개변수 AdaLN-Zero 확산 트랜스포머 단일세포 perturbation 예측 모델입니다([Shi et al. 2026](https://doi.org/10.48550/arxiv.2605.16104), preprint) (23장).
+- **StateXDiff**: Uni-Mol, L1000, HeteroSAGE 약물 표현과 품질 기반 게이팅을 적용한 pseudo-protein 표현을 결합한 8,500만 매개변수 AdaLN-Zero 확산 트랜스포머 단일세포 perturbation 예측 모델입니다([Shi et al. 2026a](https://doi.org/10.48550/arxiv.2605.16104), preprint) (23장).
 - **Static-to-predictive gap** (정적 표현과 예측 간 간극): 정적 관측 세포 상태 분포 P(X)를 재구성하는 일과 시간 전이 또는 반사실 개입 P(X' | X, do(a))을 정확히 예측하는 일 사이의 근본적 차이입니다 (21장).
 - **STORIES**: 유전자 발현 Wasserstein 거리와 회전 불변 공간 Gromov–Wasserstein 기하학을 결합해 연속 Waddington 퍼텐셜을 학습하는 시공간 최적수송 모델입니다 (21장).
 - **Structural variant (SV)**: 불균형 CNV(결실, 중복), 삽입, 반복 서열 확장, inversion, translocation을 포함하는 50 bp 초과의 유전체 변형입니다 (5장).
@@ -482,7 +482,7 @@
 - **Tahoe-x1**: 2억 6,600만 개 프로파일 위에서 Morgan fingerprint 기반 `<drug>` 토큰과 연산 융합(fused) Triton 커널로 약 0.43의 모델 FLOPs 활용률(MFU)을 달성한 매개변수 30억 개 perturbation 단일세포 파운데이션 모델입니다 (19장, 23장, 25장).
 - **Tanimoto similarity** (Tanimoto 유사도): Morgan이나 MACCS 같은 이진 분자 fingerprint 사이에서 Jaccard 겹침 계수 `|A ∩ B| / |A ∪ B|`를 계산해 두 화합물의 구조 유사도를 0에서 1 사이로 정량화하는 지표입니다 (23장).
 - **Task complexity asymmetry** (과제 복잡도 비대칭성): Hepa-RAFT에서 입증된 검색 원리로 단일 전사체 예측 대상을 다루는 발현 보정은 일치된 단일 유사도 채널(`P_Δ`)에서 정점에 이르는 반면 여러 독성 기전이 합쳐진 임상 표현형(DILI 위험)은 상호 보완적인 다채널 근거(`M + P_raw + A + T`)를 결합할수록 단조 향상되는 현상입니다([Choi & An 2026](https://openreview.net/forum?id=adMExMpBnp), ICML 2026 GenBio Workshop) (23장).
-- **Technical duplicate** (기술적 반복 측정): Miller et al.(2026) 같은 보정 벤치마크에서 반복 실험 기반 성능 상한(replicate ceiling)을 추정하는 데 사용하는 동일 perturbation의 독립 실험 반복 측정입니다 (22장).
+- **Technical duplicate** (세포를 반씩 나눈 비교): 교란 반응 예측에서 한 실험 안의 같은 처리를 받은 세포를 반으로 나눠 한쪽의 반응으로 다른 쪽의 반응을 예측하는 비교 기준입니다. Miller 연구진은 두 집단의 공통 반응을 평가 지표가 감지하는지 확인하려고 이 방법을 positive control로 썼습니다([Miller et al. 2026](https://doi.org/10.1038/s41587-026-03307-w)). (22장)
 - **TERRA**: 원시 유전자 카운트 대신 잠재 공간에서 마스크된 공간 niche 표현을 예측하도록 HST-Corpus-112M으로 사전학습한 공간 Joint-Embedding Predictive Architecture (JEPA) 모델입니다 (20장).
 - **TF-MoDISco**: 염기별 중요도 서열 조각(seqlet)을 모아 비중복 consensus motif로 군집화하는 전역 기여도 군집화 알고리즘입니다 (8장).
 - **TissueFormer**: 세포 집합(N = 1에서 64)을 집계해 뇌 영역과 조직 상태를 분류하며 대규모 표본에서는 문맥 집계가 사전학습에 필적할 수 있음을 보인 다세포 트랜스포머입니다 (20장).
@@ -492,7 +492,7 @@
 - **TraitGym**: 인간 non-coding 변이를 대상으로 하는 113개 멘델 유전 형질과 83개 복합 형질에 대해 제로샷 변이 효과 예측 성능을 보존 점수 기준 모델과 비교 평가하는 벤치마크입니다 (14장).
 - **Trajectory identifiability (timing shift, redirection, off-trajectory state)** (발달 궤적 식별 가능성): 파괴적 단일세포 자료에서 발달 perturbation이 야생형 발달 시계의 시기 변화(지연 또는 가속)인지, 다른 야생형 세포 계통으로의 전환인지, 야생형 분화 다양체 밖의 지속적 비정상 상태인지를 가려내는 문제로 Copy Effect 기준선, 클론 바코딩, 기능적 측정, 시기 보정 대조군이 필요합니다 (24장).
 - **TranscriptFormer**: ESM-2 유전자 토큰에 결합된 유전자 및 zero-truncated Poisson(ZT-Poisson; 0값을 제외한 포아송 분포) 카운트 헤드를 조합한 생성형 자기회귀 교차 종 파운데이션 모델(활성 매개변수 3억 200만 개, 12종 및 15억 3,000만 년에 걸친 최대 1억 1,200만 세포)입니다 (20장).
-- **Transition closure**: 두 단일 유전자 perturbation에 따른 세포 상태 전이를 순차 적용한 결과가 오차 누적 없이 두 유전자 동시 perturbation 결과와 일치하는 자기 일관적 동역학 시뮬레이터의 성질이며 Norman K562의 15,000개 연쇄에서 GEARS는 이를 충족하지 못했습니다(L2 오차가 295.67에서 320.12로 증가, 개선 조합 비율 0%; [Yu et al. 2026](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint) (24장, 25장).
+- **Transition closure**: 같은 세포 상태에서 출발해 두 유전자를 하나씩 차례로 바꾼 경우와 한꺼번에 바꾼 경우를 각각 예측합니다. 두 예측값 사이의 거리로 두 경로의 결과가 얼마나 다른지 잽니다. 각 예측은 측정된 이중 교란(double perturbation)과 따로 비교하여 평가합니다([Yu et al. 2026b](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint). (24장, 25장)
 - **Type 1 circularity** (1형 순환성): 동일한 유전변이가 학습 데이터(직접 또는 구성 도구를 통해)와 테스트 evaluation set 양쪽에 모두 나타나는 벤치마크 누출입니다 (7장).
 
 ---
@@ -502,7 +502,7 @@
 - **U-Net hybrid** (U-Net 하이브리드): 넓은 전역 문맥과 정밀한 공간 해상도를 결합하기 위해 skip connection을 갖춘 인코더-디코더 아키텍처입니다 (4장).
 - **UMI (Unique Molecular Identifier)** (고유 분자 식별자): 증폭 전에 바코드 프라이머를 통해 개별 cDNA 분자에 도입하여 PCR 중복 read를 단일 분자 카운트로 통합하게 해 주는 무작위 올리고뉴클레오타이드 태그(tag)입니다 (18장).
 - **UniCure**: UCE LoRA 적응과 화합물 임베딩을 결합해 5% 환자 데이터만으로 높은 퓨샷 환자 종양 예측(r ≈ 0.84–0.98)과 폐암 및 유방암 생존 층화를 달성한 멀티모달 약물 반응 모델입니다 (22장).
-- **UniPert-G2CP**: 53,963개 화합물-단백질 상호작용으로 ECFP와 ESM2 및 Smith-Waterman GNN을 대조 정렬하고 CRISPR perturbation 사전학습(G2CP)을 저표본 화합물 반응 예측으로 전이하는 통합 표현 모델입니다([Li et al. 2026](https://doi.org/10.1016/j.cell.2026.06.005)) (23장).
+- **UniPert-G2CP**: 53,963개 화합물-단백질 상호작용으로 ECFP와 ESM2 및 Smith-Waterman GNN을 대조 정렬하고 CRISPR perturbation 사전학습(G2CP)을 저표본 화합물 반응 예측으로 전이하는 통합 표현 모델입니다([Li et al. 2026f](https://doi.org/10.1016/j.cell.2026.06.005)) (23장).
 - **Universal Cell Embedding (UCE)**: 발현량 가중 유전자를 염색체별로 묶고 가중치가 고정된 ESM-2 단백질 임베딩으로 투영해 8종 3,600만 세포로 사전학습한 33층(매개변수 6억 5,000만 개 초과) 종 간 트랜스포머입니다 (20장).
 
 ---
@@ -512,9 +512,9 @@
 - **Vanishing gradient** (기울기 소실): 깊은 층을 거치며 포화 활성화 함수를 통과할 때 역전파 기울기가 지수적으로 감쇠하는 현상입니다 (3장).
 - **Variant of uncertain significance (VUS)** (임상적 의의가 불확실한 변이): 병원성(pathogenic)이나 비병원성(benign)으로 판정하기에 근거가 충분하지 않은 유전변이에 부여하는 ACMG/AMP 분류입니다 (5장).
 - **VCBench**: 고전적 기준 모델 대비 파운데이션 모델 5종을 5개 역량 차원에서 평가해 Level 3(3개 이상 차원에서 기준 모델 초과)에 도달한 모델이 0개임을 밝힌 가상세포 평가 체계입니다 (22장).
-- **VCWorld**: 개방형 의생명 지식 그래프, 결과 층화 유사 사례 검색, 단계별 대규모 언어 모델 추론을 결합해 GeneTAK 약물-유전자 쌍을 분류하는 화이트박스 생물학 perturbation 추론 시스템입니다([Wei et al. 2025](https://doi.org/10.48550/arXiv.2512.00306), preprint) (24장).
+- **VCWorld**: 개방형 의생명 지식 그래프, 결과 층화 유사 사례 검색, 단계별 대규모 언어 모델 추론을 결합해 GeneTAK 약물-유전자 쌍을 분류하는 화이트박스 생물학 perturbation 추론 시스템입니다([Wei et al. 2025b](https://doi.org/10.48550/arxiv.2512.00306), preprint) (24장).
 - **veloVI**: 유전자별 반응속도 상수와 세포별 속도 벡터에 대한 사후 불확실성 추정치를 제공하는 변분 추론 기반 RNA velocity 모델입니다 (21장).
-- **Virtual Cell World Model (VCWM)** (가상세포 월드 모델): 6-튜플 `(O, S, C_bio/C_obs, A, G_t, T_Δt)`와 `NC1–NC5` 검증 기준으로 정식화되며 가상세포를 상태 표현, 호출 가능한 전이 연산자, 개입 정책을 함께 학습하는 잠재 동역학 시스템으로 규정하는 월드 모델 프레임워크입니다([Yu et al. 2026](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint) (21장, 24장).
+- **Virtual Cell World Model (VCWM)** (가상세포 월드 모델): 6-튜플 `(O, S, C_bio/C_obs, A, G_t, T_Δt)`와 `NC1–NC5` 검증 기준으로 정식화되며 가상세포를 상태 표현, 호출 가능한 전이 연산자, 개입 정책을 함께 학습하는 잠재 동역학 시스템으로 규정하는 월드 모델 프레임워크입니다([Yu et al. 2026b](https://doi.org/10.21203/rs.3.rs-10404367/v1), preprint) (21장, 24장).
 - **VirTues**: ESM-2 표지 단백질 임베딩과 희소 어텐션을 결합해 32개 코호트 5,100명 초과 환자의 다중 표지 공간 단백질체학(multiplexed spatial proteomics; IMC, CODEX, Orion, MIBI) 데이터를 학습한 공간 단백질체 비전 트랜스포머입니다 (20장).
 
 ---
@@ -531,7 +531,7 @@
 
 ## X
 
-- **XPert**: 기저 세포 셀프 어텐션과 세포 쿼리에서 약물 원자, 생물학 그래프, 용량, 시간 토큰으로 향하는 교차 어텐션을 결합해 학습에 포함되지 않은 약물과 세포주의 L1000 반응을 예측하는 이중 분기 트랜스포머입니다([Guo et al. 2026](https://doi.org/10.1038/s42256-025-01165-w)) (23장).
+- **XPert**: 기저 세포 셀프 어텐션과 세포 쿼리에서 약물 원자, 생물학 그래프, 용량, 시간 토큰으로 향하는 교차 어텐션을 결합해 학습에 포함되지 않은 약물과 세포주의 L1000 반응을 예측하는 이중 분기 트랜스포머입니다([Guo et al. 2026b](https://doi.org/10.1038/s42256-025-01165-w)) (23장).
 
 ---
 

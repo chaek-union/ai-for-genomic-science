@@ -144,7 +144,7 @@
   }
 
   function simulateMatrix(depth) {
-    // Capture efficiency c = 0.2, total cellular pool L = 200,000 mRNAs (matches Ch 15 math box)
+    // Depth is the observed UMI total. Panel genes have relative detection c = 0.2 (cell-wide average = 1).
     const factor = 0.2 * (depth / 200000)
     const rng = ChaekWidget.seeded(9100 + depth)
     const counts = []
@@ -335,8 +335,8 @@
     // Insight text
     const msgs = {
       0: L(
-        '1,000 UMI 깊이에서는 발현 중인 마커와 하우스키핑 유전자조차 대부분 포아송 샘플링 0(산호색)으로 누락됩니다. 별도의 영과잉 분포 없이도 낮은 포착률만으로 높은 희소성이 생깁니다.',
-        'At 1,000 UMIs per cell, even active lineage markers and housekeeping genes are mostly missed as Poisson sampling zeros (coral). Low capture efficiency alone produces extreme sparsity without extra zero inflation.'
+        '세포당 1,000 UMI를 관측하고 이 유전자들의 상대 검출률을 0.2로 가정했습니다. 발현된 RNA를 놓치는 것만으로도 0이 많이 나타납니다.',
+        'In this simulation we observe 1,000 UMIs per cell and set relative detection to 0.2 for these genes. Sampling alone gives many zeros.'
       ),
       1: L(
         '5,000 UMI 깊이에서는 T, B, 단핵구, NK 세포 블록이 드러나기 시작하지만 발현 유전자의 약 절반가량이 여전히 샘플링 0으로 남습니다. 관측값 0만 보고서는 생물학적 0과 샘플링 0을 구분할 수 없습니다.',
