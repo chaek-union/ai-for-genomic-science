@@ -1,6 +1,10 @@
 # 1장. 유전체 과학에 왜 인공지능이 필요한가?
 
-Sarah An 박사가 골격 이상과 발달 지연이 있는 7세 아이의 전장 유전체 시퀀싱(WGS) 결과를 받았다고 해 봅시다. 부모에게는 증상이 없습니다. 아이의 증상은 열성 유전(recessive inheritance)으로도, 신생 변이(*de novo* variant)로도 설명할 수 있습니다. An 박사는 신생 변이를 찾기 위해 아이의 서열을 부모의 서열과 각각 대조합니다. 아이에게만 변이가 보인다면 부모 각각의 서열에서도 변이를 발견할 수 있을 만큼 해당 위치를 충분히 읽었을까요? 이를 확인하고 나니 아이에게만 보이는 코딩 영역 변이(coding variant) 3개와 비코딩 영역 변이(non-coding variant) 7개가 남았습니다. An 박사는 PolyPhen-2로 missense 치환(missense substitution)의 영향을 예측하고 CADD로 두 부류의 변이에 우선순위를 매길 수 있습니다. 비코딩 영역 변이가 발달 중인 뼈에서 작동하는 인핸서(enhancer)에 있다고 해 봅시다. An 박사는 이 변이가 인핸서의 활성을 어떻게 바꿀지 예측합니다. 세포에서 이 변이로 인핸서 활성이 달라지더라도 아이의 증상이 이 변이 때문에 나타났다고 확정하려면 독립된 유전학적 근거와 기능적 근거가 필요합니다.
+Sarah An 박사가 골격 이상과 발달 지연이 있는 7세 아이의 전장 유전체 시퀀싱(WGS) 결과를 받았다고 해 봅시다. 부모에게는 증상이 없습니다. 아이의 증상은 열성 유전(recessive inheritance)으로도, 신생 변이(*de novo* variant)로도 설명할 수 있습니다. An 박사는 신생 변이를 찾기 위해 아이의 서열을 부모의 서열과 각각 대조합니다. 아이에게만 변이가 보인다면 부모 각각의 서열에서도 변이를 발견할 수 있을 만큼 해당 위치를 충분히 읽었을까요? 이를 확인하고 나니 아이에게만 보이는 코딩 영역 변이(coding variant) 3개와 비코딩 영역 변이(non-coding variant) 7개가 남았습니다(**그림1-1**). An 박사는 PolyPhen-2로 missense 치환(missense substitution)의 영향을 예측하고 CADD로 두 부류의 변이에 우선순위를 매길 수 있습니다. 비코딩 영역 변이가 발달 중인 뼈에서 작동하는 인핸서(enhancer)에 있다고 해 봅시다. An 박사는 이 변이가 인핸서의 활성을 어떻게 바꿀지 예측합니다. 세포에서 이 변이로 인핸서 활성이 달라지더라도 아이의 증상이 이 변이 때문에 나타났다고 확정하려면 독립된 유전학적 근거와 기능적 근거가 필요합니다.
+
+![아이와 부모의 리드, 남은 변이 10개, 아직 부족한 근거](../assets/figures/ch01_fig01_child_and_parents.png)
+
+**그림 1-1. 아이의 genome에서 후보 변이까지.** (a) 두 위치에서 아이와 부모의 리드입니다. 리드 아래의 긴 막대는 참조 서열입니다. 빨간색은 변이입니다. 왼쪽 위치는 부모 모두 리드가 충분해 두 사람에게 변이가 없음을 확인할 수 있습니다. 오른쪽 위치는 아버지의 리드가 하나뿐이어서 물려받은 변이일 수도 있습니다. (b) 아이에게만 보이는 코딩 영역 변이 3개와 비코딩 영역 변이 7개입니다. 초록색은 코딩 서열입니다. 비코딩 영역 변이 하나는 발달 중인 뼈에서 작동하는 인핸서(노란색)에 있습니다. (c) 세포 실험으로 변이가 인핸서 활성을 바꾼다는 사실을 확인할 수 있습니다. 점선 화살표는 독립된 유전학적 근거와 기능적 근거가 아직 필요한 단계입니다.
 
 2026년 12월에 나온 사전 공개 논문에서 연구진은 유전자를 하나씩 살펴봤습니다. 각 유전자에 기능을 해칠 만한 변이가 얼마나 있는지 GenePy로 점수를 매겨 참여자들의 순위를 정했습니다([Cheng et al. 2026b](https://doi.org/10.64898/2026.12.02.26369472)). 연구진은 증상과 변이를 검토해 288가계에서 질환의 원인일 수 있는 변이를 찾았습니다. 각 환자의 진단을 확정하려면 임상 평가가 더 필요했습니다.
 
@@ -8,17 +12,25 @@ Sarah An 박사가 골격 이상과 발달 지연이 있는 7세 아이의 전�
 
 ## 생물학적 과제
 
-현대 유전체학(genomics)은 wet-lab(실제 생물학적 시료를 다루는 실험실)이 검증할 수 있는 속도보다 훨씬 빠르게 데이터와 가설 후보를 쏟아냅니다. 전장 유전체 시퀀싱은 약 30억 개 뉴클레오타이드(nucleotide)로 이루어진 인간 genome을 일상적으로 해독하며 개인마다 참조 genome assembly(reference assembly)와 비교해 410만에서 500만 개의 유전변이 위치를 지닙니다([The 1000 Genomes Project Consortium 2015](https://doi.org/10.1038/nature15393)). 단일세포 RNA 시퀀싱(single-cell RNA sequencing)은 한 연구에서 수백만 개의 세포를 분석하고 후성유전체(epigenome) 분석 실험은 수백만 개의 후보 *cis*-조절 영역(candidate *cis*-regulatory region)에 걸친 chromatin accessibility(염색질이 열려 조절 인자가 접근할 수 있는 정도) 지도를 그리며 질량 분석 기반 단백체학(mass-spectrometry proteomics)은 플랫폼과 연구 설계에 따라 수천에서 수만 종의 펩타이드와 단백질을 확인하는 수백만 개의 스펙트럼을 수집합니다. 대규모 데이터셋이 늘어날수록 검증해야 할 생물학적 가설 수도 급증합니다. 전장 유전체 연관 분석(genome-wide association study, GWAS)은 복합 형질(complex trait) 하나당 수백 개의 GWAS 연관 영역(locus, genome상의 특정 위치 또는 영역)을 찾아내지만 대부분 뚜렷한 표적 유전자가 없는 비코딩 영역에 놓여 있습니다. 희귀질환 코호트(cohort)는 환자 한 명당 수십 개의 후보 변이를 내놓고 종양 시퀀싱은 중립적인 passenger 변이 사이에 소수의 driver 변이가 섞인 수백 개의 somatic mutation(체세포에서 후천적으로 발생한 서열 변화)을 밝혀내며 단일세포 및 spatial transcriptomics(조직 내 위치 정보를 보존하며 유전자 발현을 측정하는 기법) 아틀라스는 수천 가지의 세포 유형 특이적 조절 프로그램과 세포 간 신호 상호작용을 시사합니다. 방대한 규모를 넘어 생물학적 시스템의 작동 방식은 맥락에 크게 의존하며 여러 요소의 조합에 따라 달라집니다. 유전자는 상호작용 네트워크 속에서 작동하기 때문에 한 유전적 배경(genetic background), 세포 유형, 발달 단계, 환경에서는 비병원성(benign)인 변이가 다른 조건에서는 병원성을 띨 수 있습니다. 단독으로는 해가 없는 두 변이가 epistasis(서로 다른 변이의 효과가 비선형적으로 상호작용하는 현상)에 의한 상호작용을 일으켜 조합의 경우의 수가 지수적으로 늘어나고 다면발현(pleiotropy)은 하나의 유전자가 여러 표현형(phenotype)에 영향을 미치는 현상이며 양적유전성(polygenicity)은 여러 유전자가 하나의 형질에 관여하는 특성을 의미합니다. GWAS 연관 영역 500개를 하나씩 검증하려면 수십 년이 걸리므로 어떤 가설을 먼저 실험으로 검증할지 우선순위를 정하는 계산 모델이 필수적입니다.
+현대 유전체학(genomics)은 wet-lab(실제 생물학적 시료를 다루는 실험실)이 검증할 수 있는 속도보다 훨씬 빠르게 데이터와 가설 후보를 쏟아냅니다. 전장 유전체 시퀀싱은 약 30억 개 뉴클레오타이드(nucleotide)로 이루어진 인간 genome을 일상적으로 해독하며 개인마다 참조 genome assembly(reference assembly)와 비교해 410만에서 500만 개의 유전변이 위치를 지닙니다([The 1000 Genomes Project Consortium 2015](https://doi.org/10.1038/nature15393); **그림1-2a**). 단일세포 RNA 시퀀싱(single-cell RNA sequencing)은 한 연구에서 수백만 개의 세포를 분석하고 후성유전체(epigenome) 분석 실험은 수백만 개의 후보 *cis*-조절 영역(candidate *cis*-regulatory region)에 걸친 chromatin accessibility(염색질이 열려 조절 인자가 접근할 수 있는 정도) 지도를 그리며 질량 분석 기반 단백체학(mass-spectrometry proteomics)은 플랫폼과 연구 설계에 따라 수천에서 수만 종의 펩타이드와 단백질을 확인하는 수백만 개의 스펙트럼을 수집합니다. 대규모 데이터셋이 늘어날수록 검증해야 할 생물학적 가설 수도 급증합니다. 전장 유전체 연관 분석(genome-wide association study, GWAS)은 복합 형질(complex trait) 하나당 수백 개의 GWAS 연관 영역(locus, genome상의 특정 위치 또는 영역)을 찾아내지만 대부분 뚜렷한 표적 유전자가 없는 비코딩 영역에 놓여 있습니다. 희귀질환 코호트(cohort)는 환자 한 명당 수십 개의 후보 변이를 내놓고 종양 시퀀싱은 중립적인 passenger 변이 사이에 소수의 driver 변이가 섞인 수백 개의 somatic mutation(체세포에서 후천적으로 발생한 서열 변화)을 밝혀내며 단일세포 및 spatial transcriptomics(조직 내 위치 정보를 보존하며 유전자 발현을 측정하는 기법) 아틀라스는 수천 가지의 세포 유형 특이적 조절 프로그램과 세포 간 신호 상호작용을 시사합니다. 방대한 규모를 넘어 생물학적 시스템의 작동 방식은 맥락에 크게 의존하며 여러 요소의 조합에 따라 달라집니다. 유전자는 상호작용 네트워크 속에서 작동하기 때문에 한 유전적 배경(genetic background), 세포 유형, 발달 단계, 환경에서는 비병원성(benign)인 변이가 다른 조건에서는 병원성을 띨 수 있습니다(**그림1-2b**). 단독으로는 해가 없는 두 변이가 epistasis(서로 다른 변이의 효과가 비선형적으로 상호작용하는 현상)에 의한 상호작용을 일으켜 조합의 경우의 수가 지수적으로 늘어나고(영역 500개만으로도 124,750쌍, **그림1-2c**) 다면발현(pleiotropy)은 하나의 유전자가 여러 표현형(phenotype)에 영향을 미치는 현상이며 양적유전성(polygenicity)은 여러 유전자가 하나의 형질에 관여하는 특성을 의미합니다. GWAS 연관 영역 500개를 하나씩 검증하려면 수십 년이 걸리므로 어떤 가설을 먼저 실험으로 검증할지 우선순위를 정하는 계산 모델이 필수적입니다.
+
+![genome의 변이 위치, 두 세포 유형에서 본 같은 변이, 연관 영역의 쌍](../assets/figures/ch01_fig02_hypotheses_and_tests.png)
+
+**그림 1-2. 가설이 실험보다 많은 이유.** (a) 염기 30억 개에 변이 위치가 410만에서 500만 개 있으므로 평균 600~730염기마다 하나, 10,000염기에는 약 15개가 있습니다. 표시한 위치는 시뮬레이션한 값입니다. (b) 두 세포 유형에 있는 같은 변이입니다. 인핸서가 열린 세포에서는 변이가 유전자 활성을 바꿉니다. DNA가 뉴클레오솜에 감긴 세포에서는 유전자가 꺼져 있어 변이의 영향이 없습니다. (c) 넓이는 검증할 가설 수를 같은 비율로 나타냅니다. 연관 영역 500개를 하나씩 검증하는 경우와 이 영역들이 이루는 124,750쌍입니다. 큰 사각형 안의 작은 사각형도 연관 영역 500개를 나타냅니다.
 
 ---
 
 ## 인공지능의 계층 구조
 
-**인공지능**(artificial intelligence, AI)은 규칙 기반 진단 시스템부터 단백질 구조 예측과 세포 유형 분류에 이르기까지 인간의 추론, 지각, 의사결정과 관련된 과제를 수행하도록 설계된 계산 기법을 포괄합니다. AI 영역 바깥에는 사람이 직접 프로그래밍한 명시적 seed-and-extend 점수화 휴리스틱(heuristic)으로 데이터베이스를 검색하는 BLAST 같은 고전 생물정보학 알고리즘이 자리합니다. AI 내부에서는 기호 기반(symbolic) 또는 규칙 기반 시스템이 도메인 기준을 구조화된 의사결정 규칙으로 구현하고 **머신러닝**(machine learning, ML)은 데이터로부터 통계적 패턴을 직접 추론하며 **딥러닝**(deep learning, DL)은 다층 신경망(neural network)을 바탕으로 계층적 특성 표현(feature representation)을 학습하는 머신러닝의 특화 분야입니다(**그림1-1a**).
+**인공지능**(artificial intelligence, AI)은 규칙 기반 진단 시스템부터 단백질 구조 예측과 세포 유형 분류에 이르기까지 인간의 추론, 지각, 의사결정과 관련된 과제를 수행하도록 설계된 계산 기법을 포괄합니다. AI 영역 바깥에는 사람이 직접 프로그래밍한 명시적 seed-and-extend 점수화 휴리스틱(heuristic)으로 데이터베이스를 검색하는 BLAST 같은 고전 생물정보학 알고리즘이 자리합니다. AI 내부에서는 기호 기반(symbolic) 또는 규칙 기반 시스템이 도메인 기준을 구조화된 의사결정 규칙으로 구현하고 **머신러닝**(machine learning, ML)은 데이터로부터 통계적 패턴을 직접 추론하며 **딥러닝**(deep learning, DL)은 다층 신경망(neural network)을 바탕으로 계층적 특성 표현(feature representation)을 학습하는 머신러닝의 특화 분야입니다(**그림1-3a**).
+
+![인공지능의 분야를 나타낸 원과 유전체 도구 네 가지의 입력과 출력](../assets/figures/ch01_fig03_fields_of_ai.png)
+
+**그림 1-3. AI의 분야와 각 도구의 입력과 출력.** (a) 고전 알고리즘은 AI 바깥에 있습니다. 규칙 기반 AI와 머신러닝은 AI 안의 서로 다른 분야이며 딥러닝은 머신러닝에 속합니다. ACMG/AMP는 American College of Medical Genetics and Genomics와 Association for Molecular Pathology, SVM은 support vector machine의 약자입니다. (b) 분야마다 도구를 하나씩 골랐습니다. BLAST는 질의 서열과 비슷한 서열을 찾아 주며 옅은 칸은 질의 서열과 다른 염기입니다. InterVar는 변이를 정해진 기준과 대조해 비병원성에서 병원성까지 다섯 등급 가운데 하나를 매깁니다. Random Forest는 특성을 담은 표의 행마다 분류 결과를 냅니다. AlphaFold는 단백질 서열로 구조를 예측합니다.
 
 ### 머신러닝
 
-머신러닝은 레이블(label)이 있거나 없는 **학습 데이터**(training data, 모델을 적합하는 데 사용하는 생물학적 예제)로부터 예측 규칙을 직접 추론합니다. 노련한 요리사가 수천 가지 요리를 맛본 끝에 적힌 레시피를 보지 않고도 맛의 불균형을 알아차리듯이 알려진 프로모터(promoter)와 배경 서열(background sequence) 수천 개로 학습된 머신러닝 분류기(classifier)는 −25 위치의 TATA 박스나 60% 이상의 GC 함량(GC content) 같은 임계값(threshold)을 사람이 일일이 코딩하지 않아도 유용한 서열 패턴을 자동으로 찾아냅니다. 진화적 보존도(evolutionary conservation), 집단 allele 빈도(allele frequency; 여기서 allele은 특정 locus에서 관찰되는 서로 다른 서열 형태를 의미함), 예측된 구조 변화라는 세 가지 수치 입력으로부터 유전변이의 기능적 영향을 예측하는 지도 학습 분류기(supervised classifier)를 생각해 봅시다. 학습은 반복적인 피드백 순환을 따릅니다. 모델은 무작위로 초기화된 내부 **매개변수**(parameter; 데이터 패턴에 맞추기 위해 학습 중 조정되는 수치 가중치와 편향항, bias)로 출발해 자신의 예측값을 정답 레이블이 부여된 변이의 실제 레이블과 비교하고 **손실 함수**(loss function)로 예측 오차를 측정한 뒤 오차를 줄이는 방향으로 매개변수를 조금씩 조정하며 예측이 안정될 때까지 이 과정을 수천 번 되풀이합니다.
+머신러닝은 레이블(label)이 있거나 없는 **학습 데이터**(training data, 모델을 적합하는 데 사용하는 생물학적 예제)로부터 예측 규칙을 직접 추론합니다. 노련한 요리사가 수천 가지 요리를 맛본 끝에 적힌 레시피를 보지 않고도 맛의 불균형을 알아차리듯이 알려진 프로모터(promoter)와 배경 서열(background sequence) 수천 개로 학습된 머신러닝 분류기(classifier)는 −25 위치의 TATA 박스나 60%를 넘는 GC 함량(GC content) 같은 임계값(threshold)을 사람이 일일이 코딩하지 않아도 유용한 서열 패턴을 자동으로 찾아냅니다(**그림1-4a**). 진화적 보존도(evolutionary conservation), 집단 allele 빈도(allele frequency; 여기서 allele은 특정 locus에서 관찰되는 서로 다른 서열 형태를 의미함), 예측된 구조 변화라는 세 가지 수치 입력으로부터 유전변이의 기능적 영향을 예측하는 지도 학습 분류기(supervised classifier)를 생각해 봅시다. 학습은 반복적인 피드백 순환을 따릅니다. 모델은 무작위로 초기화된 내부 **매개변수**(parameter; 데이터 패턴에 맞추기 위해 학습 중 조정되는 수치 가중치와 편향항, bias)로 출발해 자신의 예측값을 정답 레이블이 부여된 변이의 실제 레이블과 비교하고 **손실 함수**(loss function)로 예측 오차를 측정한 뒤 오차를 줄이는 방향으로 매개변수를 조금씩 조정하며 예측이 안정될 때까지 이 과정을 수천 번 되풀이합니다(**그림1-4b**).
 
 > *선택 심화: 수학*
 >
@@ -30,15 +42,15 @@ Sarah An 박사가 골격 이상과 발달 지연이 있는 7세 아이의 전�
 
 ### 딥러닝
 
-딥러닝은 인공 뉴런(artificial neuron) 층을 여러 겹 쌓아 각 층이 앞 층에서 계산한 표현(representation)을 다시 변환하도록 구성합니다. 조절 DNA 서열에서 초기 층은 TATA 박스나 CAAT 박스 같은 짧은 국소 서열 motif(특정 생물학적 기능과 관련되거나 반복적으로 관찰되는 서열 패턴)를 학습하고 중간 층은 이 motif를 여러 motif로 이루어진 조절 모듈(regulatory module)로 조합하며 더 깊은 층은 맥락 의존적 서열 문법(sequence grammar)을 포착하고 최종 층은 세포 유형 특이적 인핸서 활성을 예측합니다. 신경망이 수작업 feature engineering(특성 설계) 없이 가공되지 않은 서열이나 분자 입력으로부터 이러한 계층적 표현을 직접 학습하므로(**그림1-1b**) 딥러닝은 고차원(high-dimensional) 유전체 데이터에도 효과적으로 적용할 수 있습니다.
+딥러닝은 인공 뉴런(artificial neuron) 층을 여러 겹 쌓아 각 층이 앞 층에서 계산한 표현(representation)을 다시 변환하도록 구성합니다. 조절 DNA 서열에서 초기 층은 TATA 박스나 CAAT 박스 같은 짧은 국소 서열 motif(특정 생물학적 기능과 관련되거나 반복적으로 관찰되는 서열 패턴)를 학습하고 중간 층은 이 motif를 여러 motif로 이루어진 조절 모듈(regulatory module)로 조합하며 더 깊은 층은 맥락 의존적 서열 문법(sequence grammar)을 포착하고 최종 층은 세포 유형 특이적 인핸서 활성을 예측합니다. 신경망이 수작업 feature engineering(특성 설계) 없이 가공되지 않은 서열이나 분자 입력으로부터 이러한 계층적 표현을 직접 학습하므로(**그림1-4c**) 딥러닝은 고차원(high-dimensional) 유전체 데이터에도 효과적으로 적용할 수 있습니다.
+
+![사람이 정한 규칙, 레이블이 있는 변이로 학습한 가중치, DNA를 읽는 신경망의 층](../assets/figures/ch01_fig04_rules_weights_layers.png)
+
+**그림 1-4. 규칙, 학습한 가중치, 학습한 층.** (a) 사람이 직접 정한 두 규칙입니다. 하나는 −25 위치의 TATA 박스이고 다른 하나는 60%를 넘는 GC 함량입니다. (b) 학습 전후 세 특성의 가중치와 이 가중치로 계산한 변이의 점수입니다. 학습 전에는 가중치가 무작위여서 두 집단이 섞여 있습니다. 변이와 가중치는 시뮬레이션한 값입니다. (c) 신경망은 맨 아래의 DNA 서열을 읽습니다. 앞쪽 층은 짧은 motif에 반응하고 뒤쪽 층은 더 긴 DNA 구간에서 motif를 조합하며 마지막 층은 세포 유형마다 인핸서 활성을 예측합니다. 색을 채운 원은 이 서열에 반응한 뉴런입니다. 활성 값은 예시입니다.
 
 ### 유전체 도구의 분류
 
-대표적인 유전체 도구가 가공되지 않은 생물학적 입력을 예측으로 변환하는 방식을 비교하면 고전 알고리즘, 기호 기반 규칙, 표 형식 데이터 기반 머신러닝(tabular machine learning), end-to-end 딥러닝이 실제 분석에서 어디에 위치하는지 명확히 알 수 있습니다(**그림1-1**; **표1-1**).
-
-![유전체학 계산 패러다임의 개념적 계층 구조와 입력에서 출력까지의 워크플로](../assets/figures/ch01_fig01_ai_hierarchy.png)
-
-**그림 1-1. 계산 패러다임의 개념적 계층 구조와 입력에서 출력까지의 추상화 과정.** (a) BLAST, BWA, 동적 계획법(dynamic programming) 같은 고전 알고리즘을 인공지능 바깥에 두고 인공지능 내부에서 규칙 기반 AI(InterVar, ACMG/AMP [American College of Medical Genetics and Genomics / Association for Molecular Pathology] 규칙)와 머신러닝(Random Forest, SVM [support vector machine], CADD)을 AI 내부의 동등한 계층에 배치하며 머신러닝 안에 딥러닝(DeepVariant, Enformer, Borzoi, AlphaFold, Evo 2)을 포함시키는 집합 관계입니다. (b) 수작업 규칙, 설계된 표 형식 특성, 가공되지 않은 DNA나 단백질 서열에서 직접 학습한 신경망 표현을 대조하는 병렬 입력-출력 워크플로입니다.
+대표적인 유전체 도구가 가공되지 않은 생물학적 입력을 예측으로 변환하는 방식을 비교하면 고전 알고리즘, 기호 기반 규칙, 표 형식 데이터 기반 머신러닝(tabular machine learning), end-to-end 딥러닝이 실제 분석에서 어디에 위치하는지 명확히 알 수 있습니다(**그림1-3b**; **표1-1**).
 
 **표 1-1. 대표적인 유전체 계산 도구의 분류.**
 
@@ -53,7 +65,7 @@ Sarah An 박사가 골격 이상과 발달 지연이 있는 7세 아이의 전�
 
 ## AI 추론에서의 상관관계와 인과관계
 
-AI 모델은 관찰 데이터(observational data)로부터 통계적 연관성(statistical association)을 학습합니다. 따라서 상관관계(correlation)에서 진정한 원인과 결과, 즉 인과관계(causation)를 가려내는 일인 **인과 추론**(causal inference)의 핵심 과제는 명시적인 구조적 가정과 실험 설계를 필요로 합니다. RNA 시퀀싱에서 유전자 X(Gene X)의 발현이 질환 Y(Disease Y)의 중증도와 강한 상관관계(*r* = 0.85, *p* < 0.001)를 보인다고 가정해 봅시다. 관찰 상관관계만으로는 유전자 X 발현과 질환 Y가 통계적으로 연관되어 있다는 결론만 정당합니다. 유전자 X가 질환 Y를 유발한다거나 유전자 X를 억제하면 병이 치료된다고 단정하는 것은 데이터가 뒷받침하는 범위를 넘어섭니다. 측정되지 않은 상위 요인이 예측 변수와 결과를 동시에 이끄는 **교란**(confounding)을 포함해 서로 다른 네 가지 인과 구조(causal structure)가 완전히 똑같은 통계적 상관관계를 만들어 내면서도 전혀 다른 개입(intervention) 전략을 요구하기 때문입니다(**표1-2**).
+AI 모델은 관찰 데이터(observational data)로부터 통계적 연관성(statistical association)을 학습합니다. 따라서 상관관계(correlation)에서 진정한 원인과 결과, 즉 인과관계(causation)를 가려내는 일인 **인과 추론**(causal inference)의 핵심 과제는 명시적인 구조적 가정과 실험 설계를 필요로 합니다. RNA 시퀀싱에서 유전자 X(Gene X)의 발현이 질환 Y(Disease Y)의 중증도와 강한 상관관계(*r* = 0.85, *p* < 0.001)를 보인다고 가정해 봅시다. 관찰 상관관계만으로는 유전자 X 발현과 질환 Y가 통계적으로 연관되어 있다는 결론만 정당합니다. 유전자 X가 질환 Y를 유발한다거나 유전자 X를 억제하면 병이 치료된다고 단정하는 것은 데이터가 뒷받침하는 범위를 넘어섭니다. 측정되지 않은 상위 요인이 예측 변수와 결과를 동시에 이끄는 **교란**(confounding)을 포함해 서로 다른 네 가지 인과 구조(causal structure)가 완전히 똑같은 통계적 상관관계를 만들어 내면서도 전혀 다른 개입(intervention) 전략을 요구하기 때문입니다(**그림1-5a**; **표1-2**).
 
 **표 1-2. 유전자 X와 질환 Y 사이에 동일한 관찰 상관관계를 만드는 네 가지 인과 구조.**
 
@@ -66,13 +78,17 @@ AI 모델은 관찰 데이터(observational data)로부터 통계적 연관성(s
 
 네 가지 인과 도표 모두 관찰 데이터에서 완전히 같은 산점도(scatter plot)를 만들어 낼 수 있으므로 관찰 데이터에만 의존하는 예측 모델만으로는 이들을 구별할 수 없습니다. 리처드 매클리스(Richard McElreath)가 *Statistical Rethinking*에서 요약했듯 *"데이터의 원인은 데이터만으로는 추출할 수 없습니다."*
 
+![같은 상관관계, 네 가지 인과 구조, 두 구조에서 CRISPR로 자른 결과](../assets/figures/ch01_fig05_same_correlation.png)
+
+**그림 1-5. 상관관계는 하나, 원인은 여럿.** (a) 시뮬레이션한 환자 28명의 유전자 X 발현과 질환 Y 중증도, 그리고 이 상관관계를 만들 수 있는 표 1-2의 네 가지 인과 구조입니다. (b) CRISPR로 유전자 X를 자릅니다. 왼쪽은 유전자 X가 질환의 원인이므로 손상된 세포(빨간색)가 대부분 사라집니다. 오른쪽은 염증이 둘 다 일으킵니다. 유전자 X를 자르면 염증에서 유전자 X로 가는 화살표만 끊기고 손상은 그대로 남습니다.
+
 <iframe src="../assets/animations/same-correlation.html" title="세 가지 원인이 같은 상관관계를 만들지만 유전자 X를 knockout했을 때 반응하는 것은 단 하나뿐입니다" loading="lazy" style="display:block;width:100%;height:570px;margin:1.5em 0 1em;border:0">
 
 ![세 가지 원인이 같은 상관관계를 만들지만 유전자 X를 knockout했을 때 반응하는 것은 단 하나뿐입니다](../assets/animations/same-correlation.png)
 
 </iframe>
 
-이 애니메이션은 모의 환자 28명의 조직에서 유전자 X의 mRNA와 손상된 세포 수를 셉니다. 그런 다음 **표1-2**의 시나리오 중 세 가지를 재생합니다. 즉 유전자 X가 세포를 손상시키는 경우, 세포 손상으로 인해 유전자 X의 발현이 활성화되는 경우, 염증이 둘 다 일으키는 경우입니다. 세 경우 모두 똑같은 조직 상태와 똑같은 산점도로 끝나므로 산점도만으로는 서로 구별할 수 없습니다. CRISPR로 유전자 X를 절단했을 때 유전자 X가 원인인 경우에만 세포 손상이 줄어들면서 비로소 세 시나리오가 구분됩니다.
+이 애니메이션은 모의 환자 28명의 조직에서 유전자 X의 mRNA와 손상된 세포 수를 셉니다. 그런 다음 **표1-2**의 시나리오 중 세 가지를 재생합니다. 즉 유전자 X가 세포를 손상시키는 경우, 세포 손상으로 인해 유전자 X의 발현이 활성화되는 경우, 염증이 둘 다 일으키는 경우입니다. 세 경우 모두 똑같은 조직 상태와 똑같은 산점도로 끝나므로 산점도만으로는 서로 구별할 수 없습니다. CRISPR로 유전자 X를 절단했을 때 유전자 X가 원인인 경우에만 세포 손상이 줄어들면서 비로소 세 시나리오가 구분됩니다(**그림1-5b**).
 
 ### 인과관계 규명을 위한 분자 실험
 
@@ -92,17 +108,17 @@ AI 모델은 관찰 데이터(observational data)로부터 통계적 연관성(s
 
 전사인자 신호 전달 cascade의 어느 노드에든 `do`-intervention을 가하면 해당 노드로 들어오는 조절 간선(edge)이 끊겨 상위(upstream) 조절자는 변하지 않는 반면 downstream 단계의 분자적 활성이나 발현 수준은 감소합니다. 반면 교란이 있는 염증 시스템에서는 유전자 X를 knockout해도 염증에서 유전자 X로 들어오는 화살표만 끊길 뿐 상위 염증이 여전히 병리를 직접 이끌기 때문에 질환 Y는 변하지 않습니다.
 
-모델 출력을 해석하기 전에 가설적 DAG를 먼저 그려 보면 어떤 교란 경로(confounding path)가 존재하는지, 그리고 어떤 perturbation이 기전을 깔끔하게 검증하는지 분명해져 계산 기반의 후보 변이 우선순위화(variant triage; **그림1-2a**)가 교란 상황에서의 인과 검증(**그림1-2b**)과 직접 이어집니다.
-
-![희귀질환 후보 변이 우선순위화 과정과 인과 개입 DAG](../assets/figures/ch01_fig02_discovery_causal_dag.png)
-
-**그림 1-2. AI 기반 후보 변이 우선순위화와 교란 상황에서의 인과 검증의 연결.** (a) genome 전체의 450만 개 변이에서 약 70개의 de novo variant 후보와 10개의 필터링된 변이(단백질 코딩 3개, 비코딩 7개), 그리고 AI가 우선순위화한 유망 후보(lead) 2개(단백질 코딩 1개, 비코딩 인핸서 1개)를 거쳐 CRISPR로 검증된 원인 인핸서 변이 1개에 이르는 5단계 희귀질환 trio WGS 후보 변이 단계적 선별 과정입니다. (b) 관찰 상관관계(*r* = 0.85)는 직접 인과(유전자 X에서 질환 Y로)와 공유된 상위 교란 요인(염증이 유전자 X와 질환 Y를 모두 이끄는 경우)을 구분하지 못하지만 실험적 CRISPR 개입인 `do(Gene X)`는 유전자 X로 들어오는 교란 간선만 끊어 하위 인과 경로를 직접 검증할 수 있게 합니다.
+모델 출력을 해석하기 전에 가설적 DAG를 먼저 그려 보면 어떤 교란 경로(confounding path)가 존재하는지, 그리고 어떤 perturbation이 기전을 깔끔하게 검증하는지 분명해져 계산 기반의 후보 변이 우선순위화(variant triage; **그림1-1**)가 교란 상황에서의 인과 검증(**그림1-5b**)과 직접 이어집니다.
 
 ---
 
 ## 기전 가설과 통계적 유의성
 
-기초 통계학 강좌는 효과가 0과 다르다는 근거를 확인하기 위해 *p* < 0.05의 통계적 유의성(statistical significance)을 얻는 귀무가설 유의성 검정(null-hypothesis significance testing)에 초점을 맞추는 경우가 많습니다. 그러나 유전체 발견은 더 날카로운 질문, 즉 어떤 생물학적 기전이 표현형을 설명하는지를 묻습니다. 제2형 당뇨병 GWAS에서 연관 변이 200개가 밝혀졌다고 가정해 봅시다. 귀무가설을 기각하면 각 locus에서의 통계적 연관성은 확립되지만 특정 변이가 전사인자 결합 부위(binding site)를 망가뜨리는지, 인핸서를 약화시키는지, 스플라이싱(splicing)을 바꾸는지, 암호화된 단백질 도메인(coding domain)의 구조적 안정성을 저해하는지 밝히려면 경쟁하는 기전 가설들을 비교 평가해야 합니다. 시동이 걸리지 않는 자동차를 점검하는 정비사가 방전된 배터리, 시동 모터, 연료 펌프 같은 구체적 고장 가설을 비교하듯 유전체 연구자는 AI 예측을 활용해 후보 분자 기전을 세우고 순위를 매깁니다. 서열 모델이 어떤 변이에 95% 병원성 점수를 부여했다면 의미 있는 후속 조치는 motif 소실, 스플라이스 확률(splice probability) 변화, 구조 불안정화(structural destabilization)와 같은 분자 특성 가운데 무엇이 그 점수를 이끌었는지 확인하고 경쟁 가설들을 판별할 표적 검증 실험(assay)을 설계하는 것입니다.
+기초 통계학 강좌는 효과가 0과 다르다는 근거를 확인하기 위해 *p* < 0.05의 통계적 유의성(statistical significance)을 얻는 귀무가설 유의성 검정(null-hypothesis significance testing)에 초점을 맞추는 경우가 많습니다. 그러나 유전체 발견은 더 날카로운 질문, 즉 어떤 생물학적 기전이 표현형을 설명하는지를 묻습니다. 제2형 당뇨병 GWAS에서 연관 변이 200개가 밝혀졌다고 가정해 봅시다. 귀무가설을 기각하면 각 locus에서의 통계적 연관성은 확립되지만 특정 변이가 전사인자 결합 부위(binding site)를 망가뜨리는지, 인핸서를 약화시키는지, 스플라이싱(splicing)을 바꾸는지, 암호화된 단백질 도메인(coding domain)의 구조적 안정성을 저해하는지 밝히려면 경쟁하는 기전 가설들을 비교 평가해야 합니다(**그림1-6**). 시동이 걸리지 않는 자동차를 점검하는 정비사가 방전된 배터리, 시동 모터, 연료 펌프 같은 구체적 고장 가설을 비교하듯 유전체 연구자는 AI 예측을 활용해 후보 분자 기전을 세우고 순위를 매깁니다. 서열 모델이 어떤 변이에 95% 병원성 점수를 부여했다면 의미 있는 후속 조치는 motif 소실, 스플라이스 확률(splice probability) 변화, 구조 불안정화(structural destabilization)와 같은 분자 특성 가운데 무엇이 그 점수를 이끌었는지 확인하고 경쟁 가설들을 판별할 표적 검증 실험(assay)을 설계하는 것입니다.
+
+![한 유전자 주변의 GWAS 신호와 변이가 작용할 수 있는 네 가지 기전](../assets/figures/ch01_fig06_one_signal_four_mechanisms.png)
+
+**그림 1-6. 연관 신호 하나와 네 가지 기전.** (a) 한 유전자 주변에서 시뮬레이션한 GWAS 신호입니다. 원 하나가 변이 하나이고 가로 점선은 유의성 기준입니다. 빨간색 변이 4개는 통계적 근거가 비슷하지만 유전자 안팎의 서로 다른 곳에 있습니다. (b) 결합 부위의 변이 때문에 전사인자가 DNA에 붙지 못합니다. (c) 인핸서(노란색)의 변이가 유전자의 활성을 낮춥니다. (d) 엑손 바로 앞의 변이 때문에 스플라이싱에서 그 엑손이 빠집니다. (e) 코딩 엑손의 변이가 단백질 도메인을 불안정하게 만듭니다. 기전마다 필요한 실험이 다릅니다.
 
 ---
 
@@ -110,11 +126,15 @@ AI 모델은 관찰 데이터(observational data)로부터 통계적 연관성(s
 
 ### 단백질 구조 예측
 
-AlphaFold 2는 몇 시간 만에 3차원 단백질 구조 예측에서 실험 수준에 가까운 정확도에 도달해 CASP14(14th Critical Assessment of protein Structure Prediction)에서 중앙값 주쇄(backbone) r.m.s.d.₉₅(root-mean-square deviation) 0.96 Å를 기록했으며 이는 차순위 방법의 2.8 Å과 큰 차이를 보였습니다([Jumper et al. 2021](https://doi.org/10.1038/s41586-021-03819-2)). 뒤이어 AlphaFold 3는 Evoformer와 구조 모듈을 48블록 Pairformer와 원자 수준 확산(diffusion) 아키텍처로 교체해 단백질, DNA, RNA, 저분자 리간드(ligand), 이온, 변형된 잔기(modified residues), 당사슬(glycan)을 통합 모델링했으며 428개 표적으로 구성된 PoseBusters v.1 벤치마크에서 AutoDock Vina(*p* = 2.27 × 10⁻¹³)와 RoseTTAFold All-Atom(*p* = 4.45 × 10⁻²⁵)을 능가했습니다([Abramson et al. 2024](https://doi.org/10.1038/s41586-024-07487-w)). AlphaFold Protein Structure Database를 통해 현재 2억 1,400만 개 이상의 예측 구조가 전 세계 연구자에게 무료로 공개되어 있습니다([Váradi et al. 2024](https://doi.org/10.1093/nar/gkad1011)).
+AlphaFold 2는 몇 시간 만에 3차원 단백질 구조 예측에서 실험 수준에 가까운 정확도에 도달해 CASP14(14th Critical Assessment of protein Structure Prediction)에서 중앙값 주쇄(backbone) r.m.s.d.₉₅(root-mean-square deviation) 0.96 Å를 기록했으며 이는 차순위 방법의 2.8 Å과 큰 차이를 보였습니다([Jumper et al. 2021](https://doi.org/10.1038/s41586-021-03819-2); **그림1-7a**). 뒤이어 AlphaFold 3는 Evoformer와 구조 모듈을 48블록 Pairformer와 원자 수준 확산(diffusion) 아키텍처로 교체해 단백질, DNA, RNA, 저분자 리간드(ligand), 이온, 변형된 잔기(modified residues), 당사슬(glycan)을 통합 모델링했으며 428개 표적으로 구성된 PoseBusters v.1 벤치마크에서 AutoDock Vina(*p* = 2.27 × 10⁻¹³)와 RoseTTAFold All-Atom(*p* = 4.45 × 10⁻²⁵)을 능가했습니다([Abramson et al. 2024](https://doi.org/10.1038/s41586-024-07487-w)). AlphaFold Protein Structure Database를 통해 현재 2억 1,400만 개 이상의 예측 구조가 전 세계 연구자에게 무료로 공개되어 있습니다([Váradi et al. 2024](https://doi.org/10.1093/nar/gkad1011)).
 
 ### 변이 검출과 해석
 
-DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 genome 위치에 정렬된 여러 sequencing read를 겹쳐 나타낸 데이터)에 대한 이미지 분류 문제로 재구성해 PrecisionFDA Truth Challenge NA24385 벤치마크에서 genome당 총 검출 오류를 절반 이상 줄여 차순위 variant caller의 9,531개 오류 대비 4,652개 오류를 기록했고 SNP(single-nucleotide polymorphism) F1 score = 99.95%, indel(삽입 및 결실, insertion and deletion) F1 score = 98.98%를 달성했습니다([Poplin et al. 2018](https://doi.org/10.1038/nbt.4235)). 코딩 영역의 missense variant(아미노산 서열을 바꾸는 변이) 해석에서는 AlphaMissense가 ClinVar 병원성 레이블로 학습하지 않고 AlphaFold 구조 사전학습(pretraining)과 multiple sequence alignment (MSA, 여러 종의 서열을 함께 정렬한 데이터) 언어 모델링을 결합해 임상 병원성 레이블을 모델 학습과 평가에 중복 사용하면서 생길 수 있는 순환성(clinical label circularity)을 줄이면서도 18,924개 변이에 대한 변이 수준 ClinVar ROC 곡선 아래 면적(area under the receiver operating characteristic curve, AUROC) 0.940과 612개 유전자에 대한 유전자별 AUROC 0.950을 달성했습니다([Cheng et al. 2023](https://doi.org/10.1126/science.adg7492)). 비코딩 DNA에서는 DeepSEA([Zhou & Troyanskaya 2015](https://doi.org/10.1038/nmeth.3547))와 Basenji([Kelley et al. 2018](https://doi.org/10.1101/gr.227819.117)) 같은 convolutional neural network (CNN) 기반 모델과 뒤이어 등장한 트랜스포머(Transformer) 기반 Enformer([Avsec et al. 2021a](https://doi.org/10.1038/s41592-021-01252-x))가 서열로부터 직접 chromatin accessibility, 히스톤 표지(histone marks), 유전자 발현을 예측합니다. 특히 Enformer는 196,608 bp 입력을 받아 전사 개시 부위(transcription start site)에서 약 100 kb 떨어진 조절 상호작용까지 통합합니다.
+DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 genome 위치에 정렬된 여러 sequencing read를 겹쳐 나타낸 데이터)에 대한 이미지 분류 문제로 재구성해 PrecisionFDA Truth Challenge NA24385 벤치마크에서 genome당 총 검출 오류를 절반 이상 줄여 차순위 variant caller의 9,531개 오류 대비 4,652개 오류를 기록했고 SNP(single-nucleotide polymorphism) F1 score = 99.95%, indel(삽입 및 결실, insertion and deletion) F1 score = 98.98%를 달성했습니다([Poplin et al. 2018](https://doi.org/10.1038/nbt.4235); **그림1-7b**). 코딩 영역의 missense variant(아미노산 서열을 바꾸는 변이) 해석에서는 AlphaMissense가 ClinVar 병원성 레이블로 학습하지 않고 AlphaFold 구조 사전학습(pretraining)과 multiple sequence alignment (MSA, 여러 종의 서열을 함께 정렬한 데이터) 언어 모델링을 결합해 임상 병원성 레이블을 모델 학습과 평가에 중복 사용하면서 생길 수 있는 순환성(clinical label circularity)을 줄이면서도 18,924개 변이에 대한 변이 수준 ClinVar ROC 곡선 아래 면적(area under the receiver operating characteristic curve, AUROC) 0.940과 612개 유전자에 대한 유전자별 AUROC 0.950을 달성했습니다([Cheng et al. 2023](https://doi.org/10.1126/science.adg7492)). 비코딩 DNA에서는 DeepSEA([Zhou & Troyanskaya 2015](https://doi.org/10.1038/nmeth.3547))와 Basenji([Kelley et al. 2018](https://doi.org/10.1101/gr.227819.117)) 같은 convolutional neural network (CNN) 기반 모델과 뒤이어 등장한 트랜스포머(Transformer) 기반 Enformer([Avsec et al. 2021a](https://doi.org/10.1038/s41592-021-01252-x))가 서열로부터 직접 chromatin accessibility, 히스톤 표지(histone marks), 유전자 발현을 예측합니다. 특히 Enformer는 196,608 bp 입력을 받아 전사 개시 부위(transcription start site)에서 약 100 kb 떨어진 조절 상호작용까지 통합합니다(**그림1-7c**).
+
+![AlphaFold 2와 DeepVariant의 오차를 차순위 방법과 비교한 그림과 Enformer의 입력 길이](../assets/figures/ch01_fig07_landmark_models.png)
+
+**그림 1-7. 대표적인 모델 세 가지.** (a) CASP14의 주쇄 오차 중앙값(r.m.s.d.₉₅)을 실험 구조와 예측 구조의 주쇄 사이 거리로 비율에 맞춰 그렸습니다. 실제 예측에서는 사슬의 위치마다 오차가 다릅니다. (b) DeepVariant는 겹쳐 놓은 시퀀싱 리드를 이미지로 읽습니다. 사각형 하나는 PrecisionFDA NA24385 벤치마크의 오류 100개입니다. 위는 DeepVariant, 아래는 차순위 variant caller입니다. (c) Enformer는 196,608염기를 한 번에 읽으므로 전사 개시 부위 양쪽으로 약 100 kb 안에 있는 인핸서까지 활용할 수 있습니다. 인핸서의 위치는 예시입니다.
 
 ### 단일세포 파운데이션 모델
 
@@ -152,11 +172,11 @@ DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 g
 
 ### AI 가상세포 로드맵
 
-최근 연구 커뮤니티의 전망 논문은 여러 종과 실험 modality(experimental modality)에 걸쳐 분자, 세포, 조직 반응을 *in silico*로 시뮬레이션하는 다중 스케일(multi-scale) 계산 시스템의 개념적 로드맵인 **AI 가상세포**(AI Virtual Cell, AIVC)를 제안했습니다([Bunne et al. 2024](https://doi.org/10.1016/j.cell.2024.11.015); **그림1-3**). 아직 운용 가능한 범용 시뮬레이터가 아닌 커뮤니티 로드맵으로서 AIVC 개념은 실험실 검증 실험(bench assay)을 고르기 전에 예측 불확실성이 실제 예측 오차나 관측 빈도와 부합하도록 보정된(calibrated uncertainty) 상태에서 perturbation 반응을 시뮬레이션하려는 목표와 함께 해결되지 않은 핵심 과학적 공백, 특히 학습 과정에서 접하지 않은 세포 유형(unseen cell types)과 생물학적 조건에서의 perturbation 반응 예측 과제를 동시에 부각합니다. HCT116과 HEK293T 세포주에서 세포당 중앙값 16,000개 이상의 UMI로 두 개의 sgRNA(single-guide RNA)를 도입한 세포 약 800만 개를 프로파일링한 X-Atlas/Orion 같은 대규모 perturbation 데이터셋([Huang et al. 2025](https://doi.org/10.1101/2025.06.11.659105))은 이제 용량 의존적(dose-dependent) 가상세포 모델에 필요한 학습 규모를 공급하기 위해 구축되고 있습니다.
+최근 연구 커뮤니티의 전망 논문은 여러 종과 실험 modality(experimental modality)에 걸쳐 분자, 세포, 조직 반응을 *in silico*로 시뮬레이션하는 다중 스케일(multi-scale) 계산 시스템의 개념적 로드맵인 **AI 가상세포**(AI Virtual Cell, AIVC)를 제안했습니다([Bunne et al. 2024](https://doi.org/10.1016/j.cell.2024.11.015); **그림1-8**). 아직 운용 가능한 범용 시뮬레이터가 아닌 커뮤니티 로드맵으로서 AIVC 개념은 실험실 검증 실험(bench assay)을 고르기 전에 예측 불확실성이 실제 예측 오차나 관측 빈도와 부합하도록 보정된(calibrated uncertainty) 상태에서 perturbation 반응을 시뮬레이션하려는 목표와 함께 해결되지 않은 핵심 과학적 공백, 특히 학습 과정에서 접하지 않은 세포 유형(unseen cell types)과 생물학적 조건에서의 perturbation 반응 예측 과제를 동시에 부각합니다. HCT116과 HEK293T 세포주에서 세포당 중앙값 16,000개 이상의 UMI로 두 개의 sgRNA(single-guide RNA)를 도입한 세포 약 800만 개를 프로파일링한 X-Atlas/Orion 같은 대규모 perturbation 데이터셋([Huang et al. 2025](https://doi.org/10.1101/2025.06.11.659105))은 이제 용량 의존적(dose-dependent) 가상세포 모델에 필요한 학습 규모를 공급하기 위해 구축되고 있습니다.
 
 ![여러 실험 modality와 종에 걸친 범용 표현을 통합하는 AI 가상세포 로드맵](../assets/figures/Bunne2024-Cell-Figure1.jpg)
 
-**그림 1-3. AI 가상세포(AIVC) 로드맵.** 범용 표현(universal representation, UR)은 여러 실험 modality와 종에 걸친 세포 상태를 통합해(A) 예측 모델링과 *in silico* perturbation을 지원하며(B) 이는 공개 벤치마크, 해석 가능성(interpretability), 개인정보 보호 장치, 연구 커뮤니티 협력에 달려 있습니다(C). 출처: [Bunne et al. 2024](https://doi.org/10.1016/j.cell.2024.11.015). 라이선스: CC BY 4.0.
+**그림 1-8. AI 가상세포(AIVC) 로드맵.** 범용 표현(universal representation, UR)은 여러 실험 modality와 종에 걸친 세포 상태를 통합해(A) 예측 모델링과 *in silico* perturbation을 지원하며(B) 이는 공개 벤치마크, 해석 가능성(interpretability), 개인정보 보호 장치, 연구 커뮤니티 협력에 달려 있습니다(C). 출처: [Bunne et al. 2024](https://doi.org/10.1016/j.cell.2024.11.015). 라이선스: CC BY 4.0.
 
 **표1-3**은 초기 단계 가상 선별이 제약 신약 개발에서 투자를 끌어들이는 이유를 비용, 소요 기간, 스크리닝 규모가 어느 정도 차이 나는지 대략적인 규모 수준에서 비교해 보여 줍니다. 실제 비용, 소요 기간, hit 비율(hit rate)은 치료 표적과 실험 설계(assay design)에 따라 크게 달라집니다.
 
@@ -215,7 +235,7 @@ DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 g
 
 ### 흔한 실패 양상과 경험적 교훈
 
-임상 및 유전체 머신러닝의 실제 실패 사례는 네 가지 함정에서 반복적으로 비롯됩니다. 가장 대표적인 것은 새로운 코호트에서의 정확도를 희생하면서 학습 데이터셋의 잡음이나 데이터 수집 및 처리 워크플로에서 발생한 artifact를 외워 버리는 **과적합**(overfitting), 학습 데이터가 부족한 조건(sparse regime)에서의 과도한 모델 복잡도, 학습 데이터베이스가 표적 genetic ancestry(유전적 계통)를 충분히 반영하지 못할 때 생기는 체계적 오차(systematic error)인 **집단 편향**(population bias), 그리고 관찰 데이터의 교란입니다(**표1-6**).
+임상 및 유전체 머신러닝의 실제 실패 사례는 네 가지 함정에서 반복적으로 비롯됩니다. 가장 대표적인 것은 새로운 코호트에서의 정확도를 희생하면서 학습 데이터셋의 잡음이나 데이터 수집 및 처리 워크플로에서 발생한 artifact를 외워 버리는 **과적합**(overfitting), 학습 데이터가 부족한 조건(sparse regime)에서의 과도한 모델 복잡도, 학습 데이터베이스가 표적 genetic ancestry(유전적 계통)를 충분히 반영하지 못할 때 생기는 체계적 오차(systematic error)인 **집단 편향**(population bias; **그림1-9**), 그리고 관찰 데이터의 교란입니다(**표1-6**).
 
 **표 1-6. 유전체 및 임상 머신러닝에서 반복적으로 나타나는 실패 양상.**
 
@@ -226,6 +246,10 @@ DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 g
 | 집단 편향(population bias)과 ascertainment bias | 55종의 missense variant 영향 예측기(variant effect predictor, VEP)와 14개 ancestry를 비교한 결과 임상 데이터로 학습된 예측기는 해당 ancestry의 변이가 ClinVar에 상대적으로 적게 수록된 정도와 상관되는 최대 30–34 퍼센트포인트의 ancestry 간 성능 격차(*r* = −0.92에서 −0.93)를 보인 반면 population-free 모델(인구집단별 변이 정보에 의존하지 않는 예측 모델, 예: ESM-1b, CPT-1, GEMME)은 5.7–6.9 퍼센트포인트 격차에 그침([Pathak et al. 2026](https://doi.org/10.1038/s41588-026-02873-8)); *All of Us* 코호트에서 임상적 조치가 가능한 유전자(actionable genes) 73개에 대해 알려진 P/LP(pathogenic/likely pathogenic) 변이 검출률은 유럽계 ancestry 2.13% 대 아프리카계 ancestry 1.52%(*p* < 0.00001; [Venner et al. 2024](https://doi.org/10.1038/s42003-023-05708-y)) | 기존 유전체 데이터베이스가 유럽계 ancestry를 과도하게 반영함(2016년 GWAS Catalog의 약 81%; [Popejoy & Fullerton 2016](https://doi.org/10.1038/538161a))에 따라 임상 모델이 특정 ancestry에서의 희귀성을 병원성과 혼동(ascertainment bias, 연구 대상이나 변이가 발견, 확인, 등록되는 과정에서 발생하는 선택적 편향) | 학습 데이터의 ancestry 구성을 점검하고 population-free 모델이나 여러 ancestry를 포괄하는 모델(multi-ancestry model)을 선호하며 ancestry별로 구분하여 평가한 성능(stratified performance)을 보고 |
 | 교란 | 관찰 모델이 유전자 X를 질환 Y의 원인으로 지목 | 공유된 상위 염증이 유전자 X와 질환 Y를 모두 이끎 | 인과 DAG를 그리고 통제된 perturbation으로 후보를 확증 |
 
+![GWAS 참여자의 계통, 변이 예측 모델의 계통 간 차이, 두 계통에서 찾은 알려진 변이](../assets/figures/ch01_fig09_whose_genomes.png)
+
+**그림 1-9. 데이터가 대표하는 사람들.** (a) 2016년 GWAS Catalog에서는 참여자 100명 가운데 약 81명이 유럽계였습니다. (b) 해롭다고 예측한 변이의 비율이 14개 계통 사이에서 얼마나 다른지를 두 부류의 예측 모델에서 비교했습니다. 막대 끝의 진한 부분은 모델에 따른 범위입니다. (c) *All of Us*에서 임상적 조치가 가능한 유전자 73개에 알려진 병원성 또는 병원성 추정 변이가 있는 사람입니다. 유럽계는 2.13%, 아프리카계는 1.52%입니다. 사각형 하나가 10,000명이고 빨간 점 하나가 그런 변이가 있는 한 사람입니다.
+
 유전체 모델링에서는 세 가지 전형적인 진단 함정이 되풀이됩니다. bulk RNA-seq의 교란, GWAS lead SNP 주변의 linkage disequilibrium (LD, 서로 다른 locus의 allele이 무작위 기대와 달리 함께 유전되는 현상), 그리고 임상 예측기의 워크플로 누출(workflow leakage)이나 학습-테스트 분할 누출(train-test split leakage)입니다.
 
 <iframe src="../assets/interactive/ch01-causation-quiz.html" title="상관관계, 인과관계, GWAS LD, 데이터 누출(data leakage)에 관한 인터랙티브 개념 확인 퀴즈" loading="lazy" style="display:block;width:100%;height:423px;margin:1.5em 0 1em;border:0">
@@ -234,4 +258,4 @@ DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 g
 
 </iframe>
 
-bulk RNA-seq의 교란, linkage disequilibrium으로 인해 GWAS lead SNP와 연관된 주변 변이들이 실제 원인 변이와 구별되지 않는 문제, 그리고 임상 코호트의 워크플로 누출 및 데이터 분할 누출(validation leakage) 같은 추론 함정을 알아보는 일은 유전체학에서 AI를 책임감 있게 쓰는 토대가 됩니다. 현대 시퀀싱과 단일세포 실험이 wet-lab에서 검증할 수 있는 속도보다 수십 배에서 수천 배 이상 빠르게 유전변이와 조절 가설을 쏟아내므로 고전 휴리스틱, 규칙 기반 해석기, 머신러닝, 심층 신경망에 걸친 계산적 우선순위화는 실험 예산을 집중하는 데 없어서는 안 됩니다(**그림1-1**; **표1-1**). 그러나 관찰 데이터 기반 예측 모델은 생물학적 기전이 아니라 통계적 상관관계를 포착할 뿐이며 인과관계를 확립하려면 명시적 인과 DAG와 함께 CRISPR knockout이나 약물 차단 같은 통제된 perturbation이 필요합니다(**그림1-2**; **표1-2**). 단백질 구조(AlphaFold 2와 3), 변이 해석(DeepVariant, AlphaMissense, Enformer), 단일세포 파운데이션 모델(Geneformer, scGPT), 가상 스크리닝을 아우르는 대표적 시스템들은 연구자가 단순한 기준 모델(baseline)을 먼저 검증하고 다양한 집단에서 워크플로에 따른 shortcut learning과 ancestry에 따른 편향(ancestry bias)을 체계적으로 점검하며 상위 계산 유망 후보(lead)를 실험으로 확증할 때 과학자 주도 반복 능동 학습 루프가 어떻게 발견을 앞당기는지 보여 줍니다(**그림1-3**; **표1-6**).
+bulk RNA-seq의 교란, linkage disequilibrium으로 인해 GWAS lead SNP와 연관된 주변 변이들이 실제 원인 변이와 구별되지 않는 문제, 그리고 임상 코호트의 워크플로 누출 및 데이터 분할 누출(validation leakage) 같은 추론 함정을 알아보는 일은 유전체학에서 AI를 책임감 있게 쓰는 토대가 됩니다. 현대 시퀀싱과 단일세포 실험이 wet-lab에서 검증할 수 있는 속도보다 수십 배에서 수천 배 이상 빠르게 유전변이와 조절 가설을 쏟아내므로 고전 휴리스틱, 규칙 기반 해석기, 머신러닝, 심층 신경망에 걸친 계산적 우선순위화는 실험 예산을 집중하는 데 없어서는 안 됩니다(**그림1-3**; **표1-1**). 그러나 관찰 데이터 기반 예측 모델은 생물학적 기전이 아니라 통계적 상관관계를 포착할 뿐이며 인과관계를 확립하려면 명시적 인과 DAG와 함께 CRISPR knockout이나 약물 차단 같은 통제된 perturbation이 필요합니다(**그림1-5**; **표1-2**). 단백질 구조(AlphaFold 2와 3), 변이 해석(DeepVariant, AlphaMissense, Enformer), 단일세포 파운데이션 모델(Geneformer, scGPT), 가상 스크리닝을 아우르는 대표적 시스템들은 연구자가 단순한 기준 모델(baseline)을 먼저 검증하고 다양한 집단에서 워크플로에 따른 shortcut learning과 ancestry에 따른 편향(ancestry bias)을 체계적으로 점검하며 상위 계산 유망 후보(lead)를 실험으로 확증할 때 과학자 주도 반복 능동 학습 루프가 어떻게 발견을 앞당기는지 보여 줍니다(**그림1-7**; **그림1-8**; **표1-6**).
