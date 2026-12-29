@@ -82,7 +82,7 @@ AI 모델은 관찰 데이터(observational data)로부터 통계적 연관성(s
 
 **그림 1-5. 상관관계는 하나, 원인은 여럿.** (a) 시뮬레이션한 환자 28명의 유전자 X 발현과 질환 Y 중증도, 그리고 이 상관관계를 만들 수 있는 표 1-2의 네 가지 인과 구조입니다. (b) CRISPR로 유전자 X를 자릅니다. 왼쪽은 유전자 X가 질환의 원인이므로 손상된 세포(빨간색)가 대부분 사라집니다. 오른쪽은 염증이 둘 다 일으킵니다. 유전자 X를 자르면 염증에서 유전자 X로 가는 화살표만 끊기고 손상은 그대로 남습니다.
 
-<iframe src="../assets/animations/same-correlation.html" title="세 가지 원인이 같은 상관관계를 만들지만 유전자 X를 knockout했을 때 반응하는 것은 단 하나뿐입니다" loading="lazy" style="display:block;width:100%;height:570px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/same-correlation.html?v=2" title="세 가지 원인이 같은 상관관계를 만들지만 유전자 X를 knockout했을 때 반응하는 것은 단 하나뿐입니다" loading="lazy" style="display:block;width:100%;height:562px;margin:1.5em 0 1em;border:0">
 
 ![세 가지 원인이 같은 상관관계를 만들지만 유전자 X를 knockout했을 때 반응하는 것은 단 하나뿐입니다](../assets/animations/same-correlation.png)
 
@@ -162,7 +162,7 @@ DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 g
 
 전통적인 직렬 검증과 과학자가 참여하는 능동 학습(scientist-in-the-loop active learning) 순환을 대조해 보면 폐쇄 루프 재학습이 각 실험을 개별적으로 평가할 때와 달리 연속된 perturbation 배치에 걸쳐 예측 성능의 향상(predictive gain)을 어떻게 누적하는지 알 수 있습니다.
 
-<iframe src="../assets/animations/discovery-loop.html" title="모델이 900개 유전변이에 점수를 매기고 라운드마다 여덟 개를 세포에서 검증해 그 결과로 모델을 재학습하는 과정" loading="lazy" style="display:block;width:100%;height:560px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/discovery-loop.html?v=2" title="모델이 900개 유전변이에 점수를 매기고 라운드마다 여덟 개를 세포에서 검증해 그 결과로 모델을 재학습하는 과정" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![모델이 900개 유전변이에 점수를 매기고 라운드마다 여덟 개를 세포에서 검증해 그 결과로 모델을 재학습하는 과정](../assets/animations/discovery-loop.png)
 

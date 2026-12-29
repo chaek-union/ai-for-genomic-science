@@ -82,7 +82,7 @@ All four causal diagrams produce identical scatter plots in observational data, 
 
 **Figure 1-5. One correlation, several causes.** (a) Gene X expression and Disease Y severity in 28 simulated patients, and the four causal structures of Table 1-2 that can produce this correlation. (b) CRISPR cuts Gene X. Left: Gene X causes the disease, so most damaged cells (red) disappear. Right: inflammation causes both. The cut removes only the arrow from inflammation to Gene X, and the damage remains.
 
-<iframe src="../assets/animations/same-correlation.html" title="Three causes give the same correlation, but only one responds when Gene X is knocked out" loading="lazy" style="display:block;width:100%;height:570px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/same-correlation.html?v=2" title="Three causes give the same correlation, but only one responds when Gene X is knocked out" loading="lazy" style="display:block;width:100%;height:562px;margin:1.5em 0 1em;border:0">
 
 ![Three causes give the same correlation, but only one responds when Gene X is knocked out](../assets/animations/same-correlation.png)
 
@@ -162,7 +162,7 @@ Classical hypothesis-driven biology typically follows a serial cycle—observati
 
 Contrasting traditional serial testing with a scientist-in-the-loop active-learning cycle shows how closed-loop retraining accumulates predictive gain across successive perturbation batches rather than evaluating each experiment in isolation.
 
-<iframe src="../assets/animations/discovery-loop.html" title="A model scores 900 variants, eight are tested in cells each round, and the results retrain the model" loading="lazy" style="display:block;width:100%;height:560px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/discovery-loop.html?v=2" title="A model scores 900 variants, eight are tested in cells each round, and the results retrain the model" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![A model scores 900 variants, eight are tested in cells each round, and the results retrain the model](../assets/animations/discovery-loop.png)
 

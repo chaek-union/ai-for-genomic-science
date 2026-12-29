@@ -8,6 +8,8 @@
 <body>
 <noscript><img src="same-correlation.png" alt="Three causes give the same correlation, but only one responds when Gene X is knocked out" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-art.js"></script>
+<script src="aigs-parts.js"></script>
 <script>
 /*
  * 1장. 상관과 인과.
@@ -19,15 +21,9 @@
  */
 (() => {
   const { clamp, mix, phase, seeded, flash } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const GENE = [92, 126, 178]
-  const HURT = [214, 106, 84]
-  const FLAME = [150, 112, 168]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
-  const blend = (a, b, t) => a.map((v, i) => Math.round(mix(v, b[i], t)))
   const TAU = Math.PI * 2
+  const RNA = '#00B89A' // Gene X의 mRNA. 유전자와 같은 색을 조금 밝게 쓴다
+  const SIGNAL = '#B4B8C0' // 면역세포의 염증 신호
 
   // 시각(초)
   const SLOW = [0.3, 2.7, 5.1] // 천천히 보는 환자 셋
@@ -121,377 +117,153 @@
 
   function setup({ narrow }) {
     const W = narrow ? 350 : 722
-    const H = narrow ? 640 : 470
+    const H = narrow ? 640 : 462
     const big = narrow
-      ? { tissue: [24, 56, 1.4], plot: [62, 300, 256, 160], people: { x: 24, y: 536, gap: 22.4, row: 14 } }
-      : { tissue: [28, 80, 1.52], plot: [432, 80, 258, 185], people: { x: 28, y: 388, gap: 24.3, row: 28 } }
+      ? { tissue: [22, 52, 1.28], plot: [62, 290, 256, 164], people: { x: 24, y: 552, gap: 22.4, row: 14 } }
+      : { tissue: [24, 76, 1.5], plot: [448, 68, 250, 212], people: { x: 18, y: 416, gap: 24.8, row: 28 } }
     const columns = [0, 1, 2].map((i) =>
       narrow
-        ? { title: [10, 20 + 212 * i], mech: [10, 26 + 212 * i, 0.79], tissue: [10, 110 + 212 * i, 0.79], plot: [214, 34 + 212 * i, 126, 142] }
-        : { title: [14 + 239 * i, 24], mech: [14 + 239 * i, 34, 1], tissue: [14 + 239 * i, 146, 1], plot: [32 + 239 * i, 296, 196, 128] }
+        ? { title: [10, 18 + 213 * i], mech: [10, 24 + 213 * i, 0.79], tissue: [12, 110 + 213 * i, 0.78], plot: [216, 32 + 213 * i, 124, 144] }
+        : { title: [14 + 240 * i, 20], mech: [14 + 240 * i, 28, 1], tissue: [16 + 240 * i, 146, 1], plot: [34 + 240 * i, 294, 196, 128] }
     )
     P = { W, H, big, columns, narrow }
   }
 
   /* ---- 그리기 ---- */
 
-  function say(pen, text, x, y, alpha, { size = 12, weight = 400, color = INK, align = 'left', halo = 0 } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    if (halo) {
-      pen.strokeStyle = `rgba(233,238,238,${halo * alpha})`
-      pen.lineWidth = 4
-      pen.lineJoin = 'round'
-      pen.strokeText(text, x, y)
-    }
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(text, x, y)
-  }
-
-  function card(pen, x, y, w, h, r = 4) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 14
-    pen.shadowOffsetY = 3
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, r)
-    pen.fill()
-    pen.restore()
-  }
-
-  /** 모서리를 둥글린 다각형 */
-  function blob(pen, points) {
-    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-    pen.beginPath()
-    points.forEach((p, i) => {
-      const next = points[(i + 1) % points.length]
-      if (i === 0) pen.moveTo(...mid(points[points.length - 1], p))
-      pen.quadraticCurveTo(...p, ...mid(p, next))
-    })
-    pen.closePath()
-  }
-
-  /** 세포 하나. hurt가 1이면 쪼그라들고 핵이 조각난다 */
-  function cell(pen, c, hurt, time) {
-    pen.save()
-    pen.translate(c.x, c.y)
-    const size = mix(1.04, 0.8, hurt)
-    // 모서리를 살짝 깎아 둥근 다각형으로 만든다
-    const dense = []
-    c.shape.forEach((p, i) => {
-      const q = c.shape[(i + 1) % c.shape.length]
-      for (const u of [0.1, 0.5, 0.9]) {
-        const dent = 1 - 0.2 * hurt * (Math.sin(7 * i + 9 * u + c.turn) > 0.1 ? 1 : 0)
-        dense.push([mix(p[0], q[0], u) * 0.95 * size * dent, mix(p[1], q[1], u) * 0.95 * size * dent])
+  /** 세포 하나. hurt가 1이면 막이 부풀어 떨어지고 핵이 조각난다 */
+  function cell(k, c, hurt) {
+    const { pen, C } = k
+    k.placed(c.x, c.y, 1, () => {
+      if (hurt < 0.98) {
+        const size = mix(1, 0.74, hurt)
+        const dense = []
+        c.shape.forEach((p, i) => {
+          const q = c.shape[(i + 1) % c.shape.length]
+          for (const u of [0.12, 0.5, 0.88]) dense.push([mix(p[0], q[0], u) * 0.985 * size, mix(p[1], q[1], u) * 0.985 * size])
+        })
+        k.faded(1 - clamp((hurt - 0.6) / 0.38), () => {
+          k.rounded(dense)
+          k.fill(k.blend('#BFE6DC', '#DB7D72', hurt), 0.8)
+          // 왼쪽 위가 밝다
+          pen.save()
+          k.rounded(dense.map(([x, y]) => [x * 0.86 - 0.9, y * 0.86 - 0.9]))
+          k.fill(k.blend('#DDF3ED', '#F0978D', hurt), 0)
+          pen.restore()
+          k.oval(0, 0, 5.4, 4.8, k.blend(C.mid.CELL, '#C43C25', hurt), 0.7, c.turn)
+          k.disc(-1.5, -1.5, 1.3, 'rgba(255,255,255,0.55)', 0)
+        })
       }
+      const dead = clamp((hurt - 0.45) / 0.4)
+      if (dead > 0) k.faded(dead, () => k.art('cell-injured', 0, 0, mix(23, 30, dead), { turn: c.turn, line: 0.5 }))
     })
-    pen.beginPath()
-    c.shape.forEach((p, i) => pen[i ? 'lineTo' : 'moveTo'](p[0], p[1]))
-    pen.closePath()
-    pen.save()
-    pen.clip()
-    blob(pen, dense)
-    pen.fillStyle = rgba(blend([212, 230, 226], [246, 206, 194], hurt), 1)
-    pen.fill()
-    pen.strokeStyle = rgba(blend([120, 164, 160], HURT, hurt), 0.95)
-    pen.lineWidth = mix(0.9, 1.3, hurt)
-    pen.stroke()
-    pen.restore()
-    // 핵
-    const dark = blend([96, 146, 144], [150, 56, 40], hurt)
-    pen.fillStyle = rgba(dark, 0.9)
-    for (let k = 0; k < 3; k++) {
-      const a = c.turn + (k * TAU) / 3
-      const r = 3.6 * hurt
-      pen.beginPath()
-      pen.arc(r * Math.cos(a), r * Math.sin(a), mix(5, k ? 1.7 : 2.5, hurt), 0, TAU)
-      pen.fill()
-    }
-    // 떨어져 나온 조각
-    if (hurt > 0.3) {
-      pen.fillStyle = rgba(HURT, 0.75 * hurt)
-      for (let k = 0; k < 2; k++) {
-        const a = c.turn + 1.3 + 2.9 * k
-        const r = 11.5 + 0.5 * Math.sin(1.3 * time + c.turn + k)
-        pen.beginPath()
-        pen.arc(r * Math.cos(a), 0.86 * r * Math.sin(a), 1.5, 0, TAU)
-        pen.fill()
-      }
-    }
-    pen.restore()
   }
 
-  /** mRNA 한 가닥 */
-  function strand(pen, x, y, turn, alpha, { long = 9, wide = 1.7, color = GENE } = {}) {
-    if (alpha <= 0) return
-    pen.save()
-    pen.translate(x, y)
-    pen.rotate(turn)
-    pen.strokeStyle = rgba(color, alpha)
-    pen.lineWidth = wide
-    pen.lineCap = 'round'
-    pen.beginPath()
-    for (let k = 0; k <= 10; k++) {
-      const u = k / 10 - 0.5
-      pen[k ? 'lineTo' : 'moveTo'](u * long, 1.5 * (long / 9) * Math.sin(u * 12))
-    }
-    pen.stroke()
-    pen.restore()
-  }
-
-  function drawTissue(pen, [x, y, s], body, m, d, time, alpha = 1) {
-    if (alpha <= 0) return
-    pen.save()
-    pen.globalAlpha = alpha
-    pen.translate(x, y)
-    pen.scale(s, s)
-    card(pen, -4, -4, TW + 8, TH + 8, 5)
-    for (const c of body.cells) cell(pen, c, clamp(d - c.rank), time)
-    body.strands.forEach((r, j) => strand(pen, r.x + 0.4 * Math.sin(1.4 * time + r.turn), r.y + 0.4 * Math.cos(1.2 * time + r.turn), r.turn, clamp(m - j)))
-    pen.restore()
+  /** 유리 슬라이드에 놓인 조직. glass는 이름표가 보이는 정도다 */
+  function drawTissue(k, [x, y, s], body, m, d, time, { alpha = 1, glass = 0, name = '' } = {}) {
+    k.faded(alpha, () =>
+      k.placed(x, y, s, () => {
+        const end = 30 * glass
+        k.box(-6, -6, TW + 12 + end, TH + 12, 3, '#F3F7FA', 0.9 / s)
+        if (glass > 0.02) {
+          k.box(TW + 6, -6, end, TH + 12, [0, 3, 3, 0], '#DDE6EE', 0.9 / s)
+          k.placed(TW + 6 + end / 2 + 4, TH / 2, 1, () => k.say(name, 0, 0, glass, { size: 11.5, align: 'center' }), -Math.PI / 2)
+        }
+        for (const c of body.cells) cell(k, c, clamp(d - c.rank))
+        body.strands.forEach((r, j) =>
+          k.mrna(r.x + 0.4 * Math.sin(1.4 * time + r.turn), r.y + 0.4 * Math.cos(1.2 * time + r.turn), r.turn, clamp(m - j), { long: 9.5, wide: 1.7, line: 0.55, color: RNA })
+        )
+      })
+    )
   }
 
   /** 산점도. shift는 [mRNA가 사라진 정도, 손상이 줄어든 정도] */
   const spot = ([x, y, w, h], m, d) => [x + (w * (m + 1.5)) / 50, y + h - (h * (d + 1)) / 24]
-  function drawPlot(pen, box, time, view, { alpha = 1, shift = [0, 0], ring = 0, small = 0, r = 0, names = 1 }) {
-    if (alpha <= 0) return
+  function drawPlot(k, box, time, view, { shift = [0, 0], ring = 0, small = 0, r = 0, names = 1 }) {
+    const { C } = k
     const [x, y, w, h] = box
-    pen.save()
-    pen.globalAlpha = alpha
-    card(pen, x, y, w, h, 3)
-    pen.strokeStyle = rgba(INK, 0.55)
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.moveTo(x, y)
-    pen.lineTo(x, y + h)
-    pen.lineTo(x + w, y + h)
-    pen.stroke()
-    const size = 11.5
-    say(pen, 'Gene X mRNA', x + w / 2, y + h + 15, names, { size, align: 'center' })
-    pen.save()
-    pen.translate(x - 7, y + h / 2)
-    pen.rotate(-Math.PI / 2)
-    say(pen, view.L('손상된 세포(Disease Y)', small && P.narrow ? 'Damage (Disease Y)' : 'Damaged cells (Disease Y)'), 0, 0, names, { size, align: 'center' })
-    pen.restore()
-    const dot = mix(3.6, 2.7, small)
+    // 셋으로 나뉘는 동안 앞의 그림이 뒤의 그림을 가린다
+    if (small > 0 && small < 1) k.box(x - 24, y - 10, w + 30, h + 32, 0, '#fff', 0)
+    k.path([[x, y], [x, y + h], [x + w, y + h]], '#000', 1.1)
+    const size = 12
+    k.say('Gene X mRNA', x + w / 2, y + h + 16, names, { size, align: 'center' })
+    k.placed(x - 8, y + h / 2, 1, () => k.say(view.L('손상된 세포(Disease Y)', small && P.narrow ? 'Damage (Disease Y)' : small ? 'Damaged cells' : 'Damaged cells (Disease Y)'), 0, 0, names, { size, align: 'center' }), -Math.PI / 2)
+    const dot = mix(4.4, 3.2, small)
+    if (shift[0] > 0) for (const p of patients) k.disc(...spot(box, p.m, p.d), dot, null, 0.7, k.rgba('#000000', 0.4 * shift[0]))
     for (const p of patients) {
       const come = p.slow === undefined ? phase(time, p.seen, p.seen + 0.2) : time >= p.seen ? 1 : 0
       if (come <= 0) continue
-      const from = spot(box, p.m, p.d)
-      const [u, v] = spot(box, mix(p.m, p.m0, shift[0]), mix(p.d, p.d0, shift[1]))
-      if (shift[0] > 0) {
-        pen.strokeStyle = rgba(INK, 0.3 * shift[0])
-        pen.lineWidth = 0.9
-        pen.beginPath()
-        pen.arc(...from, dot, 0, TAU)
-        pen.stroke()
-      }
+      const at = spot(box, mix(p.m, p.m0, shift[0]), mix(p.d, p.d0, shift[1]))
       const lit = small ? 0 : 1 - phase(time, p.seen + 0.3, p.seen + 1)
-      if (lit > 0) {
-        pen.fillStyle = rgba(MARK, 0.85 * lit)
-        pen.beginPath()
-        pen.arc(u, v, dot + 5 * lit, 0, TAU)
-        pen.fill()
-      }
-      if (p === HIGH && ring > 0) {
-        pen.fillStyle = rgba(MARK, 0.95 * ring)
-        pen.beginPath()
-        pen.arc(u, v, dot + 4.2, 0, TAU)
-        pen.fill()
-      }
-      pen.fillStyle = rgba(TEAL, 0.92)
-      pen.beginPath()
-      pen.arc(u, v, dot * come, 0, TAU)
-      pen.fill()
+      if (lit > 0) k.disc(...at, dot + 5 * lit, k.rgba(C.NOW, 0.9 * lit), 0)
+      if (p === HIGH && ring > 0) k.disc(...at, dot + 4, k.rgba(C.NOW, ring), 0)
+      k.disc(...at, dot * come, C.CELL, 0.8)
     }
-    say(pen, `r = ${R.toFixed(2)}`, x + 10, y + mix(22, 18, small), r, { size: mix(15, 13, small), weight: 600 })
-    pen.restore()
+    k.faded(r, () => {
+      const at = [x + 12, y + mix(16, 13, small)]
+      const big = mix(16, 13.5, small)
+      k.say('r', ...at, 1, { size: big, style: 'italic' })
+      k.say(` = ${R.toFixed(2)}`, at[0] + big * 0.36, at[1], 1, { size: big })
+    })
   }
 
-  /** 환자 한 줄 */
-  function drawPeople(pen, time, alpha) {
-    if (alpha <= 0) return
+  /** 환자 28명. 조직을 본 환자는 색이 찬다 */
+  function drawPeople(k, time) {
     const { x, y, gap, row } = P.big.people
-    pen.save()
-    pen.globalAlpha = alpha
     queue.forEach((p, i) => {
+      const slow = p.slow !== undefined
+      const start = slow ? SLOW[p.slow] : p.seen - 0.16
+      const now = phase(time, start, start + 0.15) * (1 - phase(time, p.seen + (slow ? 0.7 : 0.02), p.seen + (slow ? 0.9 : 0.3)))
       const cx = x + gap * ((i % row) + 0.5)
-      const cy = y + 40 * Math.floor(i / row)
-      const start = p.slow === undefined ? p.seen - 0.16 : SLOW[p.slow]
-      const now = phase(time, start, start + 0.15) * (1 - phase(time, p.seen + (p.slow === undefined ? 0.02 : 0.7), p.seen + (p.slow === undefined ? 0.3 : 0.9)))
-      if (now > 0) {
-        pen.fillStyle = rgba(MARK, 0.9 * now)
-        pen.beginPath()
-        pen.roundRect(cx - 10.5, cy - 13, 21, 32, 5)
-        pen.fill()
-      }
-      pen.fillStyle = rgba(time >= start ? TEAL : [150, 168, 168], time >= start ? 0.95 : 0.6)
-      pen.beginPath()
-      pen.arc(cx, cy - 5, 4.6, 0, TAU)
-      pen.fill()
-      pen.beginPath()
-      pen.moveTo(cx - 8, cy + 15)
-      pen.bezierCurveTo(cx - 8, cy - 1, cx + 8, cy - 1, cx + 8, cy + 15)
-      pen.closePath()
-      pen.fill()
+      const cy = y + 42 * Math.floor(i / row)
+      k.person(cx, cy + 3 * now, mix(28, 36, now), k.blend('#EFEFEF', '#73CABD', phase(time, start, start + 0.2)))
     })
-    pen.restore()
   }
 
   /* ---- 핵 안의 Gene X. 좌표는 너비 216, 높이 104 ---- */
 
-  const LENS = { x: 134, y: 50, rx: 80, ry: 38 }
-  const SITE = [104, 164] // Gene X의 자리
-  const wave = (x) => Math.sin((x - 54) / 8.4)
-  const TIP = MAIN.cells.reduce((best, c) => (Math.hypot(c.x - 134, c.y - 14) < Math.hypot(best.x - 134, best.y - 14) ? c : best))
+  const LENS = { x: 136, y: 52, rx: 78, ry: 37 }
+  const SITE = [106, 166] // Gene X의 자리
+  const AXIS = LENS.y + 7
+  const TIP = MAIN.cells.reduce((best, c) => (Math.hypot(c.x - 136, c.y - 14) < Math.hypot(best.x - 136, best.y - 14) ? c : best))
 
-  function drawNucleus(pen, on, gone, time) {
+  function drawNucleus(k, on, gone, time) {
+    const { pen, C } = k
+    // 핵막은 두 겹이고 핵공이 뚫려 있다
+    k.oval(LENS.x, LENS.y, LENS.rx, LENS.ry, C.mid.CELL, 0.9)
+    k.oval(LENS.x, LENS.y, LENS.rx - 4.4, LENS.ry - 4.4, '#F2FAF8', 0.8)
+    for (const a of [0.5, 1.15, 1.95, 2.65, 3.6, 4.25, 5.1, 5.75]) {
+      const at = [LENS.x + (LENS.rx - 2.2) * Math.cos(a), LENS.y + (LENS.ry - 2.2) * Math.sin(a)]
+      const out = Math.atan2(LENS.rx * Math.sin(a), LENS.ry * Math.cos(a))
+      k.placed(...at, 1, () => k.box(-3, -2.6, 6, 5.2, 1.4, '#F2FAF8', 0.7), out)
+    }
     pen.save()
     pen.beginPath()
-    pen.ellipse(LENS.x, LENS.y, LENS.rx, LENS.ry, 0, 0, TAU)
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 12
-    pen.shadowOffsetY = 3
-    pen.fillStyle = '#f7fafa'
-    pen.fill()
-    pen.restore()
-    pen.strokeStyle = 'rgba(96,146,144,0.9)'
-    pen.lineWidth = 2
-    pen.stroke()
+    pen.ellipse(LENS.x, LENS.y, LENS.rx - 5, LENS.ry - 5, 0, 0, TAU)
     pen.clip()
-    const y0 = LENS.y + 6
-    if (on > 0 && gone < 1) {
-      pen.fillStyle = rgba(MARK, 0.6 * on * (1 - gone))
-      pen.beginPath()
-      pen.roundRect(SITE[0] - 5, y0 - 14, SITE[1] - SITE[0] + 10, 28, 6)
-      pen.fill()
-    }
-    // 두 가닥. 잘린 자리는 벌어진다
+    // Gene X를 읽는 RNA 중합효소
+    const reading = on * (1 - gone)
+    const u = (time % 1.5) / 1.5
+    const px = mix(SITE[0] + 2, SITE[1] - 4, u)
+    const ends = Math.min(1, 7 * u, 7 * (1 - u))
+    if (reading > 0) k.faded(reading * ends, () => k.art('rna-polymerase', px, AXIS, 34, { line: 0.5 }))
+    drawCas9(k, time)
     const middle = (SITE[0] + SITE[1]) / 2
-    const gap = 9 * gone
-    const inGene = (x) => x > SITE[0] && x < SITE[1]
-    for (let x = 52; x <= 216; x += 4.2) {
-      if (gone > 0.05 && Math.abs(x - middle) < gap) continue
-      const a = 9 * wave(x)
-      if (Math.abs(a) < 2.5) continue
-      pen.strokeStyle = inGene(x) ? rgba(blend(GENE, [170, 180, 184], gone), 0.55) : 'rgba(120,146,148,0.4)'
-      pen.lineWidth = 1.2
-      pen.beginPath()
-      pen.moveTo(x, y0 - a)
-      pen.lineTo(x, y0 + a)
-      pen.stroke()
-    }
-    for (const side of [1, -1]) {
-      for (let x = 50; x < 218; x += 2) {
-        if (gone > 0.05 && Math.abs(x + 1 - middle) < gap) continue
-        const front = side * Math.cos((x - 54) / 8.4) > 0
-        const tone = inGene(x + 1) ? blend(GENE, [160, 170, 174], gone) : [120, 146, 148]
-        pen.strokeStyle = rgba(tone, front ? 1 : 0.6)
-        pen.lineWidth = inGene(x + 1) ? 3 : 2
-        pen.beginPath()
-        pen.moveTo(x, y0 + 9 * side * wave(x))
-        pen.lineTo(x + 2.2, y0 + 9 * side * wave(x + 2.2))
-        pen.stroke()
-      }
-    }
-    // Gene X를 읽는 RNA 중합효소와 자라는 mRNA
-    if (on > 0 && gone < 1) {
-      const u = (time % 1.3) / 1.3
-      const x = mix(SITE[0] - 2, SITE[1] + 2, u)
-      pen.globalAlpha = on * (1 - gone)
-      strand(pen, x - 2 - 9 * u, y0 + 17, -0.5, 1, { long: 5 + 17 * u, wide: 2 })
-      pen.fillStyle = rgba(TEAL, 0.9)
-      pen.beginPath()
-      pen.ellipse(x, y0 + 2, 8.5, 11, 0, 0, TAU)
-      pen.fill()
-    }
-    pen.restore()
-  }
-
-  /** Cas9과 안내 RNA. 유전자 위에 앉아 두 가닥을 자른다 */
-  function drawCas9(pen, time) {
-    const come = phase(time, CUT - 1.9, CUT - 0.7)
-    const leave = phase(time, CUT + 0.7, CUT + 1.6)
-    if (come <= 0 || leave >= 1) return
-    const x = (SITE[0] + SITE[1]) / 2
-    const y = mix(-26, LENS.y + 6, come) - 50 * leave
-    pen.save()
-    pen.globalAlpha = 1 - leave
-    pen.translate(x, y)
-    const shut = phase(time, CUT - 0.35, CUT) * (1 - phase(time, CUT + 0.25, CUT + 0.7))
-    pen.fillStyle = rgba([214, 150, 20], 0.92)
-    for (const side of [-1, 1]) {
-      pen.beginPath()
-      pen.ellipse(0, side * mix(15, 9.5, shut), 18, 10, 0, 0, TAU)
-      pen.fill()
-    }
-    pen.beginPath()
-    pen.ellipse(-16, 0, 7, 16, 0, 0, TAU)
-    pen.fill()
-    strand(pen, 1, -15, 0, 1, { long: 20, wide: 2, color: [255, 255, 255] })
+    const tone = (x) => (x > SITE[0] && x < SITE[1] ? k.blend(C.CELL, C.DNA, gone) : C.DNA)
+    // 유전자가 켜지면 색이 진하고 꺼져 있으면 옅다
+    k.helix(56, 218, AXIS, { amp: 8.4, turn: 46, wide: 3.4, tone, open: [middle, 9 * gone] })
+    if (reading > 0) k.mrna(px - 5 - 8 * u, AXIS + 15.5, -0.35, reading * ends, { long: 6 + 17 * u, wide: 2, color: RNA })
     pen.restore()
     const spark = flash(time, CUT, 0.7)
-    if (spark > 0.02) {
-      pen.strokeStyle = rgba(HURT, spark)
-      pen.lineWidth = 2.4
-      pen.beginPath()
-      pen.moveTo(x, LENS.y - 13)
-      pen.lineTo(x, LENS.y + 25)
-      pen.stroke()
-    }
+    if (spark > 0.02) k.path([[middle, AXIS - 17], [middle, AXIS + 17]], k.rgba(C.VAR, spark), 2.4)
   }
 
-  function immune(pen, x, y, r, time, alpha, seed) {
-    if (alpha <= 0) return
-    pen.save()
-    pen.globalAlpha = alpha
-    pen.translate(x, y)
-    const points = Array.from({ length: 11 }, (_, k) => {
-      const a = (k * TAU) / 11
-      const q = r * (1 + 0.2 * Math.sin(3 * a + seed + 0.9 * time) + 0.1 * Math.sin(5 * a - 1.3 * time))
-      return [q * Math.cos(a), q * Math.sin(a)]
-    })
-    blob(pen, points)
-    pen.fillStyle = rgba(blend(FLAME, [255, 255, 255], 0.45), 1)
-    pen.fill()
-    pen.strokeStyle = rgba(FLAME, 1)
-    pen.lineWidth = 1.3
-    pen.stroke()
-    pen.fillStyle = rgba([104, 70, 124], 0.95)
-    for (const [u, v] of [[-0.26, -0.1], [0.1, 0.18], [0.3, -0.2]]) {
-      pen.beginPath()
-      pen.arc(u * r, v * r, 0.27 * r, 0, TAU)
-      pen.fill()
-    }
-    pen.restore()
-  }
-
-  /** from에서 to로 계속 나아가는 분자. rate(태어난 시각)가 진하기다 */
-  function stream(pen, time, { every, life, rate, path, draw }) {
-    for (let k = Math.floor((time - life) / every); k * every <= time; k++) {
-      const born = k * every
-      const u = (time - born) / life
-      if (u <= 0 || u >= 1) continue
-      const a = rate(born) * Math.min(1, 7 * u, 7 * (1 - u))
-      if (a <= 0.01) continue
-      const [p, q, bow = 0] = path(((k % 97) + 97) % 97)
-      const e = u * u * (3 - 2 * u)
-      const x = mix(p[0], q[0], e) + bow * Math.sin(Math.PI * e)
-      const y = mix(p[1], q[1], e)
-      draw(x, y, a, k)
-    }
-  }
-  const bead = (pen, color, r = 2.5) => (x, y, a) => {
-    pen.fillStyle = rgba(color, a)
-    pen.beginPath()
-    pen.arc(x, y, r, 0, TAU)
-    pen.fill()
-    pen.strokeStyle = `rgba(255,255,255,${0.9 * a})`
-    pen.lineWidth = 0.7
-    pen.stroke()
+  /** Cas9. DNA가 가운데 홈에 놓이고 안내 RNA가 자를 자리를 찾는다 */
+  function drawCas9(k, time) {
+    const come = phase(time, CUT - 1.9, CUT - 0.7)
+    const leave = phase(time, CUT + 0.8, CUT + 1.7)
+    if (come <= 0 || leave >= 1) return
+    k.faded((1 - leave) * Math.min(1, 3 * come), () => k.art('cas9', (SITE[0] + SITE[1]) / 2, mix(-10, AXIS - 3, come) - 46 * leave, 60, { line: 0.4 }))
   }
 
   /** 과정 i의 시각별 상태. m은 Gene X의 mRNA, d는 손상 */
@@ -515,7 +287,9 @@
     }
   }
 
-  function drawColumn(pen, i, time, view) {
+  function drawColumn(k, i, time, view, plots) {
+    const { C } = k
+    const { L } = view
     const col = P.columns[i]
     const go = phase(time, SPLIT[0] + 0.3, SPLIT[1])
     if (time < SPLIT[0]) return
@@ -524,172 +298,134 @@
     // 조직과 산점도가 제 줄로 먼저 비켜난 뒤 셋으로 나뉜다
     const aside = phase(time, SPLIT[0], SPLIT[0] + 0.7)
     const fan = P.narrow ? 1 : 0
-    const seat = big.tissue.map((v, k) => mix(v, col.tissue[k], k === fan ? go : aside))
-    const box = big.plot.map((v, k) => mix(v, col.plot[k], k === fan ? go : aside))
+    const seat = big.tissue.map((v, q) => mix(v, col.tissue[q], q === fan ? go : aside))
+    const box = big.plot.map((v, q) => mix(v, col.plot[q], q === fan ? go : aside))
     const ring = phase(time, TURN[i] + 3.2, TURN[i] + 3.6) * (1 - phase(time, CUT - 0.6, CUT))
-    drawPlot(pen, box, time, view, { small: go, names: i ? phase(go, 0.6, 1) : 1, shift: [s.cut, s.heal], ring, r: 1 - s.cut })
-    drawTissue(pen, seat, MAIN, s.m, s.d, time)
+    if (plots) return drawPlot(k, box, time, view, { small: go, names: i ? phase(go, 0.6, 1) : 1, shift: [s.cut, s.heal], ring, r: 1 - s.cut })
+    drawTissue(k, seat, MAIN, s.m, s.d, time, { glass: 1 - aside })
     if (s.come <= 0) return
 
     const [mx, my, ms] = col.mech
     const [tx, ty, ts] = col.tissue
     const down = (c) => [(tx + c.x * ts - mx) / ms, (ty + c.y * ts - my) / ms]
-    pen.save()
-    pen.translate(mx, my)
-    pen.scale(ms, ms)
-    pen.globalAlpha = s.come
-    // 조직의 세포 하나를 확대한 핵
-    const tip = down(TIP)
-    pen.strokeStyle = 'rgba(96,146,144,0.75)'
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.moveTo(tip[0] - 5, tip[1])
-    pen.lineTo(LENS.x - 0.8 * LENS.rx, LENS.y + 0.6 * LENS.ry)
-    pen.moveTo(tip[0] + 5, tip[1])
-    pen.lineTo(LENS.x + 0.8 * LENS.rx, LENS.y + 0.6 * LENS.ry)
-    pen.stroke()
-    pen.beginPath()
-    pen.arc(tip[0], tip[1], 7, 0, TAU)
-    pen.stroke()
-    drawNucleus(pen, s.on, s.gone, time)
-    pen.globalAlpha = 1
+    k.faded(s.come, () =>
+      k.placed(mx, my, ms, () => {
+        // 조직의 세포 하나에서 핵을 확대한다
+        const tip = down(TIP)
+        for (const side of [-1, 1]) k.path([[tip[0] + side * 5.5, tip[1]], [LENS.x + side * 0.8 * LENS.rx, LENS.y + 0.6 * LENS.ry]], '#8C8C8C', 0.8)
+        k.oval(tip[0], tip[1], 6.6, 6, null, 1.4)
+        drawNucleus(k, s.on, s.gone, time)
 
-    const sick = MAIN.cells.filter((c) => c.rank < HIGH.d)
-    const reading = (t) => (t > TURN[i] ? state(i, t).on * (1 - phase(t, CUT, CUT + 0.2)) : 0)
-    // 다 읽은 mRNA가 세포질로 나간다
-    stream(pen, time, {
-      every: 0.33,
-      life: 1.1,
-      rate: reading,
-      path: (k) => [[mix(...SITE, 0.7), LENS.y + 26], down(MAIN.strands[(k * 7) % HIGH.m])],
-      draw: (x, y, a, k) => strand(pen, x, y, k + 2 * time, a, { long: 11 }),
-    })
-    if (i === 0) {
-      // Protein X가 세포를 손상한다
-      stream(pen, time, {
-        every: 0.11,
-        life: 1,
-        rate: (t) => phase(t, TURN[0] + 1.3, TURN[0] + 1.8) * (1 - phase(t, CUT + 0.4, CUT + 1.2)),
-        path: (k) => {
-          const c = sick[(k * 5) % sick.length]
-          const r = MAIN.strands[(k * 3) % HIGH.m]
-          return [down(r), down(c)]
-        },
-        draw: bead(pen, GENE, 3.4),
+        const sick = MAIN.cells.filter((c) => c.rank < HIGH.d)
+        const reading = (t) => (t > TURN[i] ? state(i, t).on * (1 - phase(t, CUT, CUT + 0.2)) : 0)
+        // 다 읽은 mRNA가 세포질로 나간다
+        k.stream({
+          every: 0.36,
+          life: 1.1,
+          rate: reading,
+          route: (q) => [[mix(...SITE, 0.7), LENS.y + 28], down(MAIN.strands[(q * 7) % HIGH.m])],
+          draw: (x, y, a, q) => k.mrna(x, y, q + 2 * time, a, { long: 11, wide: 1.9, color: RNA }),
+        })
+        const bead = (color) => (x, y, a, q) => k.protein(x, y, 3.7, color, a, q)
+        if (i === 0) {
+          // Protein X가 세포를 손상한다
+          k.stream({
+            every: 0.12,
+            life: 1,
+            rate: (t) => phase(t, TURN[0] + 1.3, TURN[0] + 1.8) * (1 - phase(t, CUT + 0.4, CUT + 1.2)),
+            route: (q) => [down(MAIN.strands[(q * 3) % HIGH.m]), down(sick[(q * 5) % sick.length])],
+            draw: bead(C.CELL),
+          })
+        } else if (i === 1) {
+          // 손상된 세포의 신호가 Gene X를 켠다
+          k.stream({
+            every: 0.1,
+            life: 1.3,
+            rate: (t) => phase(t, TURN[1] + 1, TURN[1] + 1.5),
+            route: (q) => [down(sick[(q * 5) % sick.length]), [mix(...SITE, ((q * 5) % 9) / 8), LENS.y + 20], -8 + (q % 5) * 4],
+            draw: bead(C.VAR),
+          })
+        } else {
+          const walk = phase(time, TURN[2] + 0.1, TURN[2] + 1.3)
+          const at = P.narrow ? [[24, 24, 40], [31, 65, 36]] : [[25, 30, 40], [31, 73, 37]]
+          const call = (t) => phase(t, TURN[2] + 1, TURN[2] + 1.5)
+          k.stream({ every: 0.13, life: 1.2, rate: call, route: (q) => [at[q % 2], [mix(...SITE, ((q * 5) % 9) / 8), LENS.y + 10]], draw: bead(SIGNAL) })
+          k.stream({ every: 0.13, life: 1.3, rate: call, route: (q) => [at[(q + 1) % 2], down(sick[(q * 5) % sick.length])], draw: bead(SIGNAL) })
+          at.forEach(([x, y, w], q) => k.faded(walk, () => k.art('macrophage', mix(x - 50, x, walk), y, w * (1 + 0.02 * Math.sin(2 * time + 2 * q)), { turn: 0.09 * Math.sin(0.9 * time + 3 * q) + 1.9 * q, line: 0.4 })))
+        }
       })
-    } else if (i === 1) {
-      // 손상된 세포의 신호가 Gene X를 켠다
-      stream(pen, time, {
-        every: 0.09,
-        life: 1.3,
-        rate: (t) => phase(t, TURN[1] + 1, TURN[1] + 1.5),
-        path: (k) => [down(sick[(k * 5) % sick.length]), [mix(...SITE, ((k * 5) % 9) / 8), LENS.y + 16], -8 + (k % 5) * 4],
-        draw: bead(pen, HURT, 3.4),
-      })
-    } else {
-      const walk = phase(time, TURN[2] + 0.1, TURN[2] + 1.3)
-      const at = [[22, 30, 14], [30, 72, 13]]
-      const call = (t) => phase(t, TURN[2] + 1, TURN[2] + 1.5)
-      stream(pen, time, {
-        every: 0.12,
-        life: 1.2,
-        rate: call,
-        path: (k) => [at[k % 2], [mix(...SITE, ((k * 5) % 9) / 8), LENS.y + 6], 0],
-        draw: bead(pen, FLAME, 3.2),
-      })
-      stream(pen, time, {
-        every: 0.13,
-        life: 1.3,
-        rate: call,
-        path: (k) => [at[(k + 1) % 2], down(sick[(k * 5) % sick.length]), 0],
-        draw: bead(pen, FLAME, 3.2),
-      })
-      at.forEach(([x, y, r], k) => immune(pen, mix(x - 50, x, walk), y, r, time, walk, 2 * k))
-    }
-    drawCas9(pen, time)
-    pen.restore()
+    )
 
     // 이름표
     const put = (x, y) => [mx + x * ms, my + y * ms]
-    const { L } = view
-    say(pen, L(['Gene X가 원인', 'Disease Y가 원인', '염증이 원인'][i], ['Gene X is the cause', 'Disease Y is the cause', 'Inflammation is the cause'][i]), ...col.title, s.come, { size: 14, weight: 600 })
-    const name = put(LENS.x, LENS.y - 17)
-    say(pen, 'Gene X', name[0], name[1], s.come * (1 - phase(time, CUT - 1.6, CUT - 1.2)), { size: 11.5, weight: 600, color: blend(GENE, INK, 0.25), align: 'center' })
-    say(pen, L('Gene X 제거', 'Gene X cut'), name[0], name[1], phase(time, CUT + 1.4, CUT + 1.9), { size: 11.5, weight: 600, color: [120, 88, 10], align: 'center' })
-    say(pen, 'Cas9', ...put(LENS.x - 40, LENS.y - 13), phase(time, CUT - 1.2, CUT - 0.8) * (1 - phase(time, CUT + 0.5, CUT + 0.9)), { size: 11.5, weight: 600, color: [150, 100, 8], align: 'center' })
+    k.say(L(['Gene X가 원인', 'Disease Y가 원인', '염증이 원인'][i], ['Gene X is the cause', 'Disease Y is the cause', 'Inflammation is the cause'][i]), ...col.title, s.come, { size: 14, weight: 600 })
+    const name = put(LENS.x, LENS.y - 13)
+    k.say('Gene X', ...name, s.come * (1 - phase(time, CUT - 1.6, CUT - 1.2)), { size: 11.5, align: 'center' })
+    k.say(L('Gene X 절단', 'Gene X cut'), ...name, phase(time, CUT + 1.6, CUT + 2.1), { size: 11.5, align: 'center' })
+    k.say('Cas9', ...put(LENS.x + (P.narrow ? 22 : 25), LENS.y - (P.narrow ? 9 : 15)), phase(time, CUT - 0.9, CUT - 0.5) * (1 - phase(time, CUT + 0.6, CUT + 1)), { size: 11.5 })
     const tag = [L('Protein X', 'Protein X'), L('손상 신호', 'Damage signal'), L('면역세포', 'Immune cells')][i]
-    const spotAt = put(2, P.narrow ? 98 : 101)
-    say(pen, tag, ...spotAt, phase(time, TURN[i] + [1.5, 1.2, 0.8][i], TURN[i] + [2, 1.7, 1.3][i]) * (i === 0 ? 1 - phase(time, CUT + 0.6, CUT + 1.2) : 1), { size: 11.5, color: blend([GENE, HURT, FLAME][i], INK, 0.3), weight: 600, halo: 0.9 })
+    k.say(tag, ...put(P.narrow ? 2 : 0, P.narrow ? 98 : i === 2 ? 107 : 104), phase(time, TURN[i] + [1.5, 1.2, 0.8][i], TURN[i] + [2, 1.7, 1.3][i]) * (i === 0 ? 1 - phase(time, CUT + 0.6, CUT + 1.2) : 1), { size: 11.5, halo: 4.5 })
     // 결과는 점이 비운 자리에 쓴다
     const told = phase(time, HEAL[1] - 0.2, HEAL[1] + 0.4)
     const [px, py, pw, ph] = col.plot
     const words = i === 0 ? L(['Disease Y가', '줄어든다'], ['Disease Y', 'falls']) : L(['Disease Y가', '그대로다'], ['Disease Y', 'stays'])
-    const color = i === 0 ? [30, 118, 104] : [184, 74, 52]
-    if (P.narrow) words.forEach((w, k) => say(pen, w, px + 19, py + 18 + 16 * k, told, { size: 13, weight: 700, color }))
-    else say(pen, words.join(' '), px + 26, py + 22, told, { size: 14.5, weight: 700, color })
+    if (P.narrow) words.forEach((w, q) => k.say(w, px + 22, py + 12 + 16 * q, told, { size: 13, weight: 600 }))
+    else k.say(words.join(' '), px + 28, py + 14, told, { size: 14, weight: 600 })
     // 빈 점은 자르기 전, 찬 점은 자른 뒤
     const key = phase(time, CUT + 1, CUT + 1.6)
-    const lx = px + pw - (P.narrow ? 50 : 84)
-    ;[L('자르기 전', 'before'), L('자른 뒤', 'after')].forEach((w, k) => {
-      const ly = py + ph - 24 + 15 * k
-      if (key <= 0) return
-      pen.strokeStyle = rgba(INK, 0.45 * key)
-      pen.fillStyle = rgba(TEAL, 0.92 * key)
-      pen.lineWidth = 0.9
-      pen.beginPath()
-      pen.arc(lx, ly - 4, 2.7, 0, TAU)
-      pen[k ? 'fill' : 'stroke']()
-      say(pen, P.narrow ? w : `${w}${L('', ' the cut')}`, lx + 8, ly, key, { size: 11.5 })
+    const lx = px + pw - (P.narrow ? 46 : L(64, 82))
+    ;[L('자르기 전', 'before'), L('자른 뒤', 'after')].forEach((w, q) => {
+      const ly = py + ph - 24 + 15 * q
+      k.faded(key, () => {
+        k.disc(lx, ly - 4, 3.2, q ? C.CELL : null, q ? 0.8 : 0.7, q ? '#000' : 'rgba(0,0,0,0.4)')
+        k.say(P.narrow ? w : `${w}${L('', ' the cut')}`, lx + 8, ly, 1, { size: 11.5 })
+      })
     })
   }
 
   /* ---- 환자를 한 명씩 보는 앞부분 ---- */
 
-  function drawSurvey(pen, time, view) {
-    const out = phase(time, SPLIT[0] - 0.3, SPLIT[0] + 0.3)
+  function drawSurvey(k, time, view) {
+    const { pen, C } = k
     const { tissue: seat, plot } = P.big
     const { L } = view
-    drawPeople(pen, time, 1 - out)
     const [x, y, s] = seat
-    const low = y + (TH + 4) * s + 21
-    const a = 1 - out
-    say(pen, L('환자 한 명의 조직', 'Tissue from one patient'), x - 4, y - 16, a, { size: 13.5, weight: 600 })
-    if (a > 0) {
-      strand(pen, x + 8, low - 4, 0, a, { long: 15, wide: 2.2 })
-      say(pen, 'Gene X mRNA', x + 21, low, a, { size: 12 })
-      pen.save()
-      pen.globalAlpha = a
-      pen.translate(x + 124, low - 4)
-      pen.scale(0.62, 0.62)
-      cell(pen, { ...MAIN.cells[9], x: 0, y: 0 }, 1, 0)
-      pen.restore()
-      say(pen, L('손상된 세포(Disease Y)', 'Damaged cell (Disease Y)'), x + 138, low, a, { size: 12 })
-      say(pen, L('점 하나가 환자 한 명', 'One dot is one patient'), plot[0], plot[1] - 16, a, { size: 13.5, weight: 600 })
-      say(pen, L('환자 28명', '28 patients'), P.big.people.x, P.big.people.y - 24, a, { size: 12 })
-    }
+    const low = y + (TH + 6) * s + 24
+    k.faded(1 - phase(time, SPLIT[0] - 0.3, SPLIT[0] + 0.3), () => {
+      drawPeople(k, time)
+      k.say(L('환자 한 명의 조직', 'Tissue from one patient'), x - 9, y - 22, 1, { size: 14, weight: 600 })
+      k.mrna(x + 2, low - 4, 0, 1, { long: 17, wide: 2.4, line: 0.7, color: RNA })
+      k.say('Gene X mRNA', x + 17, low, 1, { size: 12 })
+      k.art('cell-injured', x + 122, low - 4, 24, { line: 0.4 })
+      k.say(L('손상된 세포(Disease Y)', 'Damaged cell (Disease Y)'), x + 139, low, 1, { size: 12 })
+      k.say(L('점 하나가 환자 한 명', 'One dot is one patient'), P.narrow ? x - 9 : plot[0] - 14, plot[1] - (P.narrow ? 18 : 14), 1, { size: 14, weight: 600 })
+      k.say(L('환자 28명', '28 patients'), P.big.people.x - (P.narrow ? 11 : 3), P.big.people.y - 44, 1, { size: 12 })
+    })
     if (time >= SPLIT[0]) return
-    drawPlot(pen, plot, time, view, { r: phase(time, FAST[1] + 0.2, FAST[1] + 0.7) })
+    drawPlot(k, plot, time, view, { r: phase(time, FAST[1] + 0.2, FAST[1] + 0.7) })
 
-    // 조직이 슬라이드처럼 바뀐다
+    // 환자마다 슬라이드를 바꿔 놓는다
+    const wide = (TW + 48) * s
     pen.save()
     pen.beginPath()
-    pen.rect(0, y - 12, P.narrow ? P.W : x + TW * s + 24, TH * s + 24)
+    pen.rect(0, y - 12, x - 9 + wide + 4, (TH + 16) * s)
     pen.clip()
     const slow = patients.filter((p) => p.slow !== undefined).sort((p, q) => p.slow - q.slow)
     const starts = [...SLOW, FAST[0] - 0.5]
+    const name = (p) => L(`환자 ${queue.indexOf(p) + 1}`, `Patient ${queue.indexOf(p) + 1}`)
     slow.forEach((p, i) => {
       const enter = i ? phase(time, starts[i], starts[i] + 0.5) : 1
       const leave = phase(time, starts[i + 1], starts[i + 1] + 0.5)
       if (enter <= 0 || leave >= 1) return
-      drawTissue(pen, [x + 380 * (1 - enter) - 380 * leave, y, s], OTHERS[i], p.m, p.d, time, i ? 1 : phase(time, 0, 0.5))
+      drawTissue(k, [x + (wide + 24) * (1 - enter - leave), y, s], OTHERS[i], p.m, p.d, time, { alpha: i ? 1 : phase(time, 0, 0.5), glass: 1, name: name(p) })
     })
     const enter = phase(time, starts[3], starts[3] + 0.5)
     if (enter > 0) {
       // 나머지 환자는 적은 쪽에서 많은 쪽으로 넘긴다
       const rest = queue.filter((p) => p.slow === undefined)
       const u = clamp((time - FAST[0]) / (FAST[1] - FAST[0])) * (rest.length - 1)
-      const k = Math.min(rest.length - 2, Math.floor(u))
-      drawTissue(pen, [x + 380 * (1 - enter), y, s], MAIN, mix(rest[k].m, rest[k + 1].m, u - k), mix(rest[k].d, rest[k + 1].d, u - k), time)
+      const q = Math.min(rest.length - 2, Math.floor(u))
+      drawTissue(k, [x + (wide + 24) * (1 - enter), y, s], MAIN, mix(rest[q].m, rest[q + 1].m, u - q), mix(rest[q].d, rest[q + 1].d, u - q), time, { glass: 1, name: name(rest[Math.round(u)]) })
     }
     pen.restore()
     // 조직을 세어 점 하나를 찍는다
@@ -697,32 +433,25 @@
       const u = phase(time, p.seen - 0.7, p.seen)
       if (u <= 0 || u >= 1) continue
       const to = spot(plot, p.m, p.d)
-      const from = [x + (TW * s) / 2, y + (TH * s) / 2]
-      pen.fillStyle = rgba(MARK, 0.95)
-      pen.beginPath()
-      pen.arc(mix(from[0], to[0], u), mix(from[1], to[1], u) - 24 * Math.sin(Math.PI * u), 8, 0, TAU)
-      pen.fill()
-      pen.fillStyle = rgba(TEAL, 1)
-      pen.beginPath()
-      pen.arc(mix(from[0], to[0], u), mix(from[1], to[1], u) - 24 * Math.sin(Math.PI * u), 3.6, 0, TAU)
-      pen.fill()
+      const at = [mix(x + (TW * s) / 2, to[0], u), mix(y + (TH * s) / 2, to[1], u) - 24 * Math.sin(Math.PI * u)]
+      k.disc(...at, 9, C.NOW, 0)
+      k.disc(...at, 4.4, C.CELL, 0.8)
     }
   }
 
   conceptAnimation({
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 640] : [722, 470]),
+    size: ({ narrow }) => (narrow ? [350, 640] : [722, 462]),
     setup(view) {
       setup(view)
-      P.font = view.font
     },
     paint(pen, time, view) {
       pen.globalAlpha = 1
-      pen.lineCap = 'butt'
-      pen.fillStyle = '#e9eeee'
+      pen.fillStyle = '#fff'
       pen.fillRect(0, 0, P.W, P.H)
-      drawSurvey(pen, time, view)
-      for (const i of [2, 1, 0]) drawColumn(pen, i, time, view)
+      const k = aigsParts(pen, time, view)
+      drawSurvey(k, time, view)
+      for (const plots of [true, false]) for (const i of [2, 1, 0]) drawColumn(k, i, time, view, plots)
     },
     caption(time, { L }) {
       if (time < FAST[0] - 0.4) return L('환자마다 조직에서 Gene X의 mRNA와 손상된 세포를 센다. (모의 자료)', 'In tissue from each patient, count the Gene X mRNA and the damaged cells. (Simulated data)')
@@ -730,7 +459,7 @@
       if (time < TURN[0]) return L('그런데 이 조직과 이 산점도를 만들 수 있는 과정은 하나가 아니다.', 'But more than one process can produce this same tissue and this same plot.')
       if (time < TURN[1]) return L('Gene X가 켜지고, 거기서 만들어진 Protein X가 세포를 손상한다.', 'Gene X switches on, and the Protein X made from it damages the cells.')
       if (time < TURN[2]) return L('반대로 세포가 먼저 손상되고, 손상된 세포가 보낸 신호가 Gene X를 켤 수도 있다.', 'Or the cells are damaged first, and signals from the damaged cells switch Gene X on.')
-      if (time < TURN[2] + 3.4) return L('염증처럼 제3의 원인이 Gene X도 켜고 세포도 손상할 수 있다. 환경 요인도 이렇게 작용할 수 있다.', 'Or a third factor such as inflammation does both. An environmental factor can act in the same way.')
+      if (time < TURN[2] + 3.4) return L('면역세포가 보낸 염증 신호가 Gene X도 켜고 세포도 손상할 수 있다. 환경 요인도 이렇게 작용할 수 있다.', 'Or inflammatory signals from immune cells do both. An environmental factor can act in the same way.')
       if (time < CUT - 1.9) return L('세 조직과 세 산점도가 똑같다. 이 자료만으로는 무엇이 원인인지 알 수 없다.', 'The three tissues and the three plots are identical. These data alone cannot tell which cause is true.')
       if (time < HEAL[0]) return L('그래서 실험으로 건드려 본다. CRISPR로 Gene X를 자르면 세 경우 모두 mRNA가 사라진다.', 'So an experiment intervenes. CRISPR cuts Gene X, and its mRNA disappears in all three cases.')
       return L('손상은 Gene X가 원인일 때만 줄어든다. 자료에서 같아 보이던 세 경우가 실험에서 갈라진다.', 'Damage falls only where Gene X was the cause. Cases that looked the same in the data separate in the experiment.')

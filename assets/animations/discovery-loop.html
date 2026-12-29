@@ -8,6 +8,8 @@
 <body>
 <noscript><img src="discovery-loop.png" alt="A model scores 900 variants, eight are tested in cells each round, and the results retrain the model" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-art.js"></script>
+<script src="aigs-parts.js"></script>
 <script>
 /*
  * 1장. 예측과 실험이 번갈아 도는 발견 과정.
@@ -19,13 +21,9 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const HIT = [214, 106, 84]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
-  const blend = (a, b, t) => a.map((v, i) => Math.round(mix(v, b[i], t)))
   const TAU = Math.PI * 2
+  // 피펫 소재에서 팁이 놓인 자리. 단위는 소재의 좌표다
+  const PIPETTE = { gap: 14.04, middle: 58, tip: 205.6, half: 5.4, roof: 119.9 }
 
   /* ---- 계산 ---- */
 
@@ -82,9 +80,11 @@
 
   // GRCh38의 1번부터 22번, X 염색체 길이(Mb)
   const CHROM = [249, 242, 198, 190, 182, 171, 159, 145, 138, 134, 135, 133, 114, 107, 102, 90, 83, 80, 59, 64, 47, 51, 156]
+  // 동원체의 자리(Mb)
+  const CENTRO = [123, 94, 91, 50, 49, 60, 60, 45, 43, 40, 53, 36, 18, 17, 19, 37, 25, 18, 26, 28, 12, 15, 61]
   const NAMES = CHROM.map((_, i) => (i === 22 ? 'X' : `${i + 1}`))
   {
-    const random = seeded(4)
+    const random = seeded(258) // 고른 변이끼리 겹치지 않는 자리
     const total = CHROM.reduce((a, b) => a + b)
     variants.forEach((v) => {
       let at = random() * total
@@ -101,57 +101,38 @@
   const PACE = [1, 0.84, 0.8]
   const END = 32
   const when = (r, t) => BEGIN[r] + PACE[r] * t
-  // 한 회차 안의 순서: 고르기 0, 옮기기 1, 세포에 넣기 2.4, 결과 3.5, 학습 자료로 5.2, 가중치 6.3, 점수 6.9~8
+  // 한 회차 안의 순서: 고르기 0, 피펫 0.7, DNA가 팁으로 1.2, 우물에 넣기 2.5, 결과 3.5, 모델로 5.2, 가중치 6.3, 점수 6.9~8
   let P
 
   function setup({ narrow }) {
     const W = narrow ? 350 : 722
-    const H = narrow ? 586 : 460
+    const H = narrow ? 664 : 468
     const left = narrow ? 9 : 20
     const wide = W - 2 * left
     const gap = narrow ? 1.8 : 4
-    const base = narrow ? 172 : 196
-    const tall = narrow ? 116 : 146
+    const base = narrow ? 166 : 170
+    const tall = narrow ? 112 : 128
     const unit = (wide - gap * (CHROM.length - 1)) / CHROM.reduce((a, b) => a + b)
     let x = left
     const chroms = CHROM.map((mb, i) => {
-      const c = { x, w: mb * unit, name: NAMES[i] }
+      const c = { x, w: mb * unit, name: NAMES[i], mid: (CENTRO[i] / mb) * mb * unit }
       x += c.w + gap
       return c
     })
     variants.forEach((v) => (v.x = chroms[v.c].x + 1.2 + v.at * (chroms[v.c].w - 2.4)))
-    const plate = narrow ? { x: 62, y: 226, step: 28, r: 12, row: 33 } : { x: 336, y: 256, step: 36, r: 15.4, row: 41 }
+    const plate = narrow ? { x: 54, y: 290, step: 28, rx: 12, ry: 8.4, row: 48, deep: 8 } : { x: 332, y: 302, step: 38, rx: 16.6, ry: 11.4, row: 60, deep: 11 }
     picks.forEach((top) => [...top].sort((a, b) => a.x - b.x).forEach((v, k) => (v.well = k)))
-    const model = narrow ? { x: 14, y: 390, w: 322, h: 182 } : { x: 20, y: 250, w: 226, h: 190 }
+    const model = narrow ? { x: 44, y: 436 } : { x: 14, y: 236 }
     P = { W, H, base, tall, chroms, plate, model, narrow, left, wide }
   }
 
   /* ---- 그리기 ---- */
 
-  function say(pen, text, x, y, alpha, { size = 12, weight = 400, color = INK, align = 'left' } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(text, x, y)
-  }
-  function card(pen, x, y, w, h, r) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 14
-    pen.shadowOffsetY = 3
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, r)
-    pen.fill()
-    pen.restore()
-  }
-
   /** 가중치를 다시 구한 정도. 0은 처음 모델, 3은 마지막 모델 */
   const refit = (time, lag = 0) => picks.reduce((s, _, r) => s + phase(time, when(r, 6.3 + lag), when(r, 7 + lag)), 0)
   const between = (list, s) => {
-    const k = Math.min(list.length - 2, Math.floor(s))
-    return mix(list[k], list[k + 1], s - k)
+    const i = Math.min(list.length - 2, Math.floor(s))
+    return mix(list[i], list[i + 1], s - i)
   }
 
   /** 줄기의 높이는 점수다. 왼쪽 염색체부터 차례로 바뀐다 */
@@ -161,283 +142,330 @@
     const s = picks.reduce((sum, _, r) => sum + phase(time, when(r, 6.9 + 0.6 * lag), when(r, 7.4 + 0.6 * lag)), 0)
     return first * P.tall * sigmoid(between(v.logit, s) * 0.8)
   }
+  const SWEEPS = [SCORE, ...BEGIN.map((_, r) => [when(r, 6.9), when(r, 8)])]
 
-  function drawGenome(pen, time, view) {
+  /** 동원체에서 잘록해지는 염색체 */
+  function chromosome(k, c, y, h, come) {
+    const { pen } = k
+    const r = h / 2
+    const cap = Math.min(r, c.w * 0.24) // 짧은 염색체는 끝을 덜 둥글린다
+    const neck = Math.min(2.4, c.w * 0.16)
+    const end = c.x + c.w
+    const m = Math.max(c.x + cap + neck, Math.min(end - cap - neck, c.x + c.mid))
+    pen.save()
+    pen.beginPath()
+    pen.rect(c.x - 2, y - 3, (c.w + 4) * come, h + 6)
+    pen.clip()
+    pen.beginPath()
+    pen.moveTo(c.x + cap, y)
+    pen.lineTo(m - neck, y)
+    pen.quadraticCurveTo(m, y + h * 0.62, m + neck, y)
+    pen.lineTo(end - cap, y)
+    pen.ellipse(end - cap, y + r, cap, r, 0, -Math.PI / 2, Math.PI / 2)
+    pen.lineTo(m + neck, y + h)
+    pen.quadraticCurveTo(m, y + h * 0.38, m - neck, y + h)
+    pen.lineTo(c.x + cap, y + h)
+    pen.ellipse(c.x + cap, y + r, cap, r, 0, Math.PI / 2, (3 * Math.PI) / 2)
+    pen.closePath()
+    k.fill(k.C.DNA, 0.8)
+    pen.restore()
+  }
+
+  function drawGenome(k, time, view) {
+    const { pen, C } = k
     const { base, chroms, narrow } = P
     // 점수를 매기며 지나가는 자리
-    const sweeps = [[...SCORE], ...picks.map((_, r) => [when(r, 6.9), when(r, 8)])]
-    for (const [a, b] of sweeps) {
+    for (const [a, b] of SWEEPS) {
       const u = (time - a) / (b - a)
       if (u <= 0 || u >= 1) continue
       const x = P.left + P.wide * u
       const band = pen.createLinearGradient(x - 60, 0, x, 0)
-      band.addColorStop(0, rgba(MARK, 0))
-      band.addColorStop(1, rgba(MARK, 0.55 * Math.min(1, 8 * u, 8 * (1 - u))))
+      band.addColorStop(0, k.rgba(C.NOW, 0))
+      band.addColorStop(1, k.rgba(C.NOW, 0.6 * Math.min(1, 8 * u, 8 * (1 - u))))
       pen.fillStyle = band
       const from = Math.max(P.left, x - 60)
-      pen.fillRect(from, base - P.tall - 8, x - from, P.tall + 8)
+      pen.fillRect(from, base - P.tall - 6, x - from, P.tall + 6)
     }
-    chroms.forEach((c, i) => {
-      const come = phase(time, 0.02 * i, 0.02 * i + 0.5)
-      pen.fillStyle = rgba([128, 156, 156], come)
-      pen.beginPath()
-      pen.roundRect(c.x, base, c.w * come, narrow ? 7 : 9, 4.5)
-      pen.fill()
-      // 이름이 겹치지 않는 염색체만 적는다
-      const shown = narrow ? [0, 2, 4, 6, 8, 10, 13, 16, 19, 22].includes(i) : i < 18 || i === 19 || i === 21 || i === 22
-      if (shown) say(pen, c.name, c.x + c.w / 2, base + (narrow ? 20 : 23), come, { size: 11, align: 'center', color: [92, 112, 114] })
-    })
     const plain = []
     const chosen = []
     for (const v of variants) {
       const come = phase(time, 0.7 + 1.3 * v.turn, 1 + 1.3 * v.turn)
       if (come <= 0) continue
-      const y = base - 3 - height(v, time)
       const lit = v.round === undefined ? 0 : phase(time, when(v.round, 0.05 * v.well), when(v.round, 0.05 * v.well + 0.3))
-      ;(lit > 0 ? chosen : plain).push({ v, y, lit, come })
+      ;(lit > 0 ? chosen : plain).push({ v, y: base - 2 - height(v, time), lit, come })
     }
-    pen.strokeStyle = rgba(TEAL, 0.3)
-    pen.lineWidth = 0.8
+    pen.strokeStyle = k.rgba(C.MODEL, 0.28)
+    pen.lineWidth = 0.7
     pen.beginPath()
     for (const { v, y } of plain) {
       pen.moveTo(v.x, base)
       pen.lineTo(v.x, y)
     }
     pen.stroke()
-    const dot = (narrow ? 1.35 : 1.8) * mix(0.65, 1, phase(time, ...SCORE))
-    for (const { v, y, come } of plain) {
-      pen.fillStyle = rgba(TEAL, 0.75 * come)
-      pen.beginPath()
-      pen.arc(v.x, y, dot, 0, TAU)
-      pen.fill()
-    }
+    const dot = (narrow ? 1.4 : 1.9) * mix(0.7, 1, phase(time, ...SCORE))
+    for (const { v, y, come } of plain) k.disc(v.x, y, dot, k.rgba(C.MODEL, 0.8 * come), 0)
+    chroms.forEach((c, i) => {
+      const come = phase(time, 0.02 * i, 0.02 * i + 0.5)
+      if (come > 0) chromosome(k, c, base, narrow ? 7 : 9, come)
+      // 이름이 겹치지 않는 염색체만 적는다
+      const named = narrow ? [0, 2, 4, 6, 8, 10, 13, 16, 19, 22].includes(i) : i < 18 || i === 19 || i === 21 || i === 22
+      if (named) k.say(c.name, c.x + c.w / 2, base + (narrow ? 20 : 23), come, { size: 11, align: 'center' })
+    })
     for (const { v, y, lit } of chosen) {
       const told = phase(time, when(v.round, 3.5 + 0.16 * v.well), when(v.round, 3.8 + 0.16 * v.well))
-      const color = v.y ? HIT : [150, 164, 166]
-      pen.strokeStyle = rgba(blend(TEAL, color, told), 0.9)
-      pen.lineWidth = 1.3
-      pen.beginPath()
-      pen.moveTo(v.x, base)
-      pen.lineTo(v.x, y)
-      pen.stroke()
-      if (told < 1) {
-        pen.fillStyle = rgba(MARK, 0.95 * lit * (1 - told))
-        pen.beginPath()
-        pen.arc(v.x, y, (narrow ? 5 : 6.5) * (1 + 0.5 * Math.sin(Math.PI * lit)), 0, TAU)
-        pen.fill()
-      }
-      pen.beginPath()
-      pen.arc(v.x, y, mix(dot + 0.6, narrow ? 3 : 3.8, told), 0, TAU)
-      pen.fillStyle = v.y ? rgba(blend(TEAL, HIT, told), 1) : told > 0 ? '#fff' : rgba(TEAL, 1)
-      pen.fill()
-      pen.strokeStyle = rgba(blend(TEAL, color, told), 1)
-      pen.stroke()
+      k.path([[v.x, base], [v.x, y]], k.blend(C.MODEL, v.y ? C.VAR : C.CELL, told), 1.2)
+      if (told < 1) k.disc(v.x, y, (narrow ? 5 : 6.4) * (1 + 0.5 * Math.sin(Math.PI * lit)), k.rgba(C.NOW, lit * (1 - told)), 0)
+      k.disc(v.x, y, mix(dot + 0.8, narrow ? 3 : 3.8, told), k.blend(C.MODEL, v.y ? C.VAR : C.mid.CELL, told), 0.8)
     }
     const { L } = view
-    const at = narrow ? 20 : 26
-    say(pen, L('점 하나가 후보 변이 하나', 'One dot is one candidate variant'), P.left, at, phase(time, 0.6, 1.2), { size: narrow ? 13 : 13.5, weight: 600 })
-    say(pen, L('높이는 모델의 점수', 'Height is the model’s score'), narrow ? P.left : P.W - P.left, narrow ? 37 : at, phase(time, SCORE[0], SCORE[0] + 0.6), { size: 12, align: narrow ? 'left' : 'right' })
+    k.say(L('점 하나가 후보 변이 하나', 'One dot is one candidate variant'), P.left, 20, phase(time, 0.6, 1.2), { size: narrow ? 13 : 14, weight: 600 })
+    k.say(L('높이는 모델의 점수', 'Height is the model’s score'), narrow ? P.left : P.W - P.left, narrow ? 37 : 20, phase(time, SCORE[0], SCORE[0] + 0.6), { size: 12, align: narrow ? 'left' : 'right' })
   }
 
-  const wellAt = (r, k) => [P.plate.x + P.plate.step * (k + 0.5), P.plate.y + P.plate.row * (r + 0.5)]
+  /* ---- 여덟 칸짜리 우물 줄. 한 줄이 한 회차다 ---- */
 
-  /** 세포가 든 24구 배양판. 한 줄이 한 회차다 */
-  function drawPlate(pen, time, view) {
+  const wellAt = (r, i) => [P.plate.x + P.plate.step * (i + 0.5), P.plate.y + P.plate.row * r]
+
+  /** 배양액 속의 세포. effect가 있으면 색이 바뀌고 쪼그라든다 */
+  function smallCell(k, x, y, s, effect, turn) {
+    const { pen, C } = k
+    k.placed(x, y, s, () => {
+      pen.beginPath()
+      for (let i = 0; i <= 20; i++) {
+        const a = (i / 20) * TAU
+        const q = mix(1 + 0.06 * Math.sin(3 * a), 0.86 * (1 + 0.13 * Math.sin(5 * a)), effect)
+        pen[i ? 'lineTo' : 'moveTo'](q * 1.12 * Math.cos(a), q * 0.86 * Math.sin(a))
+      }
+      pen.closePath()
+      k.fill(k.blend(C.pale.CELL, C.mid.VAR, effect), 0.55 / s)
+      k.oval(0, 0, 0.42, 0.34, k.blend(C.CELL, '#C43C25', effect), 0.35 / s)
+    }, turn)
+  }
+
+  function drawWells(k, time, view, r) {
+    const { C, pen } = k
     const { plate, narrow } = P
     const { L } = view
-    const come = phase(time, BEGIN[0] - 1, BEGIN[0] - 0.3)
-    if (come <= 0) return
-    pen.save()
-    pen.globalAlpha = come
-    card(pen, plate.x - 5, plate.y - 4, plate.step * PICK + 10, plate.row * ROUNDS + 8, 7)
-    for (let r = 0; r < ROUNDS; r++) {
+    const come = phase(time, 1.5 + 0.2 * r, 2.1 + 0.2 * r)
+    k.faded(come, () => {
+      const [x0, y0] = wellAt(r, 0)
+      const w = plate.step * PICK
+      const top = y0 - plate.ry - 5
+      const back = plate.ry * 2 + 9
+      k.box(plate.x, top + 6, w, back + plate.deep, 5, '#CDD5DE', 0.9) // 앞면
+      k.box(plate.x, top, w, back, 5, '#F1F4F8', 0.9) // 윗면
       const now = phase(time, when(r, 0), when(r, 0.5))
-      const mid = plate.y + plate.row * (r + 0.5) + 4
-      say(pen, L(`${r + 1}회차`, `Round ${r + 1}`), plate.x - 12, mid, mix(0.35, 1, now), { size: narrow ? 11 : 12, weight: 600, align: 'right' })
+      k.say(L(`${r + 1}회차`, `Round ${r + 1}`), plate.x - (narrow ? 7 : 12), y0 + 5, mix(0.35, 1, now), { size: narrow ? 11 : 12.5, align: 'right' })
       const count = phase(time, when(r, 4.9), when(r, 5.3))
-      say(pen, L(`${PICK}개 중 ${HITS[r]}개`, `${HITS[r]} of ${PICK}`), plate.x + plate.step * PICK + (narrow ? 8 : 14), mid, count, { size: narrow ? 11 : 13, weight: 600, color: [184, 74, 52] })
-      for (let k = 0; k < PICK; k++) {
-        const [x, y] = wellAt(r, k)
-        const v = picks[r].find((p) => p.well === k)
-        const told = phase(time, when(r, 3.5 + 0.16 * k), when(r, 3.9 + 0.16 * k))
-        const effect = v.y * told
-        pen.fillStyle = rgba(blend([240, 245, 245], v.y ? [252, 226, 217] : [240, 245, 245], told), 1)
+      const score = L(`${PICK}개 중 ${HITS[r]}개`, `${HITS[r]} of ${PICK}`)
+      k.say(score, plate.x + w + (narrow ? 7 : 12), y0 + 5, count, { size: narrow ? 11 : 13, weight: 600 })
+      for (let i = 0; i < PICK; i++) {
+        const [x, y] = wellAt(r, i)
+        const v = picks[r].find((p) => p.well === i)
+        const effect = v.y * phase(time, when(r, 3.5 + 0.16 * i), when(r, 3.9 + 0.16 * i))
+        const reading = phase(time, when(r, 3.3 + 0.16 * i), when(r, 3.5 + 0.16 * i)) * (1 - phase(time, when(r, 3.9 + 0.16 * i), when(r, 4.2 + 0.16 * i)))
+        if (reading > 0) k.oval(x, y, plate.rx + 2.6, plate.ry + 2.6, k.rgba(C.NOW, reading), 0)
+        k.oval(x, y, plate.rx, plate.ry, '#BCC7D3', 0.9) // 안쪽 벽
+        pen.save()
         pen.beginPath()
-        pen.arc(x, y, plate.r, 0, TAU)
-        pen.fill()
-        pen.strokeStyle = rgba(blend([150, 172, 172], HIT, effect), 0.95)
-        pen.lineWidth = mix(1.1, 1.8, effect)
-        pen.stroke()
-        // 우물 안의 세포. 효과가 있으면 쪼그라들고 색이 바뀐다
-        for (let c = 0; c < 7; c++) {
-          const a = c * 1.047 + k + 2 * r
-          const d = c === 6 ? 0 : plate.r * 0.6
-          const size = plate.r * mix(0.27, 0.2, effect)
-          const wob = 0.3 * Math.sin(1.7 * time + 2 * c + k)
-          const [u, w] = [x + d * Math.cos(a) + wob, y + d * Math.sin(a) - wob]
-          pen.fillStyle = rgba(blend([176, 208, 202], HIT, effect), 1)
-          pen.beginPath()
-          for (let q = 0; q < 10; q++) {
-            const b = (q * TAU) / 10
-            const e = size * (1 + (q % 2 ? 0.28 : -0.22) * effect)
-            pen[q ? 'lineTo' : 'moveTo'](u + e * Math.cos(b), w + e * Math.sin(b))
-          }
-          pen.closePath()
-          pen.fill()
-          pen.fillStyle = rgba(blend([78, 128, 126], [130, 44, 30], effect), 1)
-          pen.beginPath()
-          pen.arc(u, w, size * 0.4, 0, TAU)
-          pen.fill()
+        pen.ellipse(x, y, plate.rx - 0.5, plate.ry - 0.5, 0, 0, TAU)
+        pen.clip()
+        const floor = narrow ? 2.4 : 3.4
+        k.oval(x, y + floor, plate.rx - 1, plate.ry - 0.8, k.blend('#FBF3F5', '#FBE3DE', effect), 0.5)
+        for (let c = 0; c < 6; c++) {
+          const a = c * 1.2566 + 1.7 * i + 2 * r
+          const d = c === 5 ? 0 : 0.62
+          smallCell(k, x + d * (plate.rx - 1) * Math.cos(a) + 0.3 * Math.sin(1.7 * time + 2 * c + i), y + floor + d * (plate.ry - 1) * Math.sin(a), plate.rx * 0.255, effect, 0.5 * Math.sin(3 * a))
         }
+        pen.restore()
+        // 떨어진 방울이 퍼지는 자리
+        const ring = phase(time, when(r, 2.85), when(r, 3.3))
+        if (ring > 0 && ring < 1) k.oval(x, y + floor, plate.rx * 0.9 * ring, plate.ry * 0.8 * ring, null, 1.1 * (1 - ring))
       }
-    }
-    // 범례
-    const low = plate.y + plate.row * ROUNDS + (narrow ? 24 : 27)
-    let x = plate.x - (narrow ? 46 : 0)
-    ;[[1, L('세포가 달라짐', 'Cells change')], [0, L('변화 없음', 'No change')]].forEach(([hit, text]) => {
-      const seen = phase(time, when(0, 3.5), when(0, 4.2))
-      pen.beginPath()
-      pen.arc(x + 4, low - 4, 4, 0, TAU)
-      pen.fillStyle = rgba(hit ? HIT : [255, 255, 255], seen)
-      pen.fill()
-      pen.strokeStyle = rgba(hit ? HIT : [130, 146, 148], seen)
-      pen.lineWidth = 1.3
-      pen.stroke()
-      say(pen, text, x + 13, low, seen, { size: 12 })
-      x += pen.measureText(text).width + 34
     })
-    pen.restore()
+  }
+
+  /** 여덟 채널 피펫. 팁의 간격이 우물의 간격과 같다 */
+  function drawPipette(k, time, r) {
+    const t = (time - BEGIN[r]) / PACE[r]
+    const come = phase(t, 0.7, 1.35)
+    const go = phase(t, 3.05, 3.6)
+    if (come <= 0 || go >= 1) return
+    const { pen } = k
+    const { plate } = P
+    const s = plate.step / PIPETTE.gap
+    const [, y0] = wellAt(r, 0)
+    const rest = y0 - plate.ry - (P.narrow ? 12 : 16)
+    const drop = phase(t, 2.35, 2.7) * (1 - phase(t, 2.95, 3.15))
+    const tip = rest + drop * (P.narrow ? 11 : 16)
+    const x = plate.x + plate.step * 4 + (P.W - plate.x + 40) * (1 - come + go)
+    const a = window.AIGS_ART['pipette-8']
+    // 간격을 우물에 맞추고 팁과 손잡이의 길이는 화면에 맞게 줄인다
+    const low = P.narrow ? 0.6 : 0.78
+    const roof = tip - (PIPETTE.tip - PIPETTE.roof) * low
+    const part = (from, to, sx, sy) => {
+      pen.save()
+      pen.translate(x, roof)
+      pen.scale(sx, sy)
+      pen.beginPath()
+      pen.rect(-a.w, from - PIPETTE.roof, 2 * a.w, to - from)
+      pen.clip()
+      k.art('pipette-8', a.w / 2 - PIPETTE.middle, a.h / 2 - PIPETTE.roof, a.w, { line: 0.12 })
+      pen.restore()
+    }
+    const grip = P.narrow ? 0.9 : 1.25
+    part(-5, PIPETTE.roof, grip, grip)
+    part(PIPETTE.roof - 0.8, a.h + 5, s, low)
+    // 팁 속의 DNA 용액
+    const liquid = phase(t, 1.75, 2.35) * (1 - phase(t, 2.7, 2.95))
+    if (liquid > 0) for (let i = 0; i < PICK; i++) {
+      const cx = x + plate.step * (i - 3.5)
+      const h = 54 * low * 0.55 * liquid
+      const half = PIPETTE.half * s * 0.5 * liquid
+      pen.beginPath()
+      pen.moveTo(cx - 0.4, tip - 1.5)
+      pen.lineTo(cx - half, tip - h)
+      pen.lineTo(cx + half, tip - h)
+      pen.lineTo(cx + 0.4, tip - 1.5)
+      pen.closePath()
+      k.fill(k.C.mid.VAR, 0)
+    }
+    // 방울
+    const fall = phase(t, 2.7, 2.92)
+    if (fall > 0 && fall < 1) for (let i = 0; i < PICK; i++) k.disc(wellAt(r, i)[0], mix(tip + 1, y0 + 3, fall), P.narrow ? 1.8 : 2.4, k.C.mid.VAR, 0.6)
   }
 
   /** 변이가 든 짧은 DNA 조각 */
-  function snippet(pen, x, y, turn, alpha, s) {
-    if (alpha <= 0) return
-    pen.save()
-    pen.globalAlpha = alpha
-    pen.translate(x, y)
-    pen.rotate(turn)
-    pen.scale(s, s)
-    pen.fillStyle = rgba(MARK, 0.95)
-    pen.beginPath()
-    pen.roundRect(-4, -8, 8, 16, 2.5)
-    pen.fill()
-    pen.lineWidth = 1.1
-    for (let k = -4; k <= 4; k++) {
-      const h = 5 * Math.sin(k * 0.8 + 1.57)
-      pen.strokeStyle = rgba(k ? [120, 146, 148] : HIT, k ? 0.7 : 1)
-      pen.beginPath()
-      pen.moveTo(k * 3, -h)
-      pen.lineTo(k * 3, h)
-      pen.stroke()
+  function drawPieces(k, time, r) {
+    const { plate, narrow } = P
+    const t = (time - BEGIN[r]) / PACE[r]
+    if (t < 1.1 || t > 2.6) return
+    const [, y0] = wellAt(r, 0)
+    const mouth = y0 - plate.ry - (narrow ? 12 : 16)
+    for (const v of picks[r]) {
+      const u = phase(t, 1.2 + 0.05 * v.well, 2 + 0.05 * v.well)
+      if (u <= 0 || u >= 1) continue
+      const from = [v.x, P.base - 2 - height(v, time)]
+      const to = [wellAt(r, v.well)[0], mouth + 7]
+      const at = [mix(from[0], to[0], u), mix(from[1], to[1], u) - 22 * Math.sin(Math.PI * u) * (1 - u)]
+      k.faded(Math.min(1, 7 * u, 9 * (1 - u)), () =>
+        k.placed(...at, (narrow ? 0.8 : 1) * mix(1, 0.6, clamp(3 * u - 2)), () =>
+          k.helix(-16, 16, 0, { amp: 5, turn: 21, wide: 2.2, tone: (x) => (Math.abs(x) < 3.6 ? k.C.VAR : k.C.DNA) }), 0.5 * Math.sin(3 * u + v.well))
+      )
     }
-    pen.lineWidth = 1.6
-    for (const side of [-1, 1]) {
-      pen.strokeStyle = rgba(TEAL, side > 0 ? 1 : 0.6)
-      pen.beginPath()
-      for (let u = -14; u <= 14; u++) pen[u > -14 ? 'lineTo' : 'moveTo'](u, side * 5 * Math.sin((u / 3) * 0.8 + 1.57))
-      pen.stroke()
-    }
-    pen.restore()
   }
 
-  function drawFlights(pen, time) {
-    picks.forEach((top, r) =>
-      top.forEach((v) => {
-        const [x, y] = wellAt(r, v.well)
-        const a = when(r, 1 + 0.06 * v.well)
-        const b = when(r, 2.3 + 0.06 * v.well)
-        const u = phase(time, a, b)
-        if (u > 0 && time < b + 0.35) {
-          const from = [v.x, P.base - 3 - height(v, time)]
-          const px = mix(from[0], x, u)
-          const py = mix(from[1], y, u) - 26 * Math.sin(Math.PI * u) * (1 - u)
-          snippet(pen, px, py, 0.4 * Math.sin(3 * u + v.well), Math.min(1, 6 * u) * (1 - phase(time, b, b + 0.35)), P.narrow ? 0.85 : 1.05)
-        }
-        // 결과가 학습 자료로 간다
-        const g = phase(time, when(r, 5.2 + 0.07 * v.well), when(r, 6 + 0.07 * v.well))
-        if (g > 0 && g < 1) {
-          const to = tally(known.length + r * PICK + v.well)
-          mark(pen, mix(x, to[0], g), mix(y, to[1], g) - 18 * Math.sin(Math.PI * g), v.y, 1, 4.4)
-        }
+  /** 세포의 변화를 확대해 보인다. 결과를 읽을 때부터 다음 피펫이 올 때까지 */
+  function drawLens(k, time, view) {
+    const { L } = view
+    const { plate, narrow } = P
+    const on = picks.reduce((m, _, r) => Math.max(m, phase(time, when(r, 3.6), when(r, 4)) * (1 - (r < 2 ? phase(time, when(r + 1, -0.3), when(r + 1, 0.1)) : 0))), 0)
+    if (on <= 0) return
+    const y = narrow ? 226 : 236
+    const size = narrow ? 40 : 54
+    const xs = narrow ? [38, 194] : [plate.x + 24, plate.x + 190]
+    k.faded(on, () =>
+      [['cell-injured', L('세포가 달라짐', 'Cells change')], ['cell-healthy', L('변화 없음', 'No change')]].forEach(([name, text], i) => {
+        k.art(name, xs[i], y, size * (i ? 0.92 : 1), { turn: 0.05 * Math.sin(1.3 * time + i), line: 0.3 })
+        k.say(text, xs[i] + size * 0.5 + 7, y + 4, 1, { size: 12 })
       })
     )
   }
 
-  /* ---- 모델 ---- */
+  /* ---- 모델: 입력 셋에 가중치를 곱해 더하고 0과 1 사이의 점수로 바꾼다 ---- */
 
-  const tally = (i) => {
-    const { x, y, w, h } = P.model
-    const row = 13
-    return [x + 18 + ((w - 36) * (i % row)) / (row - 1), y + h - (i < row ? 32 : 17)]
-  }
-  function mark(pen, x, y, hit, alpha, r = 4.4) {
-    pen.beginPath()
-    pen.arc(x, y, r, 0, TAU)
-    pen.fillStyle = rgba(hit ? HIT : [255, 255, 255], alpha)
-    pen.fill()
-    pen.strokeStyle = rgba(hit ? HIT : [130, 146, 148], alpha)
-    pen.lineWidth = 1.3
-    pen.stroke()
-  }
+  const nodes = () => [0, 1, 2].map((i) => [P.model.x + 116, P.model.y + 40 + 62 * i])
+  const cellBody = () => [P.model.x + 212, P.model.y + 102]
 
-  function drawModel(pen, time, view) {
-    const come = phase(time, SCORE[0] - 0.9, SCORE[0] - 0.2)
+  function drawModel(k, time, view) {
+    const { C, pen } = k
+    const come = phase(time, SCORE[0] - 1, SCORE[0] - 0.3)
     if (come <= 0) return
-    const { x, y, w, h } = P.model
     const { L } = view
-    pen.save()
-    pen.globalAlpha = come
-    card(pen, x, y, w, h, 5)
-    say(pen, L('모델의 가중치', 'Model weights'), x + 14, y + 22, 1, { size: 13.5, weight: 600 })
+    const { x, y } = P.model
+    const [cx, cy] = cellBody()
     const s = refit(time)
-    const zero = x + w * (P.narrow ? 0.66 : 0.69)
-    const span = w * (P.narrow ? 0.28 : 0.25)
-    const names = [L('보존', 'Conservation'), L('집단 빈도', 'Frequency'), L('구조 변화', 'Structural change')]
-    const moving = picks.reduce((m, _, r) => Math.max(m, phase(time, when(r, 6.1), when(r, 6.4)) * (1 - phase(time, when(r, 7.2), when(r, 7.8)))), 0)
-    pen.strokeStyle = 'rgba(38,56,58,0.35)'
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.moveTo(zero, y + 46)
-    pen.lineTo(zero, y + 119)
-    pen.stroke()
-    say(pen, '−', zero - span * 0.55, y + 42, 0.8, { size: 12, align: 'center' })
-    say(pen, '0', zero, y + 42, 0.8, { size: 11, align: 'center' })
-    say(pen, '+', zero + span * 0.55, y + 42, 0.8, { size: 12, align: 'center' })
-    names.forEach((name, i) => {
-      const value = between(models.map((m) => m.w[i]), s) * phase(time, SCORE[0] - 0.4, SCORE[0] + 0.2)
-      const long = (span * value) / 2.2
-      const at = y + 52 + 24 * i
-      if (moving > 0) {
-        pen.fillStyle = rgba(MARK, 0.75 * moving)
-        pen.fillRect(Math.min(zero, zero + long) - 4, at - 3, Math.abs(long) + 8, 18)
+    const learning = picks.reduce((m, _, r) => Math.max(m, phase(time, when(r, 6.1), when(r, 6.4)) * (1 - phase(time, when(r, 7), when(r, 7.5)))), 0)
+    const scoring = SWEEPS.reduce((m, [a, b]) => Math.max(m, phase(time, a - 0.3, a) * (1 - phase(time, b - 0.2, b + 0.1))), 0)
+    k.faded(come, () => {
+      k.say(L('모델', 'Model'), x, y + 8, 1, { size: 14, weight: 600 })
+      // 점수가 위로 나간다
+      const roof = P.narrow ? y + 24 : P.base + 34
+      k.arrow(cx, cy - 26, cx, roof, { width: 1.2, head: 8 })
+      k.say(L('점수', 'Score'), cx + 8, roof + 14, 1, { size: 12 })
+      const names = [L('보존', 'Conservation'), L('집단 빈도', 'Frequency'), L('구조 변화', 'Structural change')]
+      nodes().forEach(([nx, ny], i) => {
+        const value = between(models.map((m) => m.w[i]), s)
+        const wide = 1 + 6.2 * Math.abs(value)
+        const t = Math.atan2(cy - ny, cx - nx)
+        const from = [nx + 8 * Math.cos(t), ny + 8 * Math.sin(t)]
+        const to = [cx - 24 * Math.cos(t), cy - 24 * Math.sin(t)]
+        if (learning > 0) {
+          pen.lineCap = 'round'
+          k.path([from, to], k.rgba(C.NOW, learning), wide + 9)
+        }
+        k.tube([from, to], value > 0 ? C.MODEL : '#FFFFFF', wide)
+        // 입력값이 가중치를 지나간다
+        if (scoring > 0) for (let q = 0; q < 3; q++) {
+          const u = (time * 1.6 + q / 3 + i * 0.13) % 1
+          k.disc(mix(from[0], to[0], u), mix(from[1], to[1], u), 2.8, k.rgba(C.NOW, scoring * Math.min(1, 6 * u, 6 * (1 - u))), 0.5, k.rgba('#000000', scoring * Math.min(1, 6 * u, 6 * (1 - u))))
+        }
+        k.disc(nx, ny, 8, C.pale.NEU, 0.9)
+        k.say(names[i], nx - 14, ny + 4, 1, { size: 12, align: 'right' })
+        const side = [mix(from[0], to[0], 0.3), mix(from[1], to[1], 0.3) - wide / 2 - 6]
+        k.say(value > 0 ? '+' : '−', side[0], side[1], 1, { size: 14, weight: 600, align: 'center' })
+      })
+      if (scoring > 0) for (let q = 0; q < 2; q++) {
+        const u = (time * 1.6 + q / 2) % 1
+        const a = scoring * Math.min(1, 6 * u, 6 * (1 - u))
+        k.disc(cx, mix(cy - 26, roof + 8, u), 2.8, k.rgba(C.NOW, a), 0.5, k.rgba('#000000', a))
       }
-      pen.fillStyle = rgba(TEAL, 0.92)
-      pen.fillRect(Math.min(zero, zero + long), at, Math.abs(long), 12)
-      say(pen, name, x + 14, at + 10.5, 1, { size: 12 })
+      if (scoring > 0) k.disc(cx, cy, 29, k.rgba(C.NOW, scoring), 0)
+      k.disc(cx, cy, 24, C.pale.MODEL, 1)
+      const curve = Array.from({ length: 25 }, (_, i) => [cx - 14 + (28 * i) / 24, cy + 9 - 18 * sigmoid((i - 12) / 2.1)])
+      pen.lineCap = 'round'
+      k.path(curve, C.MODEL, 2.2)
+      const taught = known.length + PICK * picks.reduce((n, _, r) => n + (time >= when(r, 6.2) ? 1 : 0), 0)
+      k.say(L(`학습한 변이 ${taught}개`, `Trained on ${taught} variants`), x, y + 212, 1, { size: 12.5 })
     })
-    say(pen, L('학습 자료', 'Training data'), x + 14, y + h - 46, 1, { size: 12, weight: 600 })
-    known.forEach((v, i) => mark(pen, ...tally(i), v.y, 1))
-    picks.forEach((top, r) => top.forEach((v) => time >= when(r, 6 + 0.07 * v.well) && mark(pen, ...tally(known.length + r * PICK + v.well), v.y, 1)))
-    pen.restore()
+  }
+
+  /** 결과가 모델로 간다. 맞은 것과 틀린 것이 모두 간다 */
+  function drawTokens(k, time) {
+    const [cx, cy] = cellBody()
+    picks.forEach((top, r) =>
+      top.forEach((v) => {
+        const u = phase(time, when(r, 5.2 + 0.05 * v.well), when(r, 6.1 + 0.05 * v.well))
+        if (u <= 0 || u >= 1) return
+        const [wx, wy] = wellAt(r, v.well)
+        k.disc(mix(wx, cx, u), mix(wy, cy, u) - (P.narrow ? 20 : 42) * Math.sin(Math.PI * u), 4.6, v.y ? k.C.VAR : k.C.mid.CELL, 0.9)
+      })
+    )
   }
 
   const KO = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟']
   const EN = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
   conceptAnimation({
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 586] : [722, 460]),
+    size: ({ narrow }) => (narrow ? [350, 664] : [722, 468]),
     setup(view) {
       setup(view)
-      P.font = view.font
     },
     paint(pen, time, view) {
       pen.globalAlpha = 1
-      pen.fillStyle = '#e9eeee'
+      pen.fillStyle = '#fff'
       pen.fillRect(0, 0, P.W, P.H)
-      drawGenome(pen, time, view)
-      drawModel(pen, time, view)
-      drawPlate(pen, time, view)
-      drawFlights(pen, time)
+      const k = aigsParts(pen, time, view)
+      drawModel(k, time, view)
+      drawGenome(k, time, view)
+      drawLens(k, time, view)
+      // 앞줄이 뒷줄을 가린다
+      picks.forEach((_, r) => {
+        drawWells(k, time, view, r)
+        drawPipette(k, time, r)
+      })
+      picks.forEach((_, r) => drawPieces(k, time, r))
+      drawTokens(k, time)
     },
     caption(time, { L }) {
       if (time < SCORE[0] - 0.3) return L('후보 변이가 900개 있다. 세포에서 하나를 시험하는 데 몇 달이 걸리므로 모두 시험할 수는 없다. (모의 자료)', 'There are 900 candidate variants. Testing one in cells takes months, so testing them all is not possible. (Simulated data)')
@@ -450,7 +478,7 @@
       if (time < BEGIN[2]) return L('이 결과도 학습 자료로 돌아가 다음 예측을 고친다.', 'These results also return to the training data and correct the next prediction.')
       if (time < when(2, 3.4)) return L('세 번째로 여덟 개를 골라 시험한다.', 'Eight more are chosen and tested, for the third time.')
       if (time < when(2, 6.9)) return L(`셋째 회차에서는 ${KO[HITS[2]]} 개가 세포를 바꾼다.`, `In the third round, ${EN[HITS[2]]} of the eight change the cells.`)
-      return L('모델은 무엇을 먼저 시험할지 고르고, 효과가 있는지는 실험이 정한다. 실험 결과가 쌓이면 다음 선택이 대체로 더 정확해진다.', 'The model chooses what to test first, and the experiment decides whether the effect is real. As results accumulate, the next choice usually improves.')
+      return L('모델은 무엇을 먼저 시험할지 고르고, 효과가 있는지는 실험이 정한다. 이 모의실험에서는 맞힌 수가 세 개, 여섯 개, 일곱 개로 늘었다.', 'The model chooses what to test first, and the experiment decides whether the effect is real. In this simulation the hits rose from three to six to seven.')
     },
     alt: ({ L }) =>
       L(
