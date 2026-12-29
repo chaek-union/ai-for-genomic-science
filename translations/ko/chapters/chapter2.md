@@ -189,21 +189,15 @@ P(형질 | 생존) ∝ P(생존 | 형질) × P(형질)
 
 물과 땅의 관측이 순차적으로 쌓일수록 `Beta(W + 1, L + 1)` 밀도 함수의 모양이 계속 다듬어지고 표본 크기가 커짐에 따라 95% 신용구간이 좁아집니다.
 
-<iframe src="../assets/interactive/ch02-globe-posterior.html" title="지구본 던지기 베이즈 사후분포 갱신 인터랙티브 도구" loading="lazy" style="display:block;width:100%;height:617px;margin:1.5em 0 1em;border:0">
+던진 횟수가 1회에서 100회로 늘어나면 사후 최빈값(posterior mode)은 `p = 0.71`로 수렴하고 95% 신용구간은 꾸준히 줄어듭니다. 균등 사전분포, 정보적 사전분포(informative prior), 크게 벗어난 사전분포를 비교해 보면 누적된 증거가 초기 편향을 어떻게 극복하는지 확인할 수 있습니다.
 
-![지구본 던지기에 따른 MAP 추정치와 95% 신용구간을 보여 주는 인터랙티브 베타 사후밀도 곡선](../assets/interactive/ch02-globe-posterior.png)
+<iframe src="../assets/animations/priors-converge.html" title="던지기가 쌓이면서 서로 다른 사전분포 세 개가 같은 답으로 모이는 과정" loading="lazy" style="display:block;width:100%;height:480px;margin:1.5em 0 1em;border:0">
 
-</iframe>
-
-던진 횟수가 1회에서 100회로 늘어나면 사후 최빈값(posterior mode)은 `p = 0.71`로 수렴하고 음영 처리된 95% 신용구간은 꾸준히 줄어듭니다. 균등 사전분포, 정보적 사전분포(informative prior), 크게 벗어난 사전분포를 비교해 보면 누적된 증거가 초기 편향을 어떻게 극복하는지 확인할 수 있습니다.
-
-<iframe src="../assets/interactive/ch02-prior-likelihood.html" title="사전분포와 우도의 곱이 사후분포를 결정하는 민감도 탐색 인터랙티브 도구" loading="lazy" style="display:block;width:100%;height:533px;margin:1.5em 0 1em;border:0">
-
-![데이터가 누적되면서 잘못된 사전분포를 극복하는 과정을 사전분포, 우도, 사후분포 세 패널의 베타 분포로 보여 주는 인터랙티브 시각화](../assets/interactive/ch02-prior-likelihood.png)
+![서로 다른 사전분포에서 출발한 사후분포 세 개가 지구본 던지기 200번 뒤에 0.71 근처에서 겹치고 평균도 한곳으로 모인 그림](../assets/animations/priors-converge.png)
 
 </iframe>
 
-`0.30`에 중심을 둔 크게 잘못된 사전분포(`Beta(6, 14)`)에서 출발하더라도 최대 `N = 200`개의 관측치가 쌓이면 사후평균(posterior mean)이 실제 물 비율(`0.71`) 쪽으로 꾸준히 끌려가며 이는 대규모 유전체 학습 데이터셋이 최적이 아닌 초기화(initialization)나 중간 수준의 규제(regularization)에 대응하는 사전분포를 극복하는 방식과 맞닿아 있습니다.
+`0.30`에 중심을 둔 크게 잘못된 사전분포(`Beta(6, 14)`)에서 출발하더라도 관측치 `N = 200`개가 쌓이면 사후평균(posterior mean)이 실제 물 비율(`0.71`)에 가까운 `0.67`까지 올라가며 이는 대규모 유전체 학습 데이터셋이 최적이 아닌 초기화(initialization)나 중간 수준의 규제(regularization)에 대응하는 사전분포를 극복하는 방식과 맞닿아 있습니다.
 
 ### 이항 우도 수식화
 

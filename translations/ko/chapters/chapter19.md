@@ -28,7 +28,7 @@
 
 **그림 19-2. 세포의 일부를 가리는 두 가지 방법.** (a) scBERT와 scGPT는 유전자의 이름을 그대로 두고 일부 유전자의 양을 가립니다. 모델은 그 유전자의 RNA 양을 예측합니다. (b) Geneformer는 유전자를 순위대로 늘어놓고 일부 순위의 이름을 가립니다. 모델은 그 자리에 어느 유전자가 오는지 예측합니다. 양은 예시입니다.
 
-<iframe src="../assets/animations/masked-gene-prediction.html" title="애니메이션: 모델이 같은 세포 안의 다른 유전자로부터 가려진 유전자를 추측하며 함께 발현되는 유전자를 점차 학습하는 과정" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/masked-gene-prediction.html?v=2" title="애니메이션: 모델이 같은 세포 안의 다른 유전자로부터 가려진 유전자를 추측하며 함께 발현되는 유전자를 점차 학습하는 과정" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
 
 ![가려진 유전자 하나와 모델의 추측값을 보여 주는 세포 하나와 T세포, B세포, 단핵구 유전자의 세 블록으로 이루어진 유전자 간 가중치 행렬](../assets/animations/masked-gene-prediction.png)
 
@@ -64,19 +64,13 @@ Geneformer가 도입한 **순위값 인코딩**(rank-value encoding)은 각 세�
 
 **그림 19-5. 서로 다른 세포에서 나온 같은 순위 목록.** 막대는 각 유전자의 값을 코퍼스 중앙값으로 나눈 비율입니다. 시퀀싱 깊이가 절반이 되면(가운데) 비율이 모두 절반이 되지만 순서는 그대로입니다. 그래서 순위는 깊이의 영향을 덜 받습니다. 세포 2(아래)에서는 유전자 사이의 차이가 훨씬 작지만 순서는 역시 같습니다. 목록에는 이 차이가 남지 않습니다. 값은 예시입니다.
 
-<iframe src="../assets/animations/geneformer-rank-encoding.html" title="애니메이션: 조절 T세포 하나의 유전자들을 기준 코퍼스의 전형적인 발현 수준으로 나눈 뒤 다시 정렬하여 순위 목록으로 Geneformer에 전달하는 과정" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/geneformer-rank-encoding.html?v=2" title="애니메이션: 조절 T세포 하나의 유전자들을 기준 코퍼스의 전형적인 발현 수준으로 나눈 뒤 다시 정렬하여 순위 목록으로 Geneformer에 전달하는 과정" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
 
 ![코퍼스 중앙값 대비 발현량으로 정렬되어 FOXP3가 맨 앞에 놓인 조절 T세포 하나의 유전자 여덟 개와 모델에 입력되는 순위 목록](../assets/animations/geneformer-rank-encoding.png)
 
 </iframe>
 
 Geneformer가 세포 하나를 입력으로 변환하는 과정입니다. 각 유전자는 먼저 검출된 세포들만 집계한 사전학습 코퍼스 중앙값으로 나눈 뒤 그 결과에 따라 순위가 매겨집니다. 이 덕분에 *FOXP3* 같은 전사인자가 훨씬 많은 RNA를 지닌 housekeeping gene보다 앞선 순위에 오를 수 있습니다. 표시된 발현값은 단순화한 예제 카운트입니다. 이 입력 방식은 Geneformer 고유의 것으로 고정 어휘 모델인 scBERT는 유전자를 순위화하지 않고 각 유전자에 구간화된 발현값 임베딩을 부여합니다.
-
-<iframe src="../assets/interactive/ch19-rank-token-pipeline.html" title="코퍼스 중앙값 순위 인코딩과 셀프 어텐션 파이프라인 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:827px;margin:1.5em 0 1em;border:0">
-
-![코퍼스 중앙값 순위 정규화, 정렬된 유전자 토큰, 셀프 어텐션 히트맵 및 풀링된 세포 임베딩을 보여 주는 인터랙티브 단일세포 파운데이션 모델 파이프라인](../assets/interactive/ch19-rank-token-pipeline.png)
-
-</iframe>
 
 코퍼스 중앙값 정규화와 원시 카운트 순위화를 대비해 보면 원시 순위에서는 풍부한 housekeeping gene(*ACTB*, *B2M*)이 선두에 서는 반면 코퍼스 중앙값으로 나누면 *FOXP3*가 1순위로 올라오며 셀프 어텐션 가중치와 풀링된 세포 임베딩이 모두 달라집니다.
 
@@ -88,7 +82,7 @@ Geneformer가 세포 하나를 입력으로 변환하는 과정입니다. 각 �
 
 **그림 19-6. 두 카피가 모두 필요한 유전자를 찾는 데 도움이 된 사전학습.** (a) 카피 하나를 잃으면 RNA의 양이 줄어듭니다. 이를 견디는 유전자(위)와 견디지 못하는 유전자(아래)가 있습니다. 뒤의 유전자를 dosage에 민감하다고 합니다. 분자의 수는 예시입니다. (b) dosage에 민감한 전사인자를 찾는 시험의 AUC입니다. 왼쪽부터 Geneformer, SVM, 사전학습을 하지 않은 모델이며 점선은 우연 수준입니다. 자료: [Theodoris et al. 2023](https://doi.org/10.1038/s41586-023-06139-9).
 
-<iframe src="../assets/animations/in-silico-gene-deletion.html" title="애니메이션: 병든 심근세포의 순위 목록에서 유전자를 하나씩 삭제하고 각 삭제에 따른 세포 임베딩의 이동을 기록하는 과정" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/in-silico-gene-deletion.html?v=2" title="애니메이션: 병든 심근세포의 순위 목록에서 유전자를 하나씩 삭제하고 각 삭제에 따른 세포 임베딩의 이동을 기록하는 과정" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
 
 ![확장성 심근병증 심근세포 하나의 순위 유전자 목록과 각 삭제 후 임베딩 이동을 보여 주며 PLN 또는 GSN 토큰을 삭제했을 때 임베딩이 심부전이 없는 심장에서 얻은 세포들의 임베딩 방향으로 이동하는 모습](../assets/animations/in-silico-gene-deletion.png)
 
@@ -96,13 +90,7 @@ Geneformer가 세포 하나를 입력으로 변환하는 과정입니다. 각 �
 
 심근세포 하나에 대한 *in silico* 토큰 삭제 스크리닝입니다. 유전자 토큰 하나를 입력 순위 목록에서 제거하면 순위 목록이 바뀌고 모델은 변화된 세포를 임베딩 공간의 다른 위치에 배치합니다. 삭제했을 때 세포 임베딩을 심부전이 없는 심장 세포 쪽으로 이동시키는 유전자가 후보가 됩니다. 위치와 이동량은 모의 값입니다. *PLN*과 *GSN*은 확장성 심근병증에서 예측된 두 후보 유전자입니다([Theodoris et al. 2023](https://doi.org/10.1038/s41586-023-06139-9)). *TTN* 변이를 지닌 인공 심장 미세조직에서는 두 표적 유전자 중 어느 쪽을 제거해도 수축 응력이 증가했습니다.
 
-<iframe src="../assets/interactive/ch19-perturbation-explorer.html" title="유전자 토큰 삭제와 억제에 대한 in silico 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:684px;margin:1.5em 0 1em;border:0">
-
-![Geneformer 토큰 삭제와 순위 하향 조정(rank demotion)이 순위 유전자 목록, 예측된 regulon 변화 및 임베딩 벡터에 미치는 영향을 보여 주는 인터랙티브 탐색기](../assets/interactive/ch19-perturbation-explorer.png)
-
-</iframe>
-
-이 모의실험에서는 *FOXP3*, *TP53*, *MYC*, *GATA1*, *PAX5* 중 하나를 골라 순위 목록에서 빼거나 아래로 옮깁니다. 변경 전후에 선택한 유전자의 순위를 확인하고 모델이 만드는 세포 표현(cell representation)이 어떻게 달라지는지 살펴봅니다. 순위를 한 구간 낮춰도 발현량이 얼마나 달라지는지 또는 유전자를 억제하는 데 필요한 용량이 얼마인지 정해지지 않습니다. 실제 유전자 결손(knockout)의 효과는 별도 실험으로 측정해야 합니다.
+유전자를 목록에서 빼는 대신 순위를 아래로 옮길 수도 있습니다. 순위를 한 구간 낮춰도 발현량이 얼마나 달라지는지 또는 유전자를 억제하는 데 필요한 용량이 얼마인지 정해지지 않습니다. 실제 유전자 결손(knockout)의 효과는 별도 실험으로 측정해야 합니다.
 
 ### Geneformer v2의 규모 확장과 저정밀도 적응
 
@@ -241,9 +229,9 @@ Norman 자료로 scGPT를 평가할 때 연구진은 관측된 세포 반응을 
 
 **그림 19-18. 순위만으로는 거의 찾지 못하는 조절 관계.** 어느 유전자가 어느 유전자를 조절하는지 찾는 시험의 AUROC이며 0.5는 우연 수준입니다(점선). 모의 네트워크(위)에서 순위만 보는 모델(산호색)은 우연 수준에 가깝습니다. 양을 보는 모델(남색)은 더 높습니다. 상관이나 PCA, 오토인코더 같은 방법(청록색)이 가장 높습니다. ChIP-seq의 결합 부위와 비교하면(아래) PCA와 scGPT, Geneformer는 두 유전자가 같은 목록에 나오는 횟수를 센 결과(회색)와 차이가 없습니다. 자료: [Xue et al. 2026](https://doi.org/10.64898/2026.12.16.774671), preprint.
 
-<iframe src="../assets/animations/rank-pmi-vs-regulation.html" title="애니메이션: 세포 유형 안에서 유전자 카운트를 섞으면 조절 상관은 무너지지만 순위 동시 출현은 그대로 유지되는 과정" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/rank-pmi-vs-regulation.html?v=2" title="발현량을 섞으면 상관은 사라지지만 순위 목록은 그대로인 과정" loading="lazy" style="display:block;width:100%;height:489px;margin:1.5em 0 1em;border:0">
 
-![T세포와 B세포 12개의 발현 행렬 옆에 TBX21과 IFNG의 세포별 상관 붕괴(r = 0.91에서 −0.04)와 Rank-PMI 불변(0.69)을 나란히 놓고 Xue et al. 2026의 AUROC 비교 막대를 함께 배치한 그림](../assets/animations/rank-pmi-vs-regulation.png)
+![IFNG의 값을 T세포끼리 섞으면 TBX21과의 상관은 사라지지만 두 유전자는 여전히 같은 순위 목록에 들어 있는 그림](../assets/animations/rank-pmi-vs-regulation.png)
 
 </iframe>
 

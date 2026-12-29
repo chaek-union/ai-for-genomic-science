@@ -61,12 +61,6 @@
 | `NC1–NC5` 충족 여부 | `NC1–NC4`(및 통상 `NC5`) 미충족 | `NC1–NC2`(상태 재사용 부재)와 `NC5` 빈번히 미충족 | `NC1–NC4` 지향; `NC5` 불확실성 보정 기반 예측 보류는 여전히 드묾 |
 | [Yu et al. 2026b](https://doi.org/10.21203/rs.3.rs-10404367/v1) 대표 역량 벡터 | `(L0, L0, L0–L1)` | `(L1, L1, L0–L1)` | `(L2, L1–L2, L0–L2)`(세 축 모두 `L3`에 도달한 세포 모델은 아직 없음) |
 
-<iframe src="../assets/animations/world-model-rollout-closure.html" title="애니메이션: 단일 단계 perturbation 회귀 모델의 transition closure 누적 이탈(drift)과 전개 붕괴 대 잠재 월드 모델의 E8.5에서 E13.5 일관 상태 전개" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
-
-![연쇄 행동 아래 다양체 밖으로 밀려나며 E8.5부터 E13.5까지 붕괴하는 단일 단계 perturbation 회귀 모델과 비단조 배아 궤적을 따라 내부 잠재 상태를 갱신하는 월드 모델 순환을 나란히 대조한 그림](../assets/animations/world-model-rollout-closure.png)
-
-</iframe>
-
 예측한 상태에서 출발해 두 번째 변화를 예측해도 될까요? 한 사전 공개 논문에서는 Norman 연구의 K562 자료로 GEARS를 쓰는 두 방법을 비교했습니다. 한 방법은 두 가지 처리를 함께 했을 때의 효과를 한 번에 예측합니다. 다른 방법은 첫 예측값을 두 번째 예측의 입력으로 넣습니다(`c_0 → c′_1 → c′_2`). 15,000번의 연쇄 예측에서 평균 L2 오차는 한 번에 예측할 때 295.67, 두 단계로 예측할 때 320.12였습니다([Yu et al. 2026b](https://doi.org/10.21203/rs.3.rs-10404367/v1)). 2026년 사전 논문에서 소개한 Looped X-Cell은 여러 차례 계산해 한 종료 시점의 유전자 발현값을 추정합니다. 모델은 유전자에 순서를 매기고 한 번에 일부 유전자의 발현값을 확정합니다([Wang et al. 2026d](https://doi.org/10.48550/arxiv.2612.33491)). 계산을 거듭해도 예측 대상인 생물학적 시점은 같습니다. 시간에 따른 반복 예측에서는 한 번 예측할 때마다 그다음 시점으로 넘어갑니다(**그림24-7**).
 
 ![같은 날에 차례로 채워지는 유전자 네 줄과 사흘의 막대 그림 세 개](../assets/figures/ch24_fig07_rounds_are_not_days.png)
@@ -139,12 +133,6 @@ JEPA를 단일세포 유전체학으로 옮긴 연구는 아직 시간 동역학
 >
 > Norman K562 데이터에서 15,000개 사슬(chain)을 다룬 GEARS 분석([Yu et al. 2026b](https://doi.org/10.21203/rs.3.rs-10404367/v1))에서 연쇄 예측의 평균 L2 오차에서 직접 예측의 평균 L2 오차를 빼 봅시다. 논문에 표시된 반올림한 값으로 계산하면 `320.12 − 295.67 = 24.45`입니다. 논문은 그 차이를 24.46으로 보고합니다. 각 오차는 실측한 상태를 기준으로 구합니다. 위 식의 `ε_close`는 두 예측끼리 비교한 거리입니다.
 
-<iframe src="../assets/animations/latent-transition-velocity-closure.html" title="애니메이션: 문맥 분리 전이 연산자, SIGReg를 결합한 조건부 플로우 매칭 속도장, 관측값에 대한 GEARS의 예측 오차" loading="lazy" style="display:block;width:100%;height:620px;margin:1.5em 0 1em;border:0">
-
-![문맥 분리 연산자 T_Δt 대 디코더 D, 조건부 플로우 매칭 속도장 v_θ와 SIGReg 등방 사영, 그리고 예측 간 거리 ε_close와 관측값에 대한 GEARS의 두 오차(295.67과 320.12)를 세 단계로 연결한 정지 그림](../assets/animations/latent-transition-velocity-closure.png)
-
-</iframe>
-
 이 식에서 `τ ∈ [0, 1]`은 수학적 경로를 얼마나 따라갔는지 나타냅니다. 이 값만으로 발달 과정에서 몇 시간이 지났는지는 알 수 없습니다. 측정법을 나타내는 `C_obs`를 디코더 `D`에만 입력해도 잠재 상태 `s_t`에 측정법의 정보가 남아 있는지 확인해야 합니다. `SIGReg`로 표현의 다양성을 늘려도 드문 세포 상태를 놓칠 수 있습니다. 연쇄 예측과 직접 예측이 얼마나 어긋나는지는 `ε_close`로 살펴볼 수 있습니다([Yu et al. 2026b](https://doi.org/10.21203/rs.3.rs-10404367/v1), 사전 공개 논문).
 
 ---
@@ -216,9 +204,9 @@ Perturbation을 받은 발달 조직에서 측정된 전사체 이동은 서로 
 
 Devo([He et al. 2026b](https://doi.org/10.64898/2026.12.13.773672), preprint)의 지속적 행동 조건화는 조건 토큰이 모든 전이 단계에 들어가므로 지속적 궤적 이탈 힘을 구조적으로 표현할 수 있게 해 줍니다(**그림24-16b**). 그러나 Devo 자체의 포유류 실험은 날카로운 역설을 드러냅니다. 교모세포종 오가노이드(건강한 대조군 데이터로만 학습한 모델이 2주 차 종양 세포에 건강한 대조군 조건 토큰을 넣어 전개)와 11개 유전형 생쥐 ASD 피질(야생형 데이터로만 학습한 모델이 E14.5 변이 세포에 유전형 토큰 없이 전개) 모두에서 초기 세포 상태만으로 종양 궤적과 P4/P14 excitatory neuron 발달 지연이 재현되었습니다. 이 결과에는 정확한 논리적 비대칭이 따릅니다. 지속적 조건화 없이 측정값을 맞춘 것은 그 측정 결과를 예측하는 데 지속적 조건 토큰이 필요하지 않음을 보여 줄 뿐 *in vivo*에 지속적 교란 작용이 없음을 뜻하지 않습니다. 야생형 데이터로 학습한 모델은 지속적 교란 작용을 인코딩할 수 없고 출발 전사체에 이미 새겨진 지속적 병리는 일회성 초기 상태 오프셋(offset)과 교락되기 때문입니다. ZSCAPE 제브라피시 배아에서도 실측 24 hpf knockout 세포에서 시작한 Devo가 18 hpf 대조군 세포에 knockout 토큰을 넣어 시작한 경우와 동일한 정확도를 보여 관측 적합도만으로는 생물학이 초기 변위를 쓰는지 지속적 외력을 쓰는지 가릴 수 없는 경로 중복성(route redundancy)을 입증했습니다.
 
-<iframe src="../assets/animations/devo-delay-vs-redirection.html" title="애니메이션: 종단 전개와 Copy Effect 초기 변위 이월 기준선으로 발달 지연, 세포 계통 전환 및 지속적 궤적 이탈 상태를 구분하는 과정" loading="lazy" style="display:block;width:100%;height:596px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/devo-delay-vs-redirection.html?v=2" title="한 시점에서는 비슷해 보이는 세 가지 발생 이상" loading="lazy" style="display:block;width:100%;height:481px;margin:1.5em 0 1em;border:0">
 
-![발달 지연과 세포 계통 전환 및 지속적 궤적 이탈 상태를 대조하는 60개 세포 분기 분화 다양체와 단일 시점 스냅샷 함정 및 tbx16+msgn1 대 cdx4+cdx1a를 갈라내는 Copy Effect 기준선을 함께 담은 그림](../assets/animations/devo-delay-vs-redirection.png)
+![정상, 지연, 다른 운명, 경로 이탈 세포의 48시간 자취. 24시간에는 세 무리가 정상 세포에서 거의 같은 거리에 있는 그림](../assets/animations/devo-delay-vs-redirection.png)
 
 </iframe>
 
@@ -252,13 +240,7 @@ Devo는 빠르게 확장하는 2025–2026년 세포 월드 모델과 동역학 
 
 첫 번째 계열은 앞 절에서 다룬 **JEPA 및 잠재 동역학 모델**(CellOS, LeWorldModel, Flow-JEPA)입니다. LeWorldModel과 Flow-JEPA가 제어 영역에서 표현 붕괴 방지 `SIGReg` 학습과 잡음 내성 궤적 플로우 매칭(`L2–L3` 동역학)을 확립한 반면 CellOS는 시간 전이 단계를 도입하지 않은 채(`L0`) 3억 9,050만 개 전사체로 JEPA를 매개변수 120억 개 규모까지 확장했습니다.
 
-<iframe src="../assets/animations/wm-family-jepa-latent.html" title="애니메이션: 정적 이중 뷰 CellOS, LeWorldModel SIGReg 등방 사영, 잡음 내성 Flow-JEPA 궤적 플로우 매칭을 대비하는 첫 번째 JEPA 계열" loading="lazy" style="display:block;width:100%;height:612px;margin:1.5em 0 1em;border:0">
-
-![정적 이중 뷰 예측 기반 CellOS(L0), 무작위 단위 사영 SIGReg로 등방 잠재 공간을 유지하는 LeWorldModel, 그리고 잡음 아래 H = 5 결합 구간 플로우 매칭으로 오차 누적을 억제하는 Flow-JEPA(92%에서 86% 대 86%에서 67%)를 세 카드로 대비한 정지 그림](../assets/animations/wm-family-jepa-latent.png)
-
-</iframe>
-
-세 JEPA 설계를 나란히 비교하면 정적 이중 뷰 표현의 규모 확장(CellOS)만으로 시간적 안정성이 확보되지 않는 이유가 분명해집니다. `L0` 임베딩에서 잡음 내성을 갖춘 `L2–L3` 전개로 나아가려면 붕괴 없는 잠재 기하(LeWorldModel의 `SIGReg`)와 다단계 궤적 플로우 매칭(배경 잡음 조건에서 67% 대비 86%를 유지하는 Flow-JEPA)이 함께 필요합니다([Maes et al. 2026](https://doi.org/10.48550/arxiv.2603.19312), preprint; [Huo et al. 2026](https://doi.org/10.48550/arxiv.2608.29029), preprint).
+세 JEPA 설계를 비교하면 정적 이중 뷰 표현의 규모 확장(CellOS)만으로 시간적 안정성이 확보되지 않는 이유가 분명해집니다. `L0` 임베딩에서 잡음 내성을 갖춘 `L2–L3` 전개로 나아가려면 붕괴 없는 잠재 기하(LeWorldModel의 `SIGReg`)와 다단계 궤적 플로우 매칭(배경 잡음 조건에서 67% 대비 86%를 유지하는 Flow-JEPA)이 함께 필요합니다([Maes et al. 2026](https://doi.org/10.48550/arxiv.2603.19312), preprint; [Huo et al. 2026](https://doi.org/10.48550/arxiv.2608.29029), preprint).
 
 두 번째 계열은 미분방정식, 플로우 매칭, 또는 amortized potential jump(반복 적분 대신 사전 학습된 단일 순전파로 계산하는 퍼텐셜 기반 상태 전이)로 명시적 시간 진화를 표현하는 **시공간 및 연속 동역학 모델**입니다. Devo와 더불어 **Chreode**([Qiu et al. 2026](https://doi.org/10.48550/arxiv.2605.28111), preprint)는 생쥐 배아 세포 248만 개(88개 시점, 생쥐-인간 ortholog 16,520개)에 걸쳐 가중치가 고정된 `scVI-128` 잠재 공간 위에서 약 1,000만 개(10M) 매개변수의 경량 Waddington 확산 트랜스포머(384차원, 12층)를 사전학습합니다. 반복 ODE 적분 대신 Chreode는 임의 간격 `Δ` 순전파 한 번(`−∇U_θ + S_θ z + σ_θ ⊙ ε`)을 64.8 ms 만에 실행해(PRESCIENT 194 ms, CellFlow 410 ms) Weinreb Wasserstein-2(W2) 거리 4일 차 1.5133과 6일 차 1.6884를 달성했고(PI-SDE 1.7452 및 1.840, PRESCIENT 1.9096 및 1.885) `GEARS+Dynamics-DiT`로 결합했을 때 Norman DE20 MSE를 12.4% 줄였지만(0.21208에서 0.18580) 독립 점검에서 `GSE140802` 사전학습-평가 중첩과 미보정 `σ_θ`가 지적되었습니다. **AnnFlux**([Choi et al. 2026b](https://doi.org/10.64898/2026.09.01.748703), preprint)는 32차원 DRVI 잠재 신경 SDE(`AdaLN-Zero` drift 항, 브라운 잡음 `σ = 0.5`)에 가중치가 고정된 STRING v12, LINCS-L1000, ESM-2, Morgan 임베딩 위 유형별 슬롯 조건화(typed-slot conditioning)를 결합해 Cook A549 EMT 1일 홀드아웃 평가에서 PCC-Δ 0.978, 최저 MMD(0.085 ± 0.001), 최저 sliced-Wasserstein 거리(0.179)를 기록해 ARTEMIS(0.099), scDiffEq(0.111), CellFlow(0.113), PRESCIENT(0.131)를 앞섰고(**그림24-20**) Wessels CD11b ADT 단백질로 모달리티 간 전이(`ρ = 0.545`, `0.496`, `0.256`)를 보였으며 35개 중 22개 공간 절편에서 3차 림프조직 구조(tertiary lymphoid structure, TLS)의 인터페론 신호 공간 구배(gradient)를 복원했습니다(`r = 0.65`). 다만 데이터셋별 개별 학습 방식이며 Norman과 Frangieh에서는 `trainMean`이 상위 50개 평가 지표(top-50 metric) 중 하나 이상에서 AnnFlux를 앞섭니다. 이 계열의 나머지 모델로 CellFlow([Klein et al. 2025b](https://doi.org/10.1101/2025.04.11.648220), preprint)는 추상 `t ∈ [0, 1]` OT-CFM을 사용해 다단계 전개에서 붕괴하며 Pu scFM([Pu et al. 2026](https://doi.org/10.48550/arxiv.2605.22340), preprint)은 Sinkhorn 최적수송으로 고정된 비조건부 순방향 및 역방향 ODE를 학습하고 ProteinTalks([Sun et al. 2026b](https://doi.org/10.1038/s41586-026-11001-9))는 RNA 파운데이션 모델보다 약 1,000배 작은 규모로 모달리티와 시점이 일치된 벌크 DIA-MS 단백질체 분석(bulk DIA-MS proteomics, 5,585개 단백질, 0/6/24/48시간)을 4차 Runge–Kutta 신경 ODE로 적분해 미학습 PTNC AUPRC 0.94(RNA 파운데이션 모델 0.70–0.72)와 약물 시너지 4종 및 환자 유래 오가노이드 3종 wet lab 검증을 달성했습니다.
 
@@ -266,31 +248,13 @@ Devo는 빠르게 확장하는 2025–2026년 세포 월드 모델과 동역학 
 
 **그림 24-20. 시간의 빈칸을 채울 수 있는지 시험하는 숨긴 날.** (a) 모델은 다른 날의 자료로 배우고 숨긴 날의 세포를 예측합니다. 세포는 예시입니다. (b) 상피 상태에서 중간엽 상태로 바뀌는 A549 세포에서 숨긴 1일의 오차입니다(시드 3개의 평균과 SD). 낮을수록 좋습니다. joint 모델은 모든 조건을 한꺼번에, separate 모델은 조건을 하나씩 배웠습니다. 자료: [Choi et al. 2026b](https://doi.org/10.64898/2026.09.01.748703), preprint.
 
-<iframe src="../assets/animations/wm-family-continuous-dynamics.html" title="애니메이션: Devo 오일러 CFM, Chreode 단일 단계 Waddington 도약, AnnFlux 신경 SDE 분기, ProteinTalks RK4 단백질체 ODE를 비교하는 연속 동역학 계열" loading="lazy" style="display:block;width:100%;height:642px;margin:1.5em 0 1em;border:0">
-
-![Devo의 100단계 오일러 CFM 흐름, Chreode의 1단계 64.8 ms Waddington 도약, AnnFlux의 sigma = 0.5 확률 오일러-마루야마 신경 SDE 분기 궤적, ProteinTalks의 0에서 48시간 RK4 단백질체 ODE를 2 × 2 사분면으로 비교한 정지 그림](../assets/animations/wm-family-continuous-dynamics.png)
-
-</iframe>
-
 각 연속 동역학 해석기는 적분 비용, 확률성, 시간 단위를 서로 다르게 조율합니다. Devo는 100단계 결정론적 오일러 적분으로 장기 조합 전개를 유지하고 Chreode는 임의 간격 `Δ` 도약을 64.8 ms 단일 순전파로 압축하며 AnnFlux는 명시적 브라운 확산(`σ = 0.5`)으로 확률적 운명 분기를 모사하고 ProteinTalks는 4차 Runge–Kutta 적분을 벌크 단백질체의 실제 물리 시간(0–48시간)에 직접 고정합니다.
 
 세 번째 계열은 **기전 중심, 전체 전사체 및 지식 안내 세포 모델**입니다. **VCLMU**([Miao et al. 2026](https://doi.org/10.48550/arxiv.2610.04475), preprint)는 perturbation 전이 중 동적으로 라우팅되는 객체 중심 **잠재 기전 단위**(Latent Mechanism Unit, LMU)를 도입해 6개 perturbation 비중복 분할 모두에서 `Jaccard@20` 1위를 기록하고 학습에서 제외한 1,101개 perturbation의 86.6%에서 enrichment(19.9배)와 거의 비중복인 슬롯 분리(쌍별 Jaccard 중앙값 0.0079)를 보였으나 2단계 체크포인트는 동역학 정렬 손실과 target-grounding loss(잠재 표현을 perturbation 표적과 연결하는 손실 함수)를 비활성화합니다. Lingshu-Cell([Zhang et al. 2026c](https://doi.org/10.48550/arxiv.2603.25240), preprint)은 18,080개 유전자의 구간화된 UMI 카운트 위 13층 마스크 이산 확산 트랜스포머로 무조건부 PBMC MMD 0.0088과 Virtual Cell Challenge H1 평균 순위 8.7(MAE 0.052, Pearson-Δ 0.306)을 달성했지만 평가 대상 H1 표적 100개 전부에 대한 외부 세포주 데이터가 학습과 사전정보 주입(prior injection)에 포함되었습니다. **AlphaCell**([Chuai et al. 2026](https://doi.org/10.64898/2026.03.02.709176), preprint)은 19,253개 HGNC 유전자(기저 2억 2,000만 개 초과 + perturbation 8,000만에서 9,000만 개 프로파일) 전반에서 Bi-Mamba 및 트랜스포머 MoE 인코더와 매개변수 12억 개(1.2B) MoE 디코더 및 OT-CFM 플로우를 결합해 Arc State 대비 높은 제로샷 세포 유형 전이 이득을 보고했으나 이산 perturbation ID 조회 방식이어서 학습에 포함되지 않은 perturbation을 예측할 수 없고 ablation 실험과 분산 추정치가 없으며 Tahoe-100M 제외 여부도 확인되지 않았습니다. **VCWorld**([Wei et al. 2025b](https://doi.org/10.48550/arxiv.2512.00306), preprint)는 개방형 의생명 지식 그래프, 결과별 층화 검색(outcome-stratified retrieval), 단계별 대규모 언어 모델 추론을 결합해 GeneTAK에서 DE F1 0.63(GAT 0.49, State 0.17)을 보고했지만 심각한 내부 검증 결함이 드러났습니다. Gemini DE AUROC가 5개 세포주 중 3개(0.42, 0.47, 0.46)에서 0.50 미만으로 떨어지는 동안 `RANDOM` 기준 모델이 AUPRC 0.58–0.78을 기록해 GAT, State, CPA를 모두 앞섭니다. [Xing & Song 2026](https://doi.org/10.1016/j.cell.2026.08.042)의 개념적 `(E, F, D)` 설계도 역시 개념상 이 하이브리드 계열에 속합니다.
 
-<iframe src="../assets/animations/wm-family-mechanism-centric.html" title="애니메이션: VCLMU 희소 LMU 라우팅, Lingshu-Cell 281구간 마스크 확산, AlphaCell ID 조회 한계, VCWorld 지식 그래프 추론과 점검 경고를 비교하는 기전 중심 계열" loading="lazy" style="display:block;width:100%;height:649px;margin:1.5em 0 1em;border:0">
-
-![VCLMU의 희소 모듈 LMU 라우팅(Jaccard 0.0079), Lingshu-Cell의 281구간 이산 UMI 마스크 확산, AlphaCell의 학습 대 미학습 ID 조회 한계, VCWorld의 지식 그래프 추론 및 RANDOM 기준선 점검 경고를 2 × 2 사분면으로 정리한 정지 그림](../assets/animations/wm-family-mechanism-centric.png)
-
-</iframe>
-
 기전 중심 계열의 작동 방식과 점검 결과를 함께 살펴보면 이 장의 핵심 원칙이 뚜렷해집니다. 분리된 기전 슬롯(VCLMU), 전체 전사체 이산 확산(Lingshu-Cell), 10억 규모 MoE 플로우(AlphaCell), 지식 그래프 추론(VCWorld)처럼 아키텍처가 정교해져도 미학습 표적 인터페이스, 외부 자료 포함 여부, 무작위 기준선 점검을 대신할 수는 없습니다.
 
 네 번째 계열은 **다중 에이전트 강화학습**(multi-agent reinforcement learning, MARL)과 **능동 공진화 계획기**로 구성됩니다. **CellTRIP**([Kalafut et al. 2025](https://doi.org/10.1101/2025.11.21.689815), preprint)은 상호작용하는 개별 세포를 32차원 연속 환경에서 이웃 셀프 어텐션을 지닌 PPO(proximal policy optimization) 에이전트로 모델링해 학습에서 제외한 *Drosophila* 공간 MSE를 90.41(MLP 333.86)로 낮추고 trametinib Pearson-Δ 0.533을 기록해 CPA(0.138)와 State(0.434)를 앞섰지만 scGen(0.703), scVI(0.678), GEARS(0.547)에는 뒤처졌으며 trametinib 종점 시험에서 perturbation 이후 평균값을 예측 표적 설정에 사용하여 데이터 누출이 발생합니다. 능동 폐쇄 루프 공진화 월드 모델([Lewis & Zueco 2026](https://openreview.net/forum?id=64iwpu7HO0), preprint)은 다음 소절에서 살펴볼 고유한 실패 양상을 드러냅니다.
-
-<iframe src="../assets/animations/wm-family-multiagent-active.html" title="애니메이션: CellTRIP 다중 에이전트 PPO 공간 조율과 분포 내 MSE 감소, 분포 외 급증, NC5 예측 보류를 보여 주는 10라운드 능동 UCB 공진화 과정" loading="lazy" style="display:block;width:100%;height:622px;margin:1.5em 0 1em;border:0">
-
-![이웃 self-attention과 PPO 정책으로 공간 조직을 맞추는 CellTRIP 다중 에이전트 세포 조각(왼쪽)과 10라운드 능동 UCB 재학습에서 분포 내 MSE가 96.52에서 3.21로 감소하는 동안 학습에서 제외한 세포 유형 3의 분포 외 MSE가 21.29에서 84.05로 3.95배 급증하며 NC5 예측 보류 경계가 작동하는 과정(오른쪽)을 비교한 정지 그림](../assets/animations/wm-family-multiagent-active.png)
-
-</iframe>
 
 CellTRIP과 능동 공진화 계획기는 폐쇄 루프 세포 시뮬레이션의 양면을 보여 줍니다. 공간 다중 에이전트 정책은 조직 조각 안에서 상호작용하는 세포 배치를 조율할 수 있지만(*Drosophila* MSE 90.41 대 MLP 333.86; [Kalafut et al. 2025](https://doi.org/10.1101/2025.11.21.689815), preprint) 제약 없는 10라운드 능동 재학습은 주기적 `C_bio` 점검과 `NC5` 예측 보류 경계 없이는 학습에서 제외한 분포 외 오차를 약 4배까지 키울 수 있습니다([Lewis & Zueco 2026](https://openreview.net/forum?id=64iwpu7HO0), preprint).
 

@@ -96,13 +96,7 @@
 
 ### 희귀 변이 학습 설계와 Random Forest 아키텍처
 
-임상 exome 진단에서는 흔한 다형성(`MAF > 1%`)이 초기 빈도 필터링 단계에서 자동으로 제거됩니다. 진정으로 어려운 분류 과제는 낮은 allele count(관찰된 allele 카피 수)를 공유하는 희귀 중립 missense 다형성(`MAF < 1%`)과 병원성 missense mutation을 가려내는 일입니다. Rare Exome Variant Ensemble Learner(REVEL; [Ioannidis et al. 2016](https://doi.org/10.1016/j.ajhg.2016.08.016))는 바로 이 희귀 missense 영역을 겨냥해 설계되었습니다. REVEL은 적용 범위를 missense 치환으로 엄격히 제한하고 점수가 gnomAD 빈도 필터링과 직접 중복되지 않도록 특성 행렬에서 집단 allele 빈도를 제외합니다(**그림7-5**). 학습 데이터셋은 구성 도구의 학습 데이터셋과 겹치지 않도록 2012년 8월 이후 추가된 HGMD v2015.2 질환 연관 missense mutation 6,182개를 ESP, ARIC, 1000 Genomes에서 추출한 allele 빈도 `0.1%`에서 `1%` 사이의 희귀 중립 exome 시퀀싱 변이 123,706개와 짝지었습니다. ClinVar는 독립 평가 코호트(Test Set 2)로 완전히 제외해 두었습니다. REVEL은 13개 상보적 도구(MutPred, FATHMM v2.3, VEST 3.0, PolyPhen-2, SIFT, PROVEAN, MutationAssessor, MutationTaster, LRT, GERP++, SiPhy, phyloP, phastCons)가 생성한 18개 개별 점수를 통합합니다. 서로 상관된 이 18개 점수를 과적합(overfitting) 없이 비선형 결합하기 위해 REVEL은 매 분할마다 입력 특성의 무작위 부분집합을 사용해 부트스트랩 표본(bootstrap sample)으로 키운 이진 분류 트리(binary classification tree)의 앙상블인 **random forest**(REVEL에서는 트리 1,000개)를 학습시키며 최종 점수(`0`에서 `1`)는 병원성으로 분류한 트리의 비율과 같습니다. 아래 비교 도구는 단일 의사결정나무(decision tree)의 불안정한 임계값 분할과 1,000개 트리 random forest를 평균해 얻는 연속적으로 변화하는 확률 추정치를 대조합니다.
-
-<iframe src="../assets/interactive/ch07-revel-tree.html" title="단일 의사결정나무 대 1,000개 트리 random forest 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:624px;margin:1.5em 0 1em;border:0">
-
-![VEST 3.0, PolyPhen-2, phyloP에 대한 불안정한 단일 이진 의사결정나무 분할과 연속적인 1,000개 트리 random forest를 대조하는 인터랙티브 도구](../assets/interactive/ch07-revel-tree.png)
-
-</iframe>
+임상 exome 진단에서는 흔한 다형성(`MAF > 1%`)이 초기 빈도 필터링 단계에서 자동으로 제거됩니다. 진정으로 어려운 분류 과제는 낮은 allele count(관찰된 allele 카피 수)를 공유하는 희귀 중립 missense 다형성(`MAF < 1%`)과 병원성 missense mutation을 가려내는 일입니다. Rare Exome Variant Ensemble Learner(REVEL; [Ioannidis et al. 2016](https://doi.org/10.1016/j.ajhg.2016.08.016))는 바로 이 희귀 missense 영역을 겨냥해 설계되었습니다. REVEL은 적용 범위를 missense 치환으로 엄격히 제한하고 점수가 gnomAD 빈도 필터링과 직접 중복되지 않도록 특성 행렬에서 집단 allele 빈도를 제외합니다(**그림7-5**). 학습 데이터셋은 구성 도구의 학습 데이터셋과 겹치지 않도록 2012년 8월 이후 추가된 HGMD v2015.2 질환 연관 missense mutation 6,182개를 ESP, ARIC, 1000 Genomes에서 추출한 allele 빈도 `0.1%`에서 `1%` 사이의 희귀 중립 exome 시퀀싱 변이 123,706개와 짝지었습니다. ClinVar는 독립 평가 코호트(Test Set 2)로 완전히 제외해 두었습니다. REVEL은 13개 상보적 도구(MutPred, FATHMM v2.3, VEST 3.0, PolyPhen-2, SIFT, PROVEAN, MutationAssessor, MutationTaster, LRT, GERP++, SiPhy, phyloP, phastCons)가 생성한 18개 개별 점수를 통합합니다. 서로 상관된 이 18개 점수를 과적합(overfitting) 없이 비선형 결합하기 위해 REVEL은 매 분할마다 입력 특성의 무작위 부분집합을 사용해 부트스트랩 표본(bootstrap sample)으로 키운 이진 분류 트리(binary classification tree)의 앙상블인 **random forest**(REVEL에서는 트리 1,000개)를 학습시키며 최종 점수(`0`에서 `1`)는 병원성으로 분류한 트리의 비율과 같습니다. 단일 의사결정나무(decision tree)는 임계값 부근에서 판정이 갑자기 바뀌지만 트리 1,000개의 random forest를 평균하면 연속적으로 변화하는 확률 추정치를 얻습니다.
 
 `VEST 3.0`을 `0.69`에서 `0.71`로 옮기거나 *SCN1A* `p.Met145Thr`(`PolyPhen-2 = 0.702`, `phyloP100way = 9.12`)를 평가할 때처럼 결정 분할 부근의 작은 변화만으로도 개별 트리는 이진 `0`과 `1` 예측 사이를 뒤집을 수 있는 반면 부트스트랩 트리 1,000개를 평균하면 분산이 줄어든 연속적인 앙상블 점수가 산출됩니다.
 
@@ -148,13 +142,7 @@ ClinVar Test Set 2의 독립 희귀 missense variant에서 REVEL은 여러 유�
 
 ### 변이 유형별 경로 배정과 ClinGen PP3/BP4 국소 우도 보정
 
-연속적인 계산 점수를 임상 진단으로 연결하려면 생물학적 변이 유형과 공식 ACMG/AMP 근거 가중치를 모두 맞춰야 합니다. 경로 배정은 변이의 기능적 결과에서 시작합니다. 희귀 missense 치환에는 보정된 단일 missense 예측기(REVEL, AlphaMissense 또는 ESM1b)를 사용합니다. 단백질 절단을 유발하는 nonsense 및 frameshift 변이는 주로 gene constraint(`LOEUF`, `s_het`), 전사산물 발현, nonsense-mediated decay(NMD, 조기 종결 코돈을 포함한 mRNA의 분해 기전) 규칙(`PVS1`)으로 평가합니다. 스플라이스 영역 및 deep-intronic variant 후보에는 SpliceAI나 AbSplice 같은 전용 스플라이싱 모델(10장)이, 원거리 비코딩 조절 변이 후보에는 DeepSEA, BPNet, Enformer, Borzoi, AlphaGenome 같은 서열-기능 예측 딥러닝 모델(8–10장)이 필요합니다. 아래의 임상 경로 배정 안내는 각 변이의 기능적 결과 유형을 권장 예측기 조합, ACMG/AMP 근거 기준, 반복되는 오용 함정과 연결합니다.
-
-<iframe src="../assets/interactive/ch07-variant-routing.html" title="임상 유전변이 기능적 결과별 경로 배정 인터랙티브 안내" loading="lazy" style="display:block;width:100%;height:601px;margin:1.5em 0 1em;border:0">
-
-![다섯 가지 유전변이 유형을 권장 예측기와 ACMG/AMP 규칙에 연결하는 인터랙티브 변이 결과별 경로 배정 다이어그램](../assets/interactive/ch07-variant-routing.png)
-
-</iframe>
+연속적인 계산 점수를 임상 진단으로 연결하려면 생물학적 변이 유형과 공식 ACMG/AMP 근거 가중치를 모두 맞춰야 합니다. 경로 배정은 변이의 기능적 결과에서 시작합니다. 희귀 missense 치환에는 보정된 단일 missense 예측기(REVEL, AlphaMissense 또는 ESM1b)를 사용합니다. 단백질 절단을 유발하는 nonsense 및 frameshift 변이는 주로 gene constraint(`LOEUF`, `s_het`), 전사산물 발현, nonsense-mediated decay(NMD, 조기 종결 코돈을 포함한 mRNA의 분해 기전) 규칙(`PVS1`)으로 평가합니다. 스플라이스 영역 및 deep-intronic variant 후보에는 SpliceAI나 AbSplice 같은 전용 스플라이싱 모델(10장)이, 원거리 비코딩 조절 변이 후보에는 DeepSEA, BPNet, Enformer, Borzoi, AlphaGenome 같은 서열-기능 예측 딥러닝 모델(8–10장)이 필요합니다. 따라서 변이의 기능적 결과 유형마다 권장 예측기 조합, ACMG/AMP 근거 기준, 자주 되풀이되는 오용 함정이 다릅니다.
 
 희귀 missense, 단백질 절단을 유발하는 LoF(loss-of-function), 스플라이스 및 인트론, 비코딩 조절, 구조 및 반복 유형을 비교해 보면 어느 단일 예측기도 genome 전반에 적용할 수 없는 이유와 allele 빈도 내장 메타 예측기가 ClinGen `PP3`/`BP4`에서 제외되는 이유가 분명해집니다.
 
@@ -163,12 +151,6 @@ ClinVar Test Set 2의 독립 희귀 missense variant에서 REVEL은 여러 유�
 ![다섯 근거 구간으로 나눈 REVEL 눈금과 과거 기준값 세 개의 우도비 및 신뢰구간](../assets/figures/ch07_fig09_clingen_calibration.png)
 
 **그림 7-9. 기준값 하나를 대신하는 근거 구간.** (a) REVEL의 ClinGen 구간입니다. 과거의 기준값 0.5(점선)는 판단할 수 없는 구간에 있습니다. 삼각형은 *SCN1A* `p.Met145Thr`입니다. (b) 과거 기준값 세 개의 국소 우도비와 95% 한계입니다. 음영은 초록색이 비병원성 근거, 빨간색이 병원성 근거이며 근거가 강할수록 진합니다. SIFT와 CADD는 비병원성 쪽에 있습니다. PolyPhen-2는 1보다 크지만 하한이 판단할 수 없는 구간(회색)에 머물러 세 값 모두 병원성 근거가 되지 못합니다.
-
-<iframe src="../assets/interactive/ch07-vep-calibration.html" title="ClinVar ROC 순환성과 ClinGen 점수 보정 인터랙티브 실습" loading="lazy" style="display:block;width:100%;height:651px;margin:1.5em 0 1em;border:0">
-
-![ClinGen REVEL 및 CADD 보정 구간 도표와 ClinVar ROC 곡선 및 개별 변이 정보를 사용하지 않는 유전자 식별 정보 null model을 함께 보여 주는 인터랙티브 실습](../assets/interactive/ch07-vep-calibration.png)
-
-</iframe>
 
 연속 REVEL 척도(`0–1`, *SCN1A* `p.Met145Thr = 0.956` 표시)와 CADD Phred 척도(`0–40`, 가능한 전체 치환 중 상위 순위 비율인 `10`의 `−CADD/10`제곱에 직접 대응) 위에서 ClinGen 보정 구간은 판정 유보 구간(indeterminate interval)에 속하는 기존 기본값을 검증된 `PP3`/`BP4` 구간과 분리하며 ClinVar ROC 비교는 개별 변이 정보를 사용하지 않는 유전자 식별 정보 null model(`0.921`) 위에서 예측기의 실질적 향상이 얼마나 좁은지 보여 줍니다.
 

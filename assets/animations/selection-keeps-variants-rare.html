@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purifying selection keeps harmful variants rare</title>
+</head>
+<body>
+<noscript><img src="selection-keeps-variants-rare.png" alt="Allele frequencies over 600 generations. Many neutral variants become common, and harmful variants stay rare" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
+<script>
+/*
+ * 5장. 해로운 변이는 왜 드문가.
+ *
+ * 염색체 3,000개인 집단의 Wright-Fisher 모의실험이다. 세대마다 새 변이가 한 개씩 한 사본으로 생기고, 다음 세대의
+ * 사본 수는 이항분포에서 뽑는다. 왼쪽은 중립이고 오른쪽은 사본 하나가 자손에게 전해질 상대 확률이 5% 낮다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const { C, rgba, blend, light } = aigsParts
+  let P
+  let k0 // 이번 장면의 부품
+
+  const N = 3000
+  const GEN = 600
+  function evolve(seed, s) {
+    const rng = seeded(seed)
+    const draw = (p) => {
+      if (N * p > 25 && N * (1 - p) > 25) {
+        const z = Math.sqrt(-2 * Math.log(rng() + 1e-12)) * Math.cos(2 * Math.PI * rng())
+        return Math.max(0, Math.min(N, Math.round(N * p + z * Math.sqrt(N * p * (1 - p)))))
+      }
+      let k = 0
+      if (p > 0.5) { for (let i = 0; i < N; i++) k += rng() < p; return k }
+      // 드문 쪽은 다음 성공까지의 간격으로 뽑는다
+      for (let i = Math.floor(Math.log(rng() + 1e-300) / Math.log(1 - p)); i < N; i += 1 + Math.floor(Math.log(rng() + 1e-300) / Math.log(1 - p))) k++
+      return k
+    }
+    return Array.from({ length: GEN }, (_, born) => {
+      const run = [1]
+      for (let g = born + 1; g <= GEN; g++) {
+        const c = run[run.length - 1]
+        const p = (c * (1 - s)) / (c * (1 - s) + N - c)
+        const next = draw(p)
+        run.push(next)
+        if (next === 0 || next === N) break
+      }
+      return { born, run }
+    })
+  }
+  const SIDES = [
+    { ko: '효과 없는 변이', en: 'Variants with no effect', hue: '#7A7A7A', runs: evolve(4, 0) },
+    { ko: '해로운 변이', en: 'Harmful variants', hue: C.VAR, runs: evolve(14, 0.05) },
+  ]
+  const T = { go: 1.6, stop: 15.6, end: 20 }
+
+  function setup({ narrow }) {
+    P = narrow ? { W: 350, H: 606, at: [[52, 62, 284, 170], [52, 352, 284, 170]] } : { W: 722, H: 366, at: [[56, 62, 290, 214], [416, 62, 290, 214]] }
+    P.narrow = narrow
+  }
+  function paper(pen, time, view) {
+    pen.globalAlpha = 1
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
+  }
+  function paint(pen, time, view) {
+    paper(pen, time, view)
+    const { L } = view
+    const g = GEN * clamp((time - T.go) / (T.stop - T.go))
+    const G = Math.floor(g)
+    SIDES.forEach((side, k) => {
+      const [x, y, w, h] = P.at[k]
+      const X = (q) => x + (w * q) / GEN
+      const Y = (c) => y + h * (1 - Math.log10(c) / Math.log10(N))
+      k0.say(L(side.ko, side.en), x - (P.narrow ? 42 : 42), y - 42, 1, { size: 13, weight: 600 })
+      if (k) k0.say(L('사본마다 자손이 5% 적다', '5% fewer offspring per copy'), x - 42, y - 25, 1, { size: 11 })
+      else k0.say(L('우연으로만 늘고 준다', 'Change by chance alone'), x - 42, y - 25, 1, { size: 11 })
+      // 흔한 변이의 범위
+      k0.box(x, y, w, Y(N / 100) - y, 0, '#F3F3F3', 0)
+      k0.axes(x, y, w, h)
+      ;[[3, '0.1%'], [30, '1%'], [300, '10%'], [3000, '100%']].forEach(([c, str]) => {
+        k0.path([[x - 4, Y(c)], [x, Y(c)]], '#000', 1)
+        k0.say(str, x - 7, Y(c) + 4, 1, { size: 11, align: 'right' })
+      })
+      ;[0, 200, 400, 600].forEach((q) => {
+        k0.path([[X(q), y + h], [X(q), y + h + 4]], '#000', 1)
+        k0.say(q, X(q), y + h + 17, 1, { size: 11, align: q ? (q === 600 ? 'right' : 'center') : 'left' })
+      })
+      k0.say(L('세대', 'Generations'), x + w, y + h + 32, 1, { size: 11, align: 'right' })
+      k0.say(L('흔한 변이', 'Common'), x + 8, y + 15, 1, { size: 11 })
+      pen.save()
+      pen.setLineDash([4, 3])
+      k0.path([[x, Y(N / 100)], [x + w, Y(N / 100)]], '#000', 0.9)
+      pen.restore()
+      let rare = 0
+      let common = 0
+      const ends = []
+      pen.save()
+      pen.lineJoin = 'round'
+      for (const { born, run } of side.runs) {
+        if (born > G) break
+        const last = Math.min(run.length - 1, G - born)
+        const c = run[last]
+        const alive = c > 0 && c < N
+        const pts = []
+        for (let i = 0; i <= last; i++) if (run[i] > 0) pts.push([X(born + i), Y(run[i])])
+        if (pts.length > 1) k0.path(pts, rgba(side.hue, alive ? 0.85 : 0.28), alive ? 1.3 : 0.8)
+        if (alive) {
+          c >= 30 ? common++ : rare++
+          ends.push([X(G), Y(c)])
+        }
+      }
+      pen.restore()
+      ends.forEach(([ex, ey]) => k0.disc(ex, ey, 2.8, side.hue, 0.7))
+      // 지금 남은 변이의 수
+      const by = y + h + (P.narrow ? 46 : 52)
+      k0.say(L(`지금 있는 변이 ${rare + common}개 가운데 흔한 변이 ${common}개`, `${common} of ${rare + common} present variants are common`), x - 42 + (P.narrow ? 0 : 42), by + (P.narrow ? 4 : 0), 1, { weight: 600 })
+    })
+    k0.say(L('선 하나가 변이 하나, 모의 데이터', 'One line = one variant, simulated'), P.W - (P.narrow ? 14 : 16), P.H - 6, 1, { size: 11, align: 'right' })
+  }
+
+  conceptAnimation({
+    seconds: T.end,
+    size: ({ narrow }) => (narrow ? [350, 606] : [722, 366]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < 6) return L('세대마다 새 변이가 염색체 한 개에 생긴다. 세로축은 그 변이를 가진 염색체의 비율이다.', 'A new variant arises on one chromosome in every generation. The vertical axis is the share of chromosomes that carry it.')
+      if (time < 11) return L('어느 쪽이든 대부분은 곧 사라진다. 효과가 없는 변이 가운데 몇 개는 우연히 흔해진다.', 'On both sides, most variants soon disappear. A few variants with no effect become common by chance.')
+      if (time < T.stop) return L('해로운 변이는 조금 늘어도 다시 줄어든다. 가진 사람이 자손을 조금 적게 남기기 때문이다.', 'Harmful variants fall again even after a small rise, because their carriers leave slightly fewer offspring.')
+      return L('그래서 흔한 변이는 대개 해롭지 않고, 해로운 변이는 드문 쪽에 모인다. 환자의 변이를 빈도로 거르는 근거다.', 'So common variants are mostly harmless, and harmful ones collect among the rare. This is why patient variants are filtered by frequency.')
+    },
+    alt: ({ L }) =>
+      L(
+        '염색체 3,000개인 모의 집단에서 600세대 동안 변이의 빈도가 변한 모습이다. 효과가 없는 변이는 여러 개가 1%를 넘어 흔해지지만, 자손을 5% 적게 남기게 하는 변이는 거의 모두 1% 아래에 머문다.',
+        'Variant frequencies over 600 generations in a simulated population of 3,000 chromosomes. Several variants with no effect rise above 1% and become common, while variants that reduce offspring by 5% almost all stay below 1%.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

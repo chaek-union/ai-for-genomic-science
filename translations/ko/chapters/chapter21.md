@@ -56,9 +56,9 @@
 
 최근 확산 모델은 궤적, 인과성, 트랜스포머 사후 학습으로 영역을 넓히고 있습니다. **Squidiff**([He et al. 2026a](https://doi.org/10.1038/s41592-025-02877-y))는 연속 궤적과 약물 반응 보간에 의미론적 잠재 확산을 적용하며 **CausCell**([Gao et al. 2025](https://doi.org/10.1038/s41467-025-62008-1))은 표적 개념 편집을 위해 잠재 개념 위의 구조적 인과 그래프(structural causal graph)를 내장합니다. 사전학습 트랜스포머에 확산 사후 학습을 결합하는 효과를 검증한 **scDifformer**([Xiao et al. 2026](https://doi.org/10.1093/nar/gkag706))는 3,420만 개 인간 세포로 24층 순위 인코딩 트랜스포머를 사전학습한 뒤(64대 A100 GPU 119시간) 방추형 잡음 스케줄의 이산 흡수 상태 확산(absorbing-state diffusion) 사후 학습을 수행했습니다(72대 A100 GPU 65.6시간). 연구 간 주석 정확도는 0.8743에서 0.8788로 소폭 상승하는 데 그쳤으며(12층 Geneformer 0.8633) PBMC, 간, 심장에서는 소폭 하락해 확산 사후 학습의 이득이 제한적이고 조직에 따라 달라짐을 보여 주었습니다.
 
-<iframe src="../assets/animations/static-to-predictive-gap.html" title="애니메이션: 관측 기반 생성 모델이 다양체 내부는 매끄럽게 보간하지만 학습에 포함되지 않은 개입으로 다양체를 벗어난 세포 예측에서 실패하는 과정" loading="lazy" style="display:block;width:100%;height:536px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/static-to-predictive-gap.html?v=2" title="그럴듯한 세포를 만드는 모델이 새 약의 결과는 예측하지 못하는 과정" loading="lazy" style="display:block;width:100%;height:418px;margin:1.5em 0 1em;border:0">
 
-![관측된 곡선 세포 상태 다양체 내부의 매끄러운 보간, 소수 TREM2+ CD9+ 대식세포 과소 표집, 다양체 바깥의 perturbation 세포군과 관측 디코더 투영 사이의 정적 표현과 예측 간 간극을 나타낸 그림](../assets/animations/static-to-predictive-gap.png)
+![만들어 낸 세포는 학습한 상태 위에 놓이지만, 새 약에서는 예측한 세포가 학습한 상태에 머물고 실제 세포는 다른 곳에 있는 그림](../assets/animations/static-to-predictive-gap.png)
 
 </iframe>
 
@@ -141,9 +141,9 @@
 | 집단 및 공간 최적수송 | `Waddington-OT`, `moscot`, `STORIES` | 이산 또는 공간 FGW coupling `π`, Waddington 퍼텐셜 | 미지 증식과 사멸 아래 coupling의 비유일성, 이산 최적수송의 학습 외 표본 직접 적용 불가 | 증식 마커 일치도, 클론 추적(clonal tracing), wet lab knockout(*NEUROD2* 췌도) |
 | 신경 ODE/SDE, 브리지 및 플로우 | `scTour`, `Dynamo`, `PRESCIENT`, `ARTEMIS`, `CellFlow`, `scDFM` | 연속 속도장 `v_θ(x, t, c)`, 확률 경로, 말단 분포 | 증식과 사멸 가정에 대한 민감성(PRESCIENT), zero-donor ceiling(CellFlow) | 클론 운명 편향 AUROC, 조밀 시계열, 학습에서 제외한 공여자 및 사이토카인 스크린 |
 
-<iframe src="../assets/animations/snapshot-to-transport.html" title="애니메이션: 최적수송과 플로우 매칭이 파괴적 스냅샷에서 궤적을 복원하고 증식과 사멸 불균형에 따라 경로가 재편되는 과정" loading="lazy" style="display:block;width:100%;height:542px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/snapshot-to-transport.html?v=2" title="세포가 늘고 죽는 비율에 따라 같은 스냅샷 세 장에서 다른 경로가 나오는 과정" loading="lazy" style="display:block;width:100%;height:452px;margin:1.5em 0 1em;border:0">
 
-![세 시점 t0, t1, t2의 파괴적 스냅샷 사이에서 왼쪽의 균형 최적수송 및 플로우 매칭 유선(streamline)과 오른쪽의 증식과 사멸 불균형에 따라 재배치된 coupling을 나란히 대비하고 PRESCIENT와 moscot 지표를 함께 표시한 그림](../assets/animations/snapshot-to-transport.png)
+![같은 스냅샷 세 장에서 되짚은 두 경로. 하나는 모든 세포가 같은 비율로 남고, 하나는 위쪽 세포가 두 배로 늘고 아래쪽 세포의 절반이 죽는 그림](../assets/animations/snapshot-to-transport.png)
 
 </iframe>
 
@@ -223,9 +223,9 @@
 | 인컨텍스트 및 JEPA world model | `Stack`(preprint), `CellOS`(preprint), `VCWM` | 모듈 × 다세포 ICL 창, Expression–Perception JEPA, `(E, F, D)` 청사진 | Few-shot perturbation 분류(Stack) 및 State 교차 세포주 전이(CellOS), VCWM은 개념 단계 | Stack +98.7–194.1% perturbation 분류(1×H100), CellOS 12B MoE `r_edist = 0.619` 대 차순위 `0.373` |
 | Perturbation 단백질체 ODE | `ProteinTalks` | 0/6/24/48시간 DIA-MS + RK4 신경 ODE + 이중 약물 SMILES + SWAG | 약 1,000배 작은 규모로 미학습 세포주, 미학습 약물 쌍, 비유방암, 제로샷 PDX 일반화 | PTNC 173쌍 AUPRC `0.94` / AUROC `0.89` / 정확도 `0.85` 대 RNA FM(`0.70–0.72` / `0.50–0.53`), 시너지 4종 및 PDO 3종 검증 |
 
-<iframe src="../assets/animations/perturbation-transport-shift.html" title="모든 세포를 똑같이 옮기면 평균은 바뀌고 두 집단 사이의 거리는 그대로입니다" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/perturbation-transport-shift.html?v=2" title="평균을 맞춘 이동이 실제 세포의 자리는 놓치는 과정" loading="lazy" style="display:block;width:100%;height:479px;margin:1.5em 0 1em;border:0">
 
-![모의 세포 48개가 왼쪽에서는 모두 같은 방향으로 같은 거리만큼 이동해 처리 전 간격을 유지하고 오른쪽에서는 두 집단이 서로 다른 방향으로 이동해 목표 분포에 가까워집니다.](../assets/animations/perturbation-transport-shift.png)
+![모든 세포를 똑같이 옮기면 목표의 평균은 맞지만 두 집단을 놓치고, 처음 상태에 따라 다르게 옮기면 두 집단과 겹치는 그림](../assets/animations/perturbation-transport-shift.png)
 
 </iframe>
 

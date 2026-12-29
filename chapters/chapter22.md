@@ -60,9 +60,9 @@ Testing >600 embedding-predictor pairs (~5,500 GPU-hours) across Norman, four Es
 
 **Figure 22-7. Models with biological priors close part of the gap to a repeat experiment.** The lower line is the average of all perturbations, and the upper line is the limit set by a repeat of the same experiment. The filled part is the share of the gap that each method closed. The method for K562 averages the nearest genes, and the other two combine several kinds of prior knowledge. Data from [Cole et al. 2026](https://doi.org/10.64898/2026.02.18.706454), preprint.
 
-<iframe src="../assets/animations/perturbation-metric-illusion.html" title="Animation: subtracting the shared perturbed centroid exposes how control-referenced Pearson correlation hides failure against additive baselines" loading="lazy" style="display:block;width:100%;height:563px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/perturbation-metric-illusion.html?v=2" title="Subtracting the average shift shows whether a prediction found what is special about one perturbation" loading="lazy" style="display:block;width:100%;height:477px;margin:1.5em 0 1em;border:0">
 
-![Ten-gene perturbation bars comparing control-referenced Pearson r of 0.85 against centroid-referenced collapse to −0.04 alongside verified Norman double-perturbation L2 scores led by the additive baseline at 2.79](../assets/animations/perturbation-metric-illusion.png)
+![Ten genes before and after subtracting the average shift of all perturbations, with the correlation falling from 0.85 to -0.04](../assets/animations/perturbation-metric-illusion.png)
 
 </iframe>
 
@@ -152,12 +152,6 @@ Many single-cell papers treat high self-attention between a transcription factor
 
 Dictionary learning with **sparse autoencoders (SAEs)** reveals cleaner internal organization while sharpening the correlation-causation divide. Overcomplete SAEs across all 18 Geneformer v2 layers (82,525 alive **sparse autoencoder (SAE) features**, >70× superposition in 1,152 dimensions) and 12 scGPT layers (24,527 alive features) showed 99.8% non-SVD alignment yet explained 77%–85% (Geneformer) and 90.2% (scGPT) of activation variance versus 31%–38% for top-50 SVD ([Kendiukhov 2026b](https://doi.org/10.48550/arxiv.2603.02952), preprint). In Geneformer v2, 52.4% of features (scGPT 31.0%) align with biological ontologies across 141 and 76 co-activation modules linked by 97.4%–99.8% cross-layer highways. Internal activation patching at Geneformer layer 11 reached 2.36× median specificity (60% > 2×, up to 114.5×; scGPT layer 7 stayed at 0.98×, 0 of 50 > 2×), yet under CRISPR knockdowns of 48 TRRUST transcription factors, 44 of 48 (92%) elicited generic shifts and only 3 of 48 (6.2%; 10.4% multi-tissue) triggered target-specific features.
 
-<iframe src="../assets/animations/sae-vs-causal-logic.html" title="Animation: attention weights fade upon expression residualization and only 3 of 48 TRRUST transcription factors trigger target-specific SAE features under CRISPR knockdown" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
-
-![Three-part interpretability audit showing residualized attention adding −0.0004 AUROC, 52.4% of Geneformer v2 SAE features matching biological ontologies, and only 3 of 48 (6.2%) TRRUST transcription factors activating target-specific features under CRISPR perturbation](../assets/animations/sae-vs-causal-logic.png)
-
-</iframe>
-
 Interpretability audits separate organized co-expression structure from causal regulatory logic inside single-cell transformers. Across 559,720 gene pairs, adding pairwise attention weights to gene-level expression variance alone (AUROC = 0.881) yields ΔAUROC = −0.0004, and ablating the top 50 TRRUST-ranked attention heads produces negligible change (0.000 to −0.003), confirming that raw attention largely mirrors expression abundance ([Kendiukhov 2026a](https://doi.org/10.1186/s12864-026-12965-8)). Sparse autoencoders uncover far richer internal organization, with 52.4% of 82,525 alive Geneformer v2 features aligning with biological ontologies, yet under real CRISPR knockdowns, 92% of 48 TRRUST transcription factors trigger generic stress responses while only 3 of 48 (6.2%) activate target-specific features ([Kendiukhov 2026b](https://doi.org/10.48550/arxiv.2603.02952), preprint).
 
 ---
@@ -204,9 +198,9 @@ Knowing which data researchers set aside for testing (**Figure 22-18**) does not
 | Tier 3 / Independent liver validation | 1 / 368 (0.3%: BuDDI) | Mouse snRNA-seq; DILImap ([Bergen et al. 2025](https://doi.org/10.1038/s41467-025-65690-3)); Perturb-Multimodal ([Saunders et al. 2025](https://doi.org/10.1016/j.cell.2025.05.022)) | Previously unseen drugs or doses | Direction and size of expression changes |
 | Tier 4 / Prospective functional validation | 0 / 368 (0.0%) | Liver-Chip ([Jang et al. 2019](https://doi.org/10.1126/scitranslmed.aax5516)); organoids ([Shinozawa et al. 2021](https://doi.org/10.1053/j.gastro.2020.10.002)); PCLS ([Vatakuti et al. 2017](https://doi.org/10.1007/s00204-016-1778-8)) | A new treatment in a new tissue or patient | Cell viability or organ function |
 
-<iframe src="../assets/animations/holdout-ood-calibration.html" title="A simulated classifier can stay confident as accuracy falls" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/holdout-ood-calibration.html?v=2" title="A classifier can stay confident while its accuracy falls" loading="lazy" style="display:block;width:100%;height:459px;margin:1.5em 0 1em;border:0">
 
-![Three simulated test sets with confidence near 95% and declining accuracy, an example of withholding predictions and a separate survey of uncertainty reporting in 368 models.](../assets/animations/holdout-ood-calibration.png)
+![One hundred test cells in each of three tests, with confidence near 95 percent in all three and accuracy of 93, 52 and 21 percent](../assets/animations/holdout-ood-calibration.png)
 
 </iframe>
 

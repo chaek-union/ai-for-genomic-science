@@ -80,12 +80,6 @@ DNA는 {A, C, G, T}라는 네 글자 알파벳으로 이루어진 이산 서열(
 
 **그림 8-6. 정수가 만들어 내는 염기 사이의 거리.** (a) 1부터 4까지의 정수로 나타내면 A는 T보다 C에 가깝고 C는 A와 G의 한가운데에 놓입니다. (b) 원-핫 벡터는 정사면체의 꼭짓점이므로 어느 두 염기 사이의 거리도 √2, 곧 1.41입니다.
 
-<iframe src="../assets/interactive/ch08-one-hot-encoder.html" title="대화형 DNA 원-핫 인코딩, 불확정 염기 N 처리 및 역상보 서열 탐색기" loading="lazy" style="display:block;width:100%;height:572px;margin:1.5em 0 1em;border:0">
-
-![불확정 염기 N 표현 방식과 역상보 가닥 전환을 함께 보여 주는 대화형 DNA 원-핫 인코딩 행렬](../assets/interactive/ch08-one-hot-encoder.png)
-
-</iframe>
-
 짧은 DNA 문자열을 4 × L 원-핫 행렬로 인코딩하면 각 뉴클레오타이드에 고유한 이진 행이 배정되고 불확정 염기(ambiguous base) `N` 위치는 `[0, 0, 0, 0]` 또는 `[0.25, 0.25, 0.25, 0.25]`로 사상되며 역상보 가닥(reverse-complement strand)으로 전환할 때 열 순서가 반전됨과 동시에 A/T 채널과 C/G 채널이 서로 맞바뀌는 모습을 확인할 수 있습니다.
 
 ### 불확정 염기 표현과 가닥 대칭성
@@ -120,13 +114,7 @@ DNA는 {A, C, G, T}라는 네 글자 알파벳으로 이루어진 이산 서열(
 
 초기 서열-기능 모델은 가공되지 않은 뉴클레오타이드 서열에서 다중 레이블(multi-label) 염색질 예측으로 이어지는 명료한 순전파(feedforward) 아키텍처를 따릅니다. 먼저 1,000-bp DNA window를 4 × 1,000 원-핫 행렬로 변환합니다. 이어서 합성곱 층(convolutional layer)이 보통 4–20 bp 너비의 학습 가능한 필터로 이 행렬을 스캔하여 기저 DNA가 필터의 선호 서열 패턴과 일치하는 곳마다 높은 활성화 점수(activation score)를 출력합니다. 결과적으로 이 초기 필터들은 실험 학습 데이터만으로 전사인자 binding motif를 스스로 재발견합니다. 풀링 층(pooling layer)은 각 구간 안에서 최댓값이나 평균 신호를 유지해 국소 활성화 값을 집약함으로써 계산 비용을 낮추고 후속 신경망 층이 motif 위치의 미세한 이동을 허용하도록 만듭니다. 완전 연결층(fully connected layer)은 입력 window 전체에서 풀링된 특성 맵(feature map)을 결합해 여러 motif가 어떻게 상호작용하여 세포 유형별 활성 인핸서, 프로모터, 인슐레이터, 전사적으로 비활성인 염색질을 구분하는지 학습합니다. 마지막으로 출력 층(output layer)은 이진 피크 존재 여부를 위한 시그모이드(sigmoid) 활성화나 정량적 read 수를 위한 소프트플러스(softplus) 및 푸아송(Poisson) 헤드를 적용해 수백에서 수천 개 실험 트랙에 걸친 예측값을 동시에 생성합니다. 이러한 층별 합성을 깊게 반복함으로써 국소 뉴클레오타이드 일치가 세포 유형 특이적 조절 예측으로 전환됩니다.
 
-<iframe src="../assets/interactive/ch08-sequence-to-chromatin-pipeline.html" title="대화형 1,000-bp 서열-염색질 CNN 파이프라인과 조절 요소 프로파일" loading="lazy" style="display:block;width:100%;height:606px;margin:1.5em 0 1em;border:0">
-
-![인핸서, 프로모터, 인슐레이터, 전사적으로 억제된 영역의 예시 다중 트랙 염색질 출력과 연결된 6단계 1,000-bp CNN 파이프라인](../assets/interactive/ch08-sequence-to-chromatin-pipeline.png)
-
-</iframe>
-
-이 서열-염색질 아키텍처의 여섯 단계를 거치면서 텐서의 서열 축 길이는 감소하는 반면 특성 채널 수(channel depth)는 증가하여 히스톤 변형, 접근성, 인자 점유의 고유한 조합에 따라 활성 인핸서, 활성 프로모터, CTCF 인슐레이터, Polycomb에 의해 억제된 영역이 뚜렷이 구분됩니다.
+이 서열-염색질 아키텍처의 단계를 거치면서 텐서의 서열 축 길이는 감소하는 반면 특성 채널 수(channel depth)는 증가하여 히스톤 변형, 접근성, 인자 점유의 고유한 조합에 따라 활성 인핸서, 활성 프로모터, CTCF 인슐레이터, Polycomb에 의해 억제된 영역이 뚜렷이 구분됩니다.
 
 <iframe src="../assets/animations/sequence-to-chromatin.html?v=2" title="DNA 서열이 원-핫 행렬로 변환되어 신경망 층을 거쳐 세 가지 염색질 예측값으로 출력되는 과정" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
 

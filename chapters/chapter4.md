@@ -72,12 +72,6 @@ Practical genomic CNNs run dozens or hundreds of filters in parallel within a si
 
 A typical two-layer 1D genomic CNN transforms a `1,000 × 4` one-hot DNA window through two convolution-plus-pooling blocks into a flattened feature vector feeding a dense prediction head. In Layer 1 with 128 filters of kernel width `8`, each filter uses `8 × 4 = 32` weights plus 1 bias, totaling `8 × 4 × 128 = 4,096` weights and 128 biases (`4,224` parameters) reused across all 1,000 positions—a tiny fraction of the `512,128` parameters a naive dense layer of 128 units over 4,000 inputs would demand (**Figure 4-2c**). Together, filter count, kernel width, and pooling window govern intermediate tensor dimensions, shared parameter counts, and the **receptive field**—the span of input sequence coordinates influencing a neuron's prediction.
 
-<iframe src="../assets/interactive/ch04-cnn-pipeline.html" title="Interactive 1,000-bp genomic 1D CNN architecture explorer" loading="lazy" style="display:block;width:100%;height:501px;margin:1.5em 0 1em;border:0">
-
-![Interactive 1D CNN layer pipeline showing tensor shapes, Conv1 shared parameter count, and receptive field growth](../assets/interactive/ch04-cnn-pipeline.png)
-
-</iframe>
-
 Tracing tensor shapes from `One-Hot DNA` through successive convolution and pooling stages (`Pool(2) → FC`) illustrates how weight sharing reduces Layer 1 parameter count by more than 100-fold relative to a dense layer while progressively widening the receptive field.
 
 > *Optional: The Math*
@@ -113,12 +107,6 @@ Suppose you want to predict a gene's expression at hour 24 from measurements col
 ### Hidden State and Recurrent State Updates
 
 A **recurrent neural network (RNN)** carries an evolving internal *hidden state* vector `h(t)` forward across ordered time steps, combining the current input `x(t)` with the previous state `h(t − 1)` using the same shared weight matrices at every step. Walking through `[2.3, 4.1, 7.8, 6.2]`, the hidden state absorbs `2.3` at hour 0, records an upward trend at hour 6 (`2.3 → 4.1`), registers continued ascent at hour 12 (`2.3 → 4.1 → 7.8`), and notes the peak-and-decline turn at hour 18 (`7.8 → 6.2`), producing a forecast near `5.5` for hour 24. Conceptually, updating `h(t)` with each incoming measurement mirrors sequential Bayesian updating from Chapter 2. Unrolling this four-point trajectory across time highlights how shared weights accumulate sequential context and where memory begins to decay in a vanilla RNN compared with an LSTM cell.
-
-<iframe src="../assets/interactive/ch04-rnn-unrolling.html" title="Interactive RNN hidden-state unrolling and long-range memory decay explorer" loading="lazy" style="display:block;width:100%;height:565px;margin:1.5em 0 1em;border:0">
-
-![Interactive unrolled RNN tracking gene expression at 0, 6, 12, and 18 hours with RNN versus LSTM memory decay metrics](../assets/interactive/ch04-rnn-unrolling.png)
-
-</iframe>
 
 Across steps `t = 1` through `t = 4`, shared weights update `h(t)` along the rise-peak-decline trajectory; over longer sequences, however, repeated multiplicative per-step decay (`0.8²⁰ = 1.2%`) rapidly erases early signal in a vanilla RNN unless protected by gated memory in an LSTM cell.
 
@@ -232,12 +220,6 @@ Consider an unmasked self-attention example. The query at promoter position 800 
 > Dividing by `√d` limits the growth of dot products with the key dimension and reduces the risk of softmax saturation.
 
 Across this 1,000-bp locus, six major architecture families—1D CNN, dilated CNN, vanilla RNN, LSTM, Transformer, and selective state-space model—exhibit distinct receptive fields and information-routing patterns.
-
-<iframe src="../assets/interactive/ch04-receptive-field.html" title="Interactive receptive field and self-attention span explorer across genomic architectures" loading="lazy" style="display:block;width:100%;height:592px;margin:1.5em 0 1em;border:0">
-
-![Interactive genomic locus comparing receptive field and attention span across CNN, Dilated CNN, RNN, LSTM, Transformer, and Selective SSM](../assets/interactive/ch04-receptive-field.png)
-
-</iframe>
 
 Anchored at the 800-bp promoter query, these six architecture families contrast local CNN windows, sparse dilated spans, decaying serial recurrence, normalized `0.70 / 0.05 / 0.25` Transformer self-attention, and linear-time selective state-space retention across the identical sequence.
 

@@ -44,13 +44,7 @@
 
 DNA 보존을 정량화하는 출발점은 삽입, 결실, 계통 분기 순서를 고려하면서 수십에서 수백 종에 걸쳐 진화적으로 대응하는 유전체 구간(orthologous genomic intervals)을 상동 열(homologous column)로 배치하는 **multiple sequence alignment**(MSA)입니다. 아래의 척추동물 6종 정렬에서 6번 열은 인간, 침팬지, 개, 닭, 제브라피시에서 아데닌을 유지하고 생쥐에서만 사이토신으로 한 차례 바뀌어 척추동물 전반의 강한 선택 제약을 시사합니다. 반면 5번 열은 포유류에서 구아닌, 조류와 어류에서 사이토신을 나타내어 느슨한 제약이나 계통 특이적 분기를 가리킵니다. 실제 전장 유전체 MSA는 넓은 진화 척도를 포괄하며 보존 점수가 탐지할 수 있는 생물학적 신호를 좌우합니다. 고전적인 UCSC 트랙은 약 5억 년의 진화에 걸친 척추동물 100종을 비교해 진화적으로 오래된 단백질 코딩(protein-coding) 엑손과 발생 조절 인핸서를 가려냅니다. 최근 컨소시엄 공개 자료는 포유류 및 영장류에 특이적인 진화적 신호를 구별하는 해상도를 크게 높였습니다. Zoonomia Project는 약 1억 년 범위에 걸친 태반 포유류 241종의 유전체 조립 서열(genome assembly)을 비교하여 ENCODE 후보 *cis*-조절 요소(candidate *cis*-regulatory element, cCRE) 924,641개와 전사인자(transcription factor) 결합 부위 1,560만 개를 특성화했습니다([Andrews et al. 2023](https://doi.org/10.1126/science.abn7930)). Zoonomia에 시퀀싱된 영장류 genome 239종을 결합한 441종 포유류 MSA는 더 깊은 척추동물 비교에서는 보이지 않던 영장류 계통에서만 제약을 받는 요소로서 접근 가능한 염색질 부위(accessible chromatin site) 111,318개, 전사인자 결합 부위 267,410개, 엑손 2,178개를 밝혀냈습니다([Kuderna et al. 2023](https://doi.org/10.1038/s41586-023-06798-8)). 계통학적 깊이(phylogenetic depth)가 모든 보존 점수의 statistical power와 수치 상한을 결정하므로 임상의와 연구자는 항상 어떤 종 패널에서 산출된 값인지 함께 보고합니다.
 
-<iframe src="../assets/interactive/ch06-msa-conservation.html" title="6종 multiple sequence alignment와 분류군별 보존도 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:554px;margin:1.5em 0 1em;border:0">
-
-![열 단위의 보존도와 분류군별 정렬 점수 상한을 강조해 보여 주는 척추동물 6종 DNA multiple sequence alignment 인터랙티브 뷰어](../assets/interactive/ch06-msa-conservation.png)
-
-</iframe>
-
-척추동물, 포유류, 영장류 분류군 패널 전반에서 불변 정렬 열을 단일 계통 치환(6번 열) 및 포유류와 조류 및 어류 사이의 서열 차이(5번 열)와 대조하면 종 계통수의 범위가 phyloP 상한과 영장류 특이적 요소 발견을 어떻게 결정하는지 알 수 있습니다.
+척추동물, 포유류, 영장류 분류군 패널 전반에서 불변 정렬 열을 단일 계통 치환 및 포유류와 조류 및 어류 사이의 서열 차이와 대조하면 종 계통수의 범위가 phyloP 상한과 영장류 특이적 요소 발견을 어떻게 결정하는지 알 수 있습니다.
 
 ### PhyloP, PhastCons 및 GERP++
 
@@ -101,13 +95,7 @@ DNA 보존을 정량화하는 출발점은 삽입, 결실, 계통 분기 순서�
 | 유해 (`< 0.05`) | Benign (`< 0.45`) | 불일치, 상동 서열의 수와 다양성(SIFT 저신뢰 경고)과 잔기의 3차원 구조 내부 매몰 정도 점검 |
 | 허용 (`≥ 0.05`) | 기능 손상 가능성이 높음 (`> 0.91`) | 불일치, 국소 3D 활성 부위 충돌 또는 paralog 상동성 잡음 점검 |
 
-아래의 임계값 비교 도구는 SIFT와 PolyPhen-2 임계값을 조정할 때 모의 변이와 함께 ClinVar에서 Benign으로 분류되었으나 예측 도구에서 유해하다고 판정한 위양성 사례(*SCN2A*)를 포함한 검증된 임상 기준 변이 4종에서 일치와 불일치가 어떻게 달라지는지 보여 줍니다.
-
-<iframe src="../assets/interactive/ch06-sift-polyphen.html" title="SIFT 대 PolyPhen-2 일치와 불일치 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:713px;margin:1.5em 0 1em;border:0">
-
-![HumVar와 HumDiv 임계값을 조절하며 검증된 임상 기준 유전변이 4종을 함께 표시하는 SIFT 대 PolyPhen-2 인터랙티브 산점도](../assets/interactive/ch06-sift-polyphen.png)
-
-</iframe>
+SIFT와 PolyPhen-2 임계값을 조정하면 두 도구의 판정이 일치하는 범위가 달라집니다. 검증된 임상 기준 변이 4종이 이를 보여 주며, 그 가운데 *SCN2A* 변이는 ClinVar에서 Benign으로 분류되었으나 예측 도구가 유해하다고 판정한 위양성 사례입니다.
 
 HumVar(`0.909`), HumDiv(`0.957`), Possibly damaging(`0.447`) 임계값 사이를 전환해 보면 *BRCA1* `p.Cys64Tyr`, *TBX5* `p.Gly80Arg`, *KCNQ2* `p.Arg213Gln`은 두 예측 도구 모두에서 유해한 것으로 판정되는 영역에 계속 위치하는 반면 ClinVar Benign 변이인 *SCN2A* `p.Ile1014Phe`(`SIFT = 0.00`, `PolyPhen-2 = 0.750`)는 불일치 영역과 위양성 영역 사이를 오갑니다.
 

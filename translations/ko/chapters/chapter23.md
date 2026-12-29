@@ -151,13 +151,13 @@
 
 **그림 23-19. 0에서 시작해 신호를 그대로 둔 채 학습을 시작하게 하는 문.** (a) 처음에는 문이 닫혀 있어 입력이 그대로 지나갑니다(남색). 학습하는 동안 문이 열려 블록의 출력이 더해집니다(산호색). (b) 조건을 넣는 방법 네 가지로 확산 모델이 만든 이미지와 진짜 이미지 사이의 거리(FID)입니다. 낮을수록 좋습니다. 단일세포에서는 아직 이런 비교가 없습니다. 자료: [Peebles & Xie 2023](https://doi.org/10.1109/iccv51070.2023.00387).
 
-<iframe src="../assets/animations/drug-conditioning-film.html" title="애니메이션: 유전자별 FiLM 변조로 구조가 유사한 activity cliff 약물 enzalutamide와 nilutamide의 간세포 전사 반응을 분리하는 과정" loading="lazy" style="display:block;width:100%;height:604px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/drug-conditioning-film.html?v=2" title="모델 하나가 유전자마다 배율을 바꾸어 비슷한 두 약의 효과를 가르는 과정" loading="lazy" style="display:block;width:100%;height:436px;margin:1.5em 0 1em;border:0">
 
-![MACCS Tanimoto 유사도 0.63을 공유하는 activity cliff 쌍 enzalutamide(No-DILI)와 nilutamide(Most-DILI)가 6개 간 유전자에 대한 유전자별 FiLM 변조(gamma 곱 h 더하기 beta)를 거쳐 서로 다른 모의 간세포 반응을 만드는 도식](../assets/animations/drug-conditioning-film.png)
+![비슷한 두 약을 주기 전과 후의 간세포 유전자 여섯 개. 유전자마다 다른 배율을 곱하고 이동량을 더한 그림](../assets/animations/drug-conditioning-film.png)
 
 </iframe>
 
-유전자별 곱셈 조건화는 유사한 화학 부분구조를 공유하는 화합물을 세포 상태 디코더가 어떻게 갈라놓는지 설명합니다. Enzalutamide(No-DILI-Concern)와 nilutamide(Most-DILI-Concern)는 fingerprint 공간에서 MACCS Tanimoto 0.63으로 맞닿아 있지만([Olubamiwa et al. 2025](https://doi.org/10.1016/j.drudis.2025.104485)) 위 모의 애니메이션 예시처럼 약물 임베딩과 용량에서 유전자별 곱셈 계수 `γ_g`와 가산 편향 `β_g`를 예측하면 간세포 디코더는 enzalutamide에서는 변화시키지 않던 *GDF15* 같은 스트레스 마커를 nilutamide 조건에서 증폭하고 담즙산 수송체(*ABCB11*, *SLC10A1*)를 억제할 수 있습니다. [Perez et al. 2018](https://doi.org/10.1609/aaai.v32i1.11671)가 입증한 65.4% 대 1.0% ablation 비대칭과 일치하게 곱셈 계수 `γ_g`가 유전자별 반응성을 지배하므로 `γ_g`를 1로 평탄화하면 두 화합물의 분리가 무너지지만 `β_g`를 0으로 두어도 방향성 분기는 대부분 유지됩니다.
+유전자별 곱셈 조건화는 유사한 화학 부분구조를 공유하는 화합물을 세포 상태 디코더가 어떻게 갈라놓는지 설명합니다. Enzalutamide(No-DILI-Concern)와 nilutamide(Most-DILI-Concern)는 fingerprint 공간에서 MACCS Tanimoto 0.63으로 맞닿아 있지만([Olubamiwa et al. 2025](https://doi.org/10.1016/j.drudis.2025.104485)) 위의 모의 예시처럼 약물 임베딩과 용량에서 유전자별 곱셈 계수 `γ_g`와 가산 편향 `β_g`를 예측하면 간세포 디코더는 enzalutamide에서는 변화시키지 않던 *GDF15* 같은 스트레스 마커를 nilutamide 조건에서 증폭하고 담즙산 수송체(*ABCB11*, *SLC10A1*)를 억제할 수 있습니다. [Perez et al. 2018](https://doi.org/10.1609/aaai.v32i1.11671)가 입증한 65.4% 대 1.0% ablation 비대칭과 일치하게 곱셈 계수 `γ_g`가 유전자별 반응성을 지배하므로 `γ_g`를 1로 평탄화하면 두 화합물의 분리가 무너지지만 `β_g`를 0으로 두어도 방향성 분기는 대부분 유지됩니다.
 
 ### 교차 어텐션, 약물 토큰, 비모수 검색 증강
 
@@ -269,12 +269,6 @@ Hepa-RAFT의 내부 평가는 5개 분할 시드 × 5겹으로 반복한 **Bemis
 이 scaffold 프로토콜 아래에서 헤드 1과 헤드 2는 완전히 같은 참조 메모리 위에서 정반대의 최적 채널 유사도 구조를 보이는 **과제 복잡도 비대칭성**(task complexity asymmetry)을 드러냅니다. 헤드 1 발현 보정에서 단일 채널 예측 변화량 검색 `P_Δ`(`k = 7`)는 `Pear_ΔDE20 = 0.631 ± 0.033`, `Spear_ΔDE20 = 0.501 ± 0.024`, 방향 정확도 `Dir_DE20 = 0.829 ± 0.045`, 모델링 대상 5,000개 전체 유전자(whole-transcriptome) `Pear_Δall = 0.388 ± 0.024`, `Spear_Δall = 0.365 ± 0.031`을 기록했습니다. 학습 매개변수를 단 하나도 늘리지 않고 잔차 검색만으로 `Pear_ΔDE20`를 보정 전 FiLM 디코더(`0.482 ± 0.076`, `Dir_DE20 = 0.775`, `Pear_Δall = 0.248`, 5,000개 전체 유전자 기준 +56.5% 향상) 대비 절대 +0.149(상대 +30.9%), 폴드 학습 평균(`0.338 ± 0.044`, `Dir_DE20 = 0.539`) 대비 +87% 끌어올렸습니다. 성능은 더 큰 DEG 패널에서도 안정적으로 유지되었습니다(`DE50 = 0.635 ± 0.034`, `Dir = 0.817`; `DE100 = 0.628 ± 0.034`, `Dir = 0.798`). `{M, P, A, T}`의 비어 있지 않은 15개 부분집합을 모두 시험해도 `P_Δ` 단독을 넘은 조합은 없었습니다. `M + P`는 `0.631 ± 0.039`에 머물렀고 `A`를 더하면 `Pear_ΔDE20`가 `0.616 ± 0.049`로, `T`까지 더하면 `0.602 ± 0.050`으로 낮아졌으며 Morgan 단독 검색(`0.441 ± 0.075`)은 보정 전 FiLM 디코더(`0.482`)보다도 못했습니다.
 
 헤드 2는 정확히 반대 궤적을 그립니다. 내부 Bemis-Murcko scaffold cross-validation에서 DILI AUROC는 채널을 쌓을수록 단조 상승해 Morgan fingerprint Random Forest 기준 모델(`0.523 ± 0.080`, `AUPRC = 0.711`, positive 클래스 비율 보정 AUPRC 향상폭(AUPRC에서 positive 클래스 비율을 뺀 값) `−0.004`)과 결정론적 `M` 단독 검색(`0.555 ± 0.000`)에서 `P_raw` 단독(`0.726 ± 0.023`), `M + P`(`0.730 ± 0.015`), `M + P + A`(`0.754 ± 0.032`)를 거쳐 4채널 `M + P + A + T`(`0.779 ± 0.022`, 내부 `AUPRC = 0.876 ± 0.014`, 71.5% DILI+ 비율 대비 보정 AUPRC 향상폭 `+0.161`)에 도달했습니다. 생물학적 구조가 이 분화를 설명합니다. 전사 잔차 보정은 집중된 단일 분자 출력 하나를 겨냥하므로 보조 ADMET과 표적 채널이 전사체 이웃 정밀도를 흐리는 반면 임상 간독성은 반응성 대사물질(reactive metabolite), 미토콘드리아 기능 이상, 산화 스트레스, 담즙산 배출 펌프(bile-salt export pump, BSEP) 억제, 전신 노출처럼 부분적으로 독립된 여러 기전이 합쳐진 표현형이므로([Aleo et al. 2014](https://doi.org/10.1002/hep.27206), [Uetrecht 2019](https://doi.org/10.1016/bs.apha.2018.12.001)) 다채널 근거 통합이 직접적인 예측 이득으로 이어집니다.
-
-<iframe src="../assets/animations/hepa-raft-retrieval.html" title="애니메이션: 165개 약물 메모리 위에서 P_Delta 발현 보정과 4채널 DILI 투표 사이의 과제 복잡도 비대칭성을 보여 주는 Hepa-RAFT 이중 헤드 검색 과정" loading="lazy" style="display:block;width:100%;height:643px;margin:1.5em 0 1em;border:0">
-
-![165개 참조 약물 위에서 단일 채널 P_Delta(0.631 Pear_DeltaDE20, k=7)에서 정점에 이르고 M+P+A+T에서 0.602로 떨어지는 헤드 1 발현 보정과 M(0.555)에서 M+P+A+T(AUROC 0.779, k=10)까지 단조 상승하는 헤드 2 DILI 가중 투표를 대조하는 Hepa-RAFT 이중 헤드 검색 그림](../assets/animations/hepa-raft-retrieval.png)
-
-</iframe>
 
 Hepa-RAFT 연구는 같은 참조 약물 165종을 두 가지 서로 다른 과제에 사용했습니다([Choi & An 2026](https://openreview.net/forum?id=adMExMpBnp)). 발현 예측에서 FiLM 디코더(decoder)만 쓴 모델은 발현 변화가 가장 큰 유전자 20개에서 피어슨 상관계수(Pearson correlation) 0.482를 얻었습니다(`Pear_ΔDE20`). 예측된 발현 변화가 가장 비슷한 약물 7종으로 예측을 보정하면(`P_Δ`, `k = 7`) 이 상관계수가 0.631로 올랐습니다. 간손상 분류(`k = 10`)에서는 화학 지문(chemical fingerprint)에 발현 정보, 약동학(pharmacokinetics) 정보와 표적 정보를 더하자 내부 평가에서 가장 높은 AUROC가 0.555에서 0.779로 올랐습니다.
 

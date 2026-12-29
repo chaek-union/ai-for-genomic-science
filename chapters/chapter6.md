@@ -44,13 +44,7 @@ Conservation carries predictive information across three distinct biological sca
 
 Quantifying DNA conservation begins with a **multiple sequence alignment (MSA)** that places orthologous genomic intervals from dozens to hundreds of species into homologous columns while accounting for insertions, deletions, and phylogenetic branching order. In the six-vertebrate alignment below, column 6 carries adenine in human, chimpanzee, dog, chicken, and zebrafish with only a single cytosine change in mouse, indicating strong selective constraint across vertebrates, whereas column 5 carries guanine across mammals and cytosine in birds and fish, pointing to looser constraint or lineage-specific divergence. Real whole-genome MSAs span wide evolutionary scales and determine what biological signals a conservation score can detect. Classic UCSC tracks compare 100 vertebrates across ~500 million years of evolution, isolating ancient protein-coding exons and deep developmental enhancers. Recent consortium releases have dramatically increased mammalian and primate resolution. The Zoonomia Project compared 241 placental mammal assemblies across ~100 million years, characterizing 924,641 ENCODE candidate *cis*-regulatory elements (cCREs) and 15.6 million transcription factor binding sites ([Andrews et al. 2023](https://doi.org/10.1126/science.abn7930)). Merging Zoonomia with 239 sequenced primate genomes into a 441-mammal MSA revealed 111,318 accessible chromatin sites, 267,410 transcription factor binding sites, and 2,178 exons constrained exclusively within primates—elements invisible to deeper vertebrate comparisons ([Kuderna et al. 2023](https://doi.org/10.1038/s41586-023-06798-8)). Because phylogenetic depth sets the statistical power and upper numerical ceiling of every conservation score, clinicians and researchers always report which species panel produced a given value.
 
-<iframe src="../assets/interactive/ch06-msa-conservation.html" title="Interactive six-species multiple sequence alignment and clade conservation explorer" loading="lazy" style="display:block;width:100%;height:554px;margin:1.5em 0 1em;border:0">
-
-![Interactive six-vertebrate DNA multiple sequence alignment highlighting column-level conservation and clade alignment ceilings](../assets/interactive/ch06-msa-conservation.png)
-
-</iframe>
-
-Comparing invariant alignment columns against single-lineage substitutions (column 6) and mammal-versus-bird/fish divergences (column 5) across vertebrate, mammalian, and primate clade panels shows how species-tree span governs phyloP ceilings and primate-specific discovery.
+Comparing invariant alignment columns against single-lineage substitutions and mammal-versus-bird/fish divergences across vertebrate, mammalian, and primate clade panels shows how species-tree span governs phyloP ceilings and primate-specific discovery.
 
 ### PhyloP, PhastCons, and GERP++
 
@@ -101,13 +95,7 @@ Nucleotide conservation scores tell whether a genomic coordinate is constrained,
 | Deleterious (`< 0.05`) | Benign (`< 0.45`) | Discordant; inspect homolog depth (SIFT low-confidence warning) and structural burial |
 | Tolerated (`≥ 0.05`) | Probably damaging (`> 0.91`) | Discordant; inspect local 3D active-site clash or paralog homology noise |
 
-The threshold comparison below illustrates how adjusting SIFT and PolyPhen-2 cutoffs shifts concordance and discordance across simulated variants alongside four verified clinical anchor variants—including a ClinVar Benign false positive in *SCN2A*.
-
-<iframe src="../assets/interactive/ch06-sift-polyphen.html" title="Interactive SIFT versus PolyPhen-2 concordance and discordance explorer" loading="lazy" style="display:block;width:100%;height:713px;margin:1.5em 0 1em;border:0">
-
-![Interactive SIFT versus PolyPhen-2 scatter plot with adjustable HumVar and HumDiv thresholds and four verified clinical anchor variants](../assets/interactive/ch06-sift-polyphen.png)
-
-</iframe>
+Adjusting SIFT and PolyPhen-2 cutoffs shifts where the two tools agree, as four verified clinical variants show, including a ClinVar Benign false positive in *SCN2A*.
 
 Switching between HumVar (`0.909`), HumDiv (`0.957`), and Possibly Damaging (`0.447`) cutoffs shows how *BRCA1* `p.Cys64Tyr`, *TBX5* `p.Gly80Arg`, and *KCNQ2* `p.Arg213Gln` stay tightly anchored in the concordant-damaging corner while ClinVar Benign *SCN2A* `p.Ile1014Phe` (`SIFT = 0.00`, `PolyPhen-2 = 0.750`) flips between discordant and false-positive regimes.
 

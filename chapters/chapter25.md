@@ -24,7 +24,7 @@ Constructing the first **whole-cell model**—a multi-algorithmic simulation int
 
 **Figure 25-2. With only a few molecules, chance makes equal cells different.** Each color is one of three simulated cells with the same rates. (a) With thousands of copies, one smooth curve describes all three cells. (b) With about three copies, each cell follows its own path, so the model draws these events at random. The counts are an example.
 
-<iframe src="../assets/animations/whole-cell-step.html" title="Animation: 28 submodels read and write one shared cell state every simulated second" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/whole-cell-step.html?v=2" title="Animation: 28 submodels read and write one shared cell state every simulated second" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
 
 ![A simulated cell ringed by 28 submodels. With the amino acid importer deleted, the amino acid pool is empty and translation has stopped](../assets/animations/whole-cell-step.png)
 
@@ -70,7 +70,7 @@ Connecting molecular measurements into one cellular state requires reconciling h
 | Proteomics | Protein abundance and modifications | Tens of thousands of proteoforms | Minutes to days (slow turnover) |
 | Metabolomics | Small-molecule concentrations and fluxes | Thousands of metabolites and enzymatic reactions | Milliseconds to seconds |
 
-<iframe src="../assets/animations/cell-timescales.html" title="Animation: four cell layers updated every hour, minute, minute and second" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cell-timescales.html?v=2" title="Animation: four cell layers updated every hour, minute, minute and second" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
 
 ![Four layers over three simulated hours. Chromatin opens and closes, mRNA follows, enzyme lags behind, and the metabolite tracks the enzyme](../assets/animations/cell-timescales.png)
 
@@ -100,7 +100,7 @@ Well-mixed single-cell models omit physical geometry, yet cellular phenotypes in
 
 **Figure 25-8. Three ways to connect a slow or large process with a fast or small one.** (a) The tissue sets a limit for each cell. A cell with less oxygen (paler) gets a lower limit. (b) Metabolism in the cell settles soon after each change of the oxygen outside. (c) The model calculates every step of the narrow path (coral) and uses an average for the rest. All values are an example.
 
-<iframe src="../assets/animations/tumor-spheroid.html" title="Animation: a tumor spheroid grows from one cell and forms three zones" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/tumor-spheroid.html?v=2" title="Animation: a tumor spheroid grows from one cell and forms three zones" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
 
 ![Cross-section of a simulated tumor spheroid with a proliferating rim, a quiescent zone and a necrotic core, next to the oxygen profile across it](../assets/animations/tumor-spheroid.png)
 
@@ -120,9 +120,9 @@ Each circle is one cell, and each cell checks only the oxygen at its own positio
 >
 > *Worked numeric network:* Consider four simplified reactions: (1) Glucose → 2 Pyruvate (glycolysis, flux `v_1`), (2) Pyruvate → Acetyl-CoA (entry into mitochondrial oxidative respiration via the pyruvate dehydrogenase link reaction, flux `v_2`), (3) Pyruvate → Lactate (fermentation, flux `v_3`), and (4) Acetyl-CoA → Biomass (flux `v_4`). Fixing glucose uptake at `v_1 = 10` mmol/h generates 20 mmol/h of pyruvate, so maximizing biomass (`v_4`) under abundant oxygen yields `v_2 = 20`, `v_3 = 0`, and `v_4 = 20`—predicting pure oxidative respiration (~30 ATP per glucose using externally parameterized biochemical yields for full oxidative phosphorylation outside these four carbon-backbone equations). Restricting oxygen availability lowers the upper bound on `v_2`, forcing pyruvate through `v_3` into lactate (~2 ATP per glucose from glycolytic stoichiometry), which reflects increased reliance on anaerobic fermentation under oxygen limitation (the **Pasteur effect**). Many fast-dividing tumor cells divert glucose carbon into lactate even when oxygen is plentiful (aerobic glycolysis, or the **Warburg effect**), a state captured in extended constraint-based models by adding enzyme-crowding or proteome-allocation bounds on mitochondrial respiration alongside stoichiometric conservation.
 
-<iframe src="../assets/interactive/ch25-fba-metabolism.html" title="Interactive Flux Balance Analysis simulator contrasting Pasteur and Warburg metabolism" loading="lazy" style="display:block;width:100%;height:663px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/oxygen-splits-pyruvate.html" title="Oxygen decides how a cell splits its pyruvate" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
 
-![Interactive Flux Balance Analysis metabolic flow diagram showing stoichiometric carbon conservation and ATP yield across normal and cancer cell modes](../assets/interactive/ch25-fba-metabolism.png)
+![Pyruvate flux into the mitochondrion and into lactate with plenty of oxygen, without oxygen, and in a tumor cell](../assets/animations/oxygen-splits-pyruvate.png)
 
 </iframe>
 
@@ -154,13 +154,7 @@ The third family couples biological knowledge graphs or population-level set tra
 
 **Figure 25-11. A new drug is harder to predict than a new pair of known drugs.** Each square is a pair of drugs, and the diagonal holds single drugs. (a) CellBox learns from single drugs and predicts the pairs. (b) One drug and all of its pairs are left out. The number of drugs is an example. (c) Correlation of predicted and measured responses in melanoma cells. Data from [Yuan et al. 2021](https://doi.org/10.1016/j.cels.2020.11.013).
 
-<iframe src="../assets/interactive/ch25-knockout-cascade.html" title="Interactive signed regulatory network gene knockout cascade simulator" loading="lazy" style="display:block;width:100%;height:892px;margin:1.5em 0 1em;border:0">
-
-![Interactive signed signaling and metabolic network showing direct loss, disinhibition rebound, indirect shifts, and feedback after knocking out hub genes and signaling complexes](../assets/interactive/ch25-knockout-cascade.png)
-
-</iframe>
-
-Propagating knockouts of regulatory hubs—the hub genes *HIF1A*, *TP53*, *MTOR*, and *MYC* together with the heterotrimeric kinase hub complex AMPK modeled as a single functional regulatory node—across three signaling waves demonstrates how signed regulatory edges govern systemic outcomes: because edges carry explicit activation (+) and inhibition (−) signs, knocking out an inhibitor disinhibits its target—removing *HIF1A* lets the TCA cycle rebound, and removing AMPK complex activity disinhibits mTOR—illustrating why signed feedback circuits produce non-obvious systemic responses.
+The effect of a knockout spreads beyond its direct targets, and the signs of the regulatory edges decide the outcome. Because edges carry explicit activation (+) and inhibition (−) signs, knocking out an inhibitor disinhibits its target—removing *HIF1A* lets the TCA cycle rebound, and removing AMPK complex activity disinhibits mTOR. Signed feedback circuits therefore produce non-obvious systemic responses.
 
 ---
 
@@ -190,13 +184,7 @@ Because exhaustive screening across 20,000 human genes (~200 million pairs and 1
 
 **Figure 25-15. The first challenge asked about new genes, and the second asked about new cells.** (a) In 2025, each circle was a target gene in one line of human stem cells (H1). (b) In 2026, six cancer cell lines were absent from the training data. Three were for checking and three for the final test. Data from [Roohani et al. 2025](https://doi.org/10.1016/j.cell.2025.06.008) and [Adduri et al. 2026b](https://doi.org/10.1016/j.cell.2026.08.004).
 
-<iframe src="../assets/interactive/ch25-active-perturbation.html" title="Interactive lab-in-the-loop active perturbation screening simulator" loading="lazy" style="display:block;width:100%;height:745px;margin:1.5em 0 1em;border:0">
-
-![Interactive active-learning screening simulator comparing multimodal active acquisition, uncertainty sampling, and random screening across five rounds](../assets/interactive/ch25-active-perturbation.png)
-
-</iframe>
-
-Across five simulated screening rounds spanning 60 candidate knockouts organized into five functional modules, multimodal prior-guided active learning (IterPert-style) outpaces both random screening and pure uncertainty sampling: pairing biological module priors with posterior uncertainty updates focuses wet-lab capacity on hit-enriched pathways while shrinking redundant screening across non-responsive modules.
+Multimodal prior-guided active learning (IterPert-style) pairs biological priors about gene modules with posterior uncertainty updates. The combination focuses wet-lab capacity on hit-enriched pathways while shrinking redundant screening across non-responsive modules.
 
 ---
 

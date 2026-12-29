@@ -62,12 +62,6 @@ Genomic DNA는 중첩된 공간 척도에 걸쳐 조절 신호를 부호화합�
 
 중첩 k-mer 토큰화는 폭 *k*의 구간을 stride 1로 밀어 *L* − *k* + 1개 토큰을 생성하므로 모든 내부 염기가 인접한 *k*개 토큰에 반복 등장합니다. **DNABERT**는 사람의 DNA 서열에서 중첩 k-mer(*k* = 3, 4, 5 또는 6, 어휘 크기 4ᵏ + 5로 6-mer 기준 4,101개)를 채택했습니다([Ji et al. 2021](https://doi.org/10.1093/bioinformatics/btab083)). DNABERT는 **연속 구간 마스킹**(contiguous span masking)으로 겹치는 토큰 여러 개를 한꺼번에 가립니다. 512 bp 서열을 서로 겹치는 6-mer로 읽으면 토큰이 507개이므로 토큰 수가 염기 수와 비슷합니다.
 
-<iframe src="../assets/interactive/ch13-span-masking.html" title="DNABERT 연속 6토큰 구간 마스킹과 단일 토큰 중첩 유출을 비교하는 대화형 탐색기" loading="lazy" style="display:block;width:100%;height:484px;margin:1.5em 0 1em;border:0">
-
-![이웃 토큰에서 염기 여섯 개가 모두 노출되는 단일 토큰 중첩 6-mer 마스킹과 중심 뉴클레오타이드를 숨기는 DNABERT 연속 6토큰 구간 마스킹의 대화형 비교](../assets/interactive/ch13-span-masking.png)
-
-</iframe>
-
 겹치는 3-mer에서는 `AAC [MASK] CGT`의 가운데 단위를 첫 토큰의 끝 `AC`와 마지막 토큰의 앞 `CG`를 읽어 `ACG`로 복원할 수 있습니다. 6-mer에서는 내부 염기 하나를 포함하는 연속된 토큰 6개를 모두 가리면 이웃한 토큰에서 그 염기를 그대로 읽어 낼 수 없습니다.
 
 비중첩 k-mer 토큰화는 stride *k*로 이동해 중복을 없앱니다. **Nucleotide Transformer** v1과 v2(stride 6, 어휘 4,104; NT-v1은 1,000토큰 = 6 kb, NT-v2는 2,048토큰 = 12 kb; [Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z))와 자기회귀 모델 **GENERator**([Wu et al. 2025a](https://doi.org/10.48550/arxiv.2502.07272))가 채택한 비중첩 6-mer는 서열 길이를 6× 줄이고 이차 어텐션 prefill 비용을 최대 36× 낮춥니다. 대신 두 가지 약점이 따릅니다. 첫째는 **토큰 분할 경계 이동 민감성**(frame-shift sensitivity)으로 1-bp indel 하나가 그 뒤의 모든 6-mer 경계(대부분의 토큰 ID 포함)를 이동시킵니다(**그림13-5**). 둘째는 **토큰 내 염기별 확률 결합**(base-level probability entanglement)으로 표준 4,096범주 교차 엔트로피는 `ATAAGT`를 정답 `GTAAGT`와 비교할 때도 일부 일치에 대한 부분 정답을 인정하지 않고 여섯 염기 모두 틀린 경우와 동일하게 오답 처리하며 1번 자리의 병원성 `G>A` 치환 신호를 인접 다섯 염기와 하나의 확률 안에 뒤섞습니다.
@@ -75,12 +69,6 @@ Genomic DNA는 중첩된 공간 척도에 걸쳐 조절 신호를 부호화합�
 ![염기 하나를 끼워 넣기 전과 후의 서열에서 새로 생긴 단일 염기 토큰 하나와 달라진 6-mer 토큰 네 개](../assets/figures/ch13_fig05_one_inserted_base.png)
 
 **그림 13-5. 그 뒤의 6-mer를 모두 바꾸는 삽입 하나.** 끼워 넣은 A는 진한 산호색이고 달라진 토큰은 연한 산호색입니다. (a) 단일 염기에서는 새 토큰이 하나 생깁니다. 나머지 토큰은 글자가 그대로이고 위치만 한 칸 밀립니다. (b) 겹치지 않는 6-mer에서는 염기가 삽입된 토큰부터 그 뒤의 토큰이 모두 달라지고 끝에 염기 하나가 남습니다.
-
-<iframe src="../assets/interactive/ch13-tokenization-explorer.html" title="1-bp indel 토큰 경계 이동 전환 기능을 갖춘 4가지 DNA 토큰화 전략 대화형 탐색기" loading="lazy" style="display:block;width:100%;height:750px;margin:1.5em 0 1em;border:0">
-
-![1-bp 삽입 시 경계 이동 전환 기능으로 단일 뉴클레오타이드, 비중첩 6-mer, 중첩 6-mer, BPE 토큰을 비교하는 대화형 DNA 토큰화 탐색기](../assets/interactive/ch13-tokenization-explorer.png)
-
-</iframe>
 
 네 가지 방식으로 프로모터와 스플라이스 공여부 서열(splice-donor sequence)을 비교하면 경계 이동의 절충 관계가 뚜렷하게 드러납니다. 1-bp 삽입이 일어나면 비중첩 6-mer에서는 그 뒤의 모든 토큰 경계가 어긋나는 반면 단일 뉴클레오타이드 토큰화는 정확한 단일 염기 정렬을 유지합니다.
 

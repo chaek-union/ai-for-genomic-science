@@ -24,7 +24,7 @@
 
 모든 세포가 같은 양의 RNA를 제공한다고 가정합니다. 두 조건 모두에서 유전자 *X*의 mRNA는 A형 세포에 50개씩 있고 B형 세포에는 0개입니다. A형 세포의 비율이 80%에서 60%로 줄면 세포당 평균은 40개에서 30개로 25% 줄어듭니다. 각 유형 안에서 발현량이 그대로인데도 세포 유형의 비율이 달라져 평균이 변하는 현상을 **세포 구성 효과**(composition effect)라고 합니다.
 
-<iframe src="../assets/animations/composition-effect.html" title="세포별 발현량이 아니라 세포 비율이 변해 벌크 평균이 낮아지는 과정" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/composition-effect.html?v=2" title="세포별 발현량이 아니라 세포 비율이 변해 벌크 평균이 낮아지는 과정" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
 
 ![세포별 발현량이 아니라 세포 비율이 변해 벌크 평균이 낮아지는 과정](../assets/animations/composition-effect.png)
 
@@ -59,7 +59,7 @@
 
 **그림 18-2. 세포 하나를 가두고 그 RNA의 일부를 읽는 액적.** (a) 세포를 아주 묽게 넣으므로 액적 대부분에는 비드(회색)만 들어 있고 세포가 둘 든 액적은 드뭅니다. 액적의 수는 모식적으로 나타냈습니다. (b) 액적에 갇힌 세포의 mRNA 가운데 약 10–30%를 읽습니다. 여기서는 100개 가운데 20개를 진하게 그렸습니다. (c) 세포 하나는 유전자 10,000–15,000개를 발현하며(위) 액적 라이브러리는 보통 그 가운데 2,000–5,000개를 검출합니다(아래).
 
-<iframe src="../assets/animations/droplet-barcoding.html" title="액적이 한 세포의 모든 RNA에 같은 바코드를 부여하고 바코드가 read를 세포별로 분류하는 과정" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/droplet-barcoding.html?v=2" title="액적이 한 세포의 모든 RNA에 같은 바코드를 부여하고 바코드가 read를 세포별로 분류하는 과정" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
 ![액적이 한 세포의 모든 RNA에 같은 바코드를 부여하고 바코드가 read를 세포별로 분류하는 과정](../assets/animations/droplet-barcoding.png)
 
@@ -119,9 +119,9 @@
 >
 > 평균이 λ = 2인 포아송 근사(Poisson approximation)를 쓰면 각 확률은 `P(0) = e⁻² ≈ 13.5%`, `P(1) = 2 × e⁻² ≈ 27.1%`, `P(2) = (2² / 2!) × e⁻² ≈ 27.1%`입니다. 이 가정에서는 각 세포에 원래 분자가 100개씩 있어도 세포 약 7개 가운데 하나에서 관측값이 0일 수 있습니다.
 
-<iframe src="../assets/interactive/ch18-depth-sparsity.html" title="포아송 시퀀싱 깊이와 희소 행렬 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:769px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/depth-fills-zeros.html" title="깊이 읽으면 놓친 값은 채워지지만 발현하지 않는 유전자는 0으로 남는 과정" loading="lazy" style="display:block;width:100%;height:473px;margin:1.5em 0 1em;border:0">
 
-![시퀀싱 깊이에 따라 생물학적 0값과 포아송 표본추출 0값이 어떻게 달라지는지 보여 주는 모의 단일세포 발현 행렬](../assets/interactive/ch18-depth-sparsity.png)
+![세포마다 UMI 50,000개를 읽었을 때 세포 10개와 유전자 12개의 count. 발현하지 않는 유전자만 0으로 남은 그림](../assets/animations/depth-fills-zeros.png)
 
 </iframe>
 
@@ -175,12 +175,6 @@
 
 **그림 18-9. 서로 다른 세포의 doublet은 드러나고 같은 세포의 doublet은 숨는 모습.** (a) 신경세포 표지 두 개(남색)와 astrocyte 표지 두 개(보라색)의 카운트입니다. 왼쪽부터 신경세포 하나, astrocyte 하나, 두 유형이 함께 든 액적, 신경세포 두 개입니다. 두 유형이 들어 있으면 두 표지가 모두 나타납니다. 신경세포 두 개는 하나일 때와 모양이 같고 카운트가 약 두 배입니다. 값은 예시입니다. (b) 바코드의 10%를 doublet으로 판정할 때 데이터셋 16개에서 얻은 네 프로그램의 평균 재현율(가로)과 정밀도(세로)입니다. 축은 0에서 시작하지 않습니다. 자료: [Xi & Li 2021](https://doi.org/10.1016/j.cels.2020.11.008).
 
-<iframe src="../assets/interactive/ch18-qc-filter.html" title="조직 적응형 단일세포 품질 관리 필터 인터랙티브 도구" loading="lazy" style="display:block;width:100%;height:748px;margin:1.5em 0 1em;border:0">
-
-![여러 조직에서 일괄 미토콘드리아 임계값과 조직 적응형 MAD 임계값을 비교하는 인터랙티브 단일세포 품질 관리 산점도](../assets/interactive/ch18-qc-filter.png)
-
-</iframe>
-
 PBMC 전세포, 냉동 뇌 snRNA-seq, 심근세포 코호트에 일괄 20% 미토콘드리아 임계값과 조직 적응형 MAD 필터링을 나란히 적용해 보면 고정 임계값이 조직마다 실패하는 이유가 뚜렷해집니다. 단일 고정 기준은 생리적으로 미토콘드리아 유래 RNA 비율이 높은 정상 심근세포를 제거하거나 핵 snRNA-seq에서 세포질 잔해를 통과시키며 고-UMI doublet은 여전히 전용 계산적 또는 유전적 doublet 검출이 필요합니다.
 
 ### 깊이 정규화, 분산 안정화 및 배치 통합(L1–L4)
@@ -201,7 +195,7 @@ L0 액적 artifact를 제어한 뒤에는 L1과 L2 층이 승법적(multiplicati
 
 초기 상태에서 각 세포는 housekeeping transcript와 표본추출 잡음이 지배하는 20,000차원 유전자 공간에 놓여 있으므로 후속 분석은 먼저 기술적 표본추출 잡음으로 예상되는 수준을 넘어서는 생물학적 변동을 보이는 2,000–5,000개의 HVG로 분석 대상을 좁힙니다. 이어서 PCA가 이들 HVG를 20–50개의 직교 축(orthogonal axis)으로 투영해 단일 유전자 잡음을 억제하면서 주요 세포 계통 구조를 포착합니다. 이웃 그래프, 배치 통합, 군집화는 모두 2D 도표가 아니라 이 20–50차원 PCA 공간이나 잠재 공간(latent space) 안에서 수행해야 합니다. 균일 다양체 근사 투영(Uniform Manifold Approximation and Projection, UMAP)과 t-SNE 같은 비선형 투영(nonlinear projection)은 국소 군집 위상(local cluster topology)을 시각적으로 점검하기 위해서만 잠재 좌표(latent coordinates)를 2D 산점도로 압축합니다. 2D 투영은 필연적으로 전역 군집 간 거리, 군집 면적, 궤적 길이를 왜곡하므로 분석가는 UMAP 평면에서 정량적인 생물학적 거리나 발달 순서를 직접 읽어서는 안 됩니다([Heumos et al. 2023](https://doi.org/10.1038/s41576-023-00586-w)). 이웃 거리 상관관계를 검정해 2D UMAP이나 t-SNE 임베딩(embedding)에서 원래의 이웃 관계가 제대로 보존되지 않은 세포를 식별하는 순열 기반 진단 도구(permutation-based diagnostic)인 **scDEED**는 임베딩을 직접 검증해 원칙적인 하이퍼파라미터(hyperparameter) 선택을 통해 *Hydra* 데이터셋의 임베딩에서 이웃 관계가 제대로 보존되지 않은 세포 비율을 4.77%에서 0.51%로, CAR-T 데이터셋에서는 1.81%에서 0.09%로 낮추었습니다([Xia et al. 2024](https://doi.org/10.1038/s41467-024-45891-y)).
 
-<iframe src="../assets/animations/cell-map.html" title="카운트 행렬의 열이 점이 되고 비슷한 세포의 점들이 지도 위에서 집단으로 모이는 과정" loading="lazy" style="display:block;width:100%;height:577px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cell-map.html?v=2" title="카운트 행렬의 열이 점이 되고 비슷한 세포의 점들이 지도 위에서 집단으로 모이는 과정" loading="lazy" style="display:block;width:100%;height:577px;margin:1.5em 0 1em;border:0">
 
 ![카운트 행렬의 열이 점이 되고 비슷한 세포의 점들이 지도 위에서 집단으로 모이는 과정](../assets/animations/cell-map.png)
 
@@ -214,12 +208,6 @@ L0 액적 artifact를 제어한 뒤에는 L1과 L2 층이 승법적(multiplicati
 ![사람 네 명과 그 아래 세포 무리, 그리고 무리마다 원 하나](../assets/figures/ch18_fig12_people_not_cells.png)
 
 **그림 18-12. 반복의 단위인 사람.** 네 사람에게서 같은 유형의 세포를 1,000개씩 얻었으며 그 가운데 250개씩 그렸습니다. Pseudobulk에서는 유전자마다 한 사람의 세포에서 얻은 카운트를 모두 더합니다. 그러면 세포 2,000개와 2,000개가 아니라 값 두 개와 두 개를 비교하게 됩니다.
-
-<iframe src="../assets/interactive/ch18-pca-umap-explorer.html" title="PCA와 UMAP 투영 및 마커 유전자 발현 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:729px;margin:1.5em 0 1em;border:0">
-
-![이웃 수와 면역 마커 유전자 발현값 표시에 따라 선형 PCA와 UMAP 임베딩을 비교하는 인터랙티브 산점도](../assets/interactive/ch18-pca-umap-explorer.png)
-
-</iframe>
 
 선형 PC1–PC2 중첩과 서로 다른 이웃 수(`n_neighbors` = 5, 15, 50)를 적용한 비선형 UMAP 투영에 표준 PBMC 마커(*CD3E*, *MS4A1*, *CD14*, *NKG7*, *FOXP3*) 발현값을 표시해 함께 대비해 보면 임베딩 매개변수에 따라 군집 분절(cluster fragmentation)과 2D 군집 중심(centroid) 간 거리 비율이 모두 어떻게 변하는지 확인할 수 있으며 이는 정량적 군집화와 통계 추론이 고차원 PCA 공간이나 잠재 공간에 머물러야 하는 이유를 보여 줍니다. **RNA velocity**는 스플라이싱(splicing) 전후의 RNA 양을 바탕으로 유전자 발현량이 곧 어느 방향으로 변할지 추정합니다([La Manno et al. 2018](https://doi.org/10.1038/s41586-018-0414-6), [Bergen et al. 2020](https://doi.org/10.1038/s41587-020-0591-3)). 유전자에서는 먼저 인트론이 남아 있는 스플라이싱 전 RNA가 만들어집니다. 이 RNA에서 인트론이 빠지면 스플라이싱된 RNA가 됩니다. 스플라이싱된 RNA는 나중에 분해됩니다. 발현량이 일정할 때보다 스플라이싱 전 RNA가 많으면 그 유전자의 발현이 늘고 있다고 봅니다. 적으면 줄고 있다고 봅니다(**그림18-13**). 속도 상수(rate constant)나 정상 상태(steady state)에 관한 가정이 맞지 않으면 변화 방향까지 틀릴 수 있습니다([Bergen et al. 2021](https://doi.org/10.15252/msb.202110282)). 이 추정값은 같은 세포를 나중에 다시 관찰한 기록과 구별해야 합니다.
 

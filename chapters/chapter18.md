@@ -24,7 +24,7 @@ Conventional bulk RNA sequencing pools all cells within a tissue biopsy, extract
 
 Suppose every cell contributes the same amount of total RNA. In both conditions, the number of mRNA molecules from gene *X* is 50 in each type A cell and 0 in each type B cell. When the proportion of type A cells falls from 80% to 60%, the mean drops from 40 to 30 molecules per cell, a decrease of 25%. This change in the mean illustrates a **composition effect** because the proportions of the cell types change while expression within each type stays the same.
 
-<iframe src="../assets/animations/composition-effect.html" title="A bulk average falls because the cell proportions change, not the expression in each cell" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/composition-effect.html?v=2" title="A bulk average falls because the cell proportions change, not the expression in each cell" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
 
 ![A bulk average falls because the cell proportions change, not the expression in each cell](../assets/animations/composition-effect.png)
 
@@ -59,7 +59,7 @@ Sequencing transcripts from thousands of individual cells in a single pooled lan
 
 **Figure 18-2. A droplet catches one cell and reads part of its RNA.** (a) Cells are loaded so thinly that most droplets hold only a bead (gray) and few hold two cells. The numbers of droplets are schematic. (b) About 10–30% of the mRNA of a captured cell is read. Of 100 molecules, 20 are dark here. (c) A cell expresses 10,000–15,000 genes, and a droplet library typically detects 2,000–5,000 of them.
 
-<iframe src="../assets/animations/droplet-barcoding.html" title="A droplet gives every RNA of one cell the same barcode, and the barcode sorts the reads by cell" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/droplet-barcoding.html?v=2" title="A droplet gives every RNA of one cell the same barcode, and the barcode sorts the reads by cell" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
 ![A droplet gives every RNA of one cell the same barcode, and the barcode sorts the reads by cell](../assets/animations/droplet-barcoding.png)
 
@@ -119,9 +119,9 @@ A count of 0 alone cannot tell us whether the cell expressed no RNA from a gene 
 >
 > Under a Poisson approximation with mean λ = 2, the probabilities are `P(0) = e⁻² ≈ 13.5%`, `P(1) = 2 × e⁻² ≈ 27.1%`, and `P(2) = (2² / 2!) × e⁻² ≈ 27.1%`. Even if each cell originally contains 100 molecules, about one in 7 cells would yield a count of 0 under these assumptions.
 
-<iframe src="../assets/interactive/ch18-depth-sparsity.html" title="Interactive Poisson sequencing depth and sparsity matrix explorer" loading="lazy" style="display:block;width:100%;height:769px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/depth-fills-zeros.html" title="Deeper sequencing fills in missed counts but not genes that a cell does not express" loading="lazy" style="display:block;width:100%;height:473px;margin:1.5em 0 1em;border:0">
 
-![Simulated single-cell expression matrix showing biological zeros versus Poisson sampling zeros across sequencing depths](../assets/interactive/ch18-depth-sparsity.png)
+![Counts of twelve genes in ten cells at 50,000 UMIs per cell. Only genes that a cell does not express still have a count of 0](../assets/animations/depth-fills-zeros.png)
 
 </iframe>
 
@@ -175,12 +175,6 @@ Extracting biological structure from raw droplet counts requires separating five
 
 **Figure 18-9. A doublet of two cell types shows, and a doublet of one type hides.** (a) Counts of two neuron markers (navy) and two astrocyte markers (purple). A droplet with both cell types has both sets of markers. Two neurons keep the pattern of one neuron with about twice the counts. The values are an example. (b) Mean recall and precision of four programs on 16 datasets when 10% of the barcodes are called doublets. The axes do not start at zero. Data from [Xi & Li 2021](https://doi.org/10.1016/j.cels.2020.11.008).
 
-<iframe src="../assets/interactive/ch18-qc-filter.html" title="Interactive tissue-adaptive single-cell quality control filter" loading="lazy" style="display:block;width:100%;height:748px;margin:1.5em 0 1em;border:0">
-
-![Interactive single-cell quality control scatterplot comparing universal and tissue-adaptive MAD mitochondrial thresholds across tissues](../assets/interactive/ch18-qc-filter.png)
-
-</iframe>
-
 Comparing PBMC whole-cell, frozen brain snRNA-seq, and cardiomyocyte cohorts under a universal 20% mitochondrial cutoff versus tissue-adaptive MAD filtering demonstrates why fixed thresholds fail across tissues: a single hard cutoff either discards healthy cardiomyocytes with high physiological mitochondrial content or lets cytoplasmic debris pass in nuclear snRNA-seq, while high-UMI doublets still require dedicated computational or genetic doublet detection.
 
 ### Depth Normalization, Variance Stabilization, and Batch Integration (L1–L4)
@@ -201,7 +195,7 @@ If we process all samples from one condition on Monday and all samples from the 
 
 Because each cell initially occupies a 20,000-dimensional gene space dominated by housekeeping transcripts and sampling noise, downstream analysis first restricts attention to 2,000–5,000 highly variable genes exhibiting excess biological variance beyond technical expectation. Principal component analysis (PCA) then projects those variable genes onto 20–50 orthogonal axes capturing primary lineage structure while suppressing single-gene noise. Neighborhood graphs, batch integration, and clustering all run inside that 20–50-dimensional PCA or latent space, never inside a 2D plot. Nonlinear projections such as Uniform Manifold Approximation and Projection (UMAP) and t-SNE compress the latent coordinates into 2D scatterplots solely to inspect local cluster topology. Because 2D projections inevitably distort global inter-cluster distances, cluster areas, and trajectory lengths, analysts must never read quantitative biological distances or developmental ordering straight off a UMAP plane ([Heumos et al. 2023](https://doi.org/10.1038/s41576-023-00586-w)). Diagnostic statistical tools such as **scDEED**—a permutation-based diagnostic identifying dubious cells in 2D UMAP or t-SNE embeddings by testing neighborhood distance correlations—audit embeddings directly, reducing dubious embedded cells from 4.77% to 0.51% in *Hydra* and from 1.81% to 0.09% in CAR-T datasets through principled hyperparameter selection ([Xia et al. 2024](https://doi.org/10.1038/s41467-024-45891-y)).
 
-<iframe src="../assets/animations/cell-map.html" title="Columns of a count matrix become dots, and dots of similar cells gather into groups on a map" loading="lazy" style="display:block;width:100%;height:577px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cell-map.html?v=2" title="Columns of a count matrix become dots, and dots of similar cells gather into groups on a map" loading="lazy" style="display:block;width:100%;height:577px;margin:1.5em 0 1em;border:0">
 
 ![Columns of a count matrix become dots, and dots of similar cells gather into groups on a map](../assets/animations/cell-map.png)
 
@@ -214,12 +208,6 @@ To partition cells into discrete groups, analysts build a k-nearest-neighbor gra
 ![Four people, a cloud of cells below each of them, and one circle below each cloud](../assets/figures/ch18_fig12_people_not_cells.png)
 
 **Figure 18-12. The unit of replication is the person.** Each of four people gives 1,000 cells of one type, of which 250 are drawn. Pseudobulk adds up the counts of each gene over the cells of a person. The test then compares two values with two values, not 2,000 cells with 2,000 cells.
-
-<iframe src="../assets/interactive/ch18-pca-umap-explorer.html" title="Interactive PCA versus UMAP projection and marker gene expression explorer" loading="lazy" style="display:block;width:100%;height:729px;margin:1.5em 0 1em;border:0">
-
-![Interactive scatterplot comparing linear PCA against UMAP embeddings across neighborhood sizes and immune marker gene overlays](../assets/interactive/ch18-pca-umap-explorer.png)
-
-</iframe>
 
 Contrasting linear PC1–PC2 overlap against nonlinear UMAP projections across neighborhood sizes (`n_neighbors` = 5, 15, and 50) with canonical PBMC marker overlays (*CD3E*, *MS4A1*, *CD14*, *NKG7*, and *FOXP3*) illustrates how both cluster fragmentation and 2D inter-cluster centroid distance ratios shift with embedding parameters, demonstrating why quantitative clustering and statistical inference stay in high-dimensional PCA or latent space. **RNA velocity** uses the amounts of unspliced and spliced RNA to estimate the direction in which gene expression is likely to change in the near future ([La Manno et al. 2018](https://doi.org/10.1038/s41586-018-0414-6), [Bergen et al. 2020](https://doi.org/10.1038/s41587-020-0591-3)). A gene first makes unspliced RNA, which still has introns. Splicing turns it into spliced RNA, which later decays. If a cell holds more unspliced RNA than a steady level of expression would give, expression of the gene is rising. If it holds less, expression is falling (**Figure 18-13**). If assumptions about rate constants or a steady state fail, even the inferred direction can be wrong ([Bergen et al. 2021](https://doi.org/10.15252/msb.202110282)). This estimate is distinct from a second observation of the same cell at a later time.
 

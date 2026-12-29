@@ -2,7 +2,7 @@
 
 Author: [Joon-Yong An, Korea University](https://joonanlab.github.io/team/)
 
-*Last updated: December 29, 2026*
+*Last updated: December 30, 2026*
 
 ![Front cover of AI for Genomic Science](assets/ai-for-genomic-science-cover-en-v2.png)
 
@@ -16,7 +16,7 @@ The field of genomics has been rapidly transformed by machine learning, deep lea
 
 This book is written for **biology majors** who have a solid foundation in molecular biology and genetics, are curious about computational approaches, want to understand the **why** and **how** behind AI methods in genomics, and are comfortable with basic mathematics. Rather than assuming extensive programming background, we start from the basics and build up gradually, emphasizing conceptual understanding alongside practical applications.
 
-All 25 chapters are organized into 5 parts. Each chapter integrates **inline interactive widgets** and **concept animations** directly within the prose so readers can manipulate parameters, test biological intuition, and inspect model behavior in place without leaving the page.
+All 25 chapters are organized into 5 parts. Each chapter places **concept animations** directly within the prose, so readers can watch a process step by step without leaving the page.
 
 ---
 
@@ -26,9 +26,9 @@ All 25 chapters are organized into 5 parts. Each chapter integrates **inline int
 
 Each chapter starts with a **real biological challenge**—experimental limitations that motivate computational solutions. You will always see why a computational method is needed before inspecting how it works.
 
-### Inline Interactive Widgets and Concept Animations
+### Concept Animations
 
-Every chapter embeds **hands-on interactive widgets** and **step-by-step concept animations** directly alongside the relevant explanations and figures, allowing immediate exploration of Bayesian updating, neural network activations, motif scanning, splicing architectures, DNA language models, single-cell quality control, and perturbation loops.
+Every chapter embeds **step-by-step concept animations** next to the explanations they support. They show core ideas in motion, such as Bayesian updating, motif scanning, attention between an enhancer and a promoter, DNA tokenization, and the response of a cell to a perturbation. Play, pause, or drag the time bar to return to any step.
 
 ### Clear Mathematical Explanations
 
@@ -71,14 +71,14 @@ See how AI resolves cellular heterogeneity at single-cell resolution, builds tra
 ### For Self-Study
 
 - Read each chapter sequentially—concepts build across parts
-- Manipulate the **inline interactive widgets** and **concept animations** embedded in each section to build quantitative intuition
+- Play the **concept animations** in each chapter and drag the time bar back to steps you want to see again
 - Use bold inline definitions on first appearance and consult the consolidated end-of-book [Glossary](glossary.md) for cross-chapter term lookup
 - Follow inline links to primary research articles and benchmarks embedded directly alongside the relevant concepts and case studies
 
 ### For Classroom Use
 
 - Each chapter is designed for 1–2 weeks of instruction
-- Inline interactive widgets work directly in live lectures or self-paced lab demonstrations
+- Concept animations can be played directly in lectures
 - Open scientific questions and methodological trade-offs woven into each chapter support seminar discussion and group problem-solving
 - Case studies provide ready-made topics for journal-club presentations
 

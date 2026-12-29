@@ -124,12 +124,6 @@
 
 **그림 11-8. PubMed의 텍스트와 어휘를 함께 쓸 때 가장 높은 점수.** (a) 네 인코더의 학습 텍스트이며 넓이는 양에 비례합니다. 회색은 일반 텍스트, 청록색은 의생명과학 텍스트, 연한 청록색은 여러 분야의 과학 텍스트입니다. BioBERT는 BERT에서 출발해 의생명과학 텍스트로 학습을 이어 갑니다. (b) BLURB 점수입니다. 위의 네 모델은 두 어휘와 학습할 때 단어를 가리는 두 방식을 교차한 것입니다. 단어 조각을 가리거나(Pieces hidden) 단어 전체를 가립니다(Whole words hidden). 진한 점이 최종 PubMedBERT입니다. 아래 세 모델은 텍스트의 순서와 연산량을 바꾼 것입니다. 축은 79에서 시작합니다. (b)의 자료: [Gu et al. 2021a](https://doi.org/10.1145/3458754).
 
-<iframe src="../assets/interactive/ch11-masked-lm.html" title="대화형 의생명과학 마스크드 언어 모델링 예측기와 WordPiece 토크나이저 비교" loading="lazy" style="display:block;width:100%;height:672px;margin:1.5em 0 1em;border:0">
-
-![상위 5개 소프트맥스 확률 예시, 교차 엔트로피 손실(cross-entropy loss), 일반 BERT와 PubMedBERT의 WordPiece 분할을 보여 주는 대화형 의생명과학 마스킹된 토큰 예측기](../assets/interactive/ch11-masked-lm.png)
-
-</iframe>
-
 의생명과학 문맥 전반에서 양방향 마스크 예측은 도메인에 적합한 토큰에 확률 질량(probability mass)을 집중시키고 나머지 확률 질량을 약 30,000개의 다른 어휘 토큰에 분산시키며 PubMedBERT의 도메인 특화 WordPiece 어휘는 `acetyltransferase`나 `naloxone` 같은 전문 용어를 4–7조각으로 쪼개는 대신 분할되지 않은 단일 토큰으로 유지합니다.
 
 ---

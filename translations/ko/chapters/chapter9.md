@@ -36,23 +36,11 @@
 
 **그림 9-1. 가운데 구간을 절반보다 넓게 덮어야 하는 피크.** DeepSEA는 1,000 bp를 읽지만 가운데 200 bp에 대한 레이블 하나를 학습합니다. 주황색은 피크에서 그 구간 안에 든 부분이고 점선은 구간의 절반입니다. 101 bp를 덮는 피크의 레이블은 1이고 100 bp를 덮는 피크의 레이블은 0입니다. 피크는 예시입니다.
 
-<iframe src="../assets/interactive/ch09-deepsea-architecture.html" title="대화형 DeepSEA 1,000-bp 다중 과제 CNN 아키텍처와 층별 차원 탐색기" loading="lazy" style="display:block;width:100%;height:668px;margin:1.5em 0 1em;border:0">
-
-![최대 풀링에 따른 서열 위치 축 길이 축소와 4개에서 960개 필터 및 919개 출력으로의 차원 확장을 보여 주는 DeepSEA 1,000-bp CNN 층 구성도](../assets/interactive/ch09-deepsea-architecture.png)
-
-</iframe>
-
 DeepSEA의 합성곱과 풀링 단계를 거치면서 서열 위치 축의 길이는 꾸준히 축소되고(1,000 → 993 → 248 → 241 → 60 → 53) 표현 차원은 합성곱 채널 수(4 → 320 → 480 → 960)에서 완전 연결층 유닛 수(925)와 최종 출력 수(919)로 전환됩니다. 최대 풀링은 학습된 모든 motif 채널을 그대로 보존한 채 서열 축만 압축합니다.
 
 ### DeepSEA 유전변이 영향 점수화
 
 DeepSEA는 유전변이를 중심으로 한 1,000-bp reference allele(참조 서열에서 해당 위치에 존재하는 allele) 서열과 alternate allele(참조 서열과 다른 allele) 서열을 학습된 신경망에 통과시켜 얻은 919개 예측 확률을 비교하는 *in silico* mutagenesis(ISM, 계산상 염기 치환 분석) 방식으로 비코딩 SNV에 점수를 매깁니다. 확률값의 직접적인 차이는 기저 확률(baseline probability)에 크게 좌우되므로 DeepSEA는 모든 특성에 대해 두 가지 상호보완적 지표인 절대 확률 차이 `|P_alt − P_ref|`와 odds(사건이 발생할 확률과 발생하지 않을 확률의 비율) 비율의 log₂ 값(log₂ fold change of odds)인 `log₂[(P_alt / (1 − P_alt)) / (P_ref / (1 − P_ref))]`를 함께 평가합니다. 예를 들어 간세포 인핸서 치환이 예측 H3K27ac 확률을 0.85에서 0.12로 떨어뜨리면 큰 확률값 변화(Δ = −0.73)와 가파른 odds 하락이 동시에 나타납니다. 반면 희소한 전사인자 트랙이 0.01에서 0.12로 움직이면 절대 변화는 완만하지만(+0.11) 예측 odds는 13배 넘게 증가합니다. DeepSEA는 염색질 변화 특성과 네 가지 진화적 보존(evolutionary conservation) 점수를 결합해 1000 Genomes 배경 유전변이에 대해 보정된 경험적 기능 유의성(functional significance) E-값(empirical E-value)을 계산합니다([Zhou & Troyanskaya 2015](https://doi.org/10.1038/nmeth.3547)). `|ΔP| < 0.2`처럼 확률 차이에 대한 고정 임계값 아래의 유전변이를 일괄 배제하면 기저 확률이 낮은 트랙의 실제 조절 allele을 놓치게 됩니다. DNase I 과민성 영역에서 allele 간 접근성 신호의 불균형(allelic imbalance)이 관찰된 6,726개 단일 뉴클레오타이드 다형성(single-nucleotide polymorphism, SNP)에서 `|ΔP| > 0.1`인 유전변이는 이미 95%를 넘는 변화 방향 예측 정확도(directional accuracy)를 달성했습니다([Zhou & Troyanskaya 2015](https://doi.org/10.1038/nmeth.3547)). 어떤 세포 유형과 전사인자에서 가장 큰 상대적, 절대적 변화가 나타나는지 살펴보면 단순한 유전체 좌표 정보를 세포 유형 특이적 기전 가설로 바꿀 수 있습니다.
-
-<iframe src="../assets/interactive/ch09-variant-effect-scorer.html" title="ΔP와 Δlog₂-odds를 비교하는 대화형 allele 특이적 유전변이 영향 점수 계산기" loading="lazy" style="display:block;width:100%;height:580px;margin:1.5em 0 1em;border:0">
-
-![rs4409785, rs12740374, rs6983267의 reference allele과 alternate allele 염색질 예측 비교 및 사용자 지정 낮은 기저 확률 ΔP 대 Δlog₂-odds 계산기](../assets/interactive/ch09-variant-effect-scorer.png)
-
-</iframe>
 
 Fine-mapping을 거친 전장 유전체 연관 분석(genome-wide association study, GWAS) 유전변이(`rs4409785`, `rs12740374`, `rs6983267`)와 함께 `P(ref) = 0.01`에서 `P(alt) = 0.12`로의 이동이 `ΔP = +0.11`이지만 결합 odds에서는 13.5×(`Δlog₂-odds = +3.75`) 변화를 만드는 낮은 기저 확률 사례에서 reference allele과 alternate allele의 염색질 예측을 비교해 보면 절대 지표와 상대 지표를 함께 써야 기저 예측 확률이 낮은 특성에 영향을 미치는 조절 allele을 놓치지 않는 이유가 분명해집니다.
 
@@ -71,12 +59,6 @@ Fine-mapping을 거친 전장 유전체 연관 분석(genome-wide association st
 ### 유전체 window 규모, 트랙 및 아키텍처 진화
 
 600–1,000 bp window에서 작동하는 이진 염색질 피크 분류기는 유전변이가 국소 접근성이나 결합을 변화시키는지는 알려 주지만 수십 킬로염기 떨어진 원거리 인핸서를 표적 프로모터(target promoter)에 연결하거나 정량적 전사 수준을 예측하지는 못합니다. **Basenji**는 입력 window를 131,072 bp(약 131 kb)로 확장하고 전장 유전체(genome-wide) 신호 트랙 전반에 정량적 푸아송 회귀(Poisson regression)를 적용해 두 한계를 모두 돌파했습니다([Kelley et al. 2018](https://doi.org/10.1101/gr.227819.117)). 약 3.1 Gb 크기의 인간 genome에는 대략 20,000개의 단백질 코딩 유전자가 존재하므로 genome 전체를 기준으로 평균 약 155 kb당 하나의 단백질 코딩 유전자가 분포하는 셈이며 131-kb window에는 평균적으로 단백질 코딩 유전자 약 1개(보통 0–2개)와 그 국소 프로모터 및 근거리–중거리 인핸서가 함께 담깁니다. 초기 Basenji(2018)는 오직 인간 실험 프로파일 4,229개 트랙만으로 학습되었으며 여기에는 ENCODE DNase-seq 593개, ENCODE 히스톤 ChIP-seq 1,704개, Roadmap DNase-seq 356개, Roadmap 히스톤 ChIP-seq 603개, FANTOM5 **유전자 발현 캡 분석**(Cap Analysis of Gene Expression, CAGE) 973개가 포함됩니다. CAGE는 5′-캡이 달린 mRNA 말단을 포획해 전사 시작점(transcription start site, TSS) 위치와 발현량을 정량화하며 서열에서 전체 엑손 수준 RNA-seq coverage를 예측하는 기능은 10장의 Borzoi에서 구현되었습니다. 초기 Basenji는 131,072-bp 원-핫 서열을 stride 2, 4, 4, 4의 최대 풀링과 결합된 네 개의 표준 합성곱 층에 통과시켜 서열 길이를 128배 축소한 128 bp 크기의 1,024개 구간(bin)으로 만든 뒤 dilation rate(커널 요소 사이의 간격을 결정하는 값)가 두 배씩 커지는 일곱 개의 밀집 연결(densely connected) dilated convolution 층을 쌓아 단일 출력 bin에 영향을 미칠 수 있는 입력 뉴클레오타이드 범위인 **수용장**(receptive field)을 약 32 kb까지 넓히고 너비 1 합성곱 푸아송 회귀 헤드(regression head)로 4,229개의 정량적 인간 트랙을 출력했습니다([Kelley et al. 2018](https://doi.org/10.1101/gr.227819.117)). **Basenji2**([Kelley 2020](https://doi.org/10.1371/journal.pcbi.1008050))는 모델 깊이와 학습 데이터를 전면 개편해 128× 다운샘플링(downsampling)을 수행하는 일곱 개의 합성곱 블록(1층 필터 너비 15, 이후 너비 5; 각 블록에 배치 정규화, GELU인 Gaussian error linear unit 활성화, 너비 2 최대 풀링 포함), 열한 개의 dilation을 적용한 잔차 블록(residual block: 블록마다 dilation rate가 1.5배씩 증가하는 너비 3 합성곱과 잔차 스킵 덧셈인 residual skip addition 포함), 1,536개 필터의 너비 1 합성곱 투영 층(convolutional projection)을 사용했으며 스퀴즈-앤-익사이테이션(squeeze-and-excitation) 블록은 두지 않았습니다. 경계 효과(edge effect)를 없애기 위해 Basenji2는 1,024개 bin 중 중앙 896개 bin(128-bp 해상도로 114,688 bp)으로 예측을 잘라내고 인간 5,313개 트랙과 생쥐 1,643개 트랙(총 6,956개 트랙)을 다루는 종별 소프트플러스 출력 헤드(softplus output head)를 통해 인간과 생쥐 genome의 데이터를 함께 사용하여 모델을 학습했습니다. 여러 종의 genome 데이터를 이용한 모델 학습은 학습 중 조절 서열 다양성을 두 배로 늘려 추가 인간 실험 없이도 인간 유전자 발현과 eQTL(expression quantitative trait locus, 유전자 발현량과 연관된 유전체 영역) 일반화(generalization) 성능을 끌어올렸습니다.
-
-<iframe src="../assets/interactive/ch09-basenji-evolution.html" title="Basenji (2018)와 Basenji2 (2020) dilated CNN 아키텍처의 대화형 비교" loading="lazy" style="display:block;width:100%;height:738px;margin:1.5em 0 1em;border:0">
-
-![초기 Basenji (2018)와 종 간 학습 Basenji2 (2020)의 131,072-bp dilated CNN 적층 구조, 수용장 확장, 중앙 896개 bin 유지 비교](../assets/interactive/ch09-basenji-evolution.png)
-
-</iframe>
 
 dilation을 적용한 블록 깊이가 늘어남에 따라 초기 Basenji(2018)와 종 간 학습 Basenji2(2020)를 비교해 보면 Basenji2의 양쪽 64개 bin 가장자리 제거와 인간 및 생쥐 이중 출력 헤드와 더불어 131,072-bp 입력 window 전반에서 유효 수용장(effective receptive field)이 어떻게 넓어지는지 확인할 수 있습니다.
 

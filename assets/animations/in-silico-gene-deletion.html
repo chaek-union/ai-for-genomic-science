@@ -8,6 +8,8 @@
 <body>
 <noscript><img src="in-silico-gene-deletion.png" alt="The ranked genes of one diseased cardiomyocyte and the shift of its embedding after each gene is deleted. Deleting PLN or GSN points toward cells from non-failing hearts" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-art-organs.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 16장 16.3. Geneformer의 in silico perturbation.
@@ -21,13 +23,10 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const MARK = [255, 205, 72]
-  const DEEP = [214, 150, 20]
-  const TEAL = [45, 106, 106]
-  const WELL = [58, 142, 128]
-  const SICK = [150, 112, 168]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const { C, rgba } = aigsParts
+  const MARK = C.NOW
+  const WELL = C.CELL
+  const SICK = C.VAR
 
   // 순위 목록과 유전자 벡터(모의 값). 첫 성분은 정상 세포 쪽, 둘째 성분은 그와 직각인 방향이다.
   const GENES = [
@@ -65,6 +64,7 @@
   const END = 32
 
   let P
+  let k0 // 이번 장면의 부품
 
   function setup({ narrow }) {
     const random = seeded(7)
@@ -86,52 +86,27 @@
     for (const g of GENES) g.to = [P.cell[0] + P.gain * (g.shift[0] * h[0] - g.shift[1] * h[1]), P.cell[1] + P.gain * (g.shift[0] * h[1] + g.shift[1] * h[0])]
   }
 
-  function text(pen, x, y, str, alpha, { size = 12.5, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    if (halo) {
-      pen.lineWidth = halo
-      pen.lineJoin = 'round'
-      pen.strokeStyle = `rgba(255,255,255,${0.94 * alpha})`
-      pen.strokeText(str, x, y)
-    }
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(str, x, y)
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = '#000', halo = 0, style = '' } = {}) {
+    k0.say(str, x, y, alpha, { size: Math.max(11, size), weight, align, color, halo, style })
   }
-  function paper(pen, x, y, w, h, r = 4, blur = 10) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = blur
-    pen.shadowOffsetY = 2.5
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, r)
-    pen.fill()
-    pen.restore()
-  }
-  function dot(pen, x, y, r, color) {
-    pen.fillStyle = color
-    pen.beginPath()
-    pen.arc(x, y, r, 0, Math.PI * 2)
-    pen.fill()
+  function dot(pen, x, y, r, color, line = 0) {
+    k0.disc(x, y, r, color, line)
   }
   function arrow(pen, a, b, grown, color, width) {
     if (grown <= 0.02) return
     const x = mix(a[0], b[0], grown)
     const y = mix(a[1], b[1], grown)
     const t = Math.atan2(b[1] - a[1], b[0] - a[0])
-    const head = Math.min(4 + 2 * width, 0.7 * Math.hypot(x - a[0], y - a[1]))
-    pen.strokeStyle = pen.fillStyle = color
-    pen.lineWidth = width
-    pen.beginPath()
-    pen.moveTo(a[0], a[1])
-    pen.lineTo(x - 0.8 * head * Math.cos(t), y - 0.8 * head * Math.sin(t))
-    pen.stroke()
-    pen.beginPath()
-    pen.moveTo(x, y)
-    for (const s of [-0.45, 0.45]) pen.lineTo(x - head * Math.cos(t + s), y - head * Math.sin(t + s))
-    pen.fill()
+    const long = Math.hypot(x - a[0], y - a[1])
+    const head = Math.min(4 + 2.4 * width, 0.7 * long)
+    const w = width / 2
+    // 굵은 화살은 검은 외곽선을 두른다
+    k0.placed(a[0], a[1], 1, () => {
+      pen.beginPath()
+      ;[[0, -w], [long - head, -w], [long - head, -head * 0.42], [long, 0], [long - head, head * 0.42], [long - head, w], [0, w]].forEach((p, i) => pen[i ? 'lineTo' : 'moveTo'](...p))
+      pen.closePath()
+      k0.fill(color, width > 2 ? 0.8 : 0)
+    }, t)
   }
 
   /** 유전자 하나를 지우는 동안의 단계. 지움, 모델이 읽음, 세포가 옮겨 감, 되돌림 */
@@ -151,19 +126,16 @@
     const { W, H, list, row, net, map, well, sick, wells, sicks, cell, rx, ry, narrow } = P
     const { L } = view
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, W, H)
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
     const now = GENES.find((g) => stage(g, time).on)
     const s = now ? stage(now, time) : null
     const chosen = phase(time, CHOOSE, CHOOSE + 0.8)
 
     /* 순위 목록 */
     const shown = 1
-    text(pen, list[0] + 2, list[1] - 13, L('세포 하나의 순위 목록', narrow ? 'Ranked genes' : "One cell's ranked genes"), shown, { size: narrow ? 13 : 13.5, weight: 600 })
-    pen.save()
-    pen.globalAlpha = shown
-    paper(pen, ...list)
-    pen.restore()
+    text(pen, list[0] + 2, list[1] - 13, L('세포 하나의 순위 목록', narrow ? 'Ranked genes' : "One cell's ranked genes"), shown, { size: 13, weight: 600 })
     const rowTop = list[1] + 12
     const cw = list[2] - 44
     GENES.forEach((g, i) => {
@@ -171,7 +143,7 @@
       const y = rowTop + row * i
       // 지운 유전자 아래의 순위 번호는 목록이 짧아지면서 마지막 하나가 비워진다.
       const last = i === GENES.length - 1 && s ? 1 - s.out : 1
-      text(pen, list[0] + 19, y + row / 2 + 3, `${i + 1}`, 0.75 * come * last, { size: 12, align: 'center' })
+      text(pen, list[0] + 19, y + row / 2 + 3, `${i + 1}`, come * last, { align: 'center' })
       const gone = g === now ? s.out : 0
       const lift = now && g.i > now.i ? s.out : 0
       const pick = PICK.includes(g.name) ? chosen : 0
@@ -181,19 +153,11 @@
       if (a <= 0) return
       pen.save()
       pen.globalAlpha = a
-      paper(pen, x, cy, cw, row - 5, 4, 5)
       const lit = Math.max(pick, g === now && s.back <= 0 ? 1 : 0)
-      if (lit > 0) {
-        pen.fillStyle = rgba(MARK, 0.62 * lit)
-        pen.beginPath()
-        pen.roundRect(x, cy, cw, row - 5, 4)
-        pen.fill()
-      }
-      const size = narrow ? 12 : 12.5
-      text(pen, x + cw / 2, cy + row / 2 + 2, g.name, 1, { size, weight: 600, align: 'center' })
+      k0.box(x, cy, cw, row - 5, 0, k0.blend('#ffffff', MARK, lit), 0.9)
+      text(pen, x + cw / 2, cy + row / 2 + 2, g.name, 1, { align: 'center', style: 'italic' })
       if (g === now && gone > 0) {
-        pen.fillStyle = rgba(INK, 1)
-        pen.fillRect(x + 12, cy + row / 2 - 3, (cw - 24) * Math.min(1, 3 * gone), 1.6)
+        k0.path([[x + 10, cy + row / 2 - 2.5], [x + 10 + (cw - 20) * Math.min(1, 3 * gone), cy + row / 2 - 2.5]], '#000', 1.4)
       }
       pen.restore()
     })
@@ -204,41 +168,34 @@
     const signal = time < SLOW[0] ? (first < 1 ? first : 0) : s ? (s.read < 1 ? s.read : 0) : 0
     const layers = 6
     const gap = nw / layers
-    text(pen, nx + nw / 2, ny - 12, 'Geneformer', shown, { size: 13, weight: 600, align: 'center', color: TEAL })
-    text(pen, nx + nw / 2, ny + nh + 21, L('트랜스포머 6층', '6 transformer layers'), shown, { size: 11.5, align: 'center' })
+    text(pen, nx + nw / 2, ny - 12, 'Geneformer', shown, { size: 13, weight: 600, align: 'center' })
+    text(pen, nx + nw / 2, ny + nh + 21, L('트랜스포머 6층', '6 transformer layers'), shown, { align: 'center' })
     pen.save()
     pen.globalAlpha = shown
     for (let k = 0; k < layers; k++) {
       const lx = nx + gap * k + gap * 0.16
       const near = signal > 0 ? clamp(1 - Math.abs(signal * (layers + 1) - (k + 1)) / 0.9) : 0
-      paper(pen, lx, ny, gap * 0.68, nh, 3, 6)
-      pen.fillStyle = rgba(TEAL, 0.16)
-      pen.beginPath()
-      pen.roundRect(lx, ny, gap * 0.68, nh, 3)
-      pen.fill()
-      if (near > 0) {
-        pen.fillStyle = rgba(MARK, 0.9 * near)
-        pen.fill()
-      }
-      for (let q = 0; q < 8; q++) dot(pen, lx + gap * 0.34, ny + (nh * (q + 0.5)) / 8, narrow ? 3.2 : 2.6, rgba(TEAL, 0.75))
+      k0.box(lx, ny, gap * 0.68, nh, 2, k0.blend(C.pale.MODEL, MARK, near), 0.9)
+      for (let q = 0; q < 8; q++) dot(pen, lx + gap * 0.34, ny + (nh * (q + 0.5)) / 8, narrow ? 3.2 : 2.6, C.MODEL, 0.5)
     }
     pen.restore()
 
     /* 임베딩 공간 */
-    text(pen, map[0] + 2, map[1] - 13, L('세포 임베딩을 2차원으로 본 그림', 'Cell embeddings, viewed in 2D'), 1, { size: 13.5, weight: 600 })
-    paper(pen, ...map)
-    text(pen, map[0] + 12, map[1] + map[3] - 13, L('점 하나가 심근세포 하나', 'One dot = one cardiomyocyte'), 1, { size: 11.5 })
-    text(pen, map[0] + map[2] - 12, map[1] + 21, L('모의 데이터', 'Simulated data'), 0.75, { size: 11, align: 'right' })
+    text(pen, map[0] + 2, map[1] - 13, L('세포 임베딩을 2차원으로 본 그림', 'Cell embeddings, viewed in 2D'), 1, { size: 13, weight: 600 })
+    text(pen, map[0] + 12, map[1] + map[3] - 13, L('점 하나가 심근세포 하나', 'One dot = one cardiomyocyte'), 1, { size: 11 })
+    text(pen, map[0] + map[2] - 12, map[1] - 13, L('모의 데이터', 'Simulated data'), 1, { size: 11, align: 'right' })
+    text(pen, map[0] + 12, map[1] + map[3] + 4, L('회색 화살표 = 다른 유전자를 지웠을 때', 'Gray arrow = another gene deleted'), phase(time, QUICK, QUICK + 0.6), { size: 11 })
     const dim = mix(1, 0.62, phase(time, LIST, LIST + 1))
     const cloud = (cells, color, from) =>
       cells.forEach(([x, y], i) => {
         const e = phase(time, from + 0.016 * i, from + 0.4 + 0.016 * i)
-        if (e > 0) dot(pen, x, y, 3.3 * e, rgba(color, 0.62 * dim))
+        if (e > 0) dot(pen, x, y, 3.4 * e, k0.light(color, mix(0.62, 0.3, dim)), 0.5)
       })
     cloud(wells, WELL, 0.2)
     cloud(sicks, SICK, 1.4)
-    text(pen, well[0], well[1] - ry - 14, L('정상 심장', 'Non-failing heart'), phase(time, 0.6, 1.2), { size: 13, weight: 600, align: 'center', color: WELL.map((v) => v * 0.78), halo: 4 })
-    text(pen, sick[0] + (narrow ? 6 : 10), sick[1] + ry + (narrow ? 20 : 22), L('확장성 심근병증', 'Dilated cardiomyopathy'), phase(time, 1.8, 2.4), { size: 13, weight: 600, align: 'center', color: SICK.map((v) => v * 0.78), halo: 4 })
+    k0.faded(phase(time, 0.6, 1.2), () => k0.art('heart', well[0] + (narrow ? rx + 26 : -rx - 26), well[1], 34, { line: 0.2 }))
+    text(pen, well[0], well[1] - ry - 14, L('정상 심장', 'Non-failing heart'), phase(time, 0.6, 1.2), { size: 13, weight: 600, align: 'center', halo: 4 })
+    text(pen, sick[0] + (narrow ? 6 : 10), sick[1] + ry + (narrow ? 20 : 22), L('확장성 심근병증', 'Dilated cardiomyopathy'), phase(time, 1.8, 2.4), { size: 13, weight: 600, align: 'center', halo: 4 })
 
     // 유전자마다 남는 화살표
     for (const g of [...GENES].sort((a, b) => PICK.includes(a.name) - PICK.includes(b.name))) {
@@ -247,34 +204,30 @@
       const pick = PICK.includes(g.name)
       const live = g === now ? 1 : 0
       const strong = Math.max(live, pick ? chosen : 0)
-      const color = INK.map((v, i) => mix(v, DEEP[i], strong))
-      arrow(pen, cell, g.to, m, rgba(color, mix(pick ? 0.6 : mix(0.6, 0.24, chosen), 1, strong)), mix(1.6, 3, strong))
+      arrow(pen, cell, g.to, m, strong > 0.5 ? MARK : rgba('#6E6E6E', mix(1, 0.45, chosen)), mix(1.3, 3.4, strong))
     }
     // 목록으로 적은 그 세포
     const ring = phase(time, LIST - 0.6, LIST)
     if (ring > 0) {
       const m = now ? s.move * (1 - s.back) : 0
-      if (m > 0) dot(pen, ...cell, 4, rgba(SICK, 0.45))
+      if (m > 0) dot(pen, ...cell, 4, k0.light(SICK, 0.6), 0.6)
       const x = now ? mix(cell[0], now.to[0], m) : cell[0]
       const y = now ? mix(cell[1], now.to[1], m) : cell[1]
       const pulse = time < SLOW[0] ? phase(time, READ + 1.3, READ + 1.7) * (1 - phase(time, READ + 2.2, READ + 2.8)) : 0
-      dot(pen, x, y, 10 + 5 * pulse, rgba(MARK, 0.75 * ring))
-      dot(pen, x, y, 6, rgba(SICK, ring))
-      pen.strokeStyle = rgba(INK, ring)
-      pen.lineWidth = 1.8
-      pen.stroke()
+      dot(pen, x, y, 10 + 5 * pulse, rgba(MARK, ring))
+      k0.faded(ring, () => dot(pen, x, y, 6, SICK, 1.4))
       // 지금 지운 유전자
       if (now && m > 0.15) {
         const side = now.to[0] < cell[0] ? -1 : 1
         const edge = side > 0 && x + 110 > map[0] + map[2] // 오른쪽 끝에 닿으면 점 위에 적는다
-        text(pen, edge ? map[0] + map[2] - 8 : x + side * 15, y + (edge ? -17 : now.to[1] < cell[1] ? -8 : 16), L(`${now.name} 삭제`, `${now.name} deleted`), phase(m, 0.15, 0.6), { size: 12.5, weight: 600, align: edge || side < 0 ? 'right' : 'left', color: DEEP.map((v) => v * 0.7), halo: 4 })
+        text(pen, edge ? map[0] + map[2] - 8 : x + side * 15, y + (edge ? -17 : now.to[1] < cell[1] ? -8 : 16), L(`${now.name} 삭제`, `${now.name} deleted`), phase(m, 0.15, 0.6), { weight: 600, align: edge || side < 0 ? 'right' : 'left', halo: 4 })
       }
     }
     if (chosen > 0)
       for (const name of PICK) {
         const g = GENES.find((o) => o.name === name)
         const upper = g.to[1] - g.to[0] < GENES.find((o) => o.name === PICK.find((p) => p !== name)).to[1] - GENES.find((o) => o.name === PICK.find((p) => p !== name)).to[0]
-        text(pen, g.to[0] + (upper ? 6 : -6), g.to[1] + (upper ? -9 : 15), L(`${name} 삭제`, `${name} deleted`), chosen, { size: 12.5, weight: 600, align: upper ? 'left' : 'right', color: DEEP.map((v) => v * 0.7), halo: 4 })
+        text(pen, g.to[0] + (upper ? 6 : -6), g.to[1] + (upper ? -9 : 15), L(`${name} 삭제`, `${name} deleted`), chosen, { weight: 600, align: upper ? 'left' : 'right', halo: 4 })
       }
   }
 
@@ -283,7 +236,7 @@
     size: ({ narrow }) => (narrow ? [350, 668] : [722, 430]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint,
     caption(time, { L }) {

@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="composition-effect.png" alt="Two tissues with different cell proportions, and the bulk average of each" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 15.1.2절. 평균이 세포 구성의 변화를 발현의 변화처럼 보이게 하는 과정.
@@ -19,11 +20,9 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const MARK = [255, 205, 72]
-  const KIND = { A: [92, 126, 178], B: [214, 106, 84] }
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const tint = (c, t) => c.map((v) => Math.round(mix(255, v, t)))
+  const { C } = aigsParts
+  const KIND = { A: C.CELL, B: '#8E7CC3' }
+  const { rgba } = aigsParts
   const TAU = Math.PI * 2
 
   const PER = 5 // Type A 세포 하나의 가닥 수
@@ -54,6 +53,7 @@
   const T = { second: 11.6, die: 12.9, divide: 14.0, less: 22.4, back: 24.6, sum: 27.2, end: 31.5 }
 
   let P
+  let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     const W = narrow ? 350 : 722
     const H = narrow ? 552 : 446
@@ -70,59 +70,29 @@
 
   /* ---- 작은 그림들 ---- */
 
+  /** mRNA 한 가닥 */
   function strand(pen, x, y, a, s, alpha, warm = 0) {
-    if (alpha <= 0) return
-    pen.save()
-    pen.translate(x, y)
-    pen.rotate(a)
-    pen.scale(s, s)
-    pen.lineCap = 'round'
-    pen.beginPath()
-    for (let i = 0; i <= 22; i++) pen.lineTo(i - 11, 3 * Math.sin(i * 0.9))
-    if (warm > 0) {
-      pen.strokeStyle = rgba(MARK, warm)
-      pen.lineWidth = 7
-      pen.stroke()
-    }
-    pen.strokeStyle = rgba(INK, 0.9 * alpha)
-    pen.lineWidth = 2.3
-    pen.stroke()
-    pen.restore()
+    if (warm > 0) k0.mrna(x, y, a, alpha * warm, { long: 25 * s, wide: 7 * s, color: C.NOW, line: 0 })
+    k0.mrna(x, y, a, alpha, { long: 23 * s, wide: 2.6 * s, color: C.VAR, line: 0.55 })
   }
 
-  function text(pen, s, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', alpha = 1 } = {}) {
-    if (alpha <= 0) return
-    pen.save()
-    pen.globalAlpha *= alpha
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    pen.fillStyle = color
-    pen.fillText(s, x, y)
-    pen.restore()
+  function text(pen, s, x, y, { size = 12, weight = 400, color = '#000', align = 'left', alpha = 1 } = {}) {
+    k0.say(s, x, y, alpha, { size: Math.max(11, size), weight, color, align })
   }
 
   /** 세포 하나. open이 1이면 녹아서 자리만 남는다. */
   function cell(pen, x, y, r, kind, open, alpha = 1, stretch = 1) {
-    if (alpha <= 0) return
     const hue = KIND[kind]
-    pen.save()
-    pen.globalAlpha *= alpha * mix(1, 0.38, open)
-    pen.translate(x, y)
-    pen.scale(stretch, 1 / Math.sqrt(stretch))
-    pen.fillStyle = rgba(tint(hue, mix(0.3, 0.06, open)))
-    pen.strokeStyle = rgba(hue)
-    pen.lineWidth = 1.8
-    if (open > 0) pen.setLineDash([5, 6 * open])
-    pen.beginPath()
-    pen.arc(0, 0, r, 0, TAU)
-    pen.fill()
-    pen.stroke()
-    pen.setLineDash([])
-    pen.fillStyle = rgba(tint(hue, 0.72), 1 - open)
-    pen.beginPath()
-    pen.arc(0, 0, r * 0.27, 0, TAU)
-    pen.fill()
-    pen.restore()
+    k0.faded(alpha, () => {
+      pen.save()
+      pen.translate(x, y)
+      pen.scale(stretch, 1 / Math.sqrt(stretch))
+      if (open > 0) pen.setLineDash([4, 5 * open])
+      k0.disc(0, 0, r, k0.blend(k0.light(hue, 0.72), '#ffffff', open), 0.9, k0.blend('#000000', '#8a8a8a', open))
+      pen.setLineDash([])
+      k0.faded(1 - open, () => k0.disc(0, 0, r * 0.27, k0.light(hue, 0.2), 0.8))
+      pen.restore()
+    })
   }
 
   /** 세포 안에서 가닥이 놓이는 자리 */
@@ -132,7 +102,6 @@
   }
 
   function tube(pen, [x, y, w, h], alpha) {
-    if (alpha <= 0) return
     const l = x - w / 2
     const body = (inset, top) => {
       pen.beginPath()
@@ -144,27 +113,15 @@
       pen.lineTo(l + w - inset, top)
       pen.closePath()
     }
-    pen.save()
-    pen.globalAlpha = alpha
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 12
-    pen.fillStyle = 'rgba(255,255,255,0.85)'
-    body(0, y)
-    pen.fill()
-    pen.shadowBlur = 0
-    pen.fillStyle = 'rgba(214,232,241,0.95)'
-    body(3, y + h * 0.16)
-    pen.fill()
-    pen.strokeStyle = rgba(INK, 0.4)
-    pen.lineWidth = 1.4
-    body(0, y)
-    pen.stroke()
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(l - 6, y - 6, w + 12, 9, 3)
-    pen.fill()
-    pen.stroke()
-    pen.restore()
+    k0.faded(alpha, () => {
+      body(0, y)
+      k0.fill('#fff', 0)
+      body(0, y + h * 0.16)
+      k0.fill('#E4F0F8', 0.6)
+      body(0, y)
+      k0.fill(null, 1)
+      k0.box(l - 5, y - 5, w + 10, 8, 2.5, '#fff', 1)
+    })
   }
 
   /* ---- 조직 하나 ---- */
@@ -183,18 +140,7 @@
     pen.save()
     pen.globalAlpha = come
     pen.translate(slide, 0)
-    text(pen, side ? L('환자 조직', 'Affected tissue') : L('정상 조직', 'Unaffected tissue'), S.x + 2, 26, { size: P.narrow ? 13 : 14.5 })
-    // 조직 조각
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.18)'
-    pen.shadowBlur = 14
-    pen.shadowOffsetY = 3
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(...S.sheet, P.narrow ? 20 : 30)
-    pen.fill()
-    pen.restore()
-
+    text(pen, side ? L('환자 조직', 'Affected tissue') : L('정상 조직', 'Unaffected tissue'), S.x + 2, 26, { size: 13, weight: 600 })
     const die = side ? phase(time, T.die, T.die + 1.3) : 0
     const grow = side ? phase(time, T.divide, T.divide + 1.6) : 1
     data.kinds.forEach((kind, i) => {
@@ -210,10 +156,7 @@
         cell(pen, x, y, r * (1 - 0.45 * die), 'A', 0, 1 - phase(die, 0.35, 1))
         for (let b = 0; b < 6; b++) {
           const a = (TAU * b) / 6 + i
-          pen.fillStyle = rgba(tint(KIND.A, 0.55), Math.sin(Math.PI * die) * 0.9)
-          pen.beginPath()
-          pen.arc(x + r * (0.4 + 0.75 * die) * Math.cos(a), y + r * (0.4 + 0.75 * die) * Math.sin(a), r * 0.15, 0, TAU)
-          pen.fill()
+          k0.faded(Math.sin(Math.PI * die), () => k0.disc(x + r * (0.4 + 0.75 * die) * Math.cos(a), y + r * (0.4 + 0.75 * die) * Math.sin(a), r * 0.15, k0.light(KIND.A, 0.5), 0.7))
         }
       }
       if (grow > 0) {
@@ -240,14 +183,9 @@
       pen.save()
       pen.globalAlpha *= slots
       for (let i = 0; i < data.kinds.length; i++) {
-        pen.strokeStyle = rgba(INK, 0.55)
-        pen.fillStyle = '#fff'
-        pen.lineWidth = 1.3
-        pen.beginPath()
-        pen.arc(S.col(i), S.base + (P.narrow ? 8 : 10), P.narrow ? 5 : 7, 0, TAU)
-        pen.fill()
-        pen.stroke()
+        k0.disc(S.col(i), S.base + (P.narrow ? 8 : 10), P.narrow ? 5 : 7, '#fff', 0.9)
       }
+      if (!P.narrow) k0.say(L('원 하나에 세포 하나의 몫', 'One circle = the share of one cell'), (S.col(0) + S.col(9)) / 2, S.base + 31, 1, { size: 11, align: 'center' })
       pen.restore()
     }
 
@@ -280,12 +218,12 @@
     const [nx, ny] = S.num
     const head = P.narrow ? L('세포당 벌크 평균', 'Bulk average per cell') : L('벌크 평균', 'Bulk average')
     if (P.narrow) {
-      text(pen, head, nx, ny, { alpha: say, align: 'center', size: 12.5 })
-      text(pen, `${data.mean}`, nx, ny + 28, { alpha: say, align: 'center', size: 25 })
+      text(pen, head, nx, ny, { alpha: say, align: 'center', size: 12 })
+      text(pen, `${data.mean}`, nx, ny + 28, { alpha: say, align: 'center', size: 24, weight: 600 })
     } else {
-      text(pen, head, nx - 6, ny - 6, { alpha: say, align: 'right', size: 13.5 })
+      text(pen, head, nx - 6, ny - 6, { alpha: say, align: 'right', size: 13, weight: 600 })
       text(pen, L('세포 하나당 mRNA 수', 'copies per cell'), nx - 6, ny + 12, { alpha: say, align: 'right', size: 12, weight: 400 })
-      text(pen, `${data.mean}`, nx + 6, ny + 10, { alpha: say, size: 32 })
+      text(pen, `${data.mean}`, nx + 6, ny + 10, { alpha: say, size: 30, weight: 600 })
     }
     if (side) {
       const less = phase(time, T.less, T.less + 0.5)
@@ -294,9 +232,9 @@
       const [x, y] = P.narrow ? [nx + 23, ny + 26] : [nx + 54, ny + 8]
       pen.font = `600 ${P.narrow ? 11.5 : 13}px ${P.font}`
       const w = pen.measureText(word).width
-      pen.fillStyle = rgba(MARK, 0.9 * less)
+      pen.fillStyle = rgba(C.NOW, less)
       pen.fillRect(x - 3, y - 12, w + 6, 16)
-      text(pen, word, x, y, { alpha: less, size: P.narrow ? 11.5 : 13 })
+      text(pen, word, x, y, { alpha: less, size: P.narrow ? 11.5 : 13, weight: 600 })
     }
 
     // 세포별로 본 값과 구성
@@ -305,15 +243,15 @@
       const size = P.narrow ? 12 : 14
       const parts = [
         [`${data.share('A')}%`, KIND.A],
-        [` × ${PER * UNIT}  +  `, INK],
+        [` × ${PER * UNIT} + `, '#000000'],
         [`${data.share('B')}%`, KIND.B],
-        [` × 0  =  ${data.mean}`, INK],
+        [` × 0 = ${data.mean}`, '#000000'],
       ]
       pen.font = `600 ${size}px ${P.font}`
       const full = parts.reduce((s, [q]) => s + pen.measureText(q).width, 0)
       let x = S.x + (P.narrow ? (S.w - full) / 2 : 4)
       for (const [q, c] of parts) {
-        text(pen, q, x, P.sumY, { size, alpha: sum, color: rgba(c.map((v) => v * (c === INK ? 1 : 0.82))) })
+        text(pen, q, x, P.sumY, { size, alpha: sum, weight: 600, color: k0.light(c, -0.2) })
         pen.font = `600 ${size}px ${P.font}`
         x += pen.measureText(q).width
       }
@@ -350,12 +288,13 @@
     size: ({ narrow }) => (narrow ? [350, 552] : [722, 446]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint(pen, time, view) {
       pen.globalAlpha = 1
-      pen.fillStyle = '#e9eeee'
+      pen.fillStyle = '#fff'
       pen.fillRect(0, 0, P.W, P.H)
+      k0 = aigsParts(pen, time, view)
       drawKey(pen, time, view)
       drawSide(pen, 1, time, view)
       drawSide(pen, 0, time, view)

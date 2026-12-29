@@ -100,12 +100,6 @@ AI 모델은 관찰 데이터(observational data)로부터 통계적 연관성(s
 
 생물학자는 전사인자 활성에서 인핸서 활성화, 유전자 발현, 단백질 양(protein abundance)을 거쳐 개체 표현형으로 이어지는 방향성 분자 단계를 추적하면서 경로 도표(pathway diagram)와 신호 전달 cascade라는 이름으로 인과 모델을 일상적으로 구성합니다. 각 방향 화살표는 하나의 인과 단계를 나타냅니다. 전사인자 활성은 단백질 양과 상관관계를 보이지만 실제로는 인핸서 활성화와 전사를 거쳐 간접적으로 단백질 양에 영향을 미칩니다. 따라서 특정 노드가 하위(downstream) 표현형을 실제로 이끄는지 확인하려면 bulk RNA-seq의 관찰 상관관계만으로는 직접 효과를 분리할 수 없으므로 CRISPR 편집이나 dominant-negative construct(정상 유전자 산물의 기능을 방해하는 변이 산물을 발현하도록 설계한 construct) 같은 방법으로 그 인자에 직접 perturbation을 가해야 합니다. 통계학과 컴퓨터 과학에서는 방향 화살표가 순환 피드백 없이 인과 연결을 나타내는 경로 도표를 **방향성 비순환 그래프**(directed acyclic graph, DAG)로 공식화합니다. 표적 실험 perturbation(`do`-intervention)은 개입 대상 노드로 들어오는 화살표를 끊어 효과가 오직 하위 방향으로만 전파되게 함으로써 5단계 전사인자 신호 전달 cascade와 교란이 존재하는 유전자 X–염증 시스템을 명확히 구분합니다.
 
-<iframe src="../assets/interactive/ch01-causal-cascade.html" title="인터랙티브 인과 경로 cascade 및 교란 요인 개입 시뮬레이터" loading="lazy" style="display:block;width:100%;height:527px;margin:1.5em 0 1em;border:0">
-
-![인핸서 perturbation 이후 상위 단계는 안정적으로 유지되고 하위 단계만 감소하는 모습을 보여 주는 인터랙티브 인과 경로 cascade](../assets/interactive/ch01-causal-cascade.png)
-
-</iframe>
-
 전사인자 신호 전달 cascade의 어느 노드에든 `do`-intervention을 가하면 해당 노드로 들어오는 조절 간선(edge)이 끊겨 상위(upstream) 조절자는 변하지 않는 반면 downstream 단계의 분자적 활성이나 발현 수준은 감소합니다. 반면 교란이 있는 염증 시스템에서는 유전자 X를 knockout해도 염증에서 유전자 X로 들어오는 화살표만 끊길 뿐 상위 염증이 여전히 병리를 직접 이끌기 때문에 질환 Y는 변하지 않습니다.
 
 모델 출력을 해석하기 전에 가설적 DAG를 먼저 그려 보면 어떤 교란 경로(confounding path)가 존재하는지, 그리고 어떤 perturbation이 기전을 깔끔하게 검증하는지 분명해져 계산 기반의 후보 변이 우선순위화(variant triage; **그림1-1**)가 교란 상황에서의 인과 검증(**그림1-5b**)과 직접 이어집니다.
@@ -153,12 +147,6 @@ DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 g
 ### 선형 검증과 반복적 발견 루프
 
 고전적인 가설 주도 생물학은 관찰, 단일 가설, 실험, 평가로 이어지는 직렬 순환을 따라 수개월에서 수년에 걸쳐 소수의 의심 기전을 검증합니다. 반면 AI 기반 **능동 학습**(active learning) 루프는 모델이 가장 정보량이 큰 다음 wet-lab 실험을 선택하는 폐쇄 루프(closed loop) 실험 전략입니다. 이 전략에서는 모델이 수천 개의 가설에 동시에 점수를 매기고 과학자가 도메인 제약을 적용해 최우선 perturbation 대상 부분집합을 고르며 기대한 효과가 관찰된 후보(hit)와 효과가 관찰되지 않은 후보(miss)가 모두 모델로 되돌아가 다음 라운드를 위해 재학습됩니다.
-
-<iframe src="../assets/interactive/ch01-discovery-workflow.html" title="선형 검증과 AI 기반 능동 학습 루프의 인터랙티브 비교" loading="lazy" style="display:block;width:100%;height:539px;margin:1.5em 0 1em;border:0">
-
-![반복 라운드에 걸친 전통적 선형 가설 검증과 AI 기반 능동 학습 루프를 나란히 비교하는 인터랙티브 도표](../assets/interactive/ch01-discovery-workflow.png)
-
-</iframe>
 
 전통적인 직렬 검증과 과학자가 참여하는 능동 학습(scientist-in-the-loop active learning) 순환을 대조해 보면 폐쇄 루프 재학습이 각 실험을 개별적으로 평가할 때와 달리 연속된 perturbation 배치에 걸쳐 예측 성능의 향상(predictive gain)을 어떻게 누적하는지 알 수 있습니다.
 
@@ -225,12 +213,6 @@ DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 g
 
 후보 수, 레이블이 부여된 데이터셋 규모, 패턴 비선형성이라는 세 가지 구조적 질문이 유전체 과제를 통계 검정, 고전 머신러닝, 딥러닝, 전이 학습 영역으로 구분합니다.
 
-<iframe src="../assets/interactive/ch01-when-to-use-ai.html" title="통계, 머신러닝, 딥러닝 중 적절한 방법을 고르는 인터랙티브 의사결정 안내 및 사분면 지도" loading="lazy" style="display:block;width:100%;height:503px;margin:1.5em 0 1em;border:0">
-
-![유전체 과제의 데이터셋 규모와 패턴 복잡도를 사분면 지도로 나타내고 의사결정 트리와 나란히 배치한 인터랙티브 도구](../assets/interactive/ch01-when-to-use-ai.png)
-
-</iframe>
-
 대표적인 유전체 과제 12가지를 데이터셋 크기와 패턴 복잡도에 따라 배치하면 Hardy–Weinberg 검정과 GWAS 선형 모델은 고전 통계 영역에, AlphaFold와 Enformer는 대규모 딥러닝 영역에, 데이터가 부족한 희귀질환 코호트는 딥러닝 모델을 처음부터 학습하는 것보다 전이 학습이나 직접 실험이 앞서는 영역에 놓입니다.
 
 ### 흔한 실패 양상과 경험적 교훈
@@ -252,10 +234,4 @@ DeepVariant는 변이 검출(variant calling)을 sequencing read pileup(특정 g
 
 유전체 모델링에서는 세 가지 전형적인 진단 함정이 되풀이됩니다. bulk RNA-seq의 교란, GWAS lead SNP 주변의 linkage disequilibrium (LD, 서로 다른 locus의 allele이 무작위 기대와 달리 함께 유전되는 현상), 그리고 임상 예측기의 워크플로 누출(workflow leakage)이나 학습-테스트 분할 누출(train-test split leakage)입니다.
 
-<iframe src="../assets/interactive/ch01-causation-quiz.html" title="상관관계, 인과관계, GWAS LD, 데이터 누출(data leakage)에 관한 인터랙티브 개념 확인 퀴즈" loading="lazy" style="display:block;width:100%;height:423px;margin:1.5em 0 1em;border:0">
-
-![상관관계, 인과관계, linkage disequilibrium, 검증 누출을 점검하는 세 문항 개념 확인 퀴즈](../assets/interactive/ch01-causation-quiz.png)
-
-</iframe>
-
-bulk RNA-seq의 교란, linkage disequilibrium으로 인해 GWAS lead SNP와 연관된 주변 변이들이 실제 원인 변이와 구별되지 않는 문제, 그리고 임상 코호트의 워크플로 누출 및 데이터 분할 누출(validation leakage) 같은 추론 함정을 알아보는 일은 유전체학에서 AI를 책임감 있게 쓰는 토대가 됩니다. 현대 시퀀싱과 단일세포 실험이 wet-lab에서 검증할 수 있는 속도보다 수십 배에서 수천 배 이상 빠르게 유전변이와 조절 가설을 쏟아내므로 고전 휴리스틱, 규칙 기반 해석기, 머신러닝, 심층 신경망에 걸친 계산적 우선순위화는 실험 예산을 집중하는 데 없어서는 안 됩니다(**그림1-3**; **표1-1**). 그러나 관찰 데이터 기반 예측 모델은 생물학적 기전이 아니라 통계적 상관관계를 포착할 뿐이며 인과관계를 확립하려면 명시적 인과 DAG와 함께 CRISPR knockout이나 약물 차단 같은 통제된 perturbation이 필요합니다(**그림1-5**; **표1-2**). 단백질 구조(AlphaFold 2와 3), 변이 해석(DeepVariant, AlphaMissense, Enformer), 단일세포 파운데이션 모델(Geneformer, scGPT), 가상 스크리닝을 아우르는 대표적 시스템들은 연구자가 단순한 기준 모델(baseline)을 먼저 검증하고 다양한 집단에서 워크플로에 따른 shortcut learning과 ancestry에 따른 편향(ancestry bias)을 체계적으로 점검하며 상위 계산 유망 후보(lead)를 실험으로 확증할 때 과학자 주도 반복 능동 학습 루프가 어떻게 발견을 앞당기는지 보여 줍니다(**그림1-7**; **그림1-8**; **표1-6**).
+이러한 추론 함정을 알아보는 일은 유전체학에서 AI를 책임감 있게 쓰는 토대가 됩니다. 현대 시퀀싱과 단일세포 실험이 wet-lab에서 검증할 수 있는 속도보다 수십 배에서 수천 배 이상 빠르게 유전변이와 조절 가설을 쏟아내므로 고전 휴리스틱, 규칙 기반 해석기, 머신러닝, 심층 신경망에 걸친 계산적 우선순위화는 실험 예산을 집중하는 데 없어서는 안 됩니다(**그림1-3**; **표1-1**). 그러나 관찰 데이터 기반 예측 모델은 생물학적 기전이 아니라 통계적 상관관계를 포착할 뿐이며 인과관계를 확립하려면 명시적 인과 DAG와 함께 CRISPR knockout이나 약물 차단 같은 통제된 perturbation이 필요합니다(**그림1-5**; **표1-2**). 단백질 구조(AlphaFold 2와 3), 변이 해석(DeepVariant, AlphaMissense, Enformer), 단일세포 파운데이션 모델(Geneformer, scGPT), 가상 스크리닝을 아우르는 대표적 시스템들은 연구자가 단순한 기준 모델(baseline)을 먼저 검증하고 다양한 집단에서 워크플로에 따른 shortcut learning과 ancestry에 따른 편향(ancestry bias)을 체계적으로 점검하며 상위 계산 유망 후보(lead)를 실험으로 확증할 때 과학자 주도 반복 능동 학습 루프가 어떻게 발견을 앞당기는지 보여 줍니다(**그림1-7**; **그림1-8**; **표1-6**).

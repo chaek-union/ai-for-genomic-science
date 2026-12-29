@@ -61,13 +61,7 @@
 >
 > 모든 위치 `j`에 걸쳐 가중된 Value를 합산하면(`m`은 소프트맥스 분모의 합산 인덱스) 문맥이 통합된 출력 `output_i = ∑_j attention_ij × V_j`를 얻습니다. 총 *h*개의 병렬 헤드(DNABERT에서는 12개)는 서로 다른 부분공간에서 motif, GC 함량, 스플라이스 경계, 반복 서열을 동시에 추적한 뒤 출력 투영 행렬 `W_O`를 거쳐 `MultiHead(Q, K, V) = Concat(head_1, …, head_h) × W_O`로 결합합니다. 5′ splice donor site의 `GT` 서열과 엑손 인핸서 사이의 높은 어텐션은 검증 가능한 가설을 제시하지만 어텐션 가중치만으로 단백질 결합이나 3차원 염색질 루프가 입증되지는 않습니다(11장).
 
-<iframe src="../assets/interactive/ch14-ctcf-attention.html" title="단일 뉴클레오타이드 변이에 따른 CTCF motif 셀프 어텐션 히트맵 대화형 탐색기" loading="lazy" style="display:block;width:100%;height:788px;margin:1.5em 0 1em;border:0">
-
-![20-bp DNA 구간에서 온전한 CTCF 핵심 motif에 집중된 어텐션과 핵심부 변이 시 분산되는 양상을 보여 주는 20x20 대화형 셀프 어텐션 히트맵](../assets/interactive/ch14-ctcf-attention.png)
-
-</iframe>
-
-20-bp CTCF 구간에서 개별 염기를 치환해 보면 핵심 motif(위치 5–12) 내부 변이는 셀프 어텐션 가중치를 분산시키는 반면 중립적 주변부 치환은 motif 중심 어텐션을 유지합니다. 그럼에도 DNABERT의 512토큰 상한, 중첩 k-mer 연산 부담과 단일 종 코퍼스는 후속 인코더의 빠른 등장을 이끌었습니다.
+CTCF 결합 부위의 염기를 하나씩 바꾸어 이러한 가설을 시험할 수 있습니다. 어텐션이 motif에 의존한다면 핵심 motif의 변이 뒤에는 가중치가 흩어지고 중립적인 주변부 치환 뒤에는 그대로 남아야 합니다. 그럼에도 DNABERT의 512토큰 상한, 중첩 k-mer 연산 부담과 단일 종 코퍼스는 후속 인코더의 빠른 등장을 이끌었습니다.
 
 후속 인코더는 아키텍처 현대화와 다종 사전학습으로 이 한계를 넘어섰습니다. **DNABERT-2**는 117M 매개변수 인코더에 4,096토큰 BPE, 학습 길이 너머로 외삽하는 선형 거리 페널티인 **선형 편향 어텐션**(Attention with Linear Biases, ALiBi), FlashAttention과 GEGLU를 결합해 135종(32.49B 염기, 262B 토큰)으로 사전학습했습니다([Zhou et al. 2024](https://doi.org/10.48550/arxiv.2306.15006)). 28개 데이터셋의 GUE에서 DNABERT-2는 평균 66.80을 기록해 매개변수 약 1/21 수준(117M vs 2,537M)과 GPU 시간 약 1/92 수준으로 2.5B 매개변수 Nucleotide Transformer 다종 모델(66.93)에 맞먹었고 DNABERT-6(60.51)을 3.25배 낮은 연산량으로 28개 중 23개 과제에서 앞섰습니다(상대 FLOPs: DNABERT-2 1.00×, DNABERT-6 3.25×, NT-2.5B-multi 19.44×). 나란히 **Nucleotide Transformer**([Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z))는 규모, 인간 집단 다양성, 계통학적 다양성을 체계적으로 대조했습니다. **NT-v1**은 비중첩 6-mer(어휘 4,104, 1,000토큰 = 6 kb)로 `500M-human-ref`(480M 매개변수, 3.2B nt, GUE 55.43), `500M-1000G`(480M, 58.23), `2.5B-1000G`(2,537M, 3,202개 유전체, 20.5T nt, 61.41), `2.5B-multispecies`(2,537M, 850종, 174B nt, 66.93)를 구축해 인간 표본 수나 매개변수 규모보다 사전학습 데이터가 포괄하는 계통학적 범위(phylogenetic breadth)가 더 중요할 수 있음을 보여 주었습니다(**그림14-4**; [Zhou et al. 2024](https://doi.org/10.48550/arxiv.2306.15006), [Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z)). **NT-v2**(다종 50M–500M)는 회전 위치 임베딩(Rotary Position Embeddings, RoPE), bias 항이 없는 SwiGLU와 2,048토큰(12 kb) 구간을 도입했고 NT-v2-250M이 NT-2.5B보다 10배 적은 매개변수로 NT-18 최고 평균 MCC 0.769(BPNet 0.665 대비)를 기록했습니다. NT에 1차원 U-Net 디코더를 결합한 모델이 15장에서 다룰 SegmentNT입니다.
 
@@ -158,12 +152,6 @@
 ![멘델 형질에서 0.694, 복합 형질에서 0.212인 GPN-MSA를 비롯한 일곱 모델의 막대와 0.10의 점선](../assets/figures/ch14_fig11_noncoding_variants.png)
 
 **그림 14-11. 멘델 형질의 비암호화 변이에서 가장 큰 정렬의 도움.** 레이블로 학습하지 않고 원인 변이를 고르는 과제의 AUPRC입니다. GPN-MSA는 정렬을 쓰고(청록색) 나머지 모델은 서열 하나씩을 읽습니다(연한 남색). 점선은 무작위로 골랐을 때의 값인 0.10입니다. (a) 멘델 형질입니다. (b) 복합 형질이며 눈금은 (a)와 같습니다. 자료: [Benegas et al. 2025c](https://doi.org/10.1101/2025.02.11.637758) (preprint).
-
-<iframe src="../assets/interactive/ch14-variant-scoring.html" title="SNV와 indel을 비교하는 대화형 DNA 언어 모델 변이 점수화 파이프라인" loading="lazy" style="display:block;width:100%;height:652px;margin:1.5em 0 1em;border:0">
-
-![SNV용 단일 마스크 MLM LLR 점수화와 BRCA1 c.5266dupC 프레임시프트 indel용 causal 모델 전체 서열 우도 점수화를 대비하는 대화형 DNA 언어 모델 변이 점수화 파이프라인](../assets/interactive/ch14-variant-scoring.png)
-
-</iframe>
 
 단일 염기 치환과 *BRCA1* `c.5266dupC` 같은 프레임시프트 indel을 대조해 보면 SNV는 GPN-MSA나 GPN-Star처럼 한 번의 순전파(single-pass)로 양방향 `[MASK]` 점수화가 가능한 반면 길이가 바뀌는 indel은 Evo 2(16장) 같은 자기회귀 causal 모델에서 전체 서열 우도를 두 번 계산해야 하는 이유가 분명해집니다.
 

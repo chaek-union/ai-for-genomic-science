@@ -124,12 +124,6 @@ Training a deep transformer from random weights requires billions of tokens, mak
 
 **Figure 11-8. Text and vocabulary from PubMed together give the best score.** (a) Training text of four encoders, with area in proportion to amount. Gray is general text, teal is PubMed text, and pale teal is scientific text of several fields. BioBERT starts from BERT and continues with biomedical text. (b) BLURB scores. The top four models cross two vocabularies with two ways to hide words during training. The dark point is the final PubMedBERT. The three below vary the order of the text and the compute. The axis starts at 79. Data in (b) from [Gu et al. 2021a](https://doi.org/10.1145/3458754).
 
-<iframe src="../assets/interactive/ch11-masked-lm.html" title="Interactive biomedical masked language modeling predictor and WordPiece tokenizer comparison" loading="lazy" style="display:block;width:100%;height:672px;margin:1.5em 0 1em;border:0">
-
-![Interactive biomedical masked token predictor showing top-5 illustrative softmax probabilities, cross-entropy loss, and general BERT versus PubMedBERT WordPiece splits](../assets/interactive/ch11-masked-lm.png)
-
-</iframe>
-
 Across biomedical contexts, bidirectional masked prediction concentrates probability mass onto domain-appropriate tokens while spreading residual probability across the remaining ~30,000-token vocabulary, and PubMedBERT's domain-specific WordPiece vocabulary preserves technical terms such as `acetyltransferase` and `naloxone` as single whole tokens instead of splitting them into 4–7 fragments.
 
 ---

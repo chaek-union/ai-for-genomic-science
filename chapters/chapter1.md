@@ -100,12 +100,6 @@ One way to test a proposed mechanism is to use a controlled perturbation experim
 
 Biologists routinely build causal models under the names of pathway diagrams and signaling cascades, tracing directed molecular steps from transcription factor activity through enhancer activation, gene expression, and protein abundance to organismal phenotype. Each directed arrow encodes a causal step: transcription factor activity correlates with protein level, yet the transcription factor affects protein abundance indirectly through enhancer activation and transcription. Testing whether a node drives the downstream phenotype therefore requires perturbing that factor directly—for instance via CRISPR editing or a dominant-negative construct—since observational correlation in bulk RNA-seq cannot isolate direct effects. In statistics and computer science, pathway diagrams whose directed arrows represent causal links without feedback cycles are formalized as **directed acyclic graphs (DAGs)**. A targeted experimental perturbation (`do`-intervention) severs incoming arrows into the intervened node so effects propagate strictly downstream, distinguishing a five-stage transcription factor cascade from the confounded Gene X–Inflammation system.
 
-<iframe src="../assets/interactive/ch01-causal-cascade.html" title="Interactive causal pathway cascade and confounder intervention simulator" loading="lazy" style="display:block;width:100%;height:527px;margin:1.5em 0 1em;border:0">
-
-![Interactive causal pathway cascade showing upstream stability and downstream drop after enhancer perturbation](../assets/interactive/ch01-causal-cascade.png)
-
-</iframe>
-
 Applying a `do`-intervention at any node in the transcription factor cascade breaks the incoming regulatory edge into that node, leaving upstream regulators unchanged while downstream intermediates drop. In the confounded inflammation system, knocking out Gene X severs only the arrow from inflammation into Gene X and leaves Disease Y unchanged because upstream inflammation still drives pathology directly.
 
 Sketching the hypothesized DAG before interpreting a model's output clarifies which confounding paths exist and which perturbation cleanly tests the mechanism, linking computational variant triage (**Figure 1-1**) directly to causal validation under confounding (**Figure 1-5b**).
@@ -153,12 +147,6 @@ Across these domains, successful AI applications share recurring properties: mas
 ### Linear Testing and Iterative Discovery Loops
 
 Classical hypothesis-driven biology typically follows a serial cycle—observation, single hypothesis, experiment, evaluation—that tests a small number of suspected mechanisms over months or years. In an AI-guided **active learning** loop—a closed-loop experimental strategy in which models select the most informative next wet-lab assays—a model scores thousands of hypotheses in parallel, scientists apply domain constraints to choose the highest-priority subset for perturbation, and both positive hits and negative misses return to retrain the model for the next cycle.
-
-<iframe src="../assets/interactive/ch01-discovery-workflow.html" title="Interactive comparison of linear testing and AI-guided active learning loops" loading="lazy" style="display:block;width:100%;height:539px;margin:1.5em 0 1em;border:0">
-
-![Interactive comparison of traditional linear hypothesis testing versus AI-guided active learning loops across rounds](../assets/interactive/ch01-discovery-workflow.png)
-
-</iframe>
 
 Contrasting traditional serial testing with a scientist-in-the-loop active-learning cycle shows how closed-loop retraining accumulates predictive gain across successive perturbation batches rather than evaluating each experiment in isolation.
 
@@ -225,12 +213,6 @@ Deciding between deep learning, compact statistical models, and direct wet-lab e
 
 Three structural questions—candidate volume, labeled dataset scale, and pattern nonlinearity—separate genomic tasks across statistical tests, classical machine learning, deep learning, and transfer learning.
 
-<iframe src="../assets/interactive/ch01-when-to-use-ai.html" title="Interactive decision guide and quadrant map for choosing statistics, machine learning, or deep learning" loading="lazy" style="display:block;width:100%;height:503px;margin:1.5em 0 1em;border:0">
-
-![Interactive decision tree paired with dataset size versus pattern complexity quadrant map of genomic tasks](../assets/interactive/ch01-when-to-use-ai.png)
-
-</iframe>
-
 Mapping twelve representative genomic tasks by dataset size and pattern complexity places Hardy-Weinberg tests and GWAS linear models in the classical statistical regime, AlphaFold and Enformer in the large-scale deep-learning regime, and data-limited rare-disease cohorts in the regime where transfer learning or direct experimentation beats training deep models from scratch.
 
 ### Common Failure Modes and Empirical Lessons
@@ -252,10 +234,4 @@ Empirical breakdowns in clinical and genomic machine learning repeatedly stem fr
 
 Three classic diagnostic traps recur across genomic modeling: confounding in bulk RNA-seq, linkage disequilibrium around a GWAS lead SNP, and workflow or train-test split leakage in clinical predictors.
 
-<iframe src="../assets/interactive/ch01-causation-quiz.html" title="Interactive concept check on correlation, causation, GWAS LD, and data leakage" loading="lazy" style="display:block;width:100%;height:423px;margin:1.5em 0 1em;border:0">
-
-![Three-question concept check on correlation, causation, linkage disequilibrium, and validation leakage](../assets/interactive/ch01-causation-quiz.png)
-
-</iframe>
-
-Recognizing these inference traps—confounding in bulk RNA-seq, linkage disequilibrium tagging non-causal neighbors around a GWAS lead SNP, and workflow or split leakage in clinical cohorts—anchors responsible use of AI in genomics. Because modern sequencing and single-cell assays generate variants and regulatory hypotheses orders of magnitude faster than wet laboratories can validate them, computational prioritization across classical heuristics, rule-based interpreters, machine learning, and deep neural networks is indispensable for focusing experimental budgets (**Figure 1-3**; **Table 1-1**). Yet observational predictors capture statistical correlation rather than biological mechanism; establishing causation depends on explicit causal DAGs paired with controlled perturbations such as CRISPR knockout or pharmacological blockade (**Figure 1-5**; **Table 1-2**). Landmark systems spanning protein structure (AlphaFold 2 and 3), variant interpretation (DeepVariant, AlphaMissense, Enformer), single-cell foundation models (Geneformer, scGPT), and virtual screening show how iterative, scientist-guided active-learning loops accelerate discovery when researchers benchmark simple baselines first, audit for workflow shortcuts and ancestry bias across diverse populations, and confirm top computational leads experimentally (**Figure 1-7**; **Figure 1-8**; **Table 1-6**).
+Recognizing these inference traps anchors responsible use of AI in genomics. Because modern sequencing and single-cell assays generate variants and regulatory hypotheses orders of magnitude faster than wet laboratories can validate them, computational prioritization across classical heuristics, rule-based interpreters, machine learning, and deep neural networks is indispensable for focusing experimental budgets (**Figure 1-3**; **Table 1-1**). Yet observational predictors capture statistical correlation rather than biological mechanism; establishing causation depends on explicit causal DAGs paired with controlled perturbations such as CRISPR knockout or pharmacological blockade (**Figure 1-5**; **Table 1-2**). Landmark systems spanning protein structure (AlphaFold 2 and 3), variant interpretation (DeepVariant, AlphaMissense, Enformer), single-cell foundation models (Geneformer, scGPT), and virtual screening show how iterative, scientist-guided active-learning loops accelerate discovery when researchers benchmark simple baselines first, audit for workflow shortcuts and ancestry bias across diverse populations, and confirm top computational leads experimentally (**Figure 1-7**; **Figure 1-8**; **Table 1-6**).

@@ -24,7 +24,7 @@ DNA 복제, 전사, 번역, 대사, 세포 분열을 시간에 따라 갱신되�
 
 **그림 25-2. 분자 수가 적을 때 똑같은 세포도 달라지게 하는 우연.** 색 하나가 같은 속도로 모의한 세포 세 개 가운데 하나입니다. (a) 분자가 수천 개이면 매끈한 곡선 하나로 세 세포를 모두 나타낼 수 있습니다. (b) 분자가 세 개쯤이면 세포마다 다른 길을 가므로 모델은 이런 사건을 무작위로 뽑습니다. 개수는 예시입니다.
 
-<iframe src="../assets/animations/whole-cell-step.html" title="애니메이션: 28개 하위 모델이 시뮬레이션의 매 1초마다 하나의 공유 세포 상태를 읽고 쓰는 과정" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/whole-cell-step.html?v=2" title="애니메이션: 28개 하위 모델이 시뮬레이션의 매 1초마다 하나의 공유 세포 상태를 읽고 쓰는 과정" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
 
 ![28개 하위 모델로 둘러싸인 모의 세포에서 아미노산 유입 수송체 유전자가 결실되어 아미노산 pool이 비고 번역이 멈춘 모습](../assets/animations/whole-cell-step.png)
 
@@ -70,7 +70,7 @@ Karr 연구진은 모델을 맞추는 과정에서 모의 발현값과 실측값
 | 단백질체학(proteomics) | 단백질 존재량 및 변형 | 수만 종의 proteoform | 수 분에서 수 일(느린 단백질 교체, protein turnover) |
 | 대사체학(metabolomics) | 저분자 물질의 농도 및 플럭스 | 수천 종의 대사물질 및 효소 반응 | 밀리초에서 수 초 |
 
-<iframe src="../assets/animations/cell-timescales.html" title="애니메이션: 네 가지 세포 층이 각각 시간, 분, 분, 초 단위로 갱신되는 과정" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cell-timescales.html?v=2" title="애니메이션: 네 가지 세포 층이 각각 시간, 분, 분, 초 단위로 갱신되는 과정" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
 
 ![시뮬레이션 3시간 동안 염색질이 열리고 닫히면 mRNA가 뒤따르고 효소가 지연 반응하며 대사물질이 효소를 추적하는 네 가지 층](../assets/animations/cell-timescales.png)
 
@@ -100,7 +100,7 @@ Karr 연구진은 모델을 맞추는 과정에서 모의 발현값과 실측값
 
 **그림 25-8. 느리거나 큰 과정을 빠르거나 작은 과정과 잇는 세 가지 방법.** (a) 조직이 각 세포의 한계를 정합니다. 산소가 적은 곳(옅은 색)의 세포는 한계도 낮습니다. (b) 밖의 산소가 바뀔 때마다 세포 안의 대사가 곧 안정됩니다. (c) 모델은 좁은 경로(산호색)의 모든 단계를 계산하며 나머지에는 평균을 씁니다. 모든 값은 예시입니다.
 
-<iframe src="../assets/animations/tumor-spheroid.html" title="애니메이션: 세포 하나에서 자라난 종양 스페로이드가 세 구역을 형성하는 과정" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/tumor-spheroid.html?v=2" title="애니메이션: 세포 하나에서 자라난 종양 스페로이드가 세 구역을 형성하는 과정" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
 
 ![증식 외곽층, 비증식 휴지 영역, 괴사 중심부를 지닌 모의 종양 스페로이드의 단면과 그 가로 방향 산소 농도 분포](../assets/animations/tumor-spheroid.png)
 
@@ -120,9 +120,9 @@ Karr 연구진은 모델을 맞추는 과정에서 모의 발현값과 실측값
 >
 > *수치 계산을 포함한 대사 네트워크 예제:* 네 가지 단순화 반응을 생각해 봅시다. (1) 포도당 → 2 피루브산(해당과정, glycolysis; 플럭스 `v_1`), (2) 피루브산 → 아세틸-CoA(피루브산 탈수소효소 연결 반응을 통한 미토콘드리아 산화적 호흡 경로 진입, 플럭스 `v_2`), (3) 피루브산 → 젖산(발효, 플럭스 `v_3`), (4) 아세틸-CoA → 바이오매스(플럭스 `v_4`). 포도당 흡수를 `v_1 = 10` mmol/h로 고정하면 20 mmol/h의 피루브산이 생성되므로 산소가 풍부한 조건에서 바이오매스(`v_4`)를 최대화하면 `v_2 = 20`, `v_3 = 0`, `v_4 = 20`을 얻어 순수 산화적 호흡(oxidative respiration; 이 네 가지 탄소 골격 반응식 바깥에서 외부 매개변수화한 전체 산화적 인산화의 생화학적 수율 기준 포도당당 약 30 ATP)을 예측합니다. 산소 공급을 제한하면 `v_2`의 상한이 낮아져 피루브산이 `v_3`를 통해 젖산으로 흘러가며(해당과정 화학량론 기준 포도당당 약 2 ATP) 이는 산소 공급이 제한될 때 혐기 발효 의존성이 증가하는 현상으로 **파스퇴르 효과**(Pasteur effect)를 반영합니다. 빠르게 분열하는 많은 종양 세포는 산소가 충분할 때도 포도당 탄소를 젖산으로 전환하는 호기성 해당과정(aerobic glycolysis), 즉 **바르부르크 효과**(Warburg effect)를 보입니다. 확장된 제약 기반 모델에서는 화학량론적 보존과 함께 미토콘드리아 호흡에 enzyme crowding(효소의 공간 점유에 따른 제약)이나 단백질체 배분 제약(proteome-allocation bounds)을 추가해 이 상태를 포착합니다.
 
-<iframe src="../assets/interactive/ch25-fba-metabolism.html" title="파스퇴르 대사와 바르부르크 대사를 대비하는 플럭스 균형 분석 인터랙티브 시뮬레이터" loading="lazy" style="display:block;width:100%;height:663px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/oxygen-splits-pyruvate.html" title="산소에 따라 세포가 피루브산을 나누는 방식이 달라지는 과정" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
 
-![정상 세포 모드와 암세포 모드에서 화학량론적 탄소 보존과 ATP 수율을 보여 주는 인터랙티브 플럭스 균형 분석 대사 흐름도](../assets/interactive/ch25-fba-metabolism.png)
+![산소가 충분할 때, 산소가 없을 때, 종양 세포일 때 미토콘드리아와 젖산으로 가는 피루브산 플럭스](../assets/animations/oxygen-splits-pyruvate.png)
 
 </iframe>
 
@@ -154,13 +154,7 @@ Karr 연구진은 모델을 맞추는 과정에서 모의 발현값과 실측값
 
 **그림 25-11. 아는 약물의 새로운 쌍보다 예측하기 어려운 새 약물.** 사각형 하나가 약물 한 쌍이며 대각선은 단일 약물입니다. (a) CellBox는 단일 약물로 학습한 뒤 쌍을 예측합니다. (b) 약물 하나와 그 약물이 든 쌍을 모두 학습에서 뺍니다. 약물의 수는 예시입니다. (c) 흑색종 세포에서 예측한 반응과 측정한 반응의 상관입니다. 자료: [Yuan et al. 2021](https://doi.org/10.1016/j.cels.2020.11.013).
 
-<iframe src="../assets/interactive/ch25-knockout-cascade.html" title="활성화와 억제 부호를 갖는 조절 네트워크의 유전자 knockout 연쇄 반응 인터랙티브 시뮬레이터" loading="lazy" style="display:block;width:100%;height:892px;margin:1.5em 0 1em;border:0">
-
-![주요 hub gene과 신호 복합체 knockout 이후 직접 소실, 억제 해제에 따른 활성 회복, 간접 변화 및 피드백을 보여 주는 인터랙티브 신호 전달 및 대사 네트워크](../assets/interactive/ch25-knockout-cascade.png)
-
-</iframe>
-
-조절 허브인 hub gene *HIF1A*, *TP53*, *MTOR*, *MYC*와 단일 기능 조절 노드로 모델링된 이종삼량체 인산화효소 복합체(heterotrimeric kinase complex) AMPK의 knockout을 세 단계 신호 전파 단계에 걸쳐 전파해 보면 활성화와 억제 부호가 부여된 조절 간선(regulatory edge)이 시스템 결과를 어떻게 지배하는지 알 수 있습니다. 간선이 명시적인 활성화(+)와 억제(−) 부호를 지니므로 억제자를 knockout하면 그 표적의 억제 해제(disinhibition)가 일어납니다. 예를 들어 *HIF1A*를 제거하면 TCA 회로가 활성을 회복하고 AMPK 복합체 활성을 제거하면 mTOR의 억제가 해제되며 이는 활성화와 억제 부호를 갖는 피드백 회로가 직관적이지 않은 시스템 반응을 만들어 내는 이유를 보여 줍니다.
+Knockout의 효과는 직접 표적을 넘어 퍼지며 조절 간선(regulatory edge)의 부호가 그 결과를 정합니다. 간선이 명시적인 활성화(+)와 억제(−) 부호를 지니므로 억제자를 knockout하면 그 표적의 억제 해제(disinhibition)가 일어납니다. 예를 들어 *HIF1A*를 제거하면 TCA 회로가 활성을 회복하고 AMPK 복합체 활성을 제거하면 mTOR의 억제가 해제되며 이는 활성화와 억제 부호를 갖는 피드백 회로가 직관적이지 않은 시스템 반응을 만들어 내는 이유를 보여 줍니다.
 
 ---
 
@@ -190,13 +184,7 @@ Karr 연구진은 모델을 맞추는 과정에서 모의 발현값과 실측값
 
 **그림 25-15. 새 유전자를 물은 첫 대회와 새 세포를 물은 둘째 대회.** (a) 2025년에는 원 하나가 사람 줄기세포주 하나(H1)의 표적 유전자였습니다. (b) 2026년에는 학습 자료에 없던 암세포주 여섯 종 가운데 세 종을 검증에, 세 종을 최종 평가에 썼습니다. 자료: [Roohani et al. 2025](https://doi.org/10.1016/j.cell.2025.06.008), [Adduri et al. 2026b](https://doi.org/10.1016/j.cell.2026.08.004).
 
-<iframe src="../assets/interactive/ch25-active-perturbation.html" title="Lab-in-the-loop 능동 perturbation 스크리닝 인터랙티브 시뮬레이터" loading="lazy" style="display:block;width:100%;height:745px;margin:1.5em 0 1em;border:0">
-
-![다섯 라운드에 걸쳐 멀티모달 능동적 실험 대상 선정, 불확실성 기반 샘플링, 무작위 스크리닝을 비교하는 인터랙티브 능동 학습 스크리닝 시뮬레이터](../assets/interactive/ch25-active-perturbation.png)
-
-</iframe>
-
-다섯 개 기능 모듈로 조직된 후보 knockout 60개에 걸친 다섯 번의 모의 스크리닝 라운드에서 멀티모달 사전 지식 유도 능동 학습(IterPert 방식)은 무작위 스크리닝과 순수 불확실성 기반 샘플링(uncertainty sampling)을 모두 앞섭니다. 생물학적 모듈 사전 지식과 사후 불확실성(posterior uncertainty) 갱신을 결합하면 비반응 모듈에서의 중복 스크리닝을 줄이면서 wet-lab 실험 수행 역량을 hit가 상대적으로 많이 분포하는 경로(hit-enriched pathway)에 집중할 수 있습니다.
+멀티모달 사전 지식 유도 능동 학습(IterPert 방식)은 유전자 모듈에 관한 생물학적 사전 지식과 사후 불확실성(posterior uncertainty) 갱신을 결합합니다. 이렇게 하면 비반응 모듈에서의 중복 스크리닝을 줄이면서 wet-lab 실험 수행 역량을 hit가 상대적으로 많이 분포하는 경로(hit-enriched pathway)에 집중할 수 있습니다.
 
 ---
 

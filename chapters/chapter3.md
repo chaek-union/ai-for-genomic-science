@@ -82,13 +82,7 @@ The **Rectified Linear Unit (ReLU)**, `ReLU(z) = max(0, z)`, outputs zero for al
 | Tanh | −1 to 1 | Legacy hidden layers and recurrent gates | Vanishing gradients at extremes |
 | ReLU | 0 to ∞ | Default hidden-layer activation | Dead neurons when `z < 0` persistently |
 
-Standard modern networks place ReLU (or smooth variants such as GELU) in hidden layers, sigmoid on binary outputs, and softmax (the multi-class generalization of sigmoid) on mutually exclusive multi-class outputs. Comparing activation outputs, analytical slopes `f′(z)`, and five-layer backpropagated gradients side by side shows how saturation controls gradient flow in deep stacks.
-
-<iframe src="../assets/interactive/ch03-activation-explorer.html" title="Interactive activation function, derivative, and five-layer gradient explorer" loading="lazy" style="display:block;width:100%;height:584px;margin:1.5em 0 1em;border:0">
-
-![Interactive comparison of Sigmoid, Tanh, ReLU, and Leaky ReLU outputs and five-layer gradient magnitudes](../assets/interactive/ch03-activation-explorer.png)
-
-</iframe>
+Standard modern networks place ReLU (or smooth variants such as GELU) in hidden layers, sigmoid on binary outputs, and softmax (the multi-class generalization of sigmoid) on mutually exclusive multi-class outputs. The slope `f′(z)` of each activation decides how much gradient survives, so saturation controls gradient flow in deep stacks.
 
 For negative pre-activations (`z < 0`), standard ReLU enters an inactive zero-gradient regime alongside Leaky ReLU's `0.01` slope, while even at its steepest point (`z = 0`), five stacked sigmoid layers shrink the peak slope `σ′(0) = 0.25` down to `0.25⁵ = 0.00098`.
 
@@ -108,13 +102,7 @@ When pathogenic variants occupy an interior diagonal band flanked by benign vari
 
 **Figure 3-4. Two mutations that cancel each other.** (a) Protein A has a peg that fits a hole in protein B. A mutation (red outline) makes the peg or the hole square. One mutation alone breaks the complex, and both together restore it. (b) The four genotypes on a plane. Green genotypes bind and red ones do not. One line leaves a red and a green point on the same side. Two lines enclose the red points.
 
-<iframe src="../assets/interactive/ch03-neuron-boundary.html" title="Interactive single-neuron linear decision boundary playground" loading="lazy" style="display:block;width:100%;height:699px;margin:1.5em 0 1em;border:0">
-
-![Interactive 2D variant scatter plot showing single-neuron linear boundary struggling on a nonlinear diagonal band](../assets/interactive/ch03-neuron-boundary.png)
-
-</iframe>
-
-On a linearly separable dataset, tuning `w₁`, `w₂`, and `b` aligns a single straight boundary with high accuracy, whereas on a diagonal-band or epistatic dataset, any single linear hyperplane leaves dozens of variants misclassified regardless of its slope or intercept—requiring at least one nonlinear hidden layer.
+On a linearly separable dataset, tuning `w₁`, `w₂`, and `b` aligns a single straight boundary with high accuracy, whereas on a diagonal-band or epistatic dataset, any single linear hyperplane leaves many variants misclassified regardless of its slope or intercept—requiring at least one nonlinear hidden layer.
 
 ---
 
@@ -135,12 +123,6 @@ The animation uses the diagonal band of pathogenic variants from the previous se
 ### Layer Structure and Parameter Counts
 
 In a 3-3-1 feedforward network mapping three variant features (`x₁` conservation, `x₂` population allele frequency, `x₃` structural impact) through three ReLU hidden neurons (`h₁, h₂, h₃`) to a single sigmoid pathogenicity output, every connection carries an adjustable weight and every hidden or output neuron carries a bias. The input-to-hidden connections contribute `3 × 3 = 9` weights plus 3 biases (12 parameters), and the hidden-to-output connections contribute `3 × 1 = 3` weights plus 1 bias (4 parameters), totaling 16 learnable parameters. Tracing variant inputs through this 3-3-1 architecture illustrates how active and zero-clipped hidden ReLU units combine into the output probability.
-
-<iframe src="../assets/interactive/ch03-mlp-forward.html" title="Interactive 3-3-1 neural network forward propagation explorer" loading="lazy" style="display:block;width:100%;height:654px;margin:1.5em 0 1em;border:0">
-
-![Interactive 3-3-1 feedforward network tracing variant features through three ReLU hidden units to sigmoid output](../assets/interactive/ch03-mlp-forward.png)
-
-</iframe>
 
 For a rare conserved variant, pathogenicity-associated hidden units activate strongly while the common-polymorphism unit remains clipped at zero; as allele frequency increases, hidden unit `h₂` activates and suppresses the predicted pathogenicity probability. Production genomic models such as DeepVariant ([Poplin et al. 2018](https://doi.org/10.1038/nbt.4235)) and AlphaFold scale this exact mechanism to millions of parameters across dozens of layers.
 
@@ -306,12 +288,6 @@ Interpretability also uncovers hidden experimental shortcuts and nonlinear *cis*
 The animation shows memorization as it happens. A network with 337 parameters trains on 40 simulated variants, a few of which do not follow the general rule. On the left are the training variants, and on the right the same boundary is drawn over 40 new variants. Early in training the boundary is smooth and works for both sets. Later it wraps around the exceptions one by one. The training loss falls to almost zero, while the loss on the new variants rises. Early stopping keeps the network from the moment when the loss on unseen variants was lowest.
 
 Varying hidden-layer width illustrates the transition from underfitting (2–4 neurons) through optimal generalization (8–16 neurons) into overfitting (32–64 neurons), alongside the stabilizing effect of L2 weight decay and **dropout** (stochastic regularization that randomly zeroes hidden activations during training).
-
-<iframe src="../assets/interactive/ch03-bias-variance.html" title="Interactive model capacity, overfitting, and regularization loss curve explorer" loading="lazy" style="display:block;width:100%;height:607px;margin:1.5em 0 1em;border:0">
-
-![Interactive training versus validation loss curves illustrating underfitting, early stopping, and regularization across hidden layer widths](../assets/interactive/ch03-bias-variance.png)
-
-</iframe>
 
 As hidden width increases toward 64 neurons, the optimal early-stopping point shifts earlier before validation loss rebounds, whereas adding L2 weight decay and dropout flattens that rebound. In practice, a wide gap such as a training loss of `0.08` alongside a validation loss of `0.95` diagnoses severe memorization under a wide Bayesian posterior; five complementary regularization strategies—including expanding sample size, applying L2 weight decay (`λ = 0.01`) and dropout (`p = 0.3–0.5`), reducing capacity, stopping at the validation minimum, and augmenting strand-symmetric DNA with reverse complements—constrain parameters away from fragile training-set peaks (**Table 3-5**).
 

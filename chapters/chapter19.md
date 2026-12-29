@@ -28,7 +28,7 @@ Most transcriptomic foundation models adapt masked language modeling into **mask
 
 **Figure 19-2. Two ways to hide a part of a cell.** (a) scBERT and scGPT keep the name of each gene and hide some amounts. The model predicts how much RNA the gene has. (b) Geneformer sorts the genes and hides the name at some ranks. The model predicts which gene belongs there. The amounts are an example.
 
-<iframe src="../assets/animations/masked-gene-prediction.html" title="Animation: a model guesses a hidden gene from the other genes in the same cell and gradually learns which genes are expressed together" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/masked-gene-prediction.html?v=2" title="Animation: a model guesses a hidden gene from the other genes in the same cell and gradually learns which genes are expressed together" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
 
 ![One cell with a hidden gene and the model's guess, next to a gene-by-gene weight matrix with three blocks: T cell, B cell and monocyte genes](../assets/animations/masked-gene-prediction.png)
 
@@ -64,19 +64,13 @@ Geneformer introduced **rank-value encoding**, dividing each detected gene's nor
 
 **Figure 19-5. Different cells can give the same ranked list.** Bars show the ratio of each gene to its corpus median. With half the sequencing depth, all ratios are halved and the order stays. This makes ranks robust. In cell 2, the genes differ much less from each other, but the order is again the same. The list does not keep this difference. The values are an example.
 
-<iframe src="../assets/animations/geneformer-rank-encoding.html" title="Animation: the genes of one regulatory T cell are divided by their typical level in a reference corpus, sorted again, and passed to Geneformer as a ranked list" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/geneformer-rank-encoding.html?v=2" title="Animation: the genes of one regulatory T cell are divided by their typical level in a reference corpus, sorted again, and passed to Geneformer as a ranked list" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
 
 ![Eight genes of one regulatory T cell sorted by expression relative to the corpus median, with FOXP3 first, and the ranked list that enters the model](../assets/animations/geneformer-rank-encoding.png)
 
 </iframe>
 
 How Geneformer turns one cell into its input. Each gene is first divided by its median level in the pretraining corpus, counting only cells where it was detected, and the genes are then ranked by the result. This is why a transcription factor such as *FOXP3* can outrank a housekeeping gene with far more RNA. The expression values are simplified example counts. This input belongs to Geneformer: scBERT does not rank genes and instead gives each gene an embedding of its binned expression value.
-
-<iframe src="../assets/interactive/ch19-rank-token-pipeline.html" title="Interactive corpus-median rank encoding and self-attention pipeline" loading="lazy" style="display:block;width:100%;height:827px;margin:1.5em 0 1em;border:0">
-
-![Interactive single-cell foundation model pipeline showing corpus-median rank normalization, ordered gene tokens, self-attention heatmap, and pooled cell embedding](../assets/interactive/ch19-rank-token-pipeline.png)
-
-</iframe>
 
 Contrasting corpus-median normalization against raw count ranking shows how abundant housekeeping transcripts (*ACTB*, *B2M*) lead raw rankings, whereas corpus-median division elevates *FOXP3* to rank 1 and reshapes both self-attention weights and the pooled cell embedding.
 
@@ -88,7 +82,7 @@ Contrasting corpus-median normalization against raw count ranking shows how abun
 
 **Figure 19-6. Pretraining helped to find genes that need both copies.** (a) Losing one copy lowers the amount of RNA. A cell tolerates this for some genes and not for others, which are sensitive to dosage. The numbers of molecules are an example. (b) AUC for finding dosage-sensitive transcription factors. The dashed line marks chance. Data from [Theodoris et al. 2023](https://doi.org/10.1038/s41586-023-06139-9).
 
-<iframe src="../assets/animations/in-silico-gene-deletion.html" title="Animation: genes are deleted one at a time from the ranked list of a diseased heart muscle cell, and the shift of the cell embedding is recorded for each deletion" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/in-silico-gene-deletion.html?v=2" title="Animation: genes are deleted one at a time from the ranked list of a diseased heart muscle cell, and the shift of the cell embedding is recorded for each deletion" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
 
 ![The ranked genes of one cardiomyocyte from a heart with dilated cardiomyopathy and the shift of its embedding after each deletion. Deleting PLN or GSN points toward cells from non-failing hearts](../assets/animations/in-silico-gene-deletion.png)
 
@@ -96,13 +90,7 @@ Contrasting corpus-median normalization against raw count ranking shows how abun
 
 An *in silico* deletion screen on one cardiomyocyte. Removing a gene changes the ranked list, and the model places the changed cell somewhere else in embedding space. Genes whose deletion moves the cell toward non-failing hearts become candidates. Positions and shifts are simulated. *PLN* and *GSN* are two candidates predicted for dilated cardiomyopathy ([Theodoris et al. 2023](https://doi.org/10.1038/s41586-023-06139-9)). In engineered cardiac microtissues carrying a *TTN* variant, knocking out either target increased contractile stress.
 
-<iframe src="../assets/interactive/ch19-perturbation-explorer.html" title="Interactive in silico gene token deletion and inhibition explorer" loading="lazy" style="display:block;width:100%;height:684px;margin:1.5em 0 1em;border:0">
-
-![Interactive explorer showing Geneformer token deletion and rank demotion effects on ranked gene lists, predicted regulon shifts, and embedding vectors](../assets/interactive/ch19-perturbation-explorer.png)
-
-</iframe>
-
-In this simulation, choose one of the genes *FOXP3*, *TP53*, *MYC*, *GATA1*, and *PAX5* and remove it from the ranked list or move it down. Check where the chosen gene appears before and after the edit, then see how the model’s representation of the cell changes. Moving a gene down one rank interval specifies neither the change in expression nor the dose needed to suppress it. Measuring the effect of an actual gene knockout requires a separate experiment.
+A gene can also be moved down the ranked list instead of being removed. Moving a gene down one rank interval specifies neither the change in expression nor the dose needed to suppress it. Measuring the effect of an actual gene knockout requires a separate experiment.
 
 ### Scaled Capacity and Low-Precision Adaptation in Geneformer v2
 
@@ -241,9 +229,9 @@ Testing whether cells behave like ranked sentences revealed why rank-only pretra
 
 **Figure 19-18. Ranks alone find few regulatory links.** AUROC for finding which genes regulate which, where 0.5 is chance (dashed line). In simulated networks, models that see only ranks (coral) stay near chance. Models that see amounts (navy) do better, and simple methods (teal) do best. Against binding sites from ChIP-seq, scGPT, Geneformer and PCA do not differ from a plain count of how often two genes share a list (gray). Data from [Xue et al. 2026](https://doi.org/10.64898/2026.12.16.774671), preprint.
 
-<iframe src="../assets/animations/rank-pmi-vs-regulation.html" title="Animation: permuting gene counts across cells collapses regulatory correlation while leaving rank co-occurrence intact" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/rank-pmi-vs-regulation.html?v=2" title="Shuffling amounts removes a correlation but not the shared rank lists" loading="lazy" style="display:block;width:100%;height:489px;margin:1.5em 0 1em;border:0">
 
-![A twelve-cell expression matrix of T and B cells beside a TBX21-IFNG scatter plot and Rank-PMI bar showing correlation dropping from 0.91 to −0.04 after permutation while Rank-PMI stays 0.69, paired with Xue et al. 2026 AUROC comparisons](../assets/animations/rank-pmi-vs-regulation.png)
+![Shuffling IFNG amounts among T cells removes its correlation with TBX21, while the two genes still share the same rank lists](../assets/animations/rank-pmi-vs-regulation.png)
 
 </iframe>
 

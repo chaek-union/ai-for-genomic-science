@@ -189,21 +189,15 @@ Continuing to 100 tosses (71 water, 29 land) produces the much sharper `Beta(72,
 
 Sequential water and land observations continuously reshape the `Beta(W + 1, L + 1)` density and tighten its 95% credible interval as sample size grows.
 
-<iframe src="../assets/interactive/ch02-globe-posterior.html" title="Interactive globe-tossing Bayesian posterior updater" loading="lazy" style="display:block;width:100%;height:617px;margin:1.5em 0 1em;border:0">
+As toss count grows from 1 to 100, the posterior mode converges toward `p = 0.71` while the 95% credible interval shrinks steadily. Comparing uniform, informative, and strongly misleading starting priors shows how accumulating evidence overrides initial bias.
 
-![Interactive Beta posterior density curve showing MAP estimate and 95% credible interval for globe tosses](../assets/interactive/ch02-globe-posterior.png)
+<iframe src="../assets/animations/priors-converge.html" title="Three different priors meet at the same answer as tosses accumulate" loading="lazy" style="display:block;width:100%;height:480px;margin:1.5em 0 1em;border:0">
 
-</iframe>
-
-As toss count grows from 1 to 100, the posterior mode converges toward `p = 0.71` while the shaded 95% credible interval shrinks steadily. Comparing uniform, informative, and strongly misleading starting priors shows how accumulating evidence overrides initial bias.
-
-<iframe src="../assets/interactive/ch02-prior-likelihood.html" title="Interactive Prior times Likelihood equals Posterior sensitivity explorer" loading="lazy" style="display:block;width:100%;height:533px;margin:1.5em 0 1em;border:0">
-
-![Three-panel interactive Prior, Likelihood, and Posterior Beta distributions illustrating how data overcomes a misleading prior](../assets/interactive/ch02-prior-likelihood.png)
+![Three posterior curves that started from different priors overlap near 0.71 after 200 globe tosses, and their means converge](../assets/animations/priors-converge.png)
 
 </iframe>
 
-Even from a strongly misleading prior centered at `0.30` (`Beta(6, 14)`), accumulating up to `N = 200` observations pulls the posterior mean steadily toward the true water fraction (`0.71`), mirroring how large genomic training sets overcome suboptimal initialization or moderate regularization priors.
+Even from a strongly misleading prior centered at `0.30` (`Beta(6, 14)`), `N = 200` observations pull the posterior mean up to `0.67`, close to the true water fraction (`0.71`), mirroring how large genomic training sets overcome suboptimal initialization or moderate regularization priors.
 
 ### Binomial Likelihood Formulation
 

@@ -58,9 +58,9 @@
 
 **그림 20-7. 단백질이 없어 단백질 벡터도 없는 유전자.** *CD3E*의 RNA에는 단백질을 암호화하는 부분이 있어 단백질 언어 모델이 그 단백질을 벡터로 바꿉니다. *XIST*의 RNA는 번역되지 않은 채 작용합니다. 단백질이 없으므로 단백질 벡터만 읽는 모델은 이 유전자를 볼 수 없습니다.
 
-<iframe src="../assets/animations/protein-anchored-alignment.html" title="애니메이션: ESM-2 단백질 임베딩이 인간, 생쥐, 제브라피시 세포를 유형별로 정렬하고 non-coding RNA가 제외되는 과정" loading="lazy" style="display:block;width:100%;height:536px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/protein-anchored-alignment.html?v=2" title="유전자를 단백질 벡터로 읽으면 인간, 생쥐, 제브라피시 세포가 유형별로 모이는 과정" loading="lazy" style="display:block;width:100%;height:463px;margin:1.5em 0 1em;border:0">
 
-![인간, 생쥐, 제브라피시 세포가 공통 ESM-2 단백질 임베딩 공간에서 세포 유형별로 정렬된 모습과 단백질 서열이 없어 제외된 MALAT1 및 XIST 구역, TranscriptFormer와 UCE의 종 간 macro-F1 수치를 함께 비교한 그림](../assets/animations/protein-anchored-alignment.png)
+![마커 유전자를 단백질의 벡터로 바꾼 뒤 인간, 생쥐, 제브라피시 세포가 세포 유형별로 모인 그림](../assets/animations/protein-anchored-alignment.png)
 
 </iframe>
 
@@ -116,13 +116,13 @@
 
 실증 프로브는 Nicheformer의 경계도 함께 보여 줍니다. 사전학습에 명시적 2차원 좌표를 넣지 않으므로 뇌 영역 예측 과제에서는 많은 주성분을 사용한 PCA가 linear probe(고정된 임베딩 위에 선형 예측기를 학습해 표현을 평가하는 방법)로 평가한 Nicheformer와 대등하거나 앞섰고 CosMx 간 코호트에서는 scVI와 PCA가 linear probe로 평가한 Nicheformer를 능가했습니다. 또한 50% dropout 조건에서 임베딩의 silhouette score가 0.2 미만으로 급락했으며 평가 조직 절편 다수가 사전학습에 사용된 표본과 중복되었습니다([Tejada-Lapuerta et al. 2025a](https://doi.org/10.1038/s41592-025-02814-z)). 한편 SpatialHuman30M(시퀀싱 및 이미징 슬라이드 821장, 3,000만 개 초과 스팟 및 세포)과 Mixture-of-Experts 디코더로 scGPT를 연속 사전학습한 **scGPT-spatial**은 공간 통합 AvgBIO 0.86(PCA 0.68, Seurat v4 0.25)과 스팟 deconvolution macro-F1 0.58(Tangram 대비 +6%)을 기록했습니다([Wang et al. 2025d](https://doi.org/10.1101/2025.02.05.636714), preprint).
 
-<iframe src="../assets/animations/spatial-niche-context.html" title="애니메이션: 20~60 μm 공간 이웃 창이 넓어지면서 전사체가 동일한 두 간세포의 표현이 갈라지는 과정" loading="lazy" style="display:block;width:100%;height:530px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/spatial-niche-context.html?v=2" title="RNA가 같은 두 간세포가 이웃을 읽은 뒤 갈라지는 과정" loading="lazy" style="display:block;width:100%;height:452px;margin:1.5em 0 1em;border:0">
 
-![전사체가 동일한 두 간세포가 반경 50 μm 조직 내 세포 이웃 영역에서 각각 면역 세포와 근섬유아세포에 둘러싸여 있으며 niche 임베딩 공간에서 두 세포의 좌표가 분리된 모습을 함께 보여 주는 그림](../assets/animations/spatial-niche-context.png)
+![RNA가 같은 간세포 둘 가운데 하나는 면역세포 사이에, 하나는 근섬유아세포 사이에 있고 반경 50 μm의 이웃을 읽은 임베딩에서 떨어져 있는 그림](../assets/animations/spatial-niche-context.png)
 
 </iframe>
 
-간세포(hepatocyte) 두 개의 유전자별 전사산물 수가 같고 나머지 입력도 모두 같으면 같은 결정론적 모델(deterministic model)은 두 세포에 같은 벡터(vector)를 부여합니다. 한 간세포 옆에는 혈관 내피세포(vascular endothelial cell)가 있고 다른 간세포 옆에는 면역세포(immune cell)가 있다고 가정합니다. 위치 자료(spatial data)에서 확인한 이웃 세포의 유형을 입력에 추가하면 모델이 두 간세포를 구별할 단서가 생깁니다. 두 세포가 이웃했다는 사실만으로 신호를 주고받았다고 단정할 수는 없습니다. Novae(80–100 μm Delaunay 국소 그래프; [Blampey et al. 2025](https://doi.org/10.1038/s41592-025-02899-6))와 TERRA(`k ≤ 10` 공간 이웃; [Birk et al. 2026](https://doi.org/10.64898/2026.07.29.741565), preprint) 같은 공간 모델은 이러한 물리적 미세환경을 직접 부호화하며 Nicheformer는 해리 세포 5,710만 개와 공간 세포 5,380만 개를 함께 사전학습해 단 1%의 공간 데이터(약 110만 세포)만으로 세 배 많은 해리 데이터보다 우수한 niche 예측 성능을 보였습니다. 다만 일부 간 코호트의 linear probe에서는 PCA나 scVI와 대등하고 50% dropout 환경에서는 표현이 급격히 저하되는 한계도 함께 확인되었습니다([Tejada-Lapuerta et al. 2025a](https://doi.org/10.1038/s41592-025-02814-z)).
+간세포(hepatocyte) 두 개의 유전자별 전사산물 수가 같고 나머지 입력도 모두 같으면 같은 결정론적 모델(deterministic model)은 두 세포에 같은 벡터(vector)를 부여합니다. 한 간세포는 면역세포(immune cell) 사이에, 다른 간세포는 근섬유아세포(myofibroblast) 사이에 있다고 가정합니다. 위치 자료(spatial data)에서 확인한 이웃 세포의 유형을 입력에 추가하면 모델이 두 간세포를 구별할 단서가 생깁니다. 두 세포가 이웃했다는 사실만으로 신호를 주고받았다고 단정할 수는 없습니다. Novae(80–100 μm Delaunay 국소 그래프; [Blampey et al. 2025](https://doi.org/10.1038/s41592-025-02899-6))와 TERRA(`k ≤ 10` 공간 이웃; [Birk et al. 2026](https://doi.org/10.64898/2026.07.29.741565), preprint) 같은 공간 모델은 이러한 물리적 미세환경을 직접 부호화하며 Nicheformer는 해리 세포 5,710만 개와 공간 세포 5,380만 개를 함께 사전학습해 단 1%의 공간 데이터(약 110만 세포)만으로 세 배 많은 해리 데이터보다 우수한 niche 예측 성능을 보였습니다. 다만 일부 간 코호트의 linear probe에서는 PCA나 scVI와 대등하고 50% dropout 환경에서는 표현이 급격히 저하되는 한계도 함께 확인되었습니다([Tejada-Lapuerta et al. 2025a](https://doi.org/10.1038/s41592-025-02814-z)).
 
 ### 공간 그래프, 잠재 예측 및 가상 조직
 
@@ -184,12 +184,6 @@
 **그림 20-16. 도움이 되기도 하고 해가 되기도 하는 두 번째 자료.** (a) RNA와 조직 영상을 결합하는 방법 열 가지의 시너지 점수입니다. 0보다 크면 둘을 함께 쓴 결과가 더 나은 하나만 쓴 결과보다 좋다는 뜻입니다. 흉선에서는 아홉 가지가 도움이 되었으며 VICReg는 그렇지 않았습니다(−0.015). 폐에서는 열 가지 모두 결과를 떨어뜨렸습니다. (b) 한 세포(호박색)에서 잰 거리 구간 세 가지의 점수입니다. 세포에서 20–60 µm 떨어진 이웃(청록색)을 썼을 때 이득이 가장 컸습니다. 자료: [Richter et al. 2026](https://doi.org/10.1038/s42256-026-01328-3).
 
 23개 paired, unpaired 및 세 가지 오믹스 통합 기법을 13개 지표로 평가한 **SCMBench**에서는 도메인 특화 GLUE(paired 종합 0.599, 세 가지 오믹스 통합 1위)와 Seurat4 또는 scJoint(PBMC-10k 0.795와 0.767)가 벤치마크 선두를 지켰습니다([Wang et al. 2026b](https://doi.org/10.1038/s41467-026-72570-x)). 사전학습 파운데이션 가중치는 처음부터 학습한 모델(training from scratch) 대비 뚜렷한 우위가 없었고 scATAC-seq 추가 시 제로샷 궤적 보존(trajectory conservation)이 저하되었으나 가중치가 고정된 모델에 경량 **scVI 어댑터**(scVI adapter)를 붙인 `UCE-scVI`와 `scGPT-scVI`는 scVI 수준의 연산 비용으로 GLUE에 필적했고 생쥐 통합 정확도에서 UCE를 65% 이상 끌어올렸습니다.
-
-<iframe src="../assets/animations/multimodal-synergy-shift.html" title="애니메이션: 멀티모달 융합이 폐 조성 회귀에서는 음의 시너지를 내지만 20~60 μm 흉선 niche에서는 양의 시너지를 내는 과정" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
-
-![함께 측정한 유전자 발현과 조직 병리 영상 입력 옆에 폐 조성 회귀의 음의 시너지(SIS −0.017~−0.126)와 20~60 μm 흉선 niche의 양의 시너지(DCCA +0.142, CoMM +0.120)를 기준선 0을 사이에 두고 대비한 그림](../assets/animations/multimodal-synergy-shift.png)
-
-</iframe>
 
 두 번째 모달리티를 더한다고 해서 세포 예측 성능이 자동으로 높아지지는 않습니다. [Richter et al. 2026](https://doi.org/10.1038/s42256-026-01328-3)이 폐, 흉선, 유방 조직 패치에서 Nicheformer 전사체 표현과 UNI-2 조직병리 영상을 10가지 융합 인터페이스로 평가했을 때 폐 조직의 세포 유형 조성 회귀 과제는 유전자 발현 단독(`R² = 0.684`)이 영상 단독(`0.431`)을 이미 크게 앞서 모든 융합 기법이 음의 시너지 정보 점수(SIS −0.017에서 −0.126)를 기록했습니다. 진정한 멀티모달 시너지는 조직의 구조적 형태와 발현이 비중복 단서를 제공하는 niche 분류(`DCCA SIS = +0.142`; `CoMM = +0.120`)에서 20–60 μm 범위에 걸쳐 정점을 보이는 공간 이웃 구간을 중심으로 나타났으며 이는 CLM-X의 paired RNA와 ATAC 결합 이득(ARI 0.718 대 RNA 단독 0.505, ATAC 단독 0.415; [Li et al. 2026c](https://doi.org/10.64898/2026.02.17.704943), preprint)과 같은 원리를 보여 줍니다.
 

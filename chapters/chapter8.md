@@ -80,12 +80,6 @@ Neural networks operate on numeric tensors, so DNA strings must first be convert
 
 **Figure 8-6. Integers create distances that the bases do not have.** (a) With the codes 1 to 4, A lies closer to C than to T, and C lies halfway between A and G. (b) One-hot vectors are the corners of a regular tetrahedron, so every pair of bases is √2, or 1.41, apart.
 
-<iframe src="../assets/interactive/ch08-one-hot-encoder.html" title="Interactive DNA one-hot encoding, ambiguous N handling, and reverse-complement explorer" loading="lazy" style="display:block;width:100%;height:572px;margin:1.5em 0 1em;border:0">
-
-![Interactive DNA one-hot encoding matrix with ambiguous N base modes and reverse-complement strand flip](../assets/interactive/ch08-one-hot-encoder.png)
-
-</iframe>
-
 Encoding a short DNA string as a 4 × L one-hot matrix assigns each nucleotide its own binary row, maps ambiguous `N` positions to either `[0, 0, 0, 0]` or `[0.25, 0.25, 0.25, 0.25]`, and shows how flipping to the reverse-complement strand reverses column order while exchanging the A/T and C/G channels simultaneously.
 
 ### Representation of Ambiguous Bases and Strand Symmetry
@@ -120,13 +114,7 @@ Comparing sequence-to-function deep learning against evolutionary conservation t
 
 Early sequence-to-function models follow a clean feed-forward architecture from raw nucleotides to multi-label chromatin predictions. First, a 1,000-bp DNA window is converted into a 4 × 1,000 one-hot matrix. Convolutional layers then scan that matrix with learnable filters typically 4–20 bp wide, producing high activation scores wherever the underlying DNA matches a filter's preferred sequence pattern. In effect, these early filters rediscover transcription factor binding motifs directly from experimental training data. Pooling layers aggregate activations across local stretches by keeping the maximum or average signal within each window, lowering computational cost and allowing downstream layers to tolerate small positional shifts in motif placement. Fully connected layers combine pooled feature maps across the entire input window, learning how multiple motifs interact to distinguish active enhancers, promoters, insulators, or silent chromatin across cell types. Finally, an output layer applies sigmoid activations for binary peak presence (or softplus and Poisson heads for quantitative read counts) to generate simultaneous predictions across hundreds or thousands of experimental tracks. Repeating this layered composition across depth turns local nucleotide matches into cell-type-specific regulatory predictions.
 
-<iframe src="../assets/interactive/ch08-sequence-to-chromatin-pipeline.html" title="Interactive 1,000-bp sequence-to-chromatin CNN pipeline and regulatory element profiles" loading="lazy" style="display:block;width:100%;height:606px;margin:1.5em 0 1em;border:0">
-
-![Six-stage 1,000-bp CNN pipeline paired with illustrative multi-track chromatin outputs across enhancers, promoters, insulators, and repressed loci](../assets/interactive/ch08-sequence-to-chromatin-pipeline.png)
-
-</iframe>
-
-Across the six stages of this sequence-to-chromatin architecture, spatial tensor length contracts as channel depth expands, separating active enhancers, active promoters, CTCF insulators, and Polycomb-repressed loci by their distinct combinations of histone modifications, accessibility, and factor occupancy.
+Across the stages of this sequence-to-chromatin architecture, spatial tensor length contracts as channel depth expands, separating active enhancers, active promoters, CTCF insulators, and Polycomb-repressed loci by their distinct combinations of histone modifications, accessibility, and factor occupancy.
 
 <iframe src="../assets/animations/sequence-to-chromatin.html?v=2" title="A DNA sequence becomes a one-hot matrix and passes through network layers to three chromatin predictions" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
 

@@ -3,33 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A common shift moves the mean and preserves the distance between groups</title>
+<title>A shift that matches the mean can still miss where the cells are</title>
 </head>
 <body>
-<noscript><img src="perturbation-transport-shift.png" alt="In a simulation of 48 cells, an equal shift in the same direction preserves the original gap on the left, while on the right the groups move in different directions and come closer to the target distribution." style="width:100%"></noscript>
+<noscript><img src="perturbation-transport-shift.png" alt="The same shift for every cell matches the target mean but misses the two groups, while a shift that depends on the starting state lands on them" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
- * Ch 21: perturbation-transport-shift
- * 48 simulated cancer cells (32 drug-sensitive prone, 16 drug-tolerant prone).
- * Compares rigid mean-shift translation x' = x + delta against illustrative state-dependent shifts, using a jittered target, without fitting an OT model
- * with live RBF-kernel MMD^2 calculation and marginal density histograms.
- * Empirical anchor: SciPlex 21-fold held-out evaluation across 187 drugs at 10,000 nM (Driessen et al. 2026):
- * chemCPA R^2 0.760 / MMD 0.195 vs CMonge-RDKit R^2 0.781 / MMD 0.020 vs CMonge-MoA R^2 0.900 / MMD 0.013.
+ * 21장. 평균은 맞아도 분포는 다를 수 있다.
+ *
+ * 모의 암세포 48개다. 32개는 약이 듣고 16개는 버틴다. 왼쪽은 모든 세포를 같은 만큼 옮기고, 오른쪽은 처음 상태에
+ * 따라 다르게 옮긴다. 오른쪽의 이동은 목표에 맞추어 정한 것이고 모델을 학습한 결과가 아니다.
+ * MMD²는 RBF 커널(폭 0.45)로 점에서 바로 계산한다.
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const BLUE = [92, 126, 178]
-  const CORAL = [214, 106, 84]
-  const GREEN = [58, 142, 128]
-  const PLUM = [150, 112, 168]
-  const RED = [196, 70, 52]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const { C, rgba, blend, light } = aigsParts
+  let P
+  let k0 // 이번 장면의 부품
 
-  /* ---- 48 simulated cancer cells & live RBF-kernel MMD^2 ---- */
   const rand = seeded(1807)
   const gauss = () => {
     const u = Math.max(1e-6, rand())
@@ -51,7 +44,6 @@
     const cy = (sens ? -0.18 : 0.22) + gauss() * 0.11
     CTRL.push({ x: cx, y: cy, sens })
 
-    // Keep target & OT dots cleanly bounded within their dashed basin ellipses
     const clampRad = (dx, dy, rx, ry) => {
       const d = Math.hypot(dx / rx, dy / ry)
       return d > 1 ? [dx / d, dy / d] : [dx, dy]
@@ -61,7 +53,6 @@
     const ty = (sens ? -0.50 : 0.60) + tdy
     TARGET.push({ x: tx, y: ty, sens })
 
-    // Constructed target with bounded jitter, purely for illustration
     const [odx, ody] = clampRad(tdx + gauss() * 0.06, tdy + gauss() * 0.06, sens ? 0.25 : 0.21, sens ? 0.21 : 0.19)
     OT_PRED.push({ x: (sens ? 0.64 : -0.14) + odx, y: (sens ? -0.50 : 0.60) + ody, sens })
   }
@@ -80,7 +71,6 @@
   const DELTA = { x: MU_TRUE.x - MU_CTRL.x, y: MU_TRUE.y - MU_CTRL.y }
   const SHIFT_PRED = CTRL.map((p) => ({ x: p.x + DELTA.x, y: p.y + DELTA.y, sens: p.sens }))
 
-  // Exact RBF-kernel squared MMD computed live over two point clouds
   const SIGMA = 0.45
   const TWO_SIG2 = 2 * SIGMA * SIGMA
   function rbfGramMean(A, B) {
@@ -95,439 +85,119 @@
     return sum / (A.length * B.length)
   }
   const K_TT = rbfGramMean(TARGET, TARGET)
-  function mmd2ToTarget(P) {
-    const kpp = rbfGramMean(P, P)
-    const kpt = rbfGramMean(P, TARGET)
+  function mmd2ToTarget(Q) {
+    const kpp = rbfGramMean(Q, Q)
+    const kpt = rbfGramMean(Q, TARGET)
     return Math.max(0, kpp + K_TT - 2 * kpt)
   }
 
-  // Precompute 1D KDE curve for marginal histograms
-  function kde1D(vals, lo, hi, steps = 40, bw = 0.16) {
-    const out = []
-    let maxV = 0
-    for (let s = 0; s <= steps; s++) {
-      const x = mix(lo, hi, s / steps)
-      let acc = 0
-      for (const v of vals) {
-        const d = (x - v) / bw
-        acc += Math.exp(-0.5 * d * d)
-      }
-      out.push(acc)
-      if (acc > maxV) maxV = acc
-    }
-    return out.map((v) => v / (maxV + 1e-9))
+  const T = { goal: 1.6, left: 4.4, left1: 8, right: 11, right1: 14.6, end: 20 }
+  const PLAN = [
+    { to: SHIFT_PRED, from: T.left, until: T.left1 },
+    { to: OT_PRED, from: T.right, until: T.right1 },
+  ]
+  const HUES = (sens) => (sens ? C.CELL : '#8E7CC3')
+
+  function setup({ narrow }) {
+    P = narrow
+      ? { W: 350, H: 726, box: [[24, 44, 304, 214], [24, 372, 304, 214]], k: [124, 100] }
+      : { W: 722, H: 382, box: [[22, 46, 322, 232], [386, 46, 322, 232]], k: [130, 108] }
+    P.narrow = narrow
   }
 
-  const X_LO = -1.1, X_HI = 1.15
-  const Y_LO = -1.12, Y_HI = 1.05
-  const TRUE_KX = kde1D(TARGET.map((p) => p.x), X_LO, X_HI)
-  const TRUE_KY = kde1D(TARGET.map((p) => p.y), Y_LO, Y_HI)
-
-  /* ---- Timeline (seconds) ---- */
-  const END = 31
-  let P
-
-  function setup(view) {
-    const { narrow } = view
-    if (narrow) {
-      P = {
-        narrow,
-        W: 350,
-        H: 666,
-        left: [10, 34, 330, 246],
-        right: [10, 310, 330, 246],
-        bottom: [10, 568, 330, 88],
-        font: view.font,
-      }
-    } else {
-      P = {
-        narrow,
-        W: 722,
-        H: 436,
-        left: [16, 38, 336, 308],
-        right: [370, 38, 336, 308],
-        bottom: [16, 358, 690, 66],
-        font: view.font,
-      }
-    }
-  }
-
-  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    if (halo) {
-      pen.lineWidth = halo
-      pen.lineJoin = 'round'
-      pen.strokeStyle = `rgba(255,255,255,${0.92 * alpha})`
-      pen.strokeText(str, x, y)
-    }
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(str, x, y)
-  }
-
-  function paper(pen, x, y, w, h, r = 5, blur = 10) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = blur
-    pen.shadowOffsetY = 2.5
+  function paper(pen, time, view) {
+    pen.globalAlpha = 1
     pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, r)
-    pen.fill()
-    pen.restore()
-  }
-
-  function dot(pen, x, y, r, color, alpha = 1, stroke = null, lw = 1) {
-    if (alpha <= 0) return
-    pen.beginPath()
-    pen.arc(x, y, r, 0, Math.PI * 2)
-    pen.fillStyle = rgba(color, alpha)
-    pen.fill()
-    if (stroke) {
-      pen.strokeStyle = stroke
-      pen.lineWidth = lw
-      pen.stroke()
-    }
-  }
-
-  function arrow(pen, x0, y0, x1, y1, color, alpha, lw = 1.6, head = 6) {
-    if (alpha <= 0.01) return
-    const dx = x1 - x0
-    const dy = y1 - y0
-    const len = Math.hypot(dx, dy)
-    if (len < 3) return
-    const ux = dx / len
-    const uy = dy / len
-    pen.strokeStyle = rgba(color, alpha)
-    pen.lineWidth = lw
-    pen.beginPath()
-    pen.moveTo(x0, y0)
-    pen.lineTo(x1 - ux * head * 0.65, y1 - uy * head * 0.65)
-    pen.stroke()
-    pen.fillStyle = rgba(color, alpha)
-    pen.beginPath()
-    pen.moveTo(x1, y1)
-    pen.lineTo(x1 - ux * head - uy * head * 0.48, y1 - uy * head + ux * head * 0.48)
-    pen.lineTo(x1 - ux * head + uy * head * 0.48, y1 - uy * head - ux * head * 0.48)
-    pen.closePath()
-    pen.fill()
-  }
-
-  function drawTransportCard(pen, card, opts, view) {
-    const { L } = view
-    const { narrow } = P
-    const { destPts, prog, glow, isOT, active, showMetrics } = opts
-
-    paper(pen, ...card)
-    const [cx, cy, cw, ch] = card
-    const histH = narrow ? 24 : 30
-    const histW = narrow ? 24 : 30
-    const px = cx + (narrow ? 34 : 38)
-    const py = cy + histH + (narrow ? 14 : 18)
-    const pw = cw - (narrow ? 34 : 38) - histW - 14
-    const ph = ch - histH - (narrow ? 62 : 74)
-
-    const mapP = (x, y) => [px + ((x - X_LO) / (X_HI - X_LO)) * pw, py + (1 - (y - Y_LO) / (Y_HI - Y_LO)) * ph]
-
-    // Current interpolated cell positions
-    const curPts = CTRL.map((p, i) => ({
-      x: mix(p.x, destPts[i].x, prog),
-      y: mix(p.y, destPts[i].y, prog),
-      sens: p.sens,
-    }))
-    const liveMMD = mmd2ToTarget(curPts)
-    const curMu = centroid(curPts)
-    const meanErr = Math.hypot(curMu.x - MU_TRUE.x, curMu.y - MU_TRUE.y)
-
-    // Axes box
-    pen.strokeStyle = rgba(INK, 0.28)
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.moveTo(px, py)
-    pen.lineTo(px, py + ph)
-    pen.lineTo(px + pw, py + ph)
-    pen.stroke()
-
-    text(pen, px + pw * 0.5, py + ph + 15, L('MAPK 경로 억제', 'MAPK suppression'), 0.8, { size: 11, align: 'center' })
-    pen.save()
-    pen.translate(px - 14, py + ph * 0.5)
-    pen.rotate(-Math.PI / 2)
-    text(pen, 0, 0, L('내성 스트레스', 'Tolerant stress'), 0.8, { size: 11, align: 'center' })
-    pen.restore()
-
-    // Top X-marginal histogram (true bimodal dashed + predicted filled)
-    const curKX = kde1D(curPts.map((p) => p.x), X_LO, X_HI)
-    const topBase = py - 3
-    pen.beginPath()
-    pen.moveTo(px, topBase)
-    curKX.forEach((v, i) => pen.lineTo(px + (i / (curKX.length - 1)) * pw, topBase - v * (histH - 5)))
-    pen.lineTo(px + pw, topBase)
-    pen.closePath()
-    pen.fillStyle = rgba(isOT ? GREEN : CORAL, 0.25 * Math.max(0.25, prog))
-    pen.fill()
-
-    pen.strokeStyle = rgba(INK, 0.6)
-    pen.lineWidth = 1.2
-    pen.setLineDash([3, 2])
-    pen.beginPath()
-    TRUE_KX.forEach((v, i) => {
-      const hx = px + (i / (TRUE_KX.length - 1)) * pw
-      const hy = topBase - v * (histH - 5)
-      pen[i ? 'lineTo' : 'moveTo'](hx, hy)
-    })
-    pen.stroke()
-    pen.setLineDash([])
-
-    // Right Y-marginal histogram (true bimodal dashed + predicted filled)
-    const curKY = kde1D(curPts.map((p) => p.y), Y_LO, Y_HI)
-    const rightBase = px + pw + 3
-    pen.beginPath()
-    pen.moveTo(rightBase, py + ph)
-    curKY.forEach((v, i) => pen.lineTo(rightBase + v * (histW - 5), py + ph - (i / (curKY.length - 1)) * ph))
-    pen.lineTo(rightBase, py)
-    pen.closePath()
-    pen.fillStyle = rgba(isOT ? GREEN : CORAL, 0.25 * Math.max(0.25, prog))
-    pen.fill()
-
-    pen.strokeStyle = rgba(INK, 0.6)
-    pen.lineWidth = 1.2
-    pen.setLineDash([3, 2])
-    pen.beginPath()
-    TRUE_KY.forEach((v, i) => {
-      const hx = rightBase + v * (histW - 5)
-      const hy = py + ph - (i / (TRUE_KY.length - 1)) * ph
-      pen[i ? 'lineTo' : 'moveTo'](hx, hy)
-    })
-    pen.stroke()
-    pen.setLineDash([])
-
-    // Target true bimodal contours (sensitive basin & tolerant basin)
-    const [sx, sy] = mapP(0.64, -0.50)
-    const [tx, ty] = mapP(-0.14, 0.60)
-    const drawBasin = (x, y, rx, ry, col, lbl, lyOff) => {
-      pen.fillStyle = rgba(col, 0.08)
-      pen.strokeStyle = rgba(col, 0.72)
-      pen.lineWidth = 1.3
-      pen.setLineDash([4, 3])
-      pen.beginPath()
-      pen.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
-      pen.fill()
-      pen.stroke()
-      pen.setLineDash([])
-      text(pen, x, y + lyOff, lbl, 0.92, { size: 11, weight: 600, align: 'center', color: col, halo: 4 })
-    }
-    const sRx = narrow ? 28 : 34
-    const sRy = narrow ? 20 : 25
-    const tRx = narrow ? 24 : 28
-    const tRy = narrow ? 19 : 23
-    drawBasin(sx, sy, sRx, sRy, GREEN, L('민감군(32)', 'Sensitive (32)'), sRy + (narrow ? 13 : 15))
-    drawBasin(tx, ty, tRx, tRy, PLUM, L('내성군(16)', 'Tolerant (16)'), -(tRy + 7))
-
-    // Ghost control starting dots
-    for (const p of CTRL) {
-      const [x, y] = mapP(p.x, p.y)
-      dot(pen, x, y, 2.2, BLUE, 0.22)
-    }
-
-    // Representative transport vectors
-    if (prog > 0.04) {
-      const sampleIdx = [0, 4, 8, 12, 18, 26, 34, 40, 45]
-      for (const idx of sampleIdx) {
-        const [x0, y0] = mapP(CTRL[idx].x, CTRL[idx].y)
-        const [x1, y1] = mapP(curPts[idx].x, curPts[idx].y)
-        if (glow > 0) {
-          pen.strokeStyle = rgba(MARK, 0.75 * glow)
-          pen.lineWidth = 4.2
-          pen.beginPath()
-          pen.moveTo(x0, y0)
-          pen.lineTo(x1, y1)
-          pen.stroke()
-        }
-        arrow(pen, x0, y0, x1, y1, isOT ? (CTRL[idx].sens ? GREEN : PLUM) : CORAL, 0.65 * Math.min(1, prog * 2), 1.3, 5)
-      }
-    }
-
-    // Active transported 48 cells
-    for (let i = 0; i < N; i++) {
-      const [x, y] = mapP(curPts[i].x, curPts[i].y)
-      const col = isOT ? (curPts[i].sens ? GREEN : PLUM) : CORAL
-      dot(pen, x, y, narrow ? 2.5 : 2.9, col, 0.88, '#fff', 0.5)
-    }
-
-    // True population centroid cross marker (x)
-    const [mx, my] = mapP(MU_TRUE.x, MU_TRUE.y)
-    pen.strokeStyle = rgba(INK, 0.9)
-    pen.lineWidth = 1.8
-    pen.beginPath()
-    pen.moveTo(mx - 5, my - 5)
-    pen.lineTo(mx + 5, my + 5)
-    pen.moveTo(mx + 5, my - 5)
-    pen.lineTo(mx - 5, my + 5)
-    pen.stroke()
-    if (!isOT && prog > 0.85) {
-      // Place callout cleanly in the open upper-right bay well above all red arrows and dots!
-      const la = phase(prog, 0.85, 1)
-      const [bx, by] = mapP(0.64, 0.74)
-      pen.strokeStyle = rgba(RED, 0.55 * la)
-      pen.lineWidth = 1.1
-      pen.setLineDash([2.5, 2.5])
-      pen.beginPath()
-      pen.moveTo(bx - 16, by + 6)
-      pen.lineTo(mx + 14, my - 22)
-      pen.stroke()
-      pen.setLineDash([])
-      text(pen, px + pw - 6, by, L('평균 일치, 간격 유지', 'Mean fits, gap fixed'), la, { size: 11, weight: 600, align: 'right', color: RED, halo: 5 })
-    }
-
-    // Live computed metrics footer inside card
-    const fy = cy + ch - 11
-    if (showMetrics > 0) {
-      const mmdCol = isOT ? TEAL : RED
-      text(pen, cx + 12, fy, L(`평균 오차 ${meanErr.toFixed(2)}`, `Mean err ${meanErr.toFixed(2)}`), showMetrics * 0.85, { size: 11 })
-      text(pen, cx + cw - 12, fy, `MMD² = ${liveMMD.toFixed(3)}`, showMetrics, { size: 11.5, weight: 600, align: 'right', color: mmdCol })
-    } else {
-      dot(pen, cx + 16, fy - 4, 2.8, BLUE, 0.85)
-      text(pen, cx + 24, fy, L('점 하나가 세포 하나 (48개 모의)', 'One dot = one cell (48 sim.)'), 0.8, { size: 11 })
-    }
-
-    if (active < 1) {
-      pen.fillStyle = `rgba(255,255,255,${0.5 * (1 - active)})`
-      pen.beginPath()
-      pen.roundRect(cx, cy, cw, ch, 5)
-      pen.fill()
-    }
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
   }
 
   function paint(pen, time, view) {
-    const { W, H, left, right, bottom, narrow } = P
+    paper(pen, time, view)
     const { L } = view
-
-    pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, W, H)
-
-    const shiftProg = phase(time, 1.8, 8.0)
-    const shiftGlow = phase(time, 1.8, 2.8) * (1 - phase(time, 7.6, 8.8))
-
-    const otActive = phase(time, 12.2, 13.8)
-    const otProg = phase(time, 14.2, 22.0)
-    // Yellow highlight strictly 0 at t = END (fades out cleanly by 23.4s)
-    const otGlow = phase(time, 14.2, 15.4) * (1 - phase(time, 21.8, 23.4))
-
-    const empIn = phase(time, 25.8, 27.6)
-
-    // Left card: rigid mean shift
-    text(pen, left[0] + 2, left[1] - 11, L('고정 평균 이동 (x + δ)', 'Rigid mean shift (x + δ)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
-    drawTransportCard(
-      pen,
-      left,
-      {
-        destPts: SHIFT_PRED,
-        prog: shiftProg,
-        glow: shiftGlow,
-        isOT: false,
-        active: 1,
-        showMetrics: phase(time, 4.0, 6.0),
-      },
-      view
-    )
-
-    // Right card: state-dependent OT
-    text(pen, right[0] + 2, right[1] - 11, L('상태별 이동 예시 T(x, c)', 'State-dependent shift T(x, c)'), 1, { size: narrow ? 12.5 : 13.5, weight: 600 })
-    drawTransportCard(
-      pen,
-      right,
-      {
-        destPts: OT_PRED,
-        prog: otProg,
-        glow: otGlow,
-        isOT: true,
-        active: otActive,
-        showMetrics: phase(time, 16.5, 19.0),
-      },
-      view
-    )
-
-    // Bottom empirical strip: SciPlex 21-fold evaluation with 187 drugs (Driessen et al. 2026)
-    paper(pen, ...bottom)
-    const [bx, by, bw, bh] = bottom
-    const a = mix(0.45, 1, empIn)
-    if (narrow) {
-      text(pen, bx + 12, by + 19, L('별도 평가 (SciPlex 약물 187개)', 'Separate test (187 SciPlex drugs)'), a, { size: 11, weight: 600, color: TEAL })
-      text(pen, bx + 12, by + 40, 'chemCPA: R² 0.760, MMD 0.195', a, { size: 11.5, color: RED, weight: 600 })
-      text(pen, bx + 12, by + 59, 'CMonge-RDKit: R² 0.781, MMD 0.020', a, { size: 11.5, color: GREEN, weight: 600 })
-      text(pen, bx + 12, by + 78, L('CMonge-MoA: R² 0.900, MMD 0.013', 'CMonge-MoA: R² 0.900, MMD 0.013'), a, { size: 11.5, color: TEAL, weight: 600 })
-    } else {
-      text(pen, bx + 14, by + 22, L('SciPlex 약물 187개, 21겹 교차검증 (10,000 nM, Driessen 2026)', 'SciPlex, 187 drugs, 21-fold test (10,000 nM, Driessen 2026)'), a, { size: 11.5, weight: 600, color: TEAL })
-      dot(pen, bx + bw - (view.lang === 'ko' ? 196 : 190), by + 18, 3, GREEN, 0.9)
-      text(pen, bx + bw - 14, by + 22, L('점 하나가 세포 하나 (48개 모의)', 'One dot = one cell (48 simulated)'), 0.82, { size: 11, align: 'right' })
-      const rows = [
-        ['chemCPA', 0.760, 0.195, CORAL],
-        ['CMonge-RDKit', 0.781, 0.020, GREEN],
-        ['CMonge-MoA', 0.900, 0.013, TEAL],
-      ]
-      const colW = (bw - 28) / 3
-      rows.forEach(([name, r2, mmd, col], i) => {
-        const rx = bx + 14 + i * colW
-        const barMax = 56
-        const bwM = Math.max(4, barMax * (mmd / 0.21))
-        text(pen, rx, by + 44, `${name}`, a, { size: 11.5, weight: 600, color: col })
-        text(pen, rx, by + 58, `R² ${r2.toFixed(3)}`, a * 0.85, { size: 11 })
-        pen.fillStyle = rgba(INK, 0.08)
-        pen.beginPath()
-        pen.roundRect(rx + 96, by + 35, barMax, 11, 2)
-        pen.fill()
-        pen.fillStyle = rgba(col, 0.9 * a)
-        pen.beginPath()
-        pen.roundRect(rx + 96, by + 35, bwM, 11, 2)
-        pen.fill()
-        text(pen, rx + 96, by + 58, `MMD ${mmd.toFixed(3)}`, a, { size: 11, weight: 600, color: col })
+    const { box, k, narrow } = P
+    box.forEach((b, i) => {
+      const [x, y, w, h] = b
+      const { to, from, until } = PLAN[i]
+      const at = (p) => [x + w * 0.51 + k[0] * p.x, y + h * 0.53 - k[1] * p.y]
+      k0.say(i ? L('처음 상태에 따라 다르게 옮기기', 'A shift that depends on the starting state') : L('모든 세포를 똑같이 옮기기', 'The same shift for every cell'), x - 8, y - 22, 1, { size: 13, weight: 600 })
+      k0.axes(...b)
+      // 실제로 약을 받은 세포
+      const goal = phase(time, T.goal, T.goal + 0.8)
+      TARGET.forEach((p) => k0.faded(goal, () => k0.disc(...at(p), 4.4, '#fff', 1, '#8a8a8a')))
+      const moving = phase(time, from, from + 0.3) * (1 - phase(time, until + 0.2, until + 0.8))
+      const now = CTRL.map((c, n) => {
+        const e = phase(time, from + 0.02 * n, until - 0.9 + 0.02 * n)
+        return { x: mix(c.x, to[n].x, e), y: mix(c.y, to[n].y, e), sens: c.sens }
       })
+      const done = phase(time, until, until + 0.5)
+      const trail = Math.max(moving * 0.5, done * 0.3)
+      now.forEach((p, n) => {
+        if (trail > 0 && n % 3 === 0) k0.faded(trail, () => k0.path([at(CTRL[n]), at(p)], '#8a8a8a', 0.9))
+      })
+      CTRL.forEach((p) => k0.faded(phase(time, from, from + 0.6), () => k0.disc(...at(p), 2.6, '#E2E2E2', 0.5, '#8a8a8a')))
+      now.forEach((p) => k0.disc(...at(p), 4, HUES(p.sens), 0.7))
+      // 두 평균
+      const mean = (p, hue, a, d = 7) => {
+        const [mx, my] = at(p)
+        k0.faded(a, () => {
+          for (const [c, t] of [['#fff', 5.5], [hue, 2.4]]) {
+            k0.path([[mx - d, my], [mx + d, my]], c, t)
+            k0.path([[mx, my - d], [mx, my + d]], c, t)
+          }
+        })
+      }
+      mean(MU_TRUE, '#8a8a8a', goal, 11)
+      mean(centroid(now), '#000', goal)
+      // 얼마나 맞는가
+      const c = centroid(now)
+      const score = [Math.hypot(c.x - MU_TRUE.x, c.y - MU_TRUE.y), mmd2ToTarget(now)]
+      const sy = y + h + 22
+      const lit = phase(time, until, until + 0.3) * (1 - phase(time, until + 1.8, until + 2.4))
+      ;[L('평균의 차이', 'Difference in mean'), L('분포의 차이 (MMD²)', 'Difference in distribution (MMD²)')].forEach((str, r) => {
+        const vx = x + (narrow ? 236 : 246)
+        if (lit > 0 && i === 0 && r === 1) k0.faded(lit, () => k0.box(vx - 34, sy + 5, 40, 19, 0, C.NOW, 0))
+        k0.say(str, x, sy + 19 * r, goal, {})
+        k0.say(score[r].toFixed(2), vx, sy + 19 * r, goal, { size: 13, weight: 600, align: 'right' })
+      })
+    })
+    // 표시의 뜻
+    const fy = P.H - (narrow ? 52 : 14)
+    const keys = [
+      [C.CELL, '#000', L('약이 듣는 세포', 'Drug-sensitive cell'), 0, 0],
+      ['#8E7CC3', '#000', L('버티는 세포', 'Drug-tolerant cell'), narrow ? 126 : 138, 0],
+      ['#fff', '#8a8a8a', L('약을 받은 실제 세포', 'Real cell after the drug'), narrow ? 0 : 272, narrow ? 20 : 0],
+    ]
+    const fx = box[0][0]
+    for (const [hue, line, str, dx, dy] of keys) {
+      k0.disc(fx + 5 + dx, fy - 4 + dy, 4.2, hue, 0.9, line)
+      k0.say(str, fx + 14 + dx, fy + dy, 1, { size: 11 })
     }
+    const cx = fx + (narrow ? 5 : 432)
+    const cy = fy - 4 + (narrow ? 40 : 0)
+    ;[['#000', L('옮긴 세포의 평균', 'Shifted mean'), 0], ['#8a8a8a', L('실제 평균', 'Real mean'), narrow ? 112 : 96]].forEach(([hue, str, dx]) => {
+      k0.path([[cx + dx - 5, cy], [cx + dx + 5, cy]], hue, 2.2)
+      k0.path([[cx + dx, cy - 5], [cx + dx, cy + 5]], hue, 2.2)
+      k0.say(str, cx + dx + 10, cy + 4, 1, { size: 11 })
+    })
+    k0.say(L('모의 데이터', 'Simulated data'), box[1][0] + box[1][2], cy + 4, 1, { size: 11, align: 'right' })
   }
 
   conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 666] : [722, 436]),
-    setup(view) {
-      setup(view)
-    },
+    seconds: T.end,
+    size: ({ narrow }) => (narrow ? [350, 726] : [722, 382]),
+    setup,
     paint,
     caption(time, { L }) {
-      if (time < 8.5) {
-        return L(
-          '모든 세포에 같은 벡터 δ를 더하면 평균은 목표에 맞고 세포 사이의 거리는 그대로입니다.',
-          'Adding the same vector δ to each cell matches the target mean and preserves all distances between cells.'
-        )
-      }
-      if (time < 12.0) {
-        return L(
-          '평균이 일치해도 두 집단 사이의 간격이 목표보다 좁으면 MMD²가 클 수 있습니다.',
-          'Even with matching means, MMD² can be large if the groups are closer together than in the target.'
-        )
-      }
-      if (time < 22.5) {
-        return L(
-          '오른쪽 모의 예시는 처리 전 세포의 상태에 따라 이동량이 달라지는 경우를 보여 줍니다.',
-          'The simulation on the right shows how the shift can vary with each cell’s state before treatment.'
-        )
-      }
-      if (time < 26.0) {
-        return L(
-          '오른쪽에서는 두 집단이 서로 다른 방향으로 이동해 세포 분포가 처리 후 분포에 가까워집니다.',
-          'On the right, the groups move in different directions and better match the distribution after treatment.'
-        )
-      }
-      return L(
-        'SciPlex 약물 187개로 진행한 별도 평가에서 CMonge-RDKit의 MMD는 0.020, chemCPA의 MMD는 0.195였습니다.',
-        'In a separate experiment on 187 SciPlex drugs, CMonge-RDKit had MMD 0.020 versus 0.195 for chemCPA.'
-      )
+      if (time < T.left - 0.3) return L('약을 받으면 약이 듣는 세포와 버티는 세포가 서로 멀어진다. 빈 점이 약을 받은 실제 세포의 자리다.', 'After the drug, sensitive and tolerant cells move apart. The open dots show where the real treated cells are.')
+      if (time < T.right - 0.3) return L('모든 세포를 똑같이 옮기면 평균은 정확히 맞는다. 하지만 두 집단 사이의 거리는 처음 그대로여서 실제 세포의 자리를 놓친다.', 'Shifting every cell by the same amount matches the mean exactly. But the two groups stay as close as before and miss the real cells.')
+      if (time < T.right1 + 0.4) return L('이번에는 처음 상태에 따라 다른 쪽으로 옮긴다. 옮기는 방향은 실제 자리에 맞추어 정해 두었다.', 'Now shift each cell according to its starting state. The directions were set by hand to match the real cells.')
+      return L('평균의 차이는 둘 다 0에 가깝지만 분포의 차이는 크게 다르다. 예측은 평균뿐 아니라 분포로도 견주어야 한다.', 'The difference in mean is near 0 in both, but the difference in distribution is not. Predictions should be compared by distribution as well as by mean.')
     },
     alt: ({ L }) =>
       L(
-        '모의 세포 48개가 왼쪽에서는 모두 같은 방향으로 같은 거리만큼 이동해 처리 전 간격을 유지하고 오른쪽에서는 두 집단이 서로 다른 방향으로 이동해 목표 분포에 가까워집니다.',
-        'In a simulation of 48 cells, an equal shift in the same direction preserves the original gap on the left, while on the right the groups move in different directions and come closer to the target distribution.'
+        '모의 세포 48개를 왼쪽에서는 모두 똑같이 옮기고 오른쪽에서는 처음 상태에 따라 다르게 옮긴다. 평균은 둘 다 맞지만, 왼쪽은 실제 두 집단의 자리를 놓치고 오른쪽은 두 집단과 겹친다.',
+        'Forty-eight simulated cells are shifted equally on the left and according to their starting state on the right. Both match the mean, but the left misses the two real groups and the right overlaps them.'
       ),
   })
 })()

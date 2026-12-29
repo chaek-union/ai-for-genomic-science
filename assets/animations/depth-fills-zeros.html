@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deeper sequencing fills in missed counts but not genes that a cell does not express</title>
+</head>
+<body>
+<noscript><img src="depth-fills-zeros.png" alt="Counts of twelve genes in ten cells at 50,000 UMIs per cell. Only genes that a cell does not express still have a count of 0" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
+<script>
+/*
+ * 18장. 0에는 두 가지가 있다.
+ *
+ * 세포 10개와 유전자 12개의 모의 count다. 세포마다 mRNA 200,000개 가운데 유전자의 분자가 m개 있고, UMI가 d개일 때
+ * 그 유전자의 count는 평균 d x m / 200,000인 포아송 과정을 따른다. 같은 과정을 d만 늘려 이어 읽으므로 count는 줄지 않는다.
+ */
+(() => {
+  const { clamp, mix, phase, seeded } = motion
+  const { C, rgba, blend, light } = aigsParts
+  let P
+  let k0 // 이번 장면의 부품
+
+  const LOW = 1000
+  const TOP = 50000
+  const GENES = [600, 240, 100, 60, 36, 24].map((m) => [m, m]).concat([[300, 0], [80, 0], [40, 0], [0, 300], [0, 80], [0, 40]])
+  const CELLS = 10
+  const READS = (() => {
+    const rng = seeded(23)
+    return Array.from({ length: CELLS }, (_, c) => GENES.map((m) => {
+      const rate = (m[c < 5 ? 0 : 1] * (0.75 + 0.5 * rng())) / 200000
+      const at = []
+      if (rate) for (let d = -Math.log(rng() + 1e-12) / rate; d < TOP; d += -Math.log(rng() + 1e-12) / rate) at.push(d)
+      return { on: rate > 0, at }
+    }))
+  })()
+  const count = (g, d) => { let n = 0; while (n < g.at.length && g.at[n] <= d) n++; return n }
+  const T = { go: 5.2, stop: 14.6, end: 19 }
+  const depth = (t) => LOW * Math.pow(TOP / LOW, clamp((t - T.go) / (T.stop - T.go)))
+
+  function setup({ narrow }) {
+    P = narrow ? { W: 350, H: 560, g: [38, 92, 25.4, 23], bar: [38, 400, 290] } : { W: 722, H: 376, g: [66, 76, 32, 24], bar: [508, 112, 196] }
+    P.narrow = narrow
+  }
+  function paper(pen, time, view) {
+    pen.globalAlpha = 1
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
+  }
+  function paint(pen, time, view) {
+    paper(pen, time, view)
+    const { L } = view
+    const { narrow } = P
+    const [gx, gy, w, h] = P.g
+    const d = depth(time)
+    const mark = phase(time, 2.6, 3.4) // 두 가지 0을 가른다
+    k0.say(L('세포마다 센 UMI', 'UMI counts in each cell'), narrow ? 10 : 14, 18, 1, { size: 13, weight: 600 })
+    const groups = [[0, 6, L('모든 세포가 발현', 'Expressed in all')], [6, 9, L('1형만', 'Type 1 only')], [9, 12, L('2형만', 'Type 2 only')]]
+    groups.forEach(([p, q, str]) => {
+      k0.path([[gx + w * p + 2, gy - 10], [gx + w * q - 2, gy - 10]], '#000', 1.4)
+      k0.say(str, gx + (w * (p + q)) / 2, gy - 17, 1, { size: 11, align: 'center' })
+    })
+    ;[[0, L('1형', 'Type 1')], [5, L('2형', 'Type 2')]].forEach(([r, str]) => {
+      const y0 = gy + h * r + (r ? 6 : 0)
+      k0.path([[gx - 8, y0 + 2], [gx - 8, y0 + 5 * h - 2]], '#000', 1.4)
+      pen.save()
+      pen.translate(gx - 15, y0 + 2.5 * h)
+      pen.rotate(-Math.PI / 2)
+      k0.say(str, 0, 0, 1, { size: 11, align: 'center' })
+      pen.restore()
+    })
+    let miss = 0
+    let none = 0
+    READS.forEach((row, r) =>
+      row.forEach((g, i) => {
+        const x = gx + w * i
+        const y = gy + h * r + (r > 4 ? 6 : 0)
+        const n = count(g, d)
+        if (!g.on) none++
+        else if (!n) miss++
+        const born = g.on && n && d > LOW && g.at[0] > LOW ? clamp(1 - Math.log(d / g.at[0]) / 0.45) : 0
+        const shade = n ? blend(C.pale.CELL, C.CELL, clamp(Math.log(n) / Math.log(170))) : g.on ? blend('#ffffff', C.pale.VAR, mark) : blend('#ffffff', '#E3E3E3', mark)
+        k0.box(x, y, w, h, 0, shade, 0.7)
+        if (born > 0) k0.box(x + 1.5, y + 1.5, w - 3, h - 3, 0, null, 2.4 * Math.sqrt(born), C.NOW)
+        k0.say(n, x + w / 2, y + h / 2 + 4, 1, { size: 11, align: 'center', color: n > 40 ? '#fff' : !n && g.on && mark > 0.5 ? '#B02A17' : '#000', weight: n ? 400 : 600 })
+      })
+    )
+
+    /* 깊이와 0의 수 */
+    const [bx, by, bw] = P.bar
+    const tx = narrow ? 10 : bx - 6
+    k0.say(L('세포마다 읽은 UMI', 'UMIs read per cell'), tx, narrow ? by - 32 : 18, 1, { size: 13, weight: 600 })
+    k0.say((Math.round(d / (d < 9999 ? 100 : 1000)) * (d < 9999 ? 100 : 1000)).toLocaleString('en-US'), narrow ? 340 : tx, narrow ? by - 32 : 46, 1, { size: narrow ? 13 : 20, weight: 600, align: narrow ? 'right' : 'left' })
+    const sy = narrow ? by - 14 : 66
+    const U = (v) => bx + (bw * Math.log(v / LOW)) / Math.log(TOP / LOW)
+    k0.path([[bx, sy], [bx + bw, sy]], '#000', 1)
+    ;[[1000, '1,000'], [10000, '10,000'], [50000, '50,000']].forEach(([v, str], i) => {
+      k0.path([[U(v), sy - 4], [U(v), sy + 4]], '#000', 1)
+      k0.say(str, U(v), sy + 17, 1, { size: 11, align: ['left', 'center', 'right'][i] })
+    })
+    if (time > T.go && time < T.stop) k0.disc(U(d), sy, 8, C.NOW, 0)
+    k0.disc(U(d), sy, 5, '#fff', 1.2)
+    const zy = narrow ? by + 40 : by + 34
+    k0.say(L('값이 0인 칸', 'Entries with a count of 0'), tx, zy, mark, { size: 13, weight: 600 })
+    const unit = (bw - 30) / 60
+    ;[[L('발현하지만 놓침', 'Expressed but missed'), miss, C.pale.VAR], [L('발현하지 않음', 'Not expressed'), none, '#E3E3E3']].forEach(([str, n, hue], i) => {
+      const y = zy + 24 + i * (narrow ? 44 : 52)
+      k0.say(str, bx, y, mark, {})
+      k0.faded(mark, () => {
+        k0.path([[bx, y + 4], [bx, y + 28]], '#000', 1)
+        if (n) k0.box(bx, y + 7, unit * n, 18, 0, hue, 0.9)
+      })
+      k0.say(n, bx + unit * n + 7, y + 20, mark, { size: 13, weight: 600, color: i ? '#000' : '#B02A17' })
+      if (!i) k0.say(L('(1,000개를 읽었을 때 49)', '(49 at 1,000 UMIs)'), bx + 20, y + 20, phase(time, T.stop, T.stop + 0.6), { size: 11 })
+    })
+    k0.say(L('가로줄 = 세포, 세로줄 = 유전자, 모의 데이터', 'Row = cell, column = gene, simulated'), P.W - (narrow ? 14 : 16), P.H - 6, 1, { size: 11, align: 'right' })
+  }
+
+  conceptAnimation({
+    seconds: T.end,
+    size: ({ narrow }) => (narrow ? [350, 560] : [722, 376]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < 2.6) return L('세포 10개에서 유전자 12개의 UMI를 셌다. 세포마다 1,000개만 읽으면 0이 많다.', 'UMIs of 12 genes were counted in ten cells. With only 1,000 UMIs per cell, there are many zeros.')
+      if (time < T.go) return L('붉은 0은 세포에 RNA가 있는데 놓친 값이다. 회색 0은 세포가 그 유전자를 발현하지 않아 생긴 값이다. 숫자만 보면 구별할 수 없다.', 'A red 0 is a missed gene whose RNA was in the cell. A gray 0 is a gene that the cell does not express. The number alone cannot tell them apart.')
+      if (time < T.stop) return L('더 깊이 읽으면 붉은 0이 채워진다. 발현이 낮은 유전자일수록 늦게 채워진다.', 'Deeper sequencing fills in the red zeros. Genes with low expression are filled in last.')
+      return L('발현하지 않는 유전자는 아무리 깊이 읽어도 0이다. 얕게 읽은 자료의 0을 발현하지 않는다는 뜻으로 읽으면 안 된다.', 'A gene that is not expressed stays at 0 at any depth. In shallow data, a 0 does not prove that the gene is off.')
+    },
+    alt: ({ L }) =>
+      L(
+        '세포 10개와 유전자 12개의 UMI count다. 세포마다 1,000개를 읽을 때 많던 0 가운데 발현하지만 놓친 0은 50,000개를 읽으면 거의 모두 채워지고, 발현하지 않는 유전자의 0 30개는 그대로 남는다.',
+        'UMI counts of 12 genes in ten cells. Zeros of expressed genes, frequent at 1,000 UMIs per cell, are almost all filled in at 50,000, while the 30 zeros of genes that are not expressed remain.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>

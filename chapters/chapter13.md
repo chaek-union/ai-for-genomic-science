@@ -62,12 +62,6 @@ Fixed k-mer tokenization groups consecutive bases into uniform oligomers, dividi
 
 Overlapping k-mer tokenization slides a width-*k* window by stride 1, generating *L* − *k* + 1 tokens so every interior base recurs in *k* adjacent tokens. **DNABERT** used overlapping k-mers (*k* = 3, 4, 5, or 6; vocabulary 4ᵏ + 5, or 4,101 for 6-mers) on human DNA sequences ([Ji et al. 2021](https://doi.org/10.1093/bioinformatics/btab083)). With **contiguous span masking**, DNABERT hides a run of overlapping tokens together. A 512-bp sequence yields 507 overlapping 6-mers, so the token count stays close to the number of bases.
 
-<iframe src="../assets/interactive/ch13-span-masking.html" title="Interactive DNABERT contiguous 6-token span masking versus single-token overlap leakage explorer" loading="lazy" style="display:block;width:100%;height:484px;margin:1.5em 0 1em;border:0">
-
-![Interactive comparison of single-token overlapping 6-mer masking leaking all six bases from neighbors versus DNABERT contiguous 6-token span masking hiding the central nucleotide](../assets/interactive/ch13-span-masking.png)
-
-</iframe>
-
 For overlapping 3-mers, in `AAC [MASK] CGT` the last two letters of the first token (`AC`) overlap the first two letters of the last token (`CG`). Together they reveal the missing token, `ACG`. For 6-mers, hiding all 6 consecutive tokens that span one interior base removes every direct copy of that base.
 
 Non-overlapping k-mer tokenization eliminates overlap by stepping at stride *k*. Used by **Nucleotide Transformer** v1 and v2 (stride 6, vocabulary 4,104; 1,000 tokens = 6 kb in NT-v1 and 2,048 tokens = 12 kb in NT-v2; [Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z)) and autoregressive **GENERator** ([Wu et al. 2025a](https://doi.org/10.48550/arxiv.2502.07272)), non-overlapping 6-mers shorten sequences 6× and cut quadratic attention prefill up to 36×. Two weaknesses follow: **frame-shift sensitivity**, where a 1-bp indel shifts every downstream 6-mer boundary and token ID (**Figure 13-5**), and **base-level probability entanglement**, where 4,096-way cross-entropy penalizes `ATAAGT` for `GTAAGT` as harshly as six wrong bases and couples a pathogenic `G>A` substitution at slot 1 with five neighboring bases inside one probability.
@@ -75,12 +69,6 @@ Non-overlapping k-mer tokenization eliminates overlap by stepping at stride *k*.
 ![A sequence before and after one inserted base, with one new single-base token and with four changed 6-mer tokens](../assets/figures/ch13_fig05_one_inserted_base.png)
 
 **Figure 13-5. One inserted base changes every later 6-mer.** The inserted A is dark coral, and changed tokens are pale coral. (a) With single bases, one new token appears. The other tokens keep their letters and move by one position. (b) With 6-mers that do not overlap, the token with the insertion and all later tokens change, and one base is left over at the end.
-
-<iframe src="../assets/interactive/ch13-tokenization-explorer.html" title="Interactive four-way DNA tokenization strategy explorer with 1-bp indel frame-shift toggle" loading="lazy" style="display:block;width:100%;height:750px;margin:1.5em 0 1em;border:0">
-
-![Interactive DNA tokenization explorer comparing single-nucleotide, non-overlapping 6-mer, overlapping 6-mer, and BPE tokens with a 1-bp insertion boundary-shift toggle](../assets/interactive/ch13-tokenization-explorer.png)
-
-</iframe>
 
 Comparing promoter and splice-donor sequences across all four schemes highlights the boundary-shift trade-off: introducing a 1-bp insertion shifts every downstream token boundary under non-overlapping 6-mers, whereas single-nucleotide tokenization preserves exact single-base alignment.
 

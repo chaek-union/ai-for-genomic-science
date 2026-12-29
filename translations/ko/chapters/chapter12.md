@@ -32,12 +32,6 @@
 >
 > 마스크된 실제 뉴클레오타이드가 `A`라고 가정해 봅시다. 모델이 `P(A) = 0.70`, `P(C) = 0.10`, `P(G) = 0.10`, `P(T) = 0.10`을 부여하면 해당 위치의 자연로그 손실은 `−ln(0.70) = 0.357`이 됩니다. 정보가 전혀 없는 모든 염기에 동일한 확률을 부여한 균일 예측(`P(A) = 0.25`)은 훨씬 큰 벌점인 `−ln(0.25) = 1.386`을 받습니다. 수십억 개의 genome 서열 구간에서 `L(θ)`를 최소화하면 내부 표현이 국소 motif와 장거리 문맥 규칙성을 저장하도록 유도됩니다.
 
-<iframe src="../assets/interactive/ch12-masked-sequence.html" title="대화형 마스크드 DNA 서열 예측과 교차 엔트로피 손실 탐색기" loading="lazy" style="display:block;width:100%;height:612px;margin:1.5em 0 1em;border:0">
-
-![TATA 박스, CpG 문맥, 무작위 구간에서 소프트맥스 뉴클레오타이드 확률, 교차 엔트로피 손실, 엔트로피를 비교하는 대화형 마스크드 DNA 서열 탐색기](../assets/interactive/ch12-masked-sequence.png)
-
-</iframe>
-
 대조적인 genome 서열 구간에서 개별 뉴클레오타이드를 마스킹해 보면 보존된 TATA 박스나 CpG 이염기 서열 내부의 강한 생물학적 제약으로 인해 예측 확률 분포가 특정 염기에 집중되고 교차 엔트로피 손실(`−ln P`)이 균일 예측 기준값인 1.386 훨씬 아래로 낮아지는 반면 패턴이 없는 무작위 서열은 거의 균일한 분포와 높은 섀넌 엔트로피(Shannon entropy)를 보인다는 점이 드러납니다.
 
 ---
@@ -64,12 +58,6 @@
 
 **그림 12-4. 전체 사본에 비해 아주 작은 어댑터.** 넓이는 저장 용량에 비례하며 눈금은 패널마다 다릅니다. (a) 18개 과제를 전체 파인튜닝하면 모델 사본 18개를 저장합니다. IA³은 고정된 사본 하나(남색) 곁에 작은 가중치 18벌만 저장합니다. (b) 전체 파인튜닝한 GPT-3 사본 하나와, 그 대신 저장하는 10,000배 작은 LoRA 가중치입니다. 자료: [Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z), [Hu et al. 2022](https://doi.org/10.48550/arxiv.2106.09685).
 
-<iframe src="../assets/interactive/ch12-lora-calculator.html" title="대화형 LoRA 랭크와 IA3 매개변수 효율성 계산기" loading="lazy" style="display:block;width:100%;height:592px;margin:1.5em 0 1em;border:0">
-
-![유전체 및 언어 백본 모델에서 행렬 크기, 학습 가능 매개변수 비율, 18개 과제 체크포인트 저장 용량을 보여 주는 대화형 LoRA 랭크와 IA3 매개변수 효율성 계산기](../assets/interactive/ch12-lora-calculator.png)
-
-</iframe>
-
 DNABERT-2(117M)부터 NT-2.5B와 GPT-3(175B)까지 백본을 비교해 보면 LoRA 랭크 *r*과 적응 대상 투영 행렬 집합을 조절함으로써 추론 지연을 늘리지 않고도 학습 가능 매개변수 수와 다중 과제 체크포인트 저장 용량을 약 100배에서 10,000배까지 줄일 수 있음을 확인할 수 있습니다.
 
 체계적인 프로빙 벤치마크는 frozen probing과 가중치 적응 사이의 본질적인 생물학적 차이를 보여 줍니다(**그림12-5**). 네 가지 유전체 파운데이션 모델(HyenaDNA-436K, NT-500M, Omni-DNA-116M, GENERator-v2-1.2B)에서 백본을 고정한 상태에서 학습한 probe는 프로모터 분류에서 전체 파인튜닝 성능의 95–100%(각각 98%, 95%, 98%, 100%)에 도달했지만 스플라이스 부위(splice site) 인식에서는 60–88%(60%, 80%, 72%, 88%)에 머물렀고 다중 클래스 분류(multi-class classification) 과제인 Splice All에서는 46–79%까지 떨어졌습니다([Datta et al. 2026](https://doi.org/10.48550/arxiv.2608.05329), preprint). 동일 조건의 DNABERT-2 벤치마크에서도 Promoter All에서는 LoRA가 97.15, frozen probing이 94.78을 기록했으며 학습 속도는 frozen probing이 9.7배 빨랐고 Splice All에서는 LoRA가 95.27, frozen probing이 49.57을 기록했으며 학습 속도는 frozen probing이 5.1배 빨랐습니다. 이 비교에서는 스플라이싱 과제에서 가중치를 조정한 효과가 더 컸습니다([Datta et al. 2026](https://doi.org/10.48550/arxiv.2608.05329)). 어느 층에서 특징을 읽어 내는지도 중요합니다. 인핸서 유형 예측에서 Nucleotide Transformer의 가장 좋은 층과 가장 나쁜 층 사이의 상대적 성능 차이는 최대 38%였습니다([Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z)).
@@ -78,19 +66,13 @@ DNABERT-2(117M)부터 NT-2.5B와 GPT-3(175B)까지 백본을 비교해 보면 Lo
 
 **그림 12-5. 프로모터에는 충분하지만 스플라이스 부위에는 부족한 고정 모델.** (a) 모델을 고정하고 학습한 probe의 점수를 파인튜닝한 점수에 대한 비율로 나타냈습니다. 산호색은 스플라이스 부위, 남색은 프로모터입니다. 축은 50%에서 시작합니다. (b) Promoter All과 Splice All 과제에서 가중치를 고정한 DNABERT-2와 LoRA로 조정한 DNABERT-2의 점수입니다. 자료: [Datta et al. 2026](https://doi.org/10.48550/arxiv.2608.05329) (preprint).
 
-<iframe src="../assets/interactive/ch12-finetuning-embeddings.html" title="파인튜닝 과정에서 임베딩이 재구성되는 모습을 보여 주는 대화형 개념 설명용 UMAP 시각화" loading="lazy" style="display:block;width:100%;height:614px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/finetuning-moves-embeddings.html" title="고정한 모델에서는 경계만 바뀌고 파인튜닝에서는 임베딩이 움직이는 과정" loading="lazy" style="display:block;width:100%;height:481px;margin:1.5em 0 1em;border:0">
 
-![파인튜닝이 0%에서 100%까지 진행됨에 따라 인핸서, 프로모터, 무작위 유전체 서열 200개가 분리되는 과정을 보여 주는 대화형 개념 설명용 UMAP 시각화](../assets/interactive/ch12-finetuning-embeddings.png)
-
-</iframe>
-
-파인튜닝이 사전학습 체크포인트(0%)에서 과제 적응 가중치(100%)로 진행됨에 따라 기울기 갱신(gradient update)이 겹쳐 있던 사전학습 서열 임베딩을 깔끔하게 분리된 인핸서, 프로모터, 무작위 군집으로 끌어당겨 군집 실루엣 지수(silhouette index)와 최근접 중심(nearest-centroid) 분류 정확도를 꾸준히 끌어올립니다.
-
-<iframe src="../assets/interactive/ch12-layer-probing.html" title="12층 유전체 트랜스포머의 비단조적 층별 프로빙 성능 변화 대화형 그래프" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
-
-![12층 트랜스포머에서 중후반부인 9층과 10층에서 정점을 찍은 뒤 마지막 12층에서 성능이 낮아지는 대화형 층별 프로빙 그래프](../assets/interactive/ch12-layer-probing.png)
+![인코더를 고정했을 때 겹쳐 있던 인핸서, 프로모터, 무작위 서열의 임베딩이 파인튜닝 뒤 갈라진 그림](../assets/animations/finetuning-moves-embeddings.png)
 
 </iframe>
+
+인코더를 고정하면 학습으로 분류기의 경계만 옮길 수 있어 겹친 임베딩은 섞인 채로 남습니다. 파인튜닝은 인코더도 고치므로 인핸서, 프로모터, 무작위 서열이 서로 멀어집니다. 이 작은 모의 모델에서는 학습에 쓰지 않은 서열의 정확도가 61%에서 90%로 오릅니다.
 
 네트워크 층이 깊어짐에 따라 조절 정보를 담은 내부 표현은 단조롭게 변화하지 않습니다. 1층에서 개략적인 유전자 영역(genic region) 대 유전자 간 영역(intergenic region) 분리가 나타나고 초중반 층에서 5′ UTR 신호가 드러나며 downstream 과제의 선형 프로빙(linear probing) 성능은 중후반 층(24층 NT의 20–21층에 상응하는 12층 인코더의 9–10층)에서 정점을 찍은 뒤 마스크 토큰 복원에 특화된 마지막 층에서 떨어집니다.
 

@@ -12,12 +12,6 @@ Dense self-attention compares all `L²` ordered pairs of positions per head and 
 
 The animation counts the work directly. On the left, each square is one comparison between two bases, so a sequence of *n* bases fills an *n* × *n* square. On the right, a model that carries a state reads the sequence once and makes *n* updates. Each time the sequence doubles, the square needs four times as many comparisons and the single pass only twice as many updates. Counts of steps are compared here; the cost of one step differs between models.
 
-<iframe src="../assets/interactive/ch16-receptive-field.html" title="Interactive genomic context window and dense attention memory explorer from 1 kb to 1 Mb" loading="lazy" style="display:block;width:100%;height:734px;margin:1.5em 0 1em;border:0">
-
-![Interactive genomic context window explorer across a 1-Mb locus displaying exact single-head float32 dense attention memory and conceptual distance reach](../assets/interactive/ch16-receptive-field.png)
-
-</iframe>
-
 Consider a single attention head. Storing every score in a square float32 array, with 4 bytes per entry, costs 4 MB at 1,000 tokens, 40 GB at 100,000 tokens, and 4 TB at 1,000,000 tokens, in decimal units. FlashAttention computes exact dense attention in blocks so that it can avoid storing that entire array. The number of pairwise interactions still grows quadratically ([Dao et al. 2022](https://doi.org/10.48550/arxiv.2205.14135)).
 
 ---
@@ -150,12 +144,6 @@ Across this illustrative 40-block track, a pure fixed-size SSM compresses 31 int
 ![A row of 40 bases with 6 filled above a row with all 40 filled, and two arrows that meet at a hidden base](../assets/figures/ch16_fig09_every_base_counts.png)
 
 **Figure 16-9. JanusDNA learns from every base in each pass.** (a) Bases that count in training (teal). A masked model learns only from about 15% that are hidden. (b) To predict one base, one stack reads all bases on its left and the other stack reads all bases on its right. The base itself is seen by neither, so nothing has to be masked. The sequence is an example. Follows [Duan et al. 2025](https://doi.org/10.52202/085713-2314).
-
-<iframe src="../assets/interactive/ch16-arch-scaling.html" title="Interactive CNN, Transformer, Mamba SSM, and HyenaDNA information flow and log-log scaling explorer" loading="lazy" style="display:block;width:100%;height:778px;margin:1.5em 0 1em;border:0">
-
-![Interactive comparison of dilated CNN, dense Transformer, and Mamba/HyenaDNA/Evo 2 information flow over GATAAG and TATAA motifs with normalized log-log compute scaling from 1 kb to 1 Mb](../assets/interactive/ch16-arch-scaling.png)
-
-</iframe>
 
 Contrasting dilated CNNs, dense Transformers, and sub-quadratic state-space or Hyena operators highlights how each routes information between `GATAAG` and `TATAA` motifs alongside exact normalized asymptotic compute from 1 kb (1.0×) to 1 Mb: linear `O(L)` CNN and Mamba scans grow 1,000× and `O(L log₂ L)` HyenaDNA FFT convolutions grow 2,000×, whereas dense `O(L²)` Transformer attention jumps 10⁶-fold.
 

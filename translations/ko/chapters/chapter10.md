@@ -32,13 +32,7 @@
 
 </iframe>
 
-<iframe src="../assets/interactive/ch10-attention-explorer.html" title="대화형 유전체 셀프 어텐션 행렬 탐색기" loading="lazy" style="display:block;width:100%;height:710px;margin:1.5em 0 1em;border:0">
-
-![GATA와 AP-1 교차 어텐션, 프로모터 TATA–Inr motif 간 연계, CTCF 경계의 insulation 효과를 보여 주는 대화형 20위치 유전체 셀프 어텐션 행렬](../assets/interactive/ch10-attention-explorer.png)
-
-</iframe>
-
-인핸서, 핵심 프로모터(core promoter), CTCF 경계 구성 전반에서 각 쿼리 위치는 20개 키 위치 전체에 걸쳐 합이 1.00이 되도록 소프트맥스 정규화된 어텐션 가중치를 분배합니다. 여기에 상대 거리 감쇠(relative distance decay)를 더하면 Transformer-XL 위치 편향(positional bias)이 모사되어 가까운 짝을 완만하게 선호하면서도 원거리 motif 교차 어텐션(cross-attention)을 유지합니다.
+이러한 어텐션 층에서 각 쿼리 위치는 모든 키 위치에 걸쳐 합이 1.00이 되도록 소프트맥스 정규화된 어텐션 가중치를 분배합니다. 여기에 상대 거리 감쇠(relative distance decay)를 더하면 Transformer-XL 위치 편향(positional bias)이 모사되어 가까운 짝을 완만하게 선호하면서도 원거리 motif 교차 어텐션(cross-attention)을 유지합니다.
 
 > **[선택 심화: 수학]**
 >
@@ -65,12 +59,6 @@
 ## Enformer: 유전자 발현을 위한 하이브리드 CNN–트랜스포머 모델링
 
 약 200,000 bp의 개별 뉴클레오타이드에 직접 이차 복잡도 O(L²) 셀프 어텐션을 적용하면 층당 4 × 10¹⁰개의 쌍별 어텐션 점수가 필요해 GPU 메모리가 부족해집니다. 장거리 서열 정보를 활용하여 유전자 발현과 염색질 특성을 예측하는 하이브리드 CNN–트랜스포머 모델인 **Enformer**([Avsec et al. 2021a](https://doi.org/10.1038/s41592-021-01252-x))는 초기 합성곱 다운샘플링 블록(convolutional stem)과 깊은 멀티헤드 트랜스포머 블록을 결합해 이 병목을 해결했습니다. 어텐션 풀링(attention pooling)을 갖춘 일곱 개의 합성곱 블록은 단순 최대 풀링보다 motif 위치 정보의 보존 정도를 더 잘 유지하면서 196,608-bp 입력을 128배 축소해 11개 트랜스포머 블록으로 처리 가능한 1,536개 공간 bin(bin당 128 bp, 1,536채널)으로 압축합니다. 각 트랜스포머 블록은 맞춤 지수, 중앙 마스크, 감마 기저 함수를 쓰는 Transformer-XL 상대 위치 인코딩을 갖춘 8개의 병렬 어텐션 헤드를 실행해 거리 의존적 인핸서 감쇠와 DNA 가닥 방향에 따른 비대칭적 효과를 포착합니다. cropping layer는 경계에서 발생하는 인위적 오차(boundary artifact)를 피하기 위해 양쪽 가장자리에서 320개 bin씩을 제거하고 114,688 bp를 포괄하는 중앙 896개 128-bp bin에 걸쳐 정량적 푸아송(Poisson) 예측값을 출력합니다. Basenji2와 마찬가지로 Enformer는 인간(5,313개 트랙: 전사인자 ChIP 2,131개, 히스톤 ChIP 1,860개, DNase/ATAC 684개, CAGE 638개)과 생쥐(1,643개 트랙) genome 데이터를 별도의 종별 출력 헤드(output head)로 공동 학습해 학습 중 조절 서열 다양성을 두 배로 늘렸습니다. 후보 유전변이를 점수화할 때는 해당 변이 위치를 중심으로 구성한 196,608-bp reference allele(참조 서열에 해당하는 allele) 서열과 alternate allele(참조 서열과 다른 allele) 서열을 각각 입력하여 5,313개 인간 트랙의 예측값을 비교함으로써 국소 염색질 변화와 최대 약 100 kb 떨어진 원거리 CAGE 전사 시작점 신호 변화를 함께 정량화합니다. 학습에서 제외한 평가용(held-out) 인간 단백질 코딩 유전자에서 Enformer는 평균 CAGE 유전자 발현 상관계수를 Basenji2의 0.81에서 0.85로 끌어올려 약 0.94인 반복 실험 간 일치도가 제시하는 성능 상한까지 남은 격차의 약 3분의 1을 좁혔으며 히스톤 ChIP, 전사인자(transcription factor, TF) ChIP, chromatin accessibility 트랙 전반에서도 평가 성능을 개선했습니다([Avsec et al. 2021a](https://doi.org/10.1038/s41592-021-01252-x)). 기울기(gradient) 기반 기여도 분석은 Enformer가 Basenji2보다 약 5배 먼 최대 100 kb 떨어진 프로모터 외부 서열 특성을 활용함을 확인했으며 H3K27ac 및 CRISPRi perturbation 지도와 일치하는 원거리 인핸서와 TAD 경계의 insulation에 관여하는 CTCF 경계 motif를 부각했습니다. 다만 서열 어텐션이 직접적인 물리적 Hi-C 접촉 매핑이나 기능적 perturbation을 대체하지는 못합니다.
-
-<iframe src="../assets/interactive/ch10-enformer-architecture.html" title="대화형 Enformer 196,608-bp 하이브리드 CNN–트랜스포머 아키텍처 탐색기" loading="lazy" style="display:block;width:100%;height:722px;margin:1.5em 0 1em;border:0">
-
-![128× 합성곱 다운샘플링, 11개 트랜스포머 블록, 양쪽 가장자리를 제거해 중앙 896개 bin을 유지하는 cropping 과정, 인간 및 생쥐 이중 출력 헤드를 보여 주는 Enformer 196,608-bp 하이브리드 CNN–트랜스포머 파이프라인](../assets/interactive/ch10-enformer-architecture.png)
-
-</iframe>
 
 Enformer의 다섯 가지 아키텍처 단계를 거치면서 128× 합성곱 다운샘플링은 쌍별 어텐션 상호작용을 16,384× 압축하고 양쪽 가장자리 320개 bin을 제거해 중앙 114,688-bp 예측 구간을 유지하며 인간(5,313개 트랙)과 생쥐(1,643개 트랙)의 분리된 헤드가 염색질과 CAGE 모달리티를 나누어 예측합니다.
 
@@ -116,9 +104,9 @@ Enformer에서 AlphaGenome으로의 급속한 확장과 동시에 네 건의 벤
 
 비트랜스포머 이중 경로 잔차(residual) dilated CNN 및 B-스플라인(B-spline) 모델인 **Sei**([Chen et al. 2022](https://doi.org/10.1038/s41588-022-01102-2))는 트랜스포머 블록과 어텐션 층이 전혀 없이도 예측 가능한 방대한 염색질 프로파일의 다양성을 달성하므로 Enformer와 유익한 아키텍처 대조를 이룹니다. Sei는 4,096-bp DNA 입력을 이중 경로 선형 및 비선형 잔차 합성곱 인코더와 잔차 dilated convolution 층에 통과시킨 뒤 어텐션 가중치 없이 공간 특성을 매끄럽게 집약하는 256 × 16 B-스플라인 공간 기저 투영 층과 완전 연결(fully connected) 출력 헤드로 처리합니다. 전사인자 결합 프로파일 9,471개, 히스톤 변형(histone modification) 프로파일 10,064개, chromatin accessibility 프로파일 2,372개를 합친 21,907개 실험 염색질 프로파일에서 학습되어 평균 AUROC 0.972와 AUPRC 0.409에 도달한 Sei는 인간 genome의 97.4% 이상을 덮는 3,000만 개 genome tile(분할된 genome 구간)을 루뱅 군집화(Louvain clustering)하여 수천 개의 상관된 예측을 해석 가능한 40개 서열 클래스(sequence class)로 사상합니다([Chen et al. 2022](https://doi.org/10.1038/s41588-022-01102-2)). 프로모터(P), 인핸서(E1–E12), CTCF, TF, 폴리콤(PC), 이질염색질(heterochromatin, HET), 전사(TN), 저신호(L) 계열로 묶인 Sei의 서열 클래스는 ChromHMM 후성유전체(epigenome) 분할과는 별개로 학습된 서열 문법(sequence grammar)을 직접 요약하는 주석 역할을 합니다. 유전변이 점수화는 reference allele과 alternate allele 사이의 40개 서열 클래스 변화 벡터(shift vector)를 계산해 [Chen et al. 2022](https://doi.org/10.1038/s41588-022-01102-2)의 실제 질환 mutation에서 검증된 간결하고 방향성 있는 조절 요약을 제공합니다. 사지 기형 *SHH* 인핸서 mutation `chr7:156,583,949 G>C`는 E1 인핸서 클래스 점수의 선택적 감소를 유발하고 *XIST* 조절 유전변이 `chrX:73,072,592 G>C`는 CTCF 클래스 점수의 뚜렷한 증가를 보입니다. 마찬가지로 체세포 *TERT* 프로모터 mutation `chr5:1,295,161 T>G`는 강한 프로모터(P) 클래스 점수 증가를 이끌고 적혈구계(erythroid lineage) 관련 변이 *HBM* `chr16:209,709 T>C`는 E12 적아구(erythroblast) 인핸서 클래스 점수 증가를 보입니다. Sei와 Enformer의 비교는 핵심 설계 절충점을 부각합니다. B-스플라인 pooling을 갖춘 간결한 dilated CNN은 낮은 추론 비용(inference cost)으로 21,907개 국소 프로파일에 걸친 폭넓은 후성유전체 적용 범위를 달성하는 반면 하이브리드 트랜스포머는 수백 킬로염기에 걸친 장거리 인핸서–프로모터 소통에 모델의 표현 및 연산 능력을 할당합니다. Sei에는 쿼리–키 경로 지정 층이 없으므로 Sei의 예측을 셀프 어텐션 가중치 탓으로 돌리면 모델의 실제 계산 원리를 잘못 서술하는 셈이 됩니다.
 
-<iframe src="../assets/interactive/ch10-sei-architecture.html" title="대화형 Sei 4,096-bp 비트랜스포머 아키텍처와 40개 서열 클래스 유전변이 탐색기" loading="lazy" style="display:block;width:100%;height:714px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/sei-sequence-classes.html" title="Sei가 염색질 예측 수만 개를 서열 클래스 40개로 요약하는 과정" loading="lazy" style="display:block;width:100%;height:514px;margin:1.5em 0 1em;border:0">
 
-![검증된 SHH, XIST, TERT, HBM의 서열 클래스 점수 변화와 연결된 Sei 4,096-bp 비트랜스포머 이중 경로 dilated CNN 및 B-스플라인 아키텍처](../assets/interactive/ch10-sei-architecture.png)
+![예측한 염색질 프로파일 21,907개의 변화와 변이 네 개가 만든 서열 클래스 40개의 변화](../assets/animations/sei-sequence-classes.png)
 
 </iframe>
 
@@ -131,12 +119,6 @@ Enformer에서 AlphaGenome으로의 급속한 확장과 동시에 네 건의 벤
 ### 정확한 SpliceAI-10k dilated 잔차 아키텍처
 
 pre-mRNA 스플라이싱은 엑손 경계에서 수천 뉴클레오타이드 떨어진 곳에 분포하는 canonical GT–AG 이염기 서열(dinucleotide), 폴리피리미딘 구간(polypyrimidine tract), 분기점, 엑손 스플라이싱 인핸서(ESE), 인트론 스플라이싱 사일런서(ISS)의 안내를 받아 단일 뉴클레오타이드 정밀도로 인트론을 제거하고 엑손을 잇습니다. **SpliceAI**([Jaganathan et al. 2019](https://doi.org/10.1016/j.cell.2018.12.015))는 트랜스포머나 어텐션 층 없이 정교하게 구성된 dilated 잔차 CNN만으로 예측 대상 염기의 양쪽에서 각각 5,000 nt씩, 총 10,000 nt의 주변 pre-mRNA 서열(±5,000 nt)에서 직접 스플라이스 부위를 예측할 수 있음을 입증했습니다. 전체 SpliceAI-10k 모델은 정확히 32개의 dilated convolution 층을 16개 잔차 블록(residual block)으로 조직해 각 4개 블록씩 4단계로 배치하며 각 블록은 32개 필터의 합성곱 층 두 개로 이루어지고 네 번째 블록마다 1×1 스킵 연결이 출력 스트림에 합산됩니다. 1단계는 커널 너비 *W* = 11, dilation rate *AR* = 1인 4개 블록(80 nt 추가), 2단계는 *W* = 11, *AR* = 4인 4개 블록(320 nt 추가), 3단계는 *W* = 21, *AR* = 10인 4개 블록(1,600 nt 추가), 4단계는 *W* = 41, *AR* = 25인 4개 블록(8,000 nt 추가)으로 이루어집니다. 16개 잔차 블록 전체(단계당 4개 블록, 총 8개 합성곱 층)에 걸쳐 수용장 증가분을 합산하면(`∑ 2(W − 1)D = 80 + 320 + 1,600 + 8,000`) 예측 대상 염기를 제외한 양측 주변 서열 길이(flanking context)가 정확히 10,000 nt가 되며 독립적으로 학습된 5개 모델의 앙상블(ensemble)이 예측 분산을 줄입니다. *AR* = 1과 *AR* = 4인 초기 단계는 국소 공여 및 수용 consensus motif, 분기점, ESE를 탐지합니다. *AR* = 10과 *AR* = 25인 깊은 단계는 멀리 떨어진 인트론에 걸친 exon definition을 통합합니다. 출력 헤드는 모든 뉴클레오타이드 위치에서 스플라이스 수용 부위(splice acceptor), 스플라이스 공여 부위(splice donor), 해당 없음이라는 상호 배타적 세 가지 소프트맥스 확률을 내보냅니다.
-
-<iframe src="../assets/interactive/ch10-spliceai-architecture.html" title="대화형 SpliceAI-10k 4단계 dilated 잔차 CNN 아키텍처와 소프트맥스 탐색기" loading="lazy" style="display:block;width:100%;height:966px;margin:1.5em 0 1em;border:0">
-
-![1×1 스킵 연결과 3클래스 소프트맥스 출력으로 주변 서열 범위를 80 nt에서 10,000 nt까지 확장하는 SpliceAI-10k 4단계 dilated 잔차 아키텍처](../assets/interactive/ch10-spliceai-architecture.png)
-
-</iframe>
 
 1단계에서 4단계로 진행하며 SpliceAI-10k의 양측 주변 서열 수용 범위는 엑손과 인트론 전반에서 80 nt, 400 nt, 2,000 nt, 10,000 nt(`±5,000 nt`)로 확장되며 네 번째 잔차 블록마다 합산되는 1×1 스킵 연결이 3클래스 소프트맥스로 들어가 참조 pre-mRNA와 deep-intronic 유전변이 사이의 변화로부터 `P(acceptor)`, `P(donor)`, `P(neither)` 및 네 가지 델타 점수(delta score)를 산출합니다.
 

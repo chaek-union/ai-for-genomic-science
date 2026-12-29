@@ -60,9 +60,9 @@ Norman, 4개 Essential 세포주(각 약 2,000개 perturbation), SciPlex3, Tahoe
 
 **그림 22-7. 생물학적 사전지식으로 좁힌 반복 실험과의 격차.** 아래 선은 모든 교란의 평균이며 위 선은 같은 실험을 반복했을 때의 한계입니다. 채운 부분은 각 방법이 좁힌 격차의 비율입니다. K562의 방법은 가까운 유전자들의 평균을 쓰며 나머지 둘은 여러 사전지식을 결합합니다. 자료: [Cole et al. 2026](https://doi.org/10.64898/2026.02.18.706454), preprint.
 
-<iframe src="../assets/animations/perturbation-metric-illusion.html" title="애니메이션: 공통 perturbed centroid를 차감하면 대조군 기준 Pearson 상관에 가려졌던 가산 기준 모델 대비 실패가 드러나는 과정" loading="lazy" style="display:block;width:100%;height:563px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/perturbation-metric-illusion.html?v=2" title="평균 변화를 빼면 예측이 그 perturbation만의 변화를 맞혔는지 드러나는 과정" loading="lazy" style="display:block;width:100%;height:477px;margin:1.5em 0 1em;border:0">
 
-![10개 유전자 perturbation 막대에서 대조군 기준 높은 상관 r = 0.85가 centroid 차감 뒤 −0.04로 무너지는 변환과 가산 기준 모델 L2 = 2.79가 선두인 Norman 이중 perturbation 실증 L2 비교를 함께 담은 그림](../assets/animations/perturbation-metric-illusion.png)
+![모든 perturbation의 평균 변화를 빼기 전과 뺀 뒤의 유전자 10개. 상관이 0.85에서 -0.04로 떨어진 그림](../assets/animations/perturbation-metric-illusion.png)
 
 </iframe>
 
@@ -152,12 +152,6 @@ Perturbation 특화 스위트도 같은 한계를 확인했습니다. 6개 데�
 
 **희소 오토인코더**(sparse autoencoder, SAE)를 이용한 딕셔너리 학습(dictionary learning)은 훨씬 정돈된 내부 구조를 드러내는 동시에 상관과 인과의 경계를 선명하게 그립니다. Geneformer v2의 18개 전체 층과 scGPT의 12개 층에 overcomplete SAE(입력 차원보다 많은 잠재 feature를 갖는 SAE)를 학습하자 각각 활성화가 관측되는 **희소 오토인코더 feature**(alive sparse autoencoder feature, dead feature가 아닌 feature) 82,525개(1,152차원 속 70배 초과 중첩, superposition)와 alive feature 24,527개가 도출되었으며 99.8%가 비-SVD 정렬이면서도 활성화 분산의 77%–85%(Geneformer)와 90.2%(scGPT)를 설명해 SVD의 상위 50개 성분(31%–38%)을 크게 넘었습니다([Kendiukhov 2026b](https://doi.org/10.48550/arxiv.2603.02952), preprint). Geneformer v2 feature의 52.4%(scGPT 31.0%)는 생물학적 온톨로지와 정합하며 97.4%–99.8%의 층 간 feature 연결 구조(cross-layer highways)로 이어진 141개 및 76개 공동 활성화 모듈(co-activation module) 전반에 걸쳐 나타납니다. Geneformer 11층 내부 activation patching(내부 활성값을 교체해 출력 영향을 평가하는 방법)은 중앙값 2.36배 특이성(60%가 2배 초과, 최대 114.5배; scGPT 7층은 0.98배, 50개 중 0개가 2배 초과)을 보였지만 실제 TRRUST 전사인자 48종의 CRISPR knockdown에서는 48개 중 44개(92%)가 표적 비특이적인 공통 반응 변화만 일으켰고 표적 특이적 feature를 작동시킨 경우는 48개 중 3개(6.2%, 다조직 기준 10.4%)에 불과했습니다.
 
-<iframe src="../assets/animations/sae-vs-causal-logic.html" title="애니메이션: 발현 residualization으로 어텐션 신호가 사라지고 48개 TRRUST 전사인자 CRISPR knockdown 검증에서 단 3개만 표적 특이적 SAE feature를 켜는 과정" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
-
-![발현량의 영향을 제거한(residualized) 어텐션 추가 이득 ΔAUROC = −0.0004, Geneformer v2 희소 오토인코더 feature의 52.4% 온톨로지 대응, 48개 TRRUST 전사인자 CRISPR knockdown 중 3개(6.2%)만 표적 특이적 feature를 작동시키는 3단계 점검을 함께 정리한 그림](../assets/animations/sae-vs-causal-logic.png)
-
-</iframe>
-
 해석 가능성 점검은 단일세포 트랜스포머 내부에서 조직화된 co-expression 구조와 인과 조절 논리를 명확히 가려냅니다. 559,720개 유전자 쌍을 검증한 결과 유전자 발현 분산 단독(AUROC = 0.881)에 쌍별 어텐션 가중치를 더해도 ΔAUROC는 −0.0004에 그쳤고 TRRUST 순위 상위 50개 어텐션 헤드를 제거해도 변화가 0.000에서 −0.003에 머물러 원시 어텐션이 발현 수준의 대리 신호임을 확인시켰습니다([Kendiukhov 2026a](https://doi.org/10.1186/s12864-026-12965-8)). 희소 오토인코더는 Geneformer v2의 82,525개 alive feature 중 52.4%가 생물학적 온톨로지와 맞물리는 훨씬 풍부한 내부 조직화를 드러냈지만 실제 48개 TRRUST 전사인자 CRISPR knockdown에서는 92%가 일반 스트레스 반응을 유발한 반면 표적 특이적 feature가 작동한 경우는 48개 중 3개(6.2%)에 불과했습니다([Kendiukhov 2026b](https://doi.org/10.48550/arxiv.2603.02952), preprint).
 
 ---
@@ -204,9 +198,9 @@ CellGemma를 평가한 사전 공개 논문은 오류의 종류에 따라 평가
 | Tier 3 / 간에서 독립 검증 | 1 / 368 (0.3%: BuDDI) | 생쥐 snRNA-seq; DILImap([Bergen et al. 2025](https://doi.org/10.1038/s41467-025-65690-3)); Perturb-Multimodal([Saunders et al. 2025](https://doi.org/10.1016/j.cell.2025.05.022)) | 학습에 없던 약물이나 용량 | 발현 변화의 방향과 크기 |
 | Tier 4 / 전향적 기능 검증 | 0 / 368 (0.0%) | Liver-Chip([Jang et al. 2019](https://doi.org/10.1126/scitranslmed.aax5516)); 오가노이드([Shinozawa et al. 2021](https://doi.org/10.1053/j.gastro.2020.10.002)); PCLS([Vatakuti et al. 2017](https://doi.org/10.1007/s00204-016-1778-8)) | 새 조직이나 환자에서의 새 치료 | 세포 생존율이나 장기 기능 |
 
-<iframe src="../assets/animations/holdout-ood-calibration.html" title="모의 분류기의 정확도가 떨어져도 예측 신뢰도는 높게 유지될 수 있습니다" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/holdout-ood-calibration.html?v=2" title="정확도가 떨어져도 확신을 유지하는 분류기" loading="lazy" style="display:block;width:100%;height:459px;margin:1.5em 0 1em;border:0">
 
-![모의 평가 자료 세 개에서 신뢰도는 95% 안팎이지만 정확도는 떨어집니다. 예측 보류 예시와 모델 368개의 불확실성 보고 현황을 따로 보여 줍니다.](../assets/animations/holdout-ood-calibration.png)
+![시험 세 개에서 세포 100개씩을 맞힌 결과. 확신은 모두 95% 안팎이고 정확도는 93%, 52%, 21%인 그림](../assets/animations/holdout-ood-calibration.png)
 
 </iframe>
 

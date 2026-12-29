@@ -12,12 +12,6 @@
 
 이 애니메이션은 작업량을 직접 셉니다. 왼쪽에서 작은 사각형 하나는 두 염기 사이의 비교 한 번을 뜻하므로 *n*개 염기 서열은 *n* × *n* 정사각형을 채웁니다. 오른쪽에서 상태를 유지하는 모델은 서열을 한 번 읽으며 *n*번 상태를 갱신합니다. 서열 길이가 두 배가 될 때마다 정사각형은 네 배 많은 비교가 필요하지만 단일 통과는 두 배의 갱신만 필요합니다. 여기서는 단계 수만 비교하며 한 단계의 실제 연산 비용은 모델마다 다릅니다.
 
-<iframe src="../assets/interactive/ch16-receptive-field.html" title="1 kb에서 1 Mb까지 유전체 입력 문맥 구간과 밀집 어텐션 메모리를 살피는 대화형 탐색기" loading="lazy" style="display:block;width:100%;height:734px;margin:1.5em 0 1em;border:0">
-
-![1-Mb genome 영역에서 단일 헤드 float32 밀집 어텐션의 정확한 메모리 사용량과 개념적 도달 거리를 표시하는 대화형 유전체 입력 문맥 구간 탐색기](../assets/interactive/ch16-receptive-field.png)
-
-</iframe>
-
 어텐션 헤드(attention head) 하나를 생각해 봅시다. 모든 점수를 항목당 4바이트인 정사각 float32 배열에 저장하면 십진 단위로 토큰 1,000개에서 4 MB, 100,000개에서 40 GB, 1,000,000개에서 4 TB가 듭니다. FlashAttention은 정확한 밀집 어텐션(dense attention)을 블록 단위로 계산하므로 그 배열 전체를 저장하지 않아도 됩니다. 쌍별 상호작용의 수는 여전히 제곱으로 늘어납니다([Dao et al. 2022](https://doi.org/10.48550/arxiv.2205.14135)).
 
 ---
@@ -150,12 +144,6 @@ HyenaDNA가 정적 주파수 영역 커널에 의존하는 반면 **상태 공�
 ![6칸을 채운 40염기 줄과 40칸을 모두 채운 줄, 그리고 가려진 염기 하나에서 만나는 화살표 두 개](../assets/figures/ch16_fig09_every_base_counts.png)
 
 **그림 16-9. 한 번 읽을 때마다 모든 염기에서 배우는 JanusDNA.** (a) 학습에 쓰이는 염기(청록색)입니다. 마스크드 모델은 가려진 약 15%에서만 배웁니다. (b) 염기 하나를 예측할 때 한 더미는 왼쪽의 모든 염기를, 다른 더미는 오른쪽의 모든 염기를 읽습니다. 그 염기 자체는 어느 쪽도 보지 못하므로 따로 가릴 필요가 없습니다. 서열은 예시입니다. 근거: [Duan et al. 2025](https://doi.org/10.52202/085713-2314).
-
-<iframe src="../assets/interactive/ch16-arch-scaling.html" title="CNN, 트랜스포머, Mamba SSM, HyenaDNA의 정보 흐름과 로그-로그 스케일링 대화형 탐색기" loading="lazy" style="display:block;width:100%;height:778px;margin:1.5em 0 1em;border:0">
-
-![GATAAG와 TATAA motif에서 dilated CNN, 밀집 트랜스포머, Mamba/HyenaDNA/Evo 2의 정보 흐름과 1 kb에서 1 Mb까지 정규화된 로그-로그 연산 스케일링을 비교하는 대화형 탐색기](../assets/interactive/ch16-arch-scaling.png)
-
-</iframe>
 
 Dilated CNN, 밀집 트랜스포머, sub-quadratic 상태 공간 또는 Hyena 연산자를 대조하면 `GATAAG`와 `TATAA` motif 사이의 정보 경로와 1 kb(1.0×)에서 1 Mb까지의 정확한 정규화 점근 연산량 증가가 드러납니다. 선형 `O(L)` CNN과 Mamba 스캔은 1,000배, `O(L log₂ L)` HyenaDNA FFT 합성곱은 2,000배 늘어나는 반면 밀집 `O(L²)` 트랜스포머 어텐션은 10⁶배로 폭증합니다.
 

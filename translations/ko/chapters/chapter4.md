@@ -72,12 +72,6 @@
 
 전형적인 2층 1D 유전체 분석용 CNN은 `1,000 × 4` 원-핫 DNA 구간(window)을 두 개의 합성곱-풀링 블록을 거쳐 1차원 벡터로 변환한 특성 벡터(flattened feature vector)로 만든 뒤 완전 연결 예측 헤드(dense prediction head)에 전달합니다. 커널 너비가 `8`인 필터 128개를 사용하는 1층에서는 각 필터가 `8 × 4 = 32`개의 가중치와 편향항 1개를 사용하므로 총 `8 × 4 × 128 = 4,096`개의 가중치와 편향항 128개(`4,224`개 매개변수)가 1,000-bp 서열 전체의 가능한 필터 시작 위치(패딩 미적용 시 993개 위치)에서 재사용됩니다. 이는 4,000개 입력에 유닛 128개를 두는 단순 완전 연결층이 요구하는 `512,128`개 매개변수의 극히 일부에 불과합니다(**그림4-2c**). 필터 수, 커널 너비 및 풀링 구간 크기는 중간 텐서 차원 구조(tensor shape), 공유 매개변수 수 그리고 한 뉴런의 예측에 영향을 미치는 입력 서열 좌표 범위인 **수용장**(receptive field)을 함께 결정합니다.
 
-<iframe src="../assets/interactive/ch04-cnn-pipeline.html" title="1,000-bp 유전체 분석용 1D CNN 아키텍처 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:501px;margin:1.5em 0 1em;border:0">
-
-![텐서 차원 구조, Conv1 공유 매개변수 수 및 수용장 확장을 보여 주는 1D CNN 층 파이프라인 인터랙티브 화면](../assets/interactive/ch04-cnn-pipeline.png)
-
-</iframe>
-
 `One-Hot DNA`에서 연속된 합성곱과 풀링 단계(`Pool(2) → FC`)를 거쳐 텐서 차원 구조가 변하는 과정을 따라가 보면 연속된 합성곱과 풀링을 거치면서 수용장이 점진적으로 넓어지고 가중치 공유를 통해 1층 매개변수 수는 완전 연결층 대비 100배 이상 줄어듦을 확인할 수 있습니다.
 
 > *선택 심화: 수학*
@@ -113,12 +107,6 @@ CNN은 국소 공간 구조가 지배적인 DNA, RNA 및 단백질 motif 검출,
 ### 은닉 상태와 순환 상태 갱신
 
 **순환 신경망**(recurrent neural network, RNN)은 순서가 있는 시간 단계를 따라 변화하는 내부 *은닉 상태(hidden state)* 벡터 `h(t)`를 앞으로 전달하며 매 단계마다 동일한 공유 가중치 행렬을 사용해 현재 입력 `x(t)`와 이전 상태 `h(t − 1)`을 결합합니다. `[2.3, 4.1, 7.8, 6.2]`를 차례로 거치면 은닉 상태는 0시간에 `2.3`을 받아들이고 6시간에 상승 추세(`2.3 → 4.1`)를 기록하며 12시간에 이어지는 상승(`2.3 → 4.1 → 7.8`)을 인식한 뒤 18시간에 정점 후 하락 전환(`7.8 → 6.2`)을 포착해 24시간 시점에 `5.5`에 가까운 예측값을 내놓습니다. 새로운 측정값이 들어올 때마다 `h(t)`를 갱신하는 개념은 2장의 순차적 베이즈 갱신(sequential Bayesian updating)과 닮아 있습니다. 이 4시점 궤적을 시간축을 따라 전개해 보면(unrolled RNN) 공유 가중치가 순차 문맥을 어떻게 누적하는지 그리고 기본 RNN(vanilla RNN)의 기억이 장단기 메모리(long short-term memory, LSTM) 셀과 달리 어느 지점에서 감쇠하기 시작하는지 확인할 수 있습니다.
-
-<iframe src="../assets/interactive/ch04-rnn-unrolling.html" title="RNN 은닉 상태 전개와 장거리 기억 감쇠 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:565px;margin:1.5em 0 1em;border:0">
-
-![0, 6, 12, 18시간 유전자 발현을 추적하는 시간축 전개 RNN과 RNN 대 LSTM 기억 감쇠 지표를 보여 주는 인터랙티브 화면](../assets/interactive/ch04-rnn-unrolling.png)
-
-</iframe>
 
 단계 `t = 1`부터 `t = 4`까지 공유 가중치가 상승-정점-하락 궤적을 따라 `h(t)`를 갱신하지만 더 긴 서열에서는 매 단계 반복되는 곱셈 감쇠(`0.8²⁰ = 1.2%`) 때문에 LSTM 셀의 게이트로 제어되는 기억(gated memory)으로 보호하지 않는 한 기본 RNN의 초기 신호가 빠르게 사라집니다.
 
@@ -232,12 +220,6 @@ pre-mRNA 전사산물(transcript)에 대응하는 DNA 서열을 스캔해 100번
 > `√d`로 나누면 키 차원(key dimension)에 따라 내적(dot product)이 커지는 정도가 제한되고 소프트맥스(softmax) 포화의 위험이 줄어듭니다.
 
 이 1,000-bp 유전체 영역 전체에서 1D CNN, dilated CNN, 기본 RNN, LSTM, 트랜스포머 및 선택적 상태 공간 모델(selective state-space model, SSM)이라는 여섯 주요 아키텍처 계열은 서로 뚜렷이 다른 수용장과 정보 전달 양상을 보입니다.
-
-<iframe src="../assets/interactive/ch04-receptive-field.html" title="유전체 아키텍처별 수용장과 셀프 어텐션 범위 인터랙티브 탐색기" loading="lazy" style="display:block;width:100%;height:592px;margin:1.5em 0 1em;border:0">
-
-![CNN, dilated CNN, RNN, LSTM, 트랜스포머 및 선택적 SSM의 수용장과 어텐션 범위를 비교하는 유전체 영역 인터랙티브 화면](../assets/interactive/ch04-receptive-field.png)
-
-</iframe>
 
 800번 염기 위치의 프로모터를 쿼리(Query)로 설정하면 이 여섯 아키텍처 계열은 동일한 서열 위에서 국소 CNN 구간(window), 희소 확장 범위, 감쇠하는 직렬 순환, 정규화된 `0.70 / 0.05 / 0.25` 트랜스포머 셀프 어텐션 그리고 선형 시간(linear time) 선택적 상태 공간 기억 유지를 뚜렷이 대비합니다.
 

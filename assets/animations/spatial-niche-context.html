@@ -3,65 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Expanding a 20 to 60 μm spatial neighborhood separates two transcriptionally identical hepatocytes in embedding space</title>
+<title>Two hepatocytes with the same RNA move apart once the model reads their neighbors</title>
 </head>
 <body>
-<noscript><img src="spatial-niche-context.png" alt="Two liver tissue patches containing transcriptionally identical hepatocytes surrounded by immune cells versus myofibroblasts inside 50 μm neighborhood rings, paired with their separated coordinates in niche embedding space" style="width:100%"></noscript>
+<noscript><img src="spatial-niche-context.png" alt="Two hepatocytes with identical RNA, one among immune cells and one among myofibroblasts, placed apart once neighbors within 50 micrometers are read" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
- * Chapter 20: Spatial microenvironment context separates transcriptionally identical hepatocytes.
+ * 20장. 이웃까지 읽으면 갈라지는 두 세포.
  *
- * Hepatocyte A (immune-infiltrated periportal niche) and Hepatocyte B (fibrotic pericentral niche)
- * carry identical intracellular mRNA vectors x_self = [0.88, 0.76, 0.62, 0.34] (ALB, APOB, CYP3A4, GLUL).
- * As context radius r expands 0 -> 20 -> 50 μm, z_k(r) = (1 - w(r))*f(x_self) + w(r)*g(N_k)
- * is computed live so Euclidean distance d(r) advances deterministically: 0.00 -> 0.92 -> 1.84.
- * Empirical context: Nicheformer (Tejada-Lapuerta 2025), Novae (Blampey 2025), TERRA (Birk 2026), Richter (2026).
+ * 간세포 A와 B는 RNA가 같다. A는 면역세포 사이에, B는 근섬유아세포 사이에 있다. 모델이 읽는 반경을 0에서
+ * 20, 50 마이크로미터로 넓히면 이웃의 구성이 표현에 들어와 두 세포의 자리가 갈라진다.
+ * 자리는 반경 안에 든 이웃의 비율로 계산한다. 조직, 발현과 자리는 모의 데이터다.
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const MARK = [255, 205, 72]
-  const TEAL = [45, 106, 106]
-  const CORAL = [214, 106, 84] // Myofibroblasts (ACTA2+/COL1A1+) & fibrotic niche
-  const BLUE = [92, 126, 178] // CD3E+ T cells & immune niche
-  const GREEN = [58, 142, 128] // Hepatocyte self
-  const PURPLE = [150, 112, 168] // CD68+ Kupffer macrophages
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const { C, rgba, blend, light } = aigsParts
+  let P
+  let k0 // 이번 장면의 부품
 
-  // Exact intracellular mRNA vector shared identically by Hepatocyte A and Hepatocyte B
-  const MRNA = [
-    ['ALB', 0.88],
-    ['APOB', 0.76],
-    ['CYP3A4', 0.62],
-    ['GLUL', 0.34],
-  ]
+  const GENES = [['ALB', 0.88], ['APOB', 0.76], ['CYP3A4', 0.62], ['GLUL', 0.34]]
+  const HUE = { hep: '#F6E3D3', center: '#E8A87C', tcell: C.CELL, mac: '#8E7CC3', myofib: '#4E79C4' }
 
-  // Exact niche-context separation math: f_self = (0,0), g_A = (-0.92, 0), g_B = (+0.92, 0)
-  const F_SELF = [0, 0]
-  const G_A = [-0.92, 0]
-  const G_B = [0.92, 0]
-
-  function weightFromRadius(r) {
-    if (r <= 0) return 0
-    if (r <= 20) return 0.5 * (r / 20)
-    if (r <= 50) return 0.5 + 0.5 * ((r - 20) / 30)
-    return 1
-  }
-
-  function stateVectors(r) {
-    const w = weightFromRadius(r)
-    const zA = [mix(F_SELF[0], G_A[0], w), mix(F_SELF[1], G_A[1], w)]
-    const zB = [mix(F_SELF[0], G_B[0], w), mix(F_SELF[1], G_B[1], w)]
-    const dist = Math.hypot(zA[0] - zB[0], zA[1] - zB[1])
-    return { w, zA, zB, dist }
-  }
-
-  // Generate organic hexagonal-perturbed liver tissue cells in micron coordinates (center = 0,0)
   function buildTissue(seed, kind) {
     const rng = seeded(seed)
     const pts = [{ x: 0, y: 0, dist: 0, role: 'center' }]
-    const spacing = 19.5 // microns between neighboring liver cell centers
+    const spacing = 19.5 // 이웃한 세포 중심 사이의 거리(마이크로미터)
     for (let row = -3; row <= 3; row++) {
       for (let col = -4; col <= 4; col++) {
         if (row === 0 && col === 0) continue
@@ -84,7 +52,7 @@
         pts.push({ x, y, dist, role, angle: rng() * Math.PI * 2 })
       }
     }
-    // Guarantee clean representative neighbors inside 20 μm and 20-50 μm rings
+    // 가까운 이웃에는 그 자리를 대표하는 세포를 둔다
     const inner = pts.filter((p) => p.role !== 'center' && p.dist <= 22)
     if (kind === 'immune' && inner.length >= 4) {
       inner[0].role = 'tcell'
@@ -95,7 +63,7 @@
       inner[1].role = 'myofib'
       inner[2].role = 'myofib'
     }
-    // Precompute clipped Voronoi-style polygon for each cell center (6-sided clipped against nearest neighbors)
+    // 세포마다 가까운 이웃과의 중간선으로 잘라 다각형을 만든다
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i]
       let poly = []
@@ -104,7 +72,6 @@
         const a = (k / 12) * Math.PI * 2
         poly.push([p.x + R0 * Math.cos(a), p.y + R0 * Math.sin(a)])
       }
-      // Half-plane clip against every neighbor within 36 μm
       for (let j = 0; j < pts.length; j++) {
         if (i === j) continue
         const q = pts[j]
@@ -134,575 +101,149 @@
     return pts
   }
 
-  const TISSUE_A = buildTissue(31, 'immune')
-  const TISSUE_B = buildTissue(47, 'fibrotic')
-
-  // Background embedding niche clouds (simulated cells)
-  function buildCloud(seed, cx, cy, n) {
-    const rng = seeded(seed)
-    return Array.from({ length: n }, () => {
+  const TISSUE = [buildTissue(31, 'immune'), buildTissue(47, 'fibrotic')]
+  // 반경 안 이웃 가운데 면역세포나 근섬유아세포의 비율. 간세포뿐이면 0이다
+  const share = (cells, r) => {
+    let all = 15 // 세포 자신의 발현이 가지는 무게
+    let other = 0
+    for (const c of cells) {
+      if (c.role === 'center') continue
+      const w = clamp((r - c.dist) / 4 + 0.5) * (r > 0 ? 1 : 0)
+      all += w
+      if (c.role !== 'hep') other += w
+    }
+    return other / all
+  }
+  const FAR = TISSUE.map((t) => share(t, 50))
+  const CLOUD = [-1, 1].map((side, k) => {
+    const rng = seeded(101 + k)
+    return Array.from({ length: 34 }, () => {
       const a = rng() * Math.PI * 2
-      const r = 0.1 + 0.42 * Math.sqrt(rng())
-      return [cx + r * Math.cos(a), cy + r * 0.72 * Math.sin(a)]
+      const r = 0.34 * Math.sqrt(rng())
+      return [side * 0.66 + r * Math.cos(a), r * 1.3 * Math.sin(a)]
     })
-  }
-  const CLOUD_A = buildCloud(101, -0.92, 0, 42)
-  const CLOUD_B = buildCloud(202, 0.92, 0, 42)
+  })
 
-  // Timeline (seconds)
-  const T_DISS = [1.5, 7.0]
-  const T_PAUSE1 = [7.0, 10.5]
-  const T_R20 = [10.5, 17.5]
-  const T_R50 = [17.5, 23.0]
-  const T_PAUSE2 = [23.0, 26.5]
-  const T_STILL = [26.5, 30.0]
-  const END = 30
-
-  function radiusAt(time) {
-    if (time <= T_PAUSE1[1]) return 0
-    if (time <= T_R20[1]) return 20 * phase(time, T_R20[0], T_R20[1] - 0.8)
-    return 20 + 30 * phase(time, T_R50[0], T_R50[1] - 0.5)
-  }
-
-  let P
+  const T = { rna: 2.4, near: 8, near1: 11.4, wide: 14, wide1: 18, end: 23 }
+  const radius = (t) => 20 * phase(t, T.near, T.near1) + 30 * phase(t, T.wide, T.wide1)
 
   function setup({ narrow }) {
     P = narrow
-      ? {
-          narrow,
-          W: 350,
-          H: 658,
-          patchA: [8, 24, 163, 186],
-          patchB: [179, 24, 163, 186],
-          umScale: 1.05,
-          map: [8, 234, 334, 232],
-          ctrl: [8, 490, 334, 160],
-        }
-      : {
-          narrow,
-          W: 722,
-          H: 432,
-          patchA: [12, 28, 356, 178],
-          patchB: [12, 230, 356, 192],
-          umScale: 1.38,
-          map: [380, 28, 330, 226],
-          ctrl: [380, 278, 330, 144],
-        }
-  }
-
-  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    if (halo) {
-      pen.lineWidth = halo
-      pen.lineJoin = 'round'
-      pen.strokeStyle = `rgba(255,255,255,${0.94 * alpha})`
-      pen.strokeText(str, x, y)
-    }
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(str, x, y)
-  }
-
-  function paper(pen, x, y, w, h, r = 4, blur = 10) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = blur
-    pen.shadowOffsetY = 2.5
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, r)
-    pen.fill()
-    pen.restore()
-  }
-
-  function drawTissuePatch(pen, box, cells, label, kind, rMicron, time, view) {
-    const { L } = view
-    const { narrow, umScale } = P
-    const isImmune = kind === 'immune'
-    const accent = isImmune ? BLUE : CORAL
-
-    text(pen, box[0] + 2, box[1] - 8, label, 1, {
-      size: narrow ? 11.5 : 12.5,
-      weight: 600,
-      color: accent.map((u) => u * 0.8),
-    })
-    paper(pen, ...box)
-
-    // Viewport rectangle for polygonal tissue grid
-    const vx = box[0] + 8
-    const vy = box[1] + 8
-    const vw = narrow ? box[2] - 16 : 214
-    const vh = narrow ? 112 : 146
-    const cx = vx + vw / 2
-    const cy = vy + vh / 2
-
-    pen.save()
-    pen.beginPath()
-    pen.roundRect(vx, vy, vw, vh, 3)
-    pen.fillStyle = '#f5f8f8'
-    pen.fill()
-    pen.clip()
-
-    // Yellow capture flash only while radius expands (10.5 - 23.0s), completely 0 by t = 25.0s
-    const activeExpand = phase(time, T_R20[0], T_R20[0] + 0.4) * (1 - phase(time, T_R50[1], T_R50[1] + 1.2))
-
-    // Draw tissue cell polygons
-    for (const c of cells) {
-      if (!c.poly || c.poly.length < 3) continue
-      const inside = c.role !== 'center' && rMicron > 2 && c.dist <= rMicron
-      const justCaught = inside && activeExpand > 0 ? clamp(1 - (rMicron - c.dist) / 14) * activeExpand : 0
-      let fill = '#e8efef'
-      let stroke = rgba(INK, 0.22)
-      if (c.role === 'center') {
-        fill = rgba(GREEN, 0.88)
-        stroke = rgba(INK, 0.85)
-      } else if (c.role === 'tcell') {
-        fill = rgba(BLUE, inside ? 0.78 : 0.34)
-        stroke = rgba(BLUE, inside ? 0.95 : 0.45)
-      } else if (c.role === 'mac') {
-        fill = rgba(PURPLE, inside ? 0.78 : 0.34)
-        stroke = rgba(PURPLE, inside ? 0.95 : 0.45)
-      } else if (c.role === 'myofib') {
-        fill = rgba(CORAL, inside ? 0.78 : 0.34)
-        stroke = rgba(CORAL, inside ? 0.95 : 0.45)
-      }
-
-      pen.beginPath()
-      c.poly.forEach(([px, py], k) => {
-        const sx = cx + px * umScale
-        const sy = cy + py * umScale
-        pen[k ? 'lineTo' : 'moveTo'](sx, sy)
-      })
-      pen.closePath()
-      pen.fillStyle = fill
-      pen.fill()
-      if (justCaught > 0 && c.role !== 'hep') {
-        pen.fillStyle = rgba(MARK, 0.75 * justCaught)
-        pen.fill()
-      }
-      pen.strokeStyle = stroke
-      pen.lineWidth = c.role === 'center' ? 1.8 : 0.9
-      pen.stroke()
-
-      // Subtle cell nucleus dot
-      if (c.role !== 'center') {
-        pen.fillStyle = rgba(INK, inside && c.role !== 'hep' ? 0.45 : 0.16)
-        pen.beginPath()
-        pen.arc(cx + c.x * umScale, cy + c.y * umScale, 1.8, 0, Math.PI * 2)
-        pen.fill()
-      }
-    }
-
-    // Delaunay-style spatial edges from center hepatocyte to captured immune/myofibroblast neighbors
-    if (rMicron > 4) {
-      for (const c of cells) {
-        if (c.role === 'center' || c.role === 'hep') continue
-        if (c.dist > rMicron) continue
-        const edgeA = clamp((rMicron - c.dist) / 6)
-        pen.strokeStyle = rgba(accent, 0.72 * edgeA)
-        pen.lineWidth = 1.4
-        pen.beginPath()
-        pen.moveTo(cx, cy)
-        pen.lineTo(cx + c.x * umScale, cy + c.y * umScale)
-        pen.stroke()
-      }
-      // Expanding spatial context circle
-      pen.strokeStyle = rgba(accent, 0.88)
-      pen.lineWidth = 1.8
-      pen.setLineDash([5, 3])
-      pen.beginPath()
-      pen.arc(cx, cy, rMicron * umScale, 0, Math.PI * 2)
-      pen.stroke()
-      pen.setLineDash([])
-    }
-
-    // Center Hepatocyte A / B label
-    text(pen, cx, cy + 4, isImmune ? 'A' : 'B', 1, { size: 12, weight: 600, align: 'center', color: [255, 255, 255] })
-
-    // Scale bar (20 μm) inside bottom-left of tissue viewport
-    const sbW = 20 * umScale
-    pen.fillStyle = 'rgba(255,255,255,0.88)'
-    pen.fillRect(vx + 4, vy + vh - 21, sbW + 38, 17)
-    pen.fillStyle = rgba(INK, 0.85)
-    pen.fillRect(vx + 8, vy + vh - 9, sbW, 2.2)
-    text(pen, vx + 11 + sbW, vy + vh - 6, '20 μm', 0.9, { size: 11, weight: 600 })
-
-    pen.restore()
-
-    // Viewport frame
-    pen.strokeStyle = rgba(INK, 0.2)
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.roundRect(vx, vy, vw, vh, 3)
-    pen.stroke()
-
-    if (narrow) {
-      // Compact neighbor legend + identical mRNA summary below viewport
-      const ly = vy + vh + 16
-      if (isImmune) {
-        pen.fillStyle = rgba(BLUE, 0.85)
-        pen.fillRect(box[0] + 10, ly - 8, 8, 8)
-        text(pen, box[0] + 22, ly, 'CD3E+ T', 1, { size: 11, weight: 600, color: BLUE.map((u) => u * 0.78) })
-        pen.fillStyle = rgba(PURPLE, 0.85)
-        pen.fillRect(box[0] + 82, ly - 8, 8, 8)
-        text(pen, box[0] + 94, ly, 'CD68+ Mφ', 1, { size: 11, weight: 600, color: PURPLE.map((u) => u * 0.78) })
-      } else {
-        pen.fillStyle = rgba(CORAL, 0.85)
-        pen.fillRect(box[0] + 10, ly - 8, 8, 8)
-        text(pen, box[0] + 22, ly, 'ACTA2+ COL1A1+', 1, { size: 11, weight: 600, color: CORAL.map((u) => u * 0.78) })
-      }
-      // Mini 4-bar mRNA fingerprint
-      const bx0 = box[0] + 10
-      const by0 = ly + 10
-      text(pen, bx0, by0 + 14, L('내부 mRNA 동일', 'Same mRNA'), 0.82, { size: 11, color: GREEN.map((u) => u * 0.78), weight: 600 })
-      MRNA.forEach(([, v], k) => {
-        const x = box[0] + box[2] - 58 + k * 12
-        const h = Math.round(v * 20)
-        pen.fillStyle = rgba(GREEN, 0.85)
-        pen.fillRect(x, by0 + 18 - h, 8, h)
-      })
-    } else {
-      // Desktop right sub-panel inside patch card: exact 4-gene intracellular mRNA bars + neighbor legend
-      const rx = vx + vw + 12
-      const rw = box[0] + box[2] - rx - 10
-      text(pen, rx, vy + 12, L(`${isImmune ? '간세포 A' : '간세포 B'} 내부 mRNA`, `Cell ${isImmune ? 'A' : 'B'} mRNA`), 1, {
-        size: 11,
-        weight: 600,
-        color: GREEN.map((u) => u * 0.78),
-      })
-      MRNA.forEach(([g, v], k) => {
-        const by = vy + 24 + k * 18
-        text(pen, rx, by + 9, g, 0.9, { size: 11 })
-        const bx = rx + 50
-        const bw = rw - 50
-        pen.fillStyle = '#edf2f2'
-        pen.fillRect(bx, by, bw, 10)
-        pen.fillStyle = rgba(GREEN, 0.86)
-        pen.fillRect(bx, by, bw * v, 10)
-      })
-      // Neighbor type legend below mRNA bars
-      const ly = vy + 106
-      if (isImmune) {
-        pen.fillStyle = rgba(BLUE, 0.85)
-        pen.fillRect(rx, ly - 8, 9, 9)
-        text(pen, rx + 14, ly, 'CD3E+ T cell', 1, { size: 11, weight: 600, color: BLUE.map((u) => u * 0.78) })
-        pen.fillStyle = rgba(PURPLE, 0.85)
-        pen.fillRect(rx, ly + 10, 9, 9)
-        text(pen, rx + 14, ly + 18, 'CD68+ Mφ', 1, { size: 11, weight: 600, color: PURPLE.map((u) => u * 0.78) })
-      } else {
-        pen.fillStyle = rgba(CORAL, 0.85)
-        pen.fillRect(rx, ly - 8, 9, 9)
-        text(pen, rx + 14, ly, 'ACTA2+ myofib.', 1, { size: 11, weight: 600, color: CORAL.map((u) => u * 0.78) })
-        pen.fillStyle = rgba(CORAL, 0.55)
-        pen.fillRect(rx, ly + 10, 9, 9)
-        text(pen, rx + 14, ly + 18, 'COL1A1+ stroma', 1, { size: 11, color: CORAL.map((u) => u * 0.78) })
-      }
-      // Footer line inside Patch B card emphasizing identical mRNA
-      if (!isImmune) {
-        text(pen, box[0] + 10, box[1] + box[3] - 11, L('간세포 A와 B는 세포 내부 mRNA 발현량이 완전히 동일', 'Hepatocytes A and B have identical intracellular mRNA'), 0.86, {
-          size: 11,
-          weight: 600,
-          color: TEAL,
-        })
-      }
-    }
+      ? { W: 350, H: 572, box: [[10, 48, 160, 132], [180, 48, 160, 132]], um: 1.24, rna: 226, map: [175, 460, 140, 74] }
+      : { W: 722, H: 356, box: [[14, 48, 212, 162], [240, 48, 212, 162]], um: 1.5, rna: 260, map: [594, 176, 108, 112] }
+    P.narrow = narrow
   }
 
   function paint(pen, time, view) {
-    const { W, H, patchA, patchB, map, ctrl, narrow } = P
     const { L } = view
+    const { box, um, rna, map, narrow } = P
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, W, H)
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
+    const r = radius(time)
+    const grow = phase(time, T.near, T.near + 0.4) * (1 - phase(time, T.wide1, T.wide1 + 0.8))
 
-    const rMicron = radiusAt(time)
-    const { w, zA, zB, dist } = stateVectors(rMicron)
-
-    /* ==== 1 & 2. LEFT: Two Liver Tissue Patches ==== */
-    drawTissuePatch(
-      pen,
-      patchA,
-      TISSUE_A,
-      L(narrow ? '구역 1: 면역 문맥주위' : '구역 1: 면역 침윤 문맥주위 틈새', narrow ? 'Zone 1: Immune niche' : 'Zone 1: Immune periportal niche'),
-      'immune',
-      rMicron,
-      time,
-      view
-    )
-    drawTissuePatch(
-      pen,
-      patchB,
-      TISSUE_B,
-      L(narrow ? '구역 2: 섬유화 틈새' : '구역 2: 섬유화 중심정맥주위 틈새', narrow ? 'Zone 2: Fibrotic niche' : 'Zone 2: Fibrotic pericentral niche'),
-      'fibrotic',
-      rMicron,
-      time,
-      view
-    )
-
-    /* ==== 3. RIGHT TOP: Niche Embedding Space ==== */
-    text(
-      pen,
-      map[0] + 2,
-      map[1] - 8,
-      L('세포 상태 임베딩 공간', 'Cell-state embedding space'),
-      1,
-      { size: narrow ? 12 : 12.5, weight: 600 }
-    )
-    paper(pen, ...map)
-
-    const mcx = map[0] + map[2] / 2
-    const mcy = map[1] + map[3] / 2 - 4
-    const scaleX = (map[2] - 80) / 2.6
-    const scaleY = (map[3] - 80) / 1.4
-    const toMap = ([u, v]) => [mcx + u * scaleX, mcy + v * scaleY]
-
-    // Background niche contours & clouds
-    const drawCloud = (pts, center, col, name) => {
-      const [cx, cy] = toMap(center)
-      pen.fillStyle = rgba(col, 0.08)
+    k0.say(L('간 조직의 두 자리', 'Two places in the liver'), box[0][0], 18, 1, { size: 13, weight: 600 })
+    k0.say(L('모의 데이터', 'Simulated data'), box[1][0] + box[1][2], 18, 1, { size: 11, align: 'right' })
+    box.forEach(([x, y, w, h], k) => {
+      const cx = x + w / 2
+      const cy = y + h / 2
+      const name = 'AB'[k]
+      k0.say(k ? L('간세포 B, 섬유화된 곳', narrow ? 'B, fibrotic area' : 'Hepatocyte B, fibrotic area') : L('간세포 A, 염증이 있는 곳', narrow ? 'A, inflamed area' : 'Hepatocyte A, inflamed area'), x, y - 8, 1, {})
+      pen.save()
       pen.beginPath()
-      pen.ellipse(cx, cy, 56, 40, 0, 0, Math.PI * 2)
+      pen.rect(x, y, w, h)
+      pen.clip()
+      pen.fillStyle = '#fff'
       pen.fill()
-      pen.strokeStyle = rgba(col, 0.4)
-      pen.lineWidth = 1.2
-      pen.setLineDash([4, 3])
-      pen.stroke()
-      pen.setLineDash([])
-      for (const p of pts) {
-        const [x, y] = toMap(p)
-        pen.fillStyle = rgba(col, 0.34)
+      for (const c of TISSUE[k]) {
+        if (!c.poly || c.poly.length < 3) continue
+        const inside = c.role === 'center' || (r > 2 && c.dist <= r)
+        const fresh = inside && c.role !== 'center' ? clamp(1 - (r - c.dist) / 14) * grow : 0
+        const tone = HUE[c.role]
         pen.beginPath()
-        pen.arc(x, y, 2.7, 0, Math.PI * 2)
-        pen.fill()
+        c.poly.forEach(([px, py], i) => pen[i ? 'lineTo' : 'moveTo'](cx + px * um, cy + py * um))
+        pen.closePath()
+        k0.fill(fresh > 0.4 ? C.NOW : inside ? tone : light(tone, 0.62), 0.6, inside ? '#000' : '#8a8a8a')
+        if (c.role !== 'center') k0.disc(cx + c.x * um, cy + c.y * um, 2.3, inside ? blend(tone, '#000000', 0.4) : light(blend(tone, '#000000', 0.4), 0.5), 0)
       }
-      text(pen, cx, cy - 46, name, 0.92, {
-        size: 11.5,
-        weight: 600,
-        align: 'center',
-        color: col.map((u) => u * 0.78),
-        halo: 4,
-      })
-    }
-    drawCloud(CLOUD_A, G_A, BLUE, L('면역 틈새 상태', 'Immune-niche state'))
-    drawCloud(CLOUD_B, G_B, CORAL, L('섬유화 틈새 상태', 'Fibrotic-niche state'))
-
-    const [ax, ay] = toMap(zA)
-    const [bx, by] = toMap(zB)
-
-    // Distance ruler between A and B
-    if (dist > 0.05) {
-      pen.strokeStyle = rgba(INK, 0.75)
-      pen.lineWidth = 1.8
-      pen.beginPath()
-      pen.moveTo(ax + 9, ay)
-      pen.lineTo(bx - 9, by)
-      pen.stroke()
-      // End ticks
-      for (const tx of [ax + 9, bx - 9]) {
+      if (r > 1) {
         pen.beginPath()
-        pen.moveTo(tx, ay - 5)
-        pen.lineTo(tx, ay + 5)
-        pen.stroke()
+        pen.arc(cx, cy, r * um, 0, Math.PI * 2)
+        k0.fill(null, 1.8, '#000')
       }
-    }
-
-    // Dissociated overlap ring when d = 0
-    if (dist < 0.08) {
-      pen.strokeStyle = rgba(GREEN, 0.55)
-      pen.lineWidth = 1.5
-      pen.setLineDash([3, 3])
+      pen.restore()
       pen.beginPath()
-      pen.arc(mcx, mcy, 15, 0, Math.PI * 2)
-      pen.stroke()
-      pen.setLineDash([])
-      text(pen, mcx, mcy - 22, L('A = B 중첩 (해리 상태)', 'A = B overlapped (dissociated)'), 0.95, {
-        size: 11,
-        weight: 600,
-        align: 'center',
-        color: TEAL,
-        halo: 4,
+      pen.rect(x, y, w, h)
+      k0.fill(null, 0.9)
+      k0.say(name, cx, cy + 4.5, 1, { align: 'center', size: 13, weight: 600 })
+
+      // RNA
+      const lit = phase(time, T.rna, T.rna + 0.4) * (1 - phase(time, T.rna + 2.6, T.rna + 3.2))
+      const gx = x + (narrow ? 52 : 62)
+      GENES.forEach(([g, v], i) => {
+        const gy = rna + i * 17
+        k0.say(g, gx - 6, gy + 9, 1, { align: 'right', size: 11, style: 'italic' })
+        k0.box(gx, gy, (narrow ? 96 : 128) * v, 11, 0, blend('#BDBDBD', C.NOW, lit), 0.8)
       })
-    }
-
-    // Target Hepatocyte A and B dots
-    const drawTarget = (x, y, letter, col) => {
-      pen.fillStyle = rgba(col, 0.95)
-      pen.beginPath()
-      pen.arc(x, y, 8.5, 0, Math.PI * 2)
-      pen.fill()
-      pen.strokeStyle = '#fff'
-      pen.lineWidth = 1.8
-      pen.stroke()
-      text(pen, x, y + 4, letter, 1, { size: 11.5, weight: 600, align: 'center', color: [255, 255, 255] })
-    }
-    if (dist < 0.04) {
-      drawTarget(mcx - 4, mcy, 'A', BLUE)
-      drawTarget(mcx + 4, mcy, 'B', CORAL)
-    } else {
-      drawTarget(ax, ay, 'A', BLUE)
-      drawTarget(bx, by, 'B', CORAL)
-    }
-
-    // Live Euclidean distance readout pill
-    const dStr = `d(A, B) = ${dist.toFixed(2)}`
-    pen.fillStyle = '#edf3f3'
-    pen.beginPath()
-    pen.roundRect(mcx - 56, map[1] + map[3] - 46, 112, 22, 4)
-    pen.fill()
-    text(pen, mcx, map[1] + map[3] - 31, dStr, 1, {
-      size: 12,
-      weight: 600,
-      align: 'center',
-      color: dist > 0.5 ? TEAL : INK,
+      k0.path([[gx, rna - 4], [gx, rna + 66]], '#000', 0.9)
+      k0.say(L(`간세포 ${name}의 RNA`, `RNA of hepatocyte ${name}`), x, rna - 12, 1, { weight: 600 })
+    })
+    // 축척
+    const [bx, by, , bh] = box[0]
+    const sy = by + bh + 11
+    k0.path([[bx, sy], [bx + 20 * um, sy]], '#000', 2)
+    k0.say('20 μm', bx + 20 * um + 6, sy + 4, 1, { size: 11 })
+    k0.say(L(`읽는 반경 ${Math.round(r)} μm`, `Reading radius ${Math.round(r)} μm`), box[1][0] + box[1][2], sy + 4, phase(time, T.near - 0.6, T.near), { size: 12, weight: 600, align: 'right' })
+    // 세포의 색
+    const ky = narrow ? 314 : 344
+    ;[[HUE.hep, L('간세포', 'Hepatocyte')], [HUE.tcell, L('T 세포', 'T cell')], [HUE.mac, L('대식세포', 'Macrophage')], [HUE.myofib, L('근섬유아세포', 'Myofibroblast')]].forEach(([hue, str], i) => {
+      const at = narrow ? 10 + (i % 2) * 170 : 14 + [0, 100, 180, 282][i]
+      const yy = ky + (narrow ? 18 * (i >> 1) : 0)
+      k0.box(at, yy - 9, 11, 11, 0, hue, 0.8)
+      k0.say(str, at + 16, yy, 1, { size: 11 })
     })
 
-    // Mandatory cell-dot legend
-    pen.fillStyle = rgba(INK, 0.72)
-    pen.beginPath()
-    pen.arc(map[0] + 15, map[1] + map[3] - 11, 3, 0, Math.PI * 2)
-    pen.fill()
-    text(pen, map[0] + 23, map[1] + map[3] - 7, L('점 하나가 세포 하나', 'One dot = one cell'), 0.9, { size: 11 })
-    text(pen, map[0] + map[2] - 10, map[1] + map[3] - 7, L('모의 데이터', 'Simulated data'), 0.72, {
-      size: 11,
-      align: 'right',
+    /* 임베딩 */
+    const [mx, my, rx, ry] = map
+    const top = narrow ? my - ry - 6 : 48
+    const low = narrow ? my + ry + 6 : 304
+    k0.say(L('세포 임베딩', 'Cell embeddings'), narrow ? 10 : mx - rx - 12, narrow ? top - 18 : 18, 1, { size: 13, weight: 600 })
+    k0.axes(mx - rx - 12, top, rx * 2 + 24, low - top)
+    const cloud = phase(time, T.near1 - 0.4, T.near1 + 0.6)
+    CLOUD.forEach((pts, k) => {
+      pts.forEach(([a, b]) => k0.faded(cloud, () => k0.disc(mx + rx * a, my + ry * b, 3, '#D2D2D2', 0.5, '#8a8a8a')))
+      const lx = mx + rx * (k ? 0.66 : -0.66)
+      const lines = k ? [L('섬유화된', 'Cells in'), L('자리의 세포', 'fibrosis')] : [L('염증이 있는', 'Cells in'), L('자리의 세포', 'inflammation')]
+      lines.forEach((s, i) => k0.say(s, lx, my + ry * 0.58 + (narrow ? 2 : 6) + 14 * i, cloud, { align: 'center', size: 11 }))
     })
-
-    /* ==== 4. RIGHT BOTTOM: Spatial Context Radius Track & Empirical Strip ==== */
-    text(
-      pen,
-      ctrl[0] + 2,
-      ctrl[1] - 8,
-      L('공간 맥락 반경과 실증 근거', 'Spatial context radius and benchmarks'),
-      1,
-      { size: narrow ? 12 : 12.5, weight: 600 }
-    )
-    paper(pen, ...ctrl)
-
-    // Radius bar (0 to 60 μm)
-    const tx0 = ctrl[0] + 16
-    const tw = ctrl[2] - 32
-    const ty = ctrl[1] + 34
-    const rx = (um) => tx0 + (um / 60) * tw
-
-    // Shaded Richter 20-60 μm synergy peak zone
-    pen.fillStyle = rgba(GREEN, 0.16)
-    pen.beginPath()
-    pen.roundRect(rx(20), ty - 11, rx(60) - rx(20), 22, 3)
-    pen.fill()
-    // Non-overlapping top labels: live r on left, optimal band on right
-    text(pen, tx0, ty - 15, `r = ${Math.round(rMicron)} μm`, 1, {
-      size: 11.5,
-      weight: 600,
-      align: 'left',
-      color: TEAL,
+    const at = [-1, 1].map((side, k) => mx + rx * 0.66 * side * (share(TISSUE[k], r) / FAR[k]))
+    const gap = at[1] - at[0]
+    const d = Math.max(0, 9 - gap / 2)
+    ;[0, 1].forEach((k) => {
+      const x = at[k] + (k ? d : -d)
+      k0.disc(x, my, 10, HUE.center, 1.1)
+      k0.say('AB'[k], x, my + 4, 1, { align: 'center', weight: 600 })
     })
-    text(pen, tx0 + tw, ty - 15, L('최적 틈새 20~60 μm', 'Optimal niche 20–60 μm'), 0.92, {
-      size: 11,
-      weight: 600,
-      align: 'right',
-      color: GREEN.map((u) => u * 0.78),
-    })
-
-    // Track line
-    pen.fillStyle = '#dde5e5'
-    pen.beginPath()
-    pen.roundRect(tx0, ty - 3, tw, 6, 3)
-    pen.fill()
-    // Active filled bar
-    pen.fillStyle = rgba(TEAL, 0.9)
-    pen.beginPath()
-    pen.roundRect(tx0, ty - 3, rx(rMicron) - tx0, 6, 3)
-    pen.fill()
-    // Pointer knob
-    pen.fillStyle = rgba(TEAL, 1)
-    pen.beginPath()
-    pen.arc(rx(rMicron), ty, 6, 0, Math.PI * 2)
-    pen.fill()
-    pen.strokeStyle = '#fff'
-    pen.lineWidth = 1.6
-    pen.stroke()
-
-    // Ticks
-    for (const um of [0, 20, 40, 60]) {
-      text(pen, rx(um), ty + 20, `${um} μm`, 0.85, {
-        size: 11,
-        align: um === 0 ? 'left' : um === 60 ? 'right' : 'center',
-      })
-    }
-
-    // Empirical summary lines (strictly no middle dots or em-dashes)
-    pen.strokeStyle = rgba(INK, 0.14)
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.moveTo(ctrl[0] + 12, ty + 30)
-    pen.lineTo(ctrl[0] + ctrl[2] - 12, ty + 30)
-    pen.stroke()
-
-    const ey = ty + 48
-    text(
-      pen,
-      ctrl[0] + 14,
-      ey,
-      L('Nicheformer: 1% 공간(~1.1M) > 3× 해리 세포', 'Nicheformer: 1% spatial (~1.1M) > 3× dissociated'),
-      1,
-      { size: 11, weight: 600, color: TEAL }
-    )
-    text(
-      pen,
-      ctrl[0] + 14,
-      ey + 18,
-      L('Novae 80~100 μm Delaunay, TERRA k ≤ 10 이웃', 'Novae 80–100 μm Delaunay, TERRA k ≤ 10 neighbors'),
-      0.86,
-      { size: 11 }
-    )
-    text(
-      pen,
-      ctrl[0] + 14,
-      ey + 36,
-      L('한계: 간 선형 프로브 PCA/scVI 대등, 50% dropout < 0.2', 'Liver probe ≈ PCA/scVI; 50% dropout sil. < 0.2'),
-      0.74,
-      { size: 11 }
-    )
+    k0.say(L('같은 자리', 'Same place'), mx, my - 20, 1 - phase(time, T.near + 0.2, T.near + 0.9), { align: 'center' })
   }
 
   conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 658] : [722, 432]),
-    setup(view) {
-      setup(view)
-      P.font = view.font
-    },
+    seconds: T.end,
+    size: ({ narrow }) => (narrow ? [350, 572] : [722, 356]),
+    setup,
     paint,
     caption(time, { L }) {
-      if (time < T_R20[0]) {
-        return L(
-          '내부 mRNA 발현량이 완전히 같은 두 간세포 A와 B가 서로 다른 간 조직 구역에 놓여 있다고 가정해 보자. 세포 자체의 발현만 읽으면(반경 0 μm) 두 세포는 임베딩 공간의 같은 자리(거리 0.00)에 겹친다.',
-          'Two hepatocytes with identical intracellular mRNA profiles occupy distinct liver zones. Reading intracellular transcripts alone (radius 0 μm) maps both cells onto the exact same point (distance 0.00).'
-        )
-      }
-      if (time < T_R50[0]) {
-        return L(
-          '공간 맥락 반경이 20 μm로 넓어지면 세포 A 주변에서는 CD3E+ T세포와 CD68+ 대식세포가, 세포 B 주변에서는 ACTA2+와 COL1A1+ 근섬유아세포가 이웃 그래프로 들어온다.',
-          'Expanding the spatial context window to 20 μm admits CD3E+ T cells and CD68+ macrophages around cell A versus ACTA2+ COL1A1+ myofibroblasts around cell B.'
-        )
-      }
-      if (time < T_STILL[0]) {
-        return L(
-          '반경이 40~60 μm 미세환경 규모에 이르면 이웃 세포 조성이 표현에 반영되면서 두 간세포의 상태 좌표가 뚜렷하게 갈라진다(거리 1.84).',
-          'At the 40–60 μm niche scale, neighborhood composition separates the two transcriptionally identical hepatocytes into distinct tissue-state embeddings (distance 1.84).'
-        )
-      }
-      return L(
-        '공간 맥락 모델(Nicheformer, Novae, TERRA)은 이 이웃 구조를 학습하며 Nicheformer에서는 1%의 공간 데이터(약 110만 세포)만으로도 세 배 많은 해리 세포보다 높은 틈새 예측 성능을 냈다.',
-        'Spatial context models (Nicheformer, Novae, TERRA) encode this neighborhood structure; in Nicheformer, 1% spatial pretraining (~1.1M cells) outperformed three times as many dissociated cells on niche tasks.'
-      )
+      if (time < T.near - 0.4) return L('간세포 A와 B는 RNA의 양이 같다. 세포 하나의 RNA만 읽는 모델은 두 세포를 같은 자리에 놓는다.', 'Hepatocytes A and B have the same amounts of RNA. A model that reads only the RNA of each cell puts them in the same place.')
+      if (time < T.wide - 0.2) return L('이제 반경 20 μm 안의 이웃도 읽는다. A 옆에는 면역세포가, B 옆에는 근섬유아세포가 있다.', 'Now the model also reads the neighbors within 20 μm. Immune cells sit next to A, and myofibroblasts sit next to B.')
+      if (time < T.wide1 + 0.6) return L('반경을 50 μm까지 넓히면 이웃이 더 들어온다.', 'Widening the radius to 50 μm brings in more neighbors.')
+      return L('RNA가 같은 두 세포가 서로 다른 자리에 놓인다. 이웃을 함께 읽는 모델은 세포가 조직의 어디에 있는지도 나타낸다.', 'Two cells with the same RNA now sit in different places. A model that reads neighbors also represents where a cell is in the tissue.')
     },
     alt: ({ L }) =>
       L(
-        '면역 세포로 둘러싸인 간세포 A와 근섬유아세포로 둘러싸인 간세포 B의 50 μm 조직 절편 이웃 연결망과 임베딩 공간에서 두 세포의 상태 좌표가 분리된 모습을 함께 보여 주는 정지 그림',
-        'Two liver tissue patches containing transcriptionally identical hepatocytes surrounded by immune cells versus myofibroblasts inside 50 μm neighborhood rings, paired with their separated coordinates in niche embedding space'
+        'RNA 양이 같은 간세포 A와 B가 있다. A의 반경 50 μm 안에는 T 세포와 대식세포가, B의 반경 안에는 근섬유아세포가 있다. 이웃까지 읽은 임베딩에서 두 세포는 서로 떨어져 있다.',
+        'Hepatocytes A and B with the same RNA amounts. T cells and macrophages lie within 50 μm of A, and myofibroblasts lie within 50 μm of B. In the embedding that includes neighbors, the two cells sit apart.'
       ),
   })
 })()

@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="masked-gene-prediction.png" alt="A cell with one hidden gene, the model's guess, and a gene-by-gene weight matrix in which T cell, B cell and monocyte genes have formed three blocks" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 16장 16.1. 가린 유전자 맞히기(masked gene prediction).
@@ -19,15 +20,13 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const MARK = [255, 205, 72]
-  const DEEP = [214, 150, 20]
-  const TEAL = [45, 106, 106]
-  const RED = [214, 106, 84]
-  const HUE = [[214, 106, 84], [92, 126, 178], [150, 112, 168]]
+  const { C, rgba } = aigsParts
+  const MARK = C.NOW
+  const UP = C.MODEL // 추정값을 올리는 가중치
+  const DOWN = C.VAR // 내리는 가중치
+  const HUE = [C.CELL, '#8E7CC3', C.ENH]
   const GENES = ['CD3D', 'CD3E', 'CD2', 'CD19', 'CD22', 'PAX5', 'CD14', 'LYZ', 'FCN1']
   const N = GENES.length
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
 
   /* ---- 모의 세포와 학습 ---- */
 
@@ -95,6 +94,7 @@
   }
 
   let P
+  let k0 // 이번 장면의 부품
 
   function setup({ narrow }) {
     P = narrow
@@ -102,54 +102,30 @@
       : { narrow, W: 722, H: 450, left: [18, 40, 398, 392], x: 33, pitch: 41, box: 36, arc: 128, names: 145, strip: 152, reply: 216, pile: 280, rows: 14, rowH: 10, right: [436, 40, 268, 392], mx: 482, my: 80, m: 23, curve: [482, 344, 207, 56] }
   }
 
-  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(str, x, y)
-  }
-  function paper(pen, x, y, w, h, r = 4, blur = 10) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = blur
-    pen.shadowOffsetY = 2.5
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, r)
-    pen.fill()
-    pen.restore()
+  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = '#000', halo = 0, style = '' } = {}) {
+    k0.say(str, x, y, alpha, { size: Math.max(11, size), weight, align, color, halo, style })
   }
   /** 발현값 한 칸. 채워진 높이가 발현량이다 */
-  function gauge(pen, x, y, s, v, color = TEAL) {
-    pen.fillStyle = '#eef2f2'
-    pen.beginPath()
-    pen.roundRect(x, y, s, s, 3)
-    pen.fill()
-    pen.save()
-    pen.clip()
-    pen.fillStyle = rgba(color, 0.82)
-    pen.fillRect(x, y + s * (1 - clamp(v)), s, s * clamp(v))
-    pen.restore()
-    pen.strokeStyle = rgba(INK, 0.35)
-    pen.lineWidth = 1
-    pen.stroke()
+  function gauge(pen, x, y, s, v, color = C.mid.CELL) {
+    k0.box(x, y, s, s, 0, '#fff', 0)
+    k0.box(x, y + s * (1 - clamp(v)), s, s * clamp(v), 0, color, 0)
+    k0.box(x, y, s, s, 0, null, 0.9)
   }
 
   function paint(pen, time, view) {
     const { W: width, H, left, x, pitch, box, arc, names, strip, reply, pile, rows, rowH, right, mx, my, m, curve, narrow } = P
     const { L } = view
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, width, H)
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
     const now = scene(time)
     const n = count(time)
     const { w, b } = states[now.state]
     const mid = (j) => x + pitch * j + box / 2
 
     /* 왼쪽: 세포 하나와 가린 값 */
-    text(pen, left[0] + 2, left[1] - 12, time >= RUSH[1] ? L('처음 보는 세포', 'A new cell') : L('세포 하나', 'One cell'), 1, { size: 14, weight: 600 })
-    paper(pen, ...left)
+    text(pen, left[0] + 2, left[1] - 14, time >= RUSH[1] ? L('처음 보는 세포', 'A new cell') : L('세포 하나', 'One cell'), 1, { size: 13, weight: 600 })
     const span = now.rush ? 0 : now.to - now.from
     const at = (u) => (now.rush ? 0 : now.from + u * span)
     const enter = now.id === 0 ? phase(time, 0.2, 1) : now.rush ? 1 : mix(0.4, 1, phase(time, now.from - 0.2, now.from + 0.3))
@@ -167,8 +143,8 @@
         const size = Math.abs(weight) / top
         const lift = 18 + 7.2 * Math.abs(j - now.g)
         const steps = 24
-        pen.strokeStyle = rgba(weight > 0 ? TEAL : RED, (0.28 + 0.62 * Math.min(1, size)) * (now.rush ? 0.8 : 1))
-        pen.lineWidth = 0.6 + 6.5 * Math.min(1, size)
+        pen.strokeStyle = weight > 0 ? UP : DOWN
+        pen.lineWidth = 0.5 + 6 * Math.min(1, size)
         pen.beginPath()
         for (let k = 0; k <= steps; k++) {
           const u = (look * k) / steps
@@ -178,24 +154,17 @@
       }
     for (let j = 0; j < N; j++) {
       const hide = j === now.g
-      text(pen, mid(j), names, GENES[j], enter, { size: 11.5, weight: 600, align: 'center', color: hide && cover > 0.5 ? DEEP.map((v) => v * 0.78) : INK })
+      text(pen, mid(j), names, GENES[j], enter, { size: 11, weight: hide && cover > 0.5 ? 600 : 400, align: 'center', style: 'italic' })
       pen.save()
       pen.globalAlpha = enter
       gauge(pen, x + pitch * j, strip, box, now.x[j])
       if (hide && cover > 0) {
         const shut = cover * (1 - open)
         if (shut > 0) {
-          pen.fillStyle = rgba(MARK, 1)
-          pen.beginPath()
-          pen.roundRect(x + pitch * j - 1, strip - 1, box + 2, (box + 2) * shut, 3)
-          pen.fill()
+          k0.box(x + pitch * j, strip, box, box * shut, 0, MARK, 0.9)
           text(pen, mid(j), strip + box / 2 + 6, '?', phase(shut, 0.6, 1), { size: 17, weight: 600, align: 'center' })
         }
-        pen.strokeStyle = rgba(DEEP, cover)
-        pen.lineWidth = 2
-        pen.beginPath()
-        pen.roundRect(x + pitch * j - 1, strip - 1, box + 2, box + 2, 3)
-        pen.stroke()
+        k0.faded(cover, () => k0.box(x + pitch * j - 2.5, strip - 2.5, box + 5, box + 5, 0, null, 2.6, MARK))
       }
       pen.restore()
     }
@@ -204,56 +173,47 @@
       const gx = x + pitch * now.g
       pen.save()
       pen.globalAlpha = say
-      gauge(pen, gx, reply - 8 * (1 - say), box, value, DEEP)
+      gauge(pen, gx, reply - 8 * (1 - say), box, value, C.mid.MODEL)
       pen.restore()
       const flip = now.g > 5
       const tx = flip ? gx - 9 : gx + box + 9
-      text(pen, tx, reply + box / 2 + 4, L('모델의 추정', "Model's guess"), say, { size: 12, weight: 600, align: flip ? 'right' : 'left', color: DEEP.map((v) => v * 0.78) })
+      text(pen, tx, reply + box / 2 + 4, L('모델의 추정', "Model's guess"), say, { align: flip ? 'right' : 'left' })
     }
 
     // 읽은 세포가 한 줄씩 쌓인다.
-    text(pen, x, pile - 7, L('지금까지 읽은 세포 (한 줄이 세포 하나)', 'Cells read so far (one row = one cell)'), phase(time, FIRST[1] - 1, FIRST[1] - 0.4), { size: 11.5, color: TEAL, weight: 600 })
+    text(pen, x, pile - 7, L('지금까지 읽은 세포 (한 줄이 세포 하나)', 'Cells read so far (one row = one cell)'), phase(time, FIRST[1] - 1, FIRST[1] - 0.4), { weight: 600 })
     for (let r = 0; r < rows; r++) {
       const id = n <= rows ? n - 1 - r : n - 1 - r
       if (id < 0) break
       const e = r === 0 && n <= 2 ? phase(time, (n === 1 ? FIRST[1] : SECOND[1]) - 0.8, (n === 1 ? FIRST[1] : SECOND[1]) - 0.3) : 1
       for (let j = 0; j < N; j++) {
-        pen.fillStyle = rgba(TEAL, (0.07 + 0.8 * cells[id][j]) * e)
-        pen.fillRect(x + pitch * j, pile + rowH * r, box, rowH - 1.6)
+        k0.faded(e, () => k0.box(x + pitch * j, pile + rowH * r, box, rowH, 0, k0.blend('#ffffff', C.CELL, 0.75 * cells[id][j]), 0.4, '#8a8a8a'))
       }
     }
 
     /* 오른쪽: 학습된 가중치와 오차 */
-    text(pen, right[0] + 2, right[1] - 12, L('모델의 가중치', "The model's weights"), 1, { size: 14, weight: 600 })
-    paper(pen, ...right)
+    text(pen, right[0] + 2, right[1] - 14, L('모델의 가중치', "The model's weights"), 1, { size: 13, weight: 600 })
     const learned = states[n].w
     const sign = (sx, color, str) => {
-      pen.fillStyle = rgba(color, 0.8)
-      pen.fillRect(sx, right[1] + 14, 10, 10)
-      text(pen, sx + 15, right[1] + 23, str, 1, { size: 11.5 })
+      k0.box(sx, right[1] + 6, 11, 11, 0, color, 0.7)
+      text(pen, sx + 16, right[1] + 16, str, 1, { size: 11 })
     }
-    sign(mx, TEAL, L('추정값을 올린다', 'raises the guess'))
-    sign(mx + 114, RED, L('내린다', 'lowers it'))
+    sign(mx, UP, L('추정값을 올린다', 'raises the guess'))
+    sign(mx + 114, DOWN, L('내린다', 'lowers it'))
     for (let g = 0; g < N; g++) {
-      text(pen, mx - 6, my + m * g + m / 2 + 4, GENES[g], 0.9, { size: 11, align: 'right' })
+      text(pen, mx - 6, my + m * g + m / 2 + 4, GENES[g], 1, { size: 11, align: 'right', style: 'italic' })
       for (let j = 0; j < N; j++) {
         const px = mx + m * j
         const py = my + m * g
         const v = clamp(Math.abs(learned[g][j]) / top)
-        pen.fillStyle = g === j ? '#dfe5e5' : '#f3f6f6'
-        pen.fillRect(px, py, m - 1.5, m - 1.5)
-        if (g !== j) {
-          pen.fillStyle = rgba(learned[g][j] > 0 ? TEAL : RED, 0.95 * v)
-          pen.fillRect(px, py, m - 1.5, m - 1.5)
-        }
+        k0.box(px, py, m, m, 0, g === j ? '#E3E3E3' : k0.blend('#ffffff', learned[g][j] > 0 ? UP : DOWN, v), 0.5, '#8a8a8a')
       }
     }
+    text(pen, mx + m * N, my + m * N + 14, L('가로줄 = 가린 유전자, 세로줄 = 읽는 유전자', narrow ? 'Row: hidden, column: read' : 'Row = hidden gene, column = gene read'), 1, { size: 11, align: 'right' })
     // 지금 쓰는 가중치의 줄
     const row = now.rush ? 0 : look * (1 - phase(time, at(0.9), at(1)))
     if (row > 0) {
-      pen.strokeStyle = rgba(DEEP, row)
-      pen.lineWidth = 2.2
-      pen.strokeRect(mx - 1.5, my + m * now.g - 1.5, m * N + 1.5, m + 1.5)
+      k0.faded(row, () => k0.box(mx - 1.5, my + m * now.g - 1.5, m * N + 3, m + 3, 0, null, 3, MARK))
     }
     // 덩어리의 이름은 맨 끝에 사람이 붙인다.
     const LABEL = [L('T 세포 유전자', 'T cell genes'), L('B 세포 유전자', 'B cell genes'), L('단핵구 유전자', 'Monocyte genes')]
@@ -261,44 +221,33 @@
       const e = phase(time, NAMED + 0.5 * k, NAMED + 0.5 + 0.5 * k)
       if (e <= 0) return
       const s = 3 * m * k
-      pen.strokeStyle = rgba(HUE[k], e)
-      pen.lineWidth = 2.4
-      pen.strokeRect(mx + s - 1.5, my + s - 1.5, 3 * m + 1, 3 * m + 1)
+      k0.faded(e, () => k0.box(mx + s, my + s, 3 * m, 3 * m, 0, null, 2.4, HUE[k]))
       const over = k < 2
       const tx = over ? mx + s + 3 * m + 7 : mx + s - 8
-      pen.font = `600 12px ${P.font}`
-      pen.textAlign = over ? 'left' : 'right'
-      pen.lineWidth = 5
-      pen.lineJoin = 'round'
-      pen.strokeStyle = `rgba(255,255,255,${0.92 * e})`
-      pen.strokeText(str, tx, my + s + 1.5 * m + 4)
-      text(pen, tx, my + s + 1.5 * m + 4, str, e, { size: 12, weight: 600, align: over ? 'left' : 'right', color: HUE[k].map((v) => v * 0.8) })
+      text(pen, tx, my + s + 1.5 * m + 4, str, e, { size: 12, weight: 600, align: over ? 'left' : 'right', halo: 4 })
     })
 
     // 처음 보는 세포에서 잰 오차
     const [cx, cy, cw, ch] = curve
-    text(pen, narrow ? cx - 4 : cx, cy - 12, L('추정 오차', narrow ? 'Error' : 'Error on unseen cells'), 1, { size: 11.5, weight: 600, color: TEAL })
-    pen.strokeStyle = rgba(INK, 0.4)
+    text(pen, narrow ? cx - 4 : cx, cy - 12, L('추정 오차', narrow ? 'Error' : 'Error on unseen cells'), 1, { weight: 600 })
+    pen.strokeStyle = '#000'
     pen.lineWidth = 1
     pen.beginPath()
     pen.moveTo(cx, cy)
     pen.lineTo(cx, cy + ch)
     pen.lineTo(cx + cw, cy + ch)
     pen.stroke()
-    pen.strokeStyle = rgba(DEEP, 1)
-    pen.lineWidth = 2
+    pen.strokeStyle = C.VAR
+    pen.lineWidth = 1.8
     pen.beginPath()
     const high = 1.12 * Math.max(...states.map((s) => s.e))
     const spot = (i) => [cx + (cw * i) / READ, cy + ch * (1 - states[i].e / high)]
     for (let i = 0; i <= n; i++) pen[i ? 'lineTo' : 'moveTo'](...spot(i))
     pen.stroke()
     const [ex, ey] = spot(n)
-    pen.fillStyle = rgba(DEEP, 1)
-    pen.beginPath()
-    pen.arc(ex, ey, 3.4, 0, Math.PI * 2)
-    pen.fill()
+    k0.disc(ex, ey, 3.6, C.VAR, 0.8)
     text(pen, cx + cw, cy + ch + 16, L('읽은 세포 수', 'Cells read'), 1, { size: 11, align: 'right' })
-    text(pen, narrow ? right[0] + right[2] - 10 : left[0] + left[2] - 12, narrow ? right[1] + right[3] - 11 : left[1] + 22, L('모의 데이터', 'Simulated data'), 0.75, { size: 11, align: 'right' })
+    text(pen, narrow ? right[0] + right[2] - 10 : left[0] + left[2] - 12, narrow ? right[1] + right[3] - 11 : left[1] - 14, L('모의 데이터', 'Simulated data'), 1, { size: 11, align: 'right' })
   }
 
   conceptAnimation({
@@ -306,7 +255,7 @@
     size: ({ narrow }) => (narrow ? [350, 668] : [722, 450]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint,
     caption(time, { L }) {

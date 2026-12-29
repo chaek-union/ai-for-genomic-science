@@ -32,12 +32,6 @@ Manual functional annotation of billions of nucleotides across hundreds of speci
 >
 > Suppose the true masked nucleotide is `A`. If the model assigns `P(A) = 0.70`, `P(C) = 0.10`, `P(G) = 0.10`, and `P(T) = 0.10`, the natural-log loss at that site equals `−ln(0.70) = 0.357`. An uninformative uniform guess (`P(A) = 0.25`) incurs a much steeper penalty of `−ln(0.25) = 1.386`. Minimizing `L(θ)` across billions of genomic windows drives internal representations to store local motifs and long-range contextual regularities.
 
-<iframe src="../assets/interactive/ch12-masked-sequence.html" title="Interactive masked DNA sequence prediction and cross-entropy loss explorer" loading="lazy" style="display:block;width:100%;height:612px;margin:1.5em 0 1em;border:0">
-
-![Interactive masked DNA sequence explorer comparing softmax nucleotide probabilities, cross-entropy loss, and entropy across TATA box, CpG context, and random regions](../assets/interactive/ch12-masked-sequence.png)
-
-</iframe>
-
 Masking individual nucleotides across contrasting genomic windows illustrates how strong biological constraint inside a conserved TATA box or CpG dinucleotide sharpens predicted nucleotide probabilities and drives cross-entropy loss (`−ln P`) well below the 1.386 uniform-guess baseline, whereas unpatterned random sequence yields near-uniform distributions and high Shannon entropy.
 
 ---
@@ -64,12 +58,6 @@ Adapting a pretrained genomic backbone spans four regimes trading computational 
 
 **Figure 12-4. An adapter takes a tiny part of the space of a full copy.** Areas are in proportion to disk space, with a separate scale in each panel. (a) Full fine-tuning on 18 tasks stores 18 copies of the model. IA³ stores 18 small sets of weights beside one fixed copy (navy). (b) One copy of GPT-3 after full fine-tuning, and the LoRA weights that take its place, which are 10,000 times smaller. Data from [Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z) and [Hu et al. 2022](https://doi.org/10.48550/arxiv.2106.09685).
 
-<iframe src="../assets/interactive/ch12-lora-calculator.html" title="Interactive LoRA rank and IA3 parameter-efficiency calculator" loading="lazy" style="display:block;width:100%;height:592px;margin:1.5em 0 1em;border:0">
-
-![Interactive LoRA rank and IA3 parameter-efficiency calculator displaying matrix shapes, trainable parameter fraction, and 18-task checkpoint storage across genomic and language backbones](../assets/interactive/ch12-lora-calculator.png)
-
-</iframe>
-
 Comparing backbones from DNABERT-2 (117M) through NT-2.5B to GPT-3 (175B) illustrates how varying LoRA rank *r* and the set of adapted projection matrices shrinks trainable parameter counts and multi-task checkpoint storage by two to four orders of magnitude without adding inference latency.
 
 Systematic probing benchmarks reveal an essential biological distinction between frozen probing and weight adaptation (**Figure 12-5**): across four genomic foundation models (HyenaDNA-436K, NT-500M, Omni-DNA-116M, and GENERator-v2-1.2B), frozen probes recover 95–100% of fine-tuned performance on promoter classification (98%, 95%, 98%, and 100%, respectively) yet recover only 60–88% on splice-site recognition (60%, 80%, 72%, and 88%, dropping to 46–79% on the multi-class Splice All task; [Datta et al. 2026](https://doi.org/10.48550/arxiv.2608.05329), preprint). On matched DNABERT-2 benchmarks, LoRA scored 97.15 versus 94.78 frozen on Promoter All (where frozen probing ran 9.7× faster) and 95.27 versus 49.57 frozen on Splice All (5.1× faster). In this comparison, adapting the weights helped more on the splice task ([Datta et al. 2026](https://doi.org/10.48550/arxiv.2608.05329)). The choice of layer also matters. For enhancer type prediction, the relative difference between the best and worst Nucleotide Transformer layers reached 38% ([Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z)).
@@ -78,19 +66,13 @@ Systematic probing benchmarks reveal an essential biological distinction between
 
 **Figure 12-5. A frozen model is enough for promoters but not for splice sites.** (a) Score of a probe on a frozen model as a share of the score after fine-tuning. The axis starts at 50%. (b) Scores of DNABERT-2 with frozen weights and with LoRA on the tasks Promoter All and Splice All. Data from [Datta et al. 2026](https://doi.org/10.48550/arxiv.2608.05329) (preprint).
 
-<iframe src="../assets/interactive/ch12-finetuning-embeddings.html" title="Interactive conceptual UMAP showing embedding reorganization during fine-tuning" loading="lazy" style="display:block;width:100%;height:614px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/finetuning-moves-embeddings.html" title="Fine-tuning moves the embeddings, while a frozen model only gets a new boundary" loading="lazy" style="display:block;width:100%;height:481px;margin:1.5em 0 1em;border:0">
 
-![Interactive conceptual UMAP showing 200 enhancer, promoter, and random genomic sequences separating as fine-tuning progresses from 0 percent to 100 percent](../assets/interactive/ch12-finetuning-embeddings.png)
-
-</iframe>
-
-As fine-tuning progresses from a pretrained checkpoint (0%) to task-adapted weights (100%), gradient updates pull overlapping pretrained sequence embeddings into cleanly separated enhancer, promoter, and random clusters, steadily raising both the cluster silhouette index and nearest-centroid classification accuracy.
-
-<iframe src="../assets/interactive/ch12-layer-probing.html" title="Interactive non-monotonic layer-wise probing profile in a 12-layer genomic transformer" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
-
-![Interactive 12-layer transformer probing profile peaking at intermediate-to-late layers 9 and 10 before dipping at final layer 12](../assets/interactive/ch12-layer-probing.png)
+![Embeddings of enhancer, promoter and random sequences that overlap while the encoder is frozen and separate after fine-tuning](../assets/animations/finetuning-moves-embeddings.png)
 
 </iframe>
+
+With the encoder frozen, training can move only the boundary of the classifier, and overlapping embeddings stay mixed. Fine-tuning also updates the encoder, so enhancer, promoter, and random sequences move apart. In this small simulated model, accuracy on held-out sequences rises from 61% to 90%.
 
 Across network depth, regulatory representations evolve non-monotonically: coarse genic versus intergenic separation appears in layer 1, 5′ UTR signals emerge in early-middle layers, downstream linear probing peaks in intermediate-to-late layers (layers 9–10 in a 12-layer encoder, paralleling layers 20–21 in 24-layer NT), and performance dips at the final layer specialized for masked-token reconstruction.
 

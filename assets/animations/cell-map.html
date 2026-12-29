@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="cell-map.png" alt="A count matrix sorted by cell type, and a map in which one dot is one cell" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 15.6.5절. 발현 행렬의 열이 세포 지도(UMAP)가 되는 과정.
@@ -21,14 +22,10 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const DEEP = [214, 150, 20]
-  const GREY = [150, 162, 164]
-  const HUE = [[92, 126, 178], [58, 142, 128], [214, 106, 84]]
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const blend = (a, b, t) => a.map((v, i) => Math.round(mix(v, b[i], t)))
+  const { C, rgba, blend } = aigsParts
+  const MARK = C.NOW
+  const GREY = '#D9D9D9'
+  const HUE = [C.MODEL, C.CELL, '#8E7CC3'] // T 세포, B 세포, 대식세포
   const TAU = Math.PI * 2
 
   /* ---- 모의 자료와 분석 ---- */
@@ -186,6 +183,7 @@
   const T = { pick: 3.4, all: 6.4, near: 9.6, graph: 13.4, move: 15.2, still: 22.6, mark: 23.4, step: 2.0, sort: 29.8, end: 34 }
 
   let P
+  let k0 // 이번 장면의 부품
   let cacheOf = {}
   function setup({ narrow }) {
     const W = narrow ? 350 : 722
@@ -232,15 +230,8 @@
     return P.log[i].map((p, n) => [mix(p[0], P.log[i + 1][n][0], k - i), mix(p[1], P.log[i + 1][n][1], k - i)])
   }
 
-  function text(pen, s, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', alpha = 1 } = {}) {
-    if (alpha <= 0) return
-    pen.save()
-    pen.globalAlpha *= alpha
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    pen.fillStyle = color
-    pen.fillText(s, x, y)
-    pen.restore()
+  function text(pen, s, x, y, { size = 12, weight = 400, color = '#000', align = 'left', alpha = 1, style = '' } = {}) {
+    k0.say(s, x, y, alpha, { size: Math.max(11, size), weight, color, align, style })
   }
 
   /* ---- 발현 행렬 ---- */
@@ -254,7 +245,7 @@
     for (let g = 0; g < SHOWN.length; g++) {
       const v = shade(g, i)
       if (!v) continue
-      pen.fillStyle = rgba(TEAL, alpha * mix(0.2, 1, v))
+      pen.fillStyle = rgba(C.MODEL, alpha * mix(0.2, 1, v))
       pen.fillRect(x, y + g * h, w, h - (h > 6 ? 1 : 0))
     }
   }
@@ -267,34 +258,32 @@
     const tall = SHOWN.length * m.h
     pen.save()
     pen.globalAlpha = alpha
-    text(pen, L('발현 행렬', 'Count matrix'), narrow ? 8 : 18, 24, { size: 14 })
-    text(pen, L('한 열이 세포 하나', 'One column is one cell'), m.x + wide, 24, { size: 12.5, weight: 400, align: 'right' })
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 12
-    pen.shadowOffsetY = 3
-    pen.fillStyle = '#fff'
-    pen.fillRect(m.x - 2, m.y - 2, wide + 4, tall + 4)
-    pen.restore()
+    text(pen, L('발현 행렬', 'Count matrix'), narrow ? 8 : 18, 24, { size: 13, weight: 600 })
+    text(pen, L('한 열이 세포 하나', 'One column is one cell'), m.x + wide, 24, { align: 'right' })
     SHOWN.forEach((g, i) => {
       const own = TYPES.findIndex((t) => t.genes.includes(i))
       const on = own < 0 ? 0 : markOn(own, time)
       if (on > 0) {
-        pen.fillStyle = rgba(MARK, 0.55 * on)
-        pen.fillRect(narrow ? 6 : 14, m.y + i * m.h, m.x + wide + 2 - (narrow ? 6 : 14), m.h)
+        pen.fillStyle = rgba(MARK, on)
+        pen.fillRect(narrow ? 6 : 14, m.y + i * m.h, m.x - 3 - (narrow ? 6 : 14), m.h)
       }
-      text(pen, g, m.x - 7, m.y + i * m.h + 10.5, { size: narrow ? 11 : 12, align: 'right' })
+      text(pen, g, m.x - 7, m.y + i * m.h + 10.5, { size: 11, align: 'right', style: 'italic' })
     })
     for (let i = 0; i < N; i++) column(pen, i, colX(i, time), m.y, m.w - (narrow ? 0.4 : 0.8), m.h)
+    k0.box(m.x - 1, m.y - 1, wide + 2, tall + 2, 0, null, 0.8)
     // 비교하는 자리와 찾은 이웃
     const seek = clamp((time - T.near) / 1.9)
     const fade = 1 - phase(time, T.graph + 0.2, T.graph + 1)
     const frame = (i, a, deep) => {
-      pen.strokeStyle = rgba(deep ? INK : DEEP, a)
-      pen.lineWidth = deep ? 2 : 1.8
-      pen.strokeRect(m.x + i * m.w - 1, m.y - 3, m.w + 1.2, tall + 6)
-      pen.fillStyle = rgba(MARK, 0.28 * a)
-      pen.fillRect(m.x + i * m.w - 1, m.y - 3, m.w + 1.2, tall + 6)
+      const x = m.x + (i + 0.5) * m.w
+      k0.faded(a, () => {
+        k0.box(m.x + i * m.w - 1.4, m.y - 4, m.w + 2, tall + 8, 0, null, deep ? 1.6 : 2.4, deep ? '#000' : MARK)
+        // 고른 세포와 이웃을 위에서 가리킨다
+        pen.beginPath()
+        ;[[x, m.y - 5], [x - 4, m.y - 12], [x + 4, m.y - 12]].forEach((q, j) => pen[j ? 'lineTo' : 'moveTo'](...q))
+        pen.closePath()
+        k0.fill(deep ? '#000' : MARK, 0.7)
+      })
     }
     const picked = phase(time, T.pick, T.pick + 0.4) * fade
     if (seek > 0 && fade > 0) {
@@ -308,8 +297,7 @@
       let from = 0
       TYPES.forEach((t, q) => {
         const n = data.label.filter((l) => l === q).length
-        pen.fillStyle = rgba(HUE[q], band)
-        pen.fillRect(m.x + from * m.w + 1, m.y - 9, n * m.w - 2, 5)
+        k0.faded(band, () => k0.box(m.x + from * m.w + 1, m.y - 9, n * m.w - 2, 5, 0, HUE[q], 0.6))
         from += n
       })
     }
@@ -336,24 +324,14 @@
     const { L } = view
     const spots = dots(time)
     const show = phase(time, T.pick - 0.2, T.pick + 0.5)
-    pen.save()
-    pen.globalAlpha = show
-    pen.shadowColor = 'rgba(28,52,56,0.16)'
-    pen.shadowBlur = 12
-    pen.shadowOffsetY = 3
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(map.x, map.y, map.w, map.h, 4)
-    pen.fill()
-    pen.restore()
-    text(pen, L('점 하나가 세포 하나', 'One dot is one cell'), map.x + 11, map.y + 20, { alpha: show, size: 13 })
-    text(pen, L('모의 데이터', 'Simulated data'), map.x + map.w - 11, map.y + 20, { alpha: show, size: 12, weight: 400, align: 'right' })
+    text(pen, L('점 하나가 세포 하나', 'One dot is one cell'), narrow ? 8 : 18, map.y + 20, { alpha: show, size: 13, weight: 600 })
+    text(pen, L('UMAP, 모의 데이터', 'UMAP, simulated data'), m.x + N * m.w, map.y + 20, { alpha: phase(time, T.near - 0.5, T.near), align: 'right' })
 
     // 이웃을 잇는 선
     const web = phase(time, T.graph, T.graph + 1.4) * (1 - 0.6 * phase(time, T.still - 1, T.still + 0.6))
     if (web > 0) for (const [i, j, w] of data.links) {
-      pen.strokeStyle = rgba(TEAL, web * mix(0.12, 0.42, w))
-      pen.lineWidth = 1
+      pen.strokeStyle = rgba('#000000', web * mix(0.1, 0.4, w))
+      pen.lineWidth = 0.8
       pen.beginPath()
       pen.moveTo(...spots[i])
       pen.lineTo(...spots[j])
@@ -364,12 +342,7 @@
       const at = T.near + (1.9 * j) / N
       const go = phase(time, at, at + 0.5)
       if (go <= 0 || calm <= 0) return
-      pen.strokeStyle = rgba(DEEP, calm)
-      pen.lineWidth = 2
-      pen.beginPath()
-      pen.moveTo(...spots[PICK])
-      pen.lineTo(mix(spots[PICK][0], spots[j][0], go), mix(spots[PICK][1], spots[j][1], go))
-      pen.stroke()
+      k0.faded(calm, () => k0.path([spots[PICK], [mix(spots[PICK][0], spots[j][0], go), mix(spots[PICK][1], spots[j][1], go)]], MARK, 3))
     })
 
     // 열이 내려와 점이 된다.
@@ -388,7 +361,7 @@
         pen.fillStyle = '#fff'
         pen.fillRect(cx - w / 2, cy - 4 * h, w, 8 * h)
         column(pen, i, cx - w / 2, cy - 4 * h, w, h)
-        pen.strokeStyle = rgba(i === PICK ? INK : GREY, 0.9)
+        pen.strokeStyle = i === PICK ? '#000' : '#8a8a8a'
         pen.lineWidth = 1
         pen.strokeRect(cx - w / 2, cy - 4 * h, w, 8 * h)
         pen.restore()
@@ -396,21 +369,11 @@
       const seen = phase(e, 0.7, 1)
       if (seen <= 0) continue
       pen.globalAlpha = seen
-      pen.fillStyle = rgba(paintOf(i, time))
-      pen.strokeStyle = '#fff'
-      pen.lineWidth = 1.2
-      pen.beginPath()
-      pen.arc(x, y, r, 0, TAU)
-      pen.fill()
-      pen.stroke()
       const ring = i === PICK ? 1 : FRIENDS.includes(i) ? phase(time, T.near + (1.9 * i) / N + 0.3, T.near + (1.9 * i) / N + 0.6) : 0
       if (ring * calm > 0) {
-        pen.strokeStyle = rgba(i === PICK ? INK : DEEP, ring * calm)
-        pen.lineWidth = 2.2
-        pen.beginPath()
-        pen.arc(x, y, r + 1.5, 0, TAU)
-        pen.stroke()
+        k0.disc(x, y, r + 3, rgba(MARK, ring * calm), 0)
       }
+      k0.disc(x, y, r, paintOf(i, time), i === PICK ? mix(0.8, 2, calm) : 0.8)
       pen.globalAlpha = 1
     }
 
@@ -422,17 +385,7 @@
       const x = own.reduce((s, p) => s + p[0], 0) / own.length
       const y = Math.min(...own.map((p) => p[1])) - r - 8
       const name = L(...t.name)
-      pen.save()
-      pen.font = `600 ${narrow ? 14 : 15}px ${P.font}`
-      pen.textAlign = 'center'
-      pen.lineWidth = 5
-      pen.lineJoin = 'round'
-      pen.globalAlpha = alpha
-      pen.strokeStyle = 'rgba(255,255,255,0.95)'
-      pen.strokeText(name, x, y)
-      pen.fillStyle = rgba(HUE[q].map((v) => Math.round(v * 0.82)))
-      pen.fillText(name, x, y)
-      pen.restore()
+      k0.say(name, x, y, alpha, { size: 13, weight: 600, align: 'center', color: k0.light(HUE[q], -0.15), halo: 4 })
     })
   }
 
@@ -441,12 +394,13 @@
     size: ({ narrow }) => (narrow ? [350, 560] : [722, 478]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint(pen, time, view) {
       pen.globalAlpha = 1
-      pen.fillStyle = '#e9eeee'
+      pen.fillStyle = '#fff'
       pen.fillRect(0, 0, P.W, P.H)
+      k0 = aigsParts(pen, time, view)
       drawMatrix(pen, time, view)
       drawMap(pen, time, view)
     },

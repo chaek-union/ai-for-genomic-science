@@ -56,9 +56,9 @@ Denoising diffusion models learn to remove noise a step at a time (**Figure 21-5
 
 Recent diffusion models extend toward trajectories, causality, and transformer post-training. **Squidiff** ([He et al. 2026a](https://doi.org/10.1038/s41592-025-02877-y)) applies semantic latent diffusion across continuous trajectories and drug-response interpolations, while **CausCell** ([Gao et al. 2025](https://doi.org/10.1038/s41467-025-62008-1)) embeds structural causal graphs over latent concepts to support targeted edits. Testing diffusion post-training on pretrained transformers, **scDifformer** ([Xiao et al. 2026](https://doi.org/10.1093/nar/gkag706)) pretrained a 24-layer rank-encoded transformer on 34.2 million human cells (119 h, 64 A100 GPUs) followed by discrete absorbing-state diffusion post-training with a spindle noise schedule (65.6 h, 72 A100 GPUs). Inter-study annotation accuracy improved only modestly from 0.8743 to 0.8788 (versus 0.8633 for 12-layer Geneformer), dipping slightly in PBMC, liver, and heart—confirming modest, tissue-variable gains.
 
-<iframe src="../assets/animations/static-to-predictive-gap.html" title="Animation: observational generative models interpolate within the cell-state manifold but fail when unseen interventions move cells off-manifold" loading="lazy" style="display:block;width:100%;height:536px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/static-to-predictive-gap.html?v=2" title="A model that makes realistic cells still returns to familiar states when the drug is new" loading="lazy" style="display:block;width:100%;height:418px;margin:1.5em 0 1em;border:0">
 
-![An observed curved cell-state manifold showing smooth in-manifold interpolation, rare TREM2+ CD9+ macrophage under-sampling, and an off-manifold perturbed cell cluster separated from an observational decoder projection by the static-to-predictive gap](../assets/animations/static-to-predictive-gap.png)
+![Generated cells lie on the training states, but for a new drug the predicted cells stay on the training states while the real cells are elsewhere](../assets/animations/static-to-predictive-gap.png)
 
 </iframe>
 
@@ -141,9 +141,9 @@ Stochastic transport relaxes gradient restrictions further. A **Schrödinger bri
 | Population and spatial OT | `Waddington-OT`, `moscot`, `STORIES` | Discrete or spatial FGW couplings `π`, Waddington potentials | Non-unique couplings under unknown birth/death; no direct OOS map in discrete OT | Proliferation concordance, clonal tracing, wet-lab KO (*NEUROD2* islets) |
 | Neural ODE/SDE, bridges, and flows | `scTour`, `Dynamo`, `PRESCIENT`, `ARTEMIS`, `CellFlow`, `scDFM` | Continuous fields `v_θ(x, t, c)`, stochastic paths, terminal clouds | Birth–death sensitivity (PRESCIENT); zero-donor unseen-condition ceiling (CellFlow) | Clonal fate-bias AUROC, dense time-series, held-out donor/cytokine screens |
 
-<iframe src="../assets/animations/snapshot-to-transport.html" title="Animation: optimal transport and flow matching reconstruct trajectories across destructive snapshots and shift under unequal proliferation and death" loading="lazy" style="display:block;width:100%;height:542px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/snapshot-to-transport.html?v=2" title="The same three snapshots give different paths when cells divide and die at different rates" loading="lazy" style="display:block;width:100%;height:452px;margin:1.5em 0 1em;border:0">
 
-![Three destructive single-cell snapshots at t0, t1, and t2 comparing balanced optimal transport and flow-matching streamlines on the left against unbalanced proliferation-and-death rerouted couplings on the right, with PRESCIENT and moscot metrics](../assets/animations/snapshot-to-transport.png)
+![Two reconstructions from the same three snapshots, one with equal growth and one where the upper cells double and half of the lower cells die](../assets/animations/snapshot-to-transport.png)
 
 </iframe>
 
@@ -223,9 +223,9 @@ This modality- and time-matched design drove strong out-of-distribution generali
 | In-context & JEPA world models | `Stack` (preprint), `CellOS` (preprint), `VCWM` | Module × multi-cell ICL windows, Expression–Perception JEPA, or `(E, F, D)` blueprint | Few-shot perturbation classification (Stack) and cross-line State transfer (CellOS); VCWM conceptual only | Stack +98.7–194.1% pert classification (1×H100); CellOS 12B MoE `r_edist = 0.619` vs `0.373` next-best |
 | Perturbation proteomics ODE | `ProteinTalks` | 0/6/24/48 h DIA-MS + RK4 Neural ODE + dual-drug SMILES + SWAG | Unseen lines, unseen drug pairs, non-breast cancers, zero-shot PDX at ~1,000× smaller footprint | PTNC 173 pairs AUPRC `0.94` / AUROC `0.89` / Acc `0.85` vs RNA FMs (`0.70–0.72` / `0.50–0.53`); 4 synergies & 3 PDOs validated |
 
-<iframe src="../assets/animations/perturbation-transport-shift.html" title="A common shift moves the mean and preserves the distance between groups" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/perturbation-transport-shift.html?v=2" title="A shift that matches the mean can still miss where the cells are" loading="lazy" style="display:block;width:100%;height:479px;margin:1.5em 0 1em;border:0">
 
-![In a simulation of 48 cells, an equal shift in the same direction preserves the original gap on the left, while on the right the groups move in different directions and come closer to the target distribution.](../assets/animations/perturbation-transport-shift.png)
+![The same shift for every cell matches the target mean but misses the two groups, while a shift that depends on the starting state lands on them](../assets/animations/perturbation-transport-shift.png)
 
 </iframe>
 

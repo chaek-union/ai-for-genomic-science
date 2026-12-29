@@ -61,13 +61,7 @@ The animation trains a small one-layer model on simulated sequences, so every pr
 >
 > Summing weighted Values across all positions `j` (with `m` indexing the softmax denominator) gives `output_i = ∑_j attention_ij × V_j`. Running *h* parallel heads (12 in DNABERT) tracks motifs, GC content, splice boundaries, and repeats concurrently before output projection `W_O` yields `MultiHead(Q, K, V) = Concat(head_1, …, head_h) × W_O`. High attention between a 5′ splice-donor `GT` and exonic enhancers generates testable hypotheses, yet attention weights alone do not prove protein binding or 3D looping (Chapter 11).
 
-<iframe src="../assets/interactive/ch14-ctcf-attention.html" title="Interactive CTCF motif self-attention heatmap under single-nucleotide mutations" loading="lazy" style="display:block;width:100%;height:788px;margin:1.5em 0 1em;border:0">
-
-![Interactive 20x20 self-attention heatmap over a 20-bp DNA window showing concentrated attention across the intact CTCF core motif and dispersion under core mutations](../assets/interactive/ch14-ctcf-attention.png)
-
-</iframe>
-
-Perturbing individual bases across a 20-bp CTCF window shows how core motif mutations (positions 5–12) scatter self-attention weights whereas neutral flanking substitutions preserve motif-centered attention. Still, DNABERT's 512-token cap, overlapping-k-mer overhead, and single-species corpus drove a rapid second generation.
+Changing individual bases in a CTCF site tests such a hypothesis: attention that depends on the motif should scatter after a core mutation and stay in place after a neutral flanking substitution. Still, DNABERT's 512-token cap, overlapping-k-mer overhead, and single-species corpus drove a rapid second generation.
 
 Second-generation encoders overcame those limits through architectural upgrades and multi-species pretraining. **DNABERT-2** combined a 117M-parameter encoder with 4,096-token BPE, **Attention with Linear Biases** (ALiBi)—a linear distance penalty enabling length extrapolation—FlashAttention, and GEGLU across 135 species (32.49B bases, 262B tokens; [Zhou et al. 2024](https://doi.org/10.48550/arxiv.2306.15006)). On 28-dataset GUE, DNABERT-2 averaged 66.80, matching 2.5B-parameter Nucleotide Transformer multispecies (66.93) with 21× fewer parameters (117M vs 2,537M) and ~92× less GPU time while beating DNABERT-6 (60.51) on 23 of 28 tasks at 3.25× lower compute (relative FLOPs: 1.00× DNABERT-2, 3.25× DNABERT-6, 19.44× NT-2.5B-multi). In parallel, **Nucleotide Transformer** ([Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z)) varied scale, human diversity, and species breadth. **NT-v1** tokenized DNA into non-overlapping 6-mers (4,104 vocabulary, 1,000 tokens = 6 kb) across `500M-human-ref` (480M parameters, 3.2B nt; GUE 55.43), `500M-1000G` (480M; 58.23), `2.5B-1000G` (2,537M, 3,202 genomes, 20.5T nt; 61.41), and `2.5B-multispecies` (2,537M, 850 species, 174B nt; 66.93), showing phylogenetic breadth outweighed human sample count or parameter scale (**Figure 14-4**; [Zhou et al. 2024](https://doi.org/10.48550/arxiv.2306.15006), [Dalla-Torre et al. 2025](https://doi.org/10.1038/s41592-024-02523-z)). **NT-v2** (50M–500M multispecies) added Rotary Position Embeddings (RoPE), bias-free SwiGLU, and 2,048-token (12 kb) windows, with NT-v2-250M reaching 0.769 NT-18 average MCC versus 0.665 for BPNet at 10× fewer parameters than NT-2.5B. Coupling NT with a 1D U-Net decoder later produced SegmentNT (Chapter 15).
 
@@ -158,12 +152,6 @@ Evaluation on **TraitGym**—113 Mendelian and 83 complex human non-coding trait
 ![Bars of seven models with GPN-MSA at 0.694 for Mendelian traits and 0.212 for complex traits and a dashed line at 0.10](../assets/figures/ch14_fig11_noncoding_variants.png)
 
 **Figure 14-11. Alignments help most with non-coding variants of Mendelian traits.** AUPRC for the choice of causal variants without training on labels. GPN-MSA uses an alignment (teal), and the other models read single sequences (pale navy). The dashed line is the value expected at random, 0.10. (a) Mendelian traits. (b) Complex traits, on the same scale. Data from [Benegas et al. 2025c](https://doi.org/10.1101/2025.02.11.637758) (preprint).
-
-<iframe src="../assets/interactive/ch14-variant-scoring.html" title="Interactive DNA language model variant scoring pipeline comparing SNVs and indels" loading="lazy" style="display:block;width:100%;height:652px;margin:1.5em 0 1em;border:0">
-
-![Interactive DNA language model variant scoring pipeline contrasting causal full-sequence likelihood scoring for BRCA1 c.5266dupC frameshift indels against single-mask MLM LLR scoring for SNVs](../assets/interactive/ch14-variant-scoring.png)
-
-</iframe>
 
 Contrasting single-nucleotide substitutions against frameshift indels such as *BRCA1* `c.5266dupC` shows why SNVs admit single-pass bidirectional `[MASK]` scoring (as in GPN-MSA and GPN-Star), whereas length-changing indels require two full-sequence likelihood passes in an autoregressive causal model (as in Evo 2, Chapter 16).
 
