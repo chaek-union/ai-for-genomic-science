@@ -54,13 +54,13 @@
 >
 > 여기서 `a ⋅ b`는 각 좌표끼리 곱해 더한 내적(dot product)이고 `‖a‖ = √(∑ a_i²)`는 벡터 *a*의 유클리드 노름(Euclidean norm)이며 점수는 `−1`(정반대 방향)부터 `+1`(동일 방향)까지 범위를 갖습니다. 예시 3차원 벡터 `insulin = [0.8, 0.3, 0.1]`과 `glucose = [0.7, 0.4, 0.2]`에서 내적은 `0.8 × 0.7 + 0.3 × 0.4 + 0.1 × 0.2 = 0.70`이고 각 노름은 `√(0.64 + 0.09 + 0.01) = 0.860`과 `√(0.49 + 0.16 + 0.04) = 0.831`이며 이에 따른 cosine similarity는 `0.70 / (0.860 × 0.831) = 0.980`으로 임베딩 공간에서 두 벡터의 방향이 매우 유사함을 보여 줍니다.
 
-<iframe src="../assets/interactive/ch11-embedding-space.html" title="대화형 3차원 생물학 용어 임베딩 공간과 cosine similarity 계산기" loading="lazy" style="display:block;width:100%;height:752px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cosine-similarity.html" title="두 단어 벡터의 길이가 아니라 각도를 비교하는 cosine similarity" loading="lazy" style="display:block;width:100%;height:463px;margin:1.5em 0 1em;border:0">
 
-![유전자 조절, 세포 주기, 면역 군집으로 나뉜 생물학 용어 20개의 개념적 3차원 임베딩 공간과 실시간 cosine similarity 계산기](../assets/interactive/ch11-embedding-space.png)
+![인슐린과 글루카곤의 벡터는 9도 떨어져 cosine similarity가 0.99이고 우산은 121도 떨어져 -0.51이며, 벡터의 길이를 반으로 줄이면 내적은 반이 되지만 cosine similarity는 그대로인 그림](../assets/animations/cosine-similarity.png)
 
 </iframe>
 
-생물학 용어 임베딩을 3차원으로 투영하면 동시 출현 문맥에 따라 유전자 조절(gene regulation), 세포 주기(cell cycle), 면역 용어가 뚜렷한 군집(cluster)을 이루며 `promoter`와 `enhancer` 같은 군집 내 쌍은 높은 cosine similarity와 작은 벡터 각도를 보이는 반면 `promoter`와 `antibody` 같은 군집 간 쌍은 낮은 유사도를 보입니다.
+이 세 벡터는 위의 작은 임베딩이 인슐린, 글루카곤, 우산에 대해 학습한 2차원 위치입니다. 인슐린과 글루카곤은 같은 종류의 문장에 나오므로 두 벡터의 방향은 9°만 떨어져 있고 cosine similarity는 0.99입니다. 글루카곤 벡터의 길이를 반으로 줄이면 내적은 6.83에서 3.42로 반이 되지만 cosine similarity는 각도에만 달려 있으므로 변하지 않습니다. 우산의 벡터는 인슐린에서 121° 떨어져 있어 cosine similarity가 −0.51로 낮아집니다.
 
 ---
 

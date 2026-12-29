@@ -54,13 +54,13 @@ Nine words learn their vectors from nine sentences. Each time a sentence is read
 >
 > Here `a ⋅ b` is the element-wise dot product summed across coordinates, `‖a‖ = √(∑ a_i²)` is the Euclidean norm of vector *a*, and the score spans `−1` (opposite direction) to `+1` (identical direction). For two illustrative three-dimensional vectors `insulin = [0.8, 0.3, 0.1]` and `glucose = [0.7, 0.4, 0.2]`, the dot product equals `0.8 × 0.7 + 0.3 × 0.4 + 0.1 × 0.2 = 0.70`, the norms equal `√(0.64 + 0.09 + 0.01) = 0.860` and `√(0.49 + 0.16 + 0.04) = 0.831`, and the resulting cosine similarity is `0.70 / (0.860 × 0.831) = 0.980`, confirming close geometric proximity in embedding space.
 
-<iframe src="../assets/interactive/ch11-embedding-space.html" title="Interactive 3D biological term embedding space and cosine similarity calculator" loading="lazy" style="display:block;width:100%;height:752px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cosine-similarity.html" title="Cosine similarity compares the angle between two word vectors, not their lengths" loading="lazy" style="display:block;width:100%;height:463px;margin:1.5em 0 1em;border:0">
 
-![Interactive 3D conceptual embedding space of 20 biological terms grouped into gene regulation, cell cycle, and immune clusters with live cosine similarity calculator](../assets/interactive/ch11-embedding-space.png)
+![Word vectors for insulin and glucagon point 9 degrees apart with a cosine of 0.99, while umbrella points 121 degrees away with a cosine of -0.51; halving a vector halves the dot product but leaves the cosine unchanged](../assets/animations/cosine-similarity.png)
 
 </iframe>
 
-In a three-dimensional projection of biological term embeddings, co-occurrence context organizes gene-regulation, cell-cycle, and immune terms into distinct clusters, yielding high cosine similarity and small vector angles for within-cluster pairs such as `promoter` and `enhancer` versus low similarity for cross-cluster pairs such as `promoter` and `antibody`.
+The three vectors here are the two-dimensional positions that the small embedding above learned for `insulin`, `glucagon`, and `umbrella`. The words `insulin` and `glucagon` appear in the same kinds of sentences, so their vectors point only 9° apart and the cosine is 0.99. Halving the length of the `glucagon` vector halves the dot product from 6.83 to 3.42, yet the cosine does not change, because it depends only on the angle. The vector for `umbrella` points 121° away from `insulin`, and the cosine falls to −0.51.
 
 ---
 

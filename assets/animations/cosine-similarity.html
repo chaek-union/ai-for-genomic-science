@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosine similarity compares directions</title>
+</head>
+<body>
+<noscript><img src="cosine-similarity.png" alt="Two word vectors that point the same way have a cosine near 1, whatever their lengths" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
+<script>
+/*
+ * 11장. 코사인 유사도.
+ *
+ * 세 벡터는 word-vectors.html의 skip-gram이 학습을 마쳤을 때의 값을 소수 둘째 자리까지 옮긴 것이다.
+ * 내적, 길이, 코사인은 모두 이 값으로 계산한다. 길이를 반으로 줄이면 내적은 반이 되고 코사인은 그대로다.
+ */
+(() => {
+  const { clamp, mix, phase } = motion
+  const { C } = aigsParts
+  const A = [-0.14, 2.5] // 인슐린
+  const B = [0.3, 2.75] // 글루카곤
+  const D = [2.0, -1.05] // 우산
+  const size = (v) => Math.hypot(...v)
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1]
+  const cosine = (a, b) => dot(a, b) / (size(a) * size(b))
+  const degrees = (a, b) => (Math.acos(cosine(a, b)) * 180) / Math.PI
+  const round = (v) => v.toFixed(2).replace('-', '\u2212')
+
+  const HALF = [6.4, 7.8] // 길이를 줄이는 때
+  const SWING = [11.4, 14.4] // 다른 단어 쪽으로 도는 때
+  const END = 18.5
+
+  let P
+  let k0 // 이번 장면의 부품
+  function setup({ narrow }) {
+    P = narrow
+      ? { W: 350, H: 560, o: [150, 196], u: 54, table: [10, 308], cols: [118, 214, 330], row: 21, plot: [40, 424, 288, 94] }
+      : { W: 722, H: 366, o: [150, 214], u: 62, table: [352, 34], cols: [480, 610, 700], row: 24, plot: [386, 182, 314, 126] }
+    P.narrow = narrow
+  }
+
+  /** 원점에서 나가는 벡터 */
+  function vector(v, color, name, a, side = 1) {
+    if (a <= 0) return
+    const [ox, oy] = P.o
+    const x = ox + v[0] * P.u
+    const y = oy - v[1] * P.u
+    const t = Math.atan2(y - oy, x - ox)
+    const at = (d, s) => [x - d * Math.cos(t) - s * Math.sin(t), y - d * Math.sin(t) + s * Math.cos(t)]
+    k0.faded(a, () => {
+      k0.path([[ox, oy], at(9, 0)], color, 3)
+      k0.pen.beginPath()
+      ;[[x, y], at(12, 6), at(12, -6)].forEach((p, i) => k0.pen[i ? 'lineTo' : 'moveTo'](...p))
+      k0.pen.closePath()
+      k0.fill(color, 0.8)
+      const align = side < 0 ? 'right' : 'left'
+      k0.say(name, x + 9 * side, y + (v[1] < 0 ? 16 : 4), 1, { size: 13, weight: 600, align })
+      if (name) k0.say(`(${round(v[0])}, ${round(v[1])})`, x + 9 * side, y + (v[1] < 0 ? 31 : 19), 1, { size: 11, align })
+    })
+  }
+
+  function paint(pen, time, view) {
+    const { L } = view
+    const { narrow, o, u, table, cols, row, plot } = P
+    pen.globalAlpha = 1
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
+    const [ox, oy] = o
+
+    // 지금 견주는 벡터
+    const half = phase(time, ...HALF)
+    const swing = phase(time, ...SWING)
+    const ta = Math.atan2(...[B[1], B[0]])
+    const tb = Math.atan2(...[D[1], D[0]])
+    const long = mix(size(B) * mix(1, 0.5, half), size(D), swing)
+    const now = [long * Math.cos(mix(ta, tb, swing)), long * Math.sin(mix(ta, tb, swing))]
+    const busy = phase(time, 2.6, 3) * (1 - phase(time, 5, 5.6)) + phase(time, HALF[0] - 0.3, HALF[0]) * (1 - phase(time, 9.4, 10)) + phase(time, SWING[0] - 0.3, SWING[0]) * (1 - phase(time, 16, 16.6))
+
+    k0.say(L('학습한 단어 벡터', 'Learned word vectors'), narrow ? 10 : 14, 18, 1, { size: 13, weight: 600 })
+    k0.path([[ox - 2 * u, oy], [ox + 2.6 * u, oy]], '#B5B5B5', 0.9)
+    k0.path([[ox, oy - 2.95 * u], [ox, oy + 1.4 * u]], '#B5B5B5', 0.9)
+
+    // 두 벡터 사이의 각
+    const seen = phase(time, 2, 2.6)
+    if (seen > 0) {
+      const from = Math.atan2(A[1], A[0])
+      const to = Math.atan2(now[1], now[0])
+      const r = mix(70, 46, swing)
+      k0.faded(seen, () => {
+        pen.beginPath()
+        pen.moveTo(ox, oy)
+        pen.arc(ox, oy, r, -from, -to)
+        pen.closePath()
+        k0.fill(k0.blend(C.pale.MODEL, C.NOW, Math.min(1, busy)), 0.8)
+      })
+      // 각이 넓어지면 숫자를 부채꼴 바깥에 둔다
+      k0.say(`${Math.round(degrees(A, now))}°`, swing > 0.12 ? ox + (r + 8) * Math.cos((from + to) / 2) : ox - 14, swing > 0.12 ? oy - (r + 8) * Math.sin((from + to) / 2) : oy - 56, seen * (swing > 0.12 ? phase(swing, 0.15, 0.3) : 1 - phase(swing, 0, 0.1)), { align: swing > 0.12 ? 'left' : 'right', size: 13, weight: 600 })
+    }
+    vector(A, C.CELL, L('인슐린', 'insulin'), phase(time, 0.3, 0.9), -1)
+    // 글루카곤은 우산과 견주는 동안에도 그 자리에 남는다
+    const away = phase(time, SWING[0] - 0.8, SWING[0])
+    if (away > 0) vector(B, C.CELL, L('글루카곤', 'glucagon'), away)
+    vector(now, swing > 0.5 ? C.ENH : C.CELL, swing > 0.98 ? L('우산', 'umbrella') : swing > 0 ? '' : L('글루카곤', 'glucagon'), phase(time, 1, 1.6))
+
+    // 셈
+    k0.faded(phase(time, 2.4, 3), () => {
+      const [x, y] = table
+      k0.say(L('인슐린과 견준 값', narrow ? 'With insulin' : 'Compared with insulin'), x, y - 16, 1, { size: 13, weight: 600 })
+      k0.say(L('내적', 'Dot product'), cols[0] + (narrow ? 22 : 24), y + 8, 1, { align: 'right' })
+      k0.say(L('길이의 곱', narrow ? 'Lengths' : 'Lengths multiplied'), cols[1] + 6, y + 8, 1, { align: 'right' })
+      k0.say(L('코사인', 'Cosine'), cols[2], y + 8, 1, { align: 'right' })
+      k0.path([[x, y + 14], [cols[2], y + 14]], '#000', 0.9)
+    })
+    const rows = [
+      [L('글루카곤', 'glucagon'), B, 3, 5.4],
+      [L('글루카곤 × ½', 'glucagon × ½'), B.map((v) => v / 2), HALF[0], 9.6],
+      [L('우산', 'umbrella'), D, SWING[0], 16],
+    ]
+    rows.forEach(([name, goal, from, until], i) => {
+      const a = phase(time, from, from + 0.4)
+      if (a <= 0) return
+      const v = i === 0 ? B : i === 1 ? (time < SWING[0] ? now : goal) : now
+      const y = table[1] + 14 + row * (i + 1)
+      const lit = a * (1 - phase(time, until, until + 0.5))
+      if (lit > 0) k0.box(cols[2] - 44, y - 13, 48, 18, 0, k0.rgba(C.NOW, lit), 0)
+      k0.say(name, table[0], y, a)
+      k0.say(round(dot(A, v)), cols[0] + (narrow ? 22 : 24), y, a, { align: 'right' })
+      k0.say(round(size(A) * size(v)), cols[1] + 6, y, a, { align: 'right' })
+      k0.say(round(cosine(A, v)), cols[2], y, a, { weight: 600, align: 'right' })
+    })
+
+    // 각에 따른 코사인
+    k0.faded(phase(time, 3.4, 4), () => {
+      const [x, y, w, h] = plot
+      const X = (d) => x + (w * d) / 180
+      const Y = (c) => y + (h * (1 - c)) / 2
+      k0.axes(x, y, w, h)
+      k0.path([[x, Y(0)], [x + w, Y(0)]], '#B5B5B5', 0.9)
+      for (const c of [1, 0, -1]) k0.say(round(c).replace('.00', ''), x - 6, Y(c) + 4, 1, { size: 11, align: 'right' })
+      for (const d of [0, 90, 180]) k0.say(`${d}°`, X(d), y + h + 15, 1, { size: 11, align: 'center' })
+      k0.say(L('코사인', 'Cosine'), x - (narrow ? 26 : 30), y - 10, 1, { weight: 600 })
+      k0.say(L('두 벡터 사이의 각', 'Angle between the vectors'), X(90), y + h + 32, 1, { align: 'center' })
+      k0.path(Array.from({ length: 61 }, (_, i) => [X(i * 3), Y(Math.cos((i * 3 * Math.PI) / 180))]), C.MODEL, 2.2)
+      const g = degrees(A, B)
+      k0.disc(X(g), Y(cosine(A, B)), 5, C.CELL)
+      k0.say(L('글루카곤', 'glucagon'), X(g) + 10, Y(cosine(A, B)) - 4, 1, { weight: 600 })
+      if (swing > 0) {
+        const d = degrees(A, now)
+        k0.disc(X(d), Y(cosine(A, now)), 5, busy > 0.3 ? C.NOW : C.ENH)
+        k0.say(L('우산', 'umbrella'), X(d) + 10, Y(cosine(A, now)) - 4, phase(time, SWING[1], SWING[1] + 0.5), { weight: 600 })
+      }
+    })
+  }
+
+  conceptAnimation({
+    seconds: END,
+    size: ({ narrow }) => (narrow ? [350, 560] : [722, 366]),
+    setup,
+    paint,
+    caption(time, { L }) {
+      if (time < HALF[0] - 0.3) return L('코사인 유사도는 내적을 두 길이의 곱으로 나눈 값이다. 인슐린과 글루카곤은 거의 같은 방향이라 1에 가깝다.', 'Cosine similarity is the dot product divided by the two lengths. Insulin and glucagon point almost the same way, so it is close to 1.')
+      if (time < SWING[0] - 0.4) return L('한 벡터의 길이를 반으로 줄이면 내적도 반이 된다. 방향이 그대로이므로 코사인은 바뀌지 않는다.', 'Halve the length of one vector and the dot product halves too. The direction has not changed, so the cosine stays the same.')
+      return L('우산은 다른 쪽을 향한다. 각이 커질수록 코사인은 작아지고, 90도를 넘으면 음수가 된다.', 'Umbrella points another way. The cosine falls as the angle grows, and it is negative beyond 90 degrees.')
+    },
+    alt: ({ L }) =>
+      L(
+        '학습한 단어 벡터 세 개를 원점에서 나가는 화살표로 그렸다. 인슐린과 글루카곤 사이는 9도이고 코사인은 0.99다. 글루카곤의 길이를 반으로 줄여도 코사인은 같다. 우산과의 각은 121도이고 코사인은 -0.51이다.',
+        'Three learned word vectors drawn as arrows from the origin. Insulin and glucagon are 9 degrees apart with a cosine of 0.99, and halving the length of glucagon does not change it. Umbrella is 121 degrees away with a cosine of -0.51.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>
