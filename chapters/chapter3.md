@@ -1,6 +1,10 @@
 # Chapter 3: Neural Networks — How Machines Learn Patterns
 
-Imagine a second-year biology student inspecting 200 DNA sequences, each 20 nucleotides long, centered on an exon-intron boundary (exon at positions 1–10, intron at positions 11–20). Half are functional human 5′ splice donor sites where pre-mRNA cleavage occurs, and half are decoy sequences that share superficial similarities without driving splicing. Nearly every real donor contains the canonical `GT` dinucleotide at intron positions +1 and +2 (positions 11–12 of the 20-nucleotide window), yet most decoys carry `GT` there too. Closer inspection reveals the canonical human 9-mer donor consensus `MAG|GTRAGT` spanning positions −3 to +6 across the exon-intron junction: a strong `G` preference at position −1 (position 10, present in roughly 80% of human donors), `A` at −2 and `C` or `A` at −3, `A` or `G` at +3 (position 13), `A` at +4 (position 14), `G` at +5 (position 15, also near 80%), and `T` at +6 (position 16), accompanied by flanking exonic splicing enhancers—distinct from the polypyrimidine tract located upstream of the 3′ splice acceptor `AG`. Combining those nucleotide preferences into a hand-crafted 12-rule decision tree after an hour of work yields roughly 75% accuracy, whereas a compact neural network reaches roughly 95% accuracy within seconds by learning subtle multi-position dependencies directly from data. Chapter 2 linked deep learning to maximum a posteriori (MAP) estimation via loss minimization; the mechanics behind that learning rest on artificial neurons, nonlinear activation functions, layered forward propagation, and backpropagation.
+Imagine a second-year biology student inspecting 200 DNA sequences, each 20 nucleotides long, centered on an exon-intron boundary (exon at positions 1–10, intron at positions 11–20). Half are functional human 5′ splice donor sites where pre-mRNA cleavage occurs, and half are decoy sequences that share superficial similarities without driving splicing. Nearly every real donor contains the canonical `GT` dinucleotide at intron positions +1 and +2 (positions 11–12 of the 20-nucleotide window), yet most decoys carry `GT` there too (**Figure 3-1**). Closer inspection reveals the canonical human 9-mer donor consensus `MAG|GTRAGT` spanning positions −3 to +6 across the exon-intron junction: a strong `G` preference at position −1 (position 10, present in roughly 80% of human donors), `A` at −2 and `C` or `A` at −3, `A` or `G` at +3 (position 13), `A` at +4 (position 14), `G` at +5 (position 15, also near 80%), and `T` at +6 (position 16), accompanied by flanking exonic splicing enhancers—distinct from the polypyrimidine tract located upstream of the 3′ splice acceptor `AG`. Combining those nucleotide preferences into a hand-crafted 12-rule decision tree after an hour of work yields roughly 75% accuracy, whereas a compact neural network reaches roughly 95% accuracy within seconds by learning subtle multi-position dependencies directly from data. Chapter 2 linked deep learning to maximum a posteriori (MAP) estimation via loss minimization; the mechanics behind that learning rest on artificial neurons, nonlinear activation functions, layered forward propagation, and backpropagation.
+
+![Aligned 20-nucleotide windows of eight splice donors and eight decoys under the donor consensus](../assets/figures/ch03_fig01_donors_and_decoys.png)
+
+**Figure 3-1. Splice donors and decoys.** Eight splice donors and eight decoys, aligned at the exon-intron boundary (dashed line). M stands for A or C, and R for A or G. All eight donors and seven of the eight decoys have `GT` at positions 11 and 12 (the two darker columns), so `GT` alone cannot separate them. The donors follow the consensus at most of the other positions. The sequences are simulated.
 
 ---
 
@@ -8,11 +12,11 @@ Imagine a second-year biology student inspecting 200 DNA sequences, each 20 nucl
 
 ### Signal Integration in Biological Neurons
 
-A biological neuron integrates incoming chemical signals across four core operations: dendrites receive inputs from thousands of presynaptic neurons, the cell body sums excitatory and inhibitory currents, the axon hillock triggers an action potential once net depolarization crosses a firing threshold, and the axon transmits that spike downstream (`Dendrites [inputs] → Cell body [integration + threshold] → Axon [output]`; **Figure 3-1a**). Synaptic connections carry distinct strengths that adapt with experience, strengthening through long-term potentiation and weakening through long-term depression, while the firing response itself is nonlinear.
+A biological neuron integrates incoming chemical signals across four core operations: dendrites receive inputs from thousands of presynaptic neurons, the cell body sums excitatory and inhibitory currents, the axon hillock triggers an action potential once net depolarization crosses a firing threshold, and the axon transmits that spike downstream (`Dendrites [inputs] → Cell body [integration + threshold] → Axon [output]`; **Figure 3-2a**). Synaptic connections carry distinct strengths that adapt with experience, strengthening through long-term potentiation and weakening through long-term depression, while the firing response itself is nonlinear.
 
 ### Mathematical Structure of an Artificial Neuron
 
-An **artificial neuron** abstracts those four steps into a simple differentiable unit computing a weighted sum plus an offset followed by a nonlinear response (generalizing Rosenblatt's original step-function perceptron to smooth activations; **Figure 3-1b**):
+An **artificial neuron** abstracts those four steps into a simple differentiable unit computing a weighted sum plus an offset followed by a nonlinear response (generalizing Rosenblatt's original step-function perceptron to smooth activations; **Figure 3-2b**):
 
 ```
 Inputs:      x₁, x₂, x₃, ..., xₙ     (numerical features)
@@ -22,6 +26,10 @@ Summation:   z = w₁x₁ + w₂x₂ + ... + wₙxₙ + b
 Activation:  a = f(z)
 Output:      a
 ```
+
+![A neuron with dendrites, cell body and axon above an artificial neuron with three weighted inputs](../assets/figures/ch03_fig02_two_neurons.png)
+
+**Figure 3-2. A biological and an artificial neuron.** (a) Dendrites receive signals, the cell body adds them up, and the axon carries the response to the axon terminals. Beige segments are myelin. (b) An artificial neuron that scores a variant from three features. The width of each line is the size of the weight. Blue weights raise the sum, and the red weight and red bias lower it. An activation function turns the sum into the output.
 
 Consider a single neuron evaluating whether a coding variant is pathogenic from three normalized features between 0 and 1: evolutionary conservation (`x₁`), population allele frequency (`x₂`), and predicted structural impact (`x₃`):
 
@@ -56,11 +64,15 @@ Without a nonlinear **activation function** (a nonlinear map applied to a neuron
 
 ### Sigmoid, Tanh, and ReLU Activations
 
-The sigmoid function, `σ(z) = 1 / (1 + e⁻ᶻ)`, maps any real number smoothly into `(0, 1)`, mirroring a pharmacological dose-response curve that saturates at extreme doses. That bounded range makes sigmoid standard for binary classification output layers where predictions represent probabilities (for example, a 0.73 probability of pathogenicity). Its weakness appears inside deep hidden layers: when `|z|` grows large, the curve flattens and its slope approaches zero, stalling learning via **vanishing gradients**—the exponential decay of backpropagated error signals across saturating layers (**Figure 3-2a**).
+The sigmoid function, `σ(z) = 1 / (1 + e⁻ᶻ)`, maps any real number smoothly into `(0, 1)`, mirroring a pharmacological dose-response curve that saturates at extreme doses. That bounded range makes sigmoid standard for binary classification output layers where predictions represent probabilities (for example, a 0.73 probability of pathogenicity). Its weakness appears inside deep hidden layers: when `|z|` grows large, the curve flattens and its slope approaches zero, stalling learning via **vanishing gradients**—the exponential decay of backpropagated error signals across saturating layers (**Figure 3-3**).
 
 The hyperbolic tangent, `tanh(z) = (eᶻ − e⁻ᶻ) / (eᶻ + e⁻ᶻ)`, maps inputs into `(−1, 1)` much like zero-centered gene expression log fold-changes, where positive values indicate upregulation and negative values indicate downregulation. Centering outputs near zero improves weight training compared with sigmoid, yet `tanh` still saturates and shrinks gradients at large positive or negative inputs.
 
 The **Rectified Linear Unit (ReLU)**, `ReLU(z) = max(0, z)`, outputs zero for all negative inputs and passes positive inputs unchanged, resembling a gene that stays transcriptionally silent below an activation threshold and scales linearly once activated. Because its derivative equals 1 everywhere for `z > 0`, ReLU avoids saturation-induced vanishing gradients and produces sparse activations that compute rapidly. Its main failure mode occurs when a unit's weights push `z < 0` across every training example, yielding zero output and zero gradient permanently ("dead neurons"); variants such as Leaky ReLU assign a small positive slope (for example, `0.01`) to negative inputs so gradients can still recover. Output ranges, typical placements, and gradient trade-offs distinguish these three activations (**Table 3-2**).
+
+![Sigmoid, tanh and ReLU curves above the slopes of the same functions](../assets/figures/ch03_fig03_activations.png)
+
+**Figure 3-3. Three activation functions and their slopes.** Top: output for each weighted sum. Bottom: slope of the same function. The slope of the sigmoid is at most 0.25. The slopes of sigmoid and tanh fall toward zero on both sides. The slope of ReLU is 1 for every positive sum and 0 for every negative sum.
 
 **Table 3-2. Comparison of common neural network activation functions.**
 
@@ -90,7 +102,11 @@ A single neuron taking evolutionary conservation and structural impact computes 
 
 ### Nonlinear Decision Boundaries
 
-When pathogenic variants occupy an interior diagonal band flanked by benign variants on both sides, no single straight line can separate them cleanly. The same geometric constraint underlies the classic exclusive-OR (XOR) pattern—outputting `1` when exactly one of two binary inputs is active (`(0, 1)` or `(1, 0)`) and `0` when both match (`(0, 0)` or `(1, 1)`)—and nonlinear biological epistasis: a mutation in Gene A alone or Gene B alone can disrupt a protein complex while both mutations together restore binding through compensatory interaction, just as activating either Pathway X or Pathway Y alone can elicit a therapeutic response while simultaneous activation triggers toxicity. Comparing linearly separable and diagonal-band variant datasets illustrates this geometric limit directly.
+When pathogenic variants occupy an interior diagonal band flanked by benign variants on both sides, no single straight line can separate them cleanly. The same geometric constraint underlies the classic exclusive-OR (XOR) pattern—outputting `1` when exactly one of two binary inputs is active (`(0, 1)` or `(1, 0)`) and `0` when both match (`(0, 0)` or `(1, 1)`)—and nonlinear biological epistasis: a mutation in Gene A alone or Gene B alone can disrupt a protein complex while both mutations together restore binding through compensatory interaction (**Figure 3-4**), just as activating either Pathway X or Pathway Y alone can elicit a therapeutic response while simultaneous activation triggers toxicity. Comparing linearly separable and diagonal-band variant datasets illustrates this geometric limit directly.
+
+![Two proteins in four genotypes and the same four genotypes on a plane cut by one line and by two lines](../assets/figures/ch03_fig04_two_mutations.png)
+
+**Figure 3-4. Two mutations that cancel each other.** (a) Protein A has a peg that fits a hole in protein B. A mutation (red outline) makes the peg or the hole square. One mutation alone breaks the complex, and both together restore it. (b) The four genotypes on a plane. Green genotypes bind and red ones do not. One line leaves a red and a green point on the same side. Two lines enclose the red points.
 
 <iframe src="../assets/interactive/ch03-neuron-boundary.html" title="Interactive single-neuron linear decision boundary playground" loading="lazy" style="display:block;width:100%;height:699px;margin:1.5em 0 1em;border:0">
 
@@ -166,11 +182,11 @@ Because neural networks operate on numerical arrays, categorical nucleotides (`A
 | G | 0 | 0 | 1 | 0 | 0 |
 | T | 0 | 1 | 0 | 0 | 0 |
 
-Encoding bases as `A = 1, C = 2, G = 3, T = 4` would impose false numerical ordering (implying `T > G` or `C` lies halfway between `A` and `G`). One-hot encoding treats all four nucleotides symmetrically as orthogonal categories, transforming a 20-nucleotide splice donor window into an unambiguous `4 × 20` matrix flattened into 80 numerical inputs (**Figure 3-1c**).
+Encoding bases as `A = 1, C = 2, G = 3, T = 4` would impose false numerical ordering (implying `T > G` or `C` lies halfway between `A` and `G`). One-hot encoding treats all four nucleotides symmetrically as orthogonal categories, transforming a 20-nucleotide splice donor window into an unambiguous `4 × 20` matrix flattened into 80 numerical inputs (**Figure 3-5**).
 
-![Biological neuron, artificial perceptron, and 4 by 20 DNA one-hot encoding](../assets/figures/ch03_fig01_neuron_onehot.png)
+![A 20-nucleotide donor window as a matrix of zeros and ones that feeds 80 inputs, 10 and 5 hidden units and one output](../assets/figures/ch03_fig05_one_hot_window.png)
 
-**Figure 3-1. From biological signal integration to genomic feedforward inputs.** (a) Multipolar biological neuron showing dendrites (inputs), soma (summation), soma–axon junction, myelinated axon, and axon terminals. (b) Artificial perceptron computing weighted linear combination `z = w·x + b`, nonlinear activation `f(z)`, and scalar output `y`. (c) Exact `4 × 20` binary one-hot encoding of a 20-nt canonical 5′ splice-donor window (`CTTCGTTCAG|GTAAGTCTGA`; consensus `CAG|GTAAGT`) flattened into an 80-feature input vector feeding an `80 → 10 → 5 → 1` splice-donor classifier.
+**Figure 3-5. A splice-donor window as input.** Each base of the sequence sets one of four rows to 1 and the others to 0. The 4 × 20 cells become 80 inputs, read column by column. Two hidden layers of 10 and 5 units and one output unit turn them into the probability of a splice donor. Lines from inputs that are 0 are not drawn.
 
 ---
 
@@ -192,7 +208,7 @@ Evaluating three predictions illustrates how the natural logarithm penalizes con
 
 ### Dataset-Level Loss and Modern Genomic Loss Functions
 
-Across a training dataset of `N` examples, total loss is the mean per-example loss `(1 / N) Σ Lossᵢ`, and training seeks parameter values minimizing that average error. While binary cross-entropy handles peak-versus-background classification, quantitative functional genomics assays demand loss functions tailored to continuous and count-based measurements (**Table 3-4**).
+Across a training dataset of `N` examples, total loss is the mean per-example loss `(1 / N) Σ Lossᵢ`, and training seeks parameter values minimizing that average error. While binary cross-entropy handles peak-versus-background classification, quantitative functional genomics assays demand loss functions tailored to continuous and count-based measurements (**Figure 3-6**; **Table 3-4**).
 
 **Table 3-4. Common loss functions matched to genomic data modalities.**
 
@@ -204,6 +220,10 @@ Across a training dataset of `N` examples, total loss is the mean per-example lo
 | Multinomial profile + log-count MSE | Base-resolution strand read profiles and total counts | Decoupling base-pair binding shape from total occupancy magnitude in BPNet ([Avsec et al. 2021b](https://doi.org/10.1038/s41588-021-00782-6)) and enzyme-bias-factorized ChromBPNet ([Pampari et al. 2024](https://doi.org/10.1101/2024.12.25.630221)) |
 
 Separating profile shape (multinomial negative log-likelihood) from total signal magnitude (MSE on log read counts) allows base-resolution regulatory models like BPNet to learn nucleotide-level transcription factor binding syntax without being overwhelmed by sequencing depth variation.
+
+![Four kinds of measurement, each next to a prediction](../assets/figures/ch03_fig06_four_targets.png)
+
+**Figure 3-6. Four kinds of target.** Green is the measurement and dark blue is a prediction. The loss measures how far apart they are. (a) Labels, 0 or 1, for windows of the genome, with the predicted probability of a peak below: binary cross-entropy. (b) One reporter activity for each DNA fragment: mean squared error. (c) Read counts in bins: Poisson negative log-likelihood. (d) Reads at each base of the two strands, and their total: multinomial loss for the profile and mean squared error for the logarithm of the total. All values are simulated.
 
 ---
 
@@ -243,7 +263,11 @@ For each epoch and mini-batch:
 
 The animation runs this loop on the network with 16 parameters described earlier. One pathogenic variant goes forward, and the network predicts 0.29 instead of 1. The error then travels backward, and each weight receives its share, which is its gradient. The share depends on the input that the weight received, so the weights on population frequency (0.1) barely change. The middle hidden neuron outputs 0 for this variant. Its ReLU passes no gradient back, and its weights do not change at all. After nine rounds of the loop, the prediction is 0.96.
 
-The **learning rate**—a hyperparameter controlling parameter step size during gradient descent—governs convergence stability: overly large rates overshoot minima and cause loss oscillation or divergence, whereas overly small rates crawl slowly or stall on shallow plateaus. In the probabilistic view of Chapter 2, backpropagation computes the exact direction down the negative log-posterior surface so gradient descent converges toward a MAP parameter solution.
+The **learning rate**—a hyperparameter controlling parameter step size during gradient descent—governs convergence stability: overly large rates overshoot minima and cause loss oscillation or divergence, whereas overly small rates crawl slowly or stall on shallow plateaus (**Figure 3-7**). In the probabilistic view of Chapter 2, backpropagation computes the exact direction down the negative log-posterior surface so gradient descent converges toward a MAP parameter solution.
+
+![Steps of gradient descent on one loss curve with a small, a medium and a large learning rate](../assets/figures/ch03_fig07_learning_rate.png)
+
+**Figure 3-7. Three learning rates on one curve.** The loss is the square of a single weight, so the minimum is at 0. The open circle is the starting weight, and each filled circle is the weight after one update. A rate of 0.05 moves slowly, 0.3 reaches the minimum in a few steps, and 1.05 overshoots further with every step. Useful values differ for every network.
 
 ---
 
@@ -257,7 +281,11 @@ Suppose a classifier makes fewer correct calls for one ancestry group than for a
 
 ## Model Attribution and Sequence Interpretability
 
-Computing gradients backward does more than update weights during training: **gradient attribution**—differentiating a trained model's output with respect to its one-hot DNA input matrix—reveals which specific nucleotides drove a prediction. Raw input gradients on one-hot DNA suffer from off-simplex noise because arbitrary perturbations move outside the four-nucleotide simplex (in synthetic CNN benchmarks, 20% to 40% of sequence positions exhibit gradient angles exceeding 30° off the simplex); subtracting the position-wise mean gradient across the four bases projects attributions back onto the simplex and sharply clarifies motif maps ([Majdandzic et al. 2023](https://doi.org/10.1186/s13059-023-02956-3)). To move from single-locus saliency tracks to global regulatory syntax, BPNet combines base-resolution DeepLIFT contribution scores with TF-MoDISco ([Shrikumar et al. 2018](https://doi.org/10.48550/arxiv.1811.00416)), clustering recurring high-importance sequence windows ("seqlets") using actual and hypothetical importance scores into consolidated Contribution Weight Matrices (CWMs; [Avsec et al. 2021b](https://doi.org/10.1038/s41588-021-00782-6)).
+Computing gradients backward does more than update weights during training: **gradient attribution**—differentiating a trained model's output with respect to its one-hot DNA input matrix—reveals which specific nucleotides drove a prediction. Raw input gradients on one-hot DNA suffer from off-simplex noise because arbitrary perturbations move outside the four-nucleotide simplex (in synthetic CNN benchmarks, 20% to 40% of sequence positions exhibit gradient angles exceeding 30° off the simplex); subtracting the position-wise mean gradient across the four bases projects attributions back onto the simplex and sharply clarifies motif maps ([Majdandzic et al. 2023](https://doi.org/10.1186/s13059-023-02956-3)). To move from single-locus saliency tracks to global regulatory syntax, BPNet combines base-resolution DeepLIFT contribution scores with TF-MoDISco ([Shrikumar et al. 2018](https://doi.org/10.48550/arxiv.1811.00416)), clustering recurring high-importance sequence windows ("seqlets") using actual and hypothetical importance scores into consolidated Contribution Weight Matrices (CWMs; [Avsec et al. 2021b](https://doi.org/10.1038/s41588-021-00782-6); **Figure 3-8**).
+
+![Contribution scores drawn as letters along a sequence, six aligned seqlets and their average](../assets/figures/ch03_fig08_contribution_scores.png)
+
+**Figure 3-8. From contribution scores to a motif.** (a) The height of each letter is its contribution to a prediction. Letters below the line lower the prediction. Dashed boxes mark seqlets, short stretches with high scores. (b) Similar seqlets collected from many sequences. (c) Their average, a contribution weight matrix. The scores are simulated.
 
 Interpretability also uncovers hidden experimental shortcuts and nonlinear *cis*-regulatory grammar. In ATAC-seq profile models trained without bias control, the top sequence motifs learned by the network often reflect Tn5 transposase insertion preferences (accounting for 38%, 10%, and 8% of top discovered profile motifs) rather than transcription factor binding; ChromBPNet eliminates this artifact by training a dedicated bias model and factoring enzyme sequence preferences out of the biological chromatin-accessibility head ([Pampari et al. 2024](https://doi.org/10.1101/2024.12.25.630221)). Where raw gradient attributions fluctuate under noisy or mildly overfitted weights, local domain-specific surrogate models combining global epistasis with MAVE-NN (SQUID) reduce motif attribution variance relative to *in silico* mutagenesis, Saliency, DeepLIFT, and DeepSHAP ([Seitz et al. 2024](https://doi.org/10.1038/s42256-024-00851-5)). At larger genomic scales, systematic *in silico* perturbation suites such as CREME probe necessity, sufficiency, and context swaps directly in regulatory networks, showing for instance that swapping active enhancer contexts reduces predicted transcription start site activity by roughly 50% on average in Enformer ([Toneyan & Koo 2024](https://doi.org/10.1038/s41588-024-01923-3)).
 
@@ -299,7 +327,7 @@ As hidden width increases toward 64 neurons, the optimal early-stopping point sh
 
 ### Vanishing Gradients
 
-In deep networks built with sigmoid activations, the sigmoid derivative reaches its maximum value of `σ′(0) = 0.25` at `z = 0` and falls sharply toward zero elsewhere (**Figure 3-2a**). Multiplying derivatives across five consecutive sigmoid layers shrinks an error signal by at least `0.25⁵ = 0.00098` before it reaches Layer 1 (**Figure 3-2b**):
+In deep networks built with sigmoid activations, the sigmoid derivative reaches its maximum value of `σ′(0) = 0.25` at `z = 0` and falls sharply toward zero elsewhere (**Figure 3-3**). Multiplying derivatives across five consecutive sigmoid layers shrinks an error signal by at least `0.25⁵ = 0.00098` before it reaches Layer 1 (**Figure 3-9**):
 
 ```
 Layer 5 gradient: 0.25
@@ -311,9 +339,9 @@ Layer 1 gradient: 0.25⁵ = 0.00098
 
 Three architectural innovations mitigate vanishing gradients in deep genomic models: ReLU-family activations (whose slope equals 1 for positive inputs), residual skip connections that route gradients directly across blocks (as in ResNet, SpliceAI, and Transformers), and normalization layers (such as batch normalization or layer normalization) that keep intermediate activations well scaled.
 
-![Activation functions, analytical derivatives, and multi-layer vanishing-gradient decay](../assets/figures/ch03_fig02_activations_gradient.png)
+![Squares that shrink from layer 5 to layer 1 with sigmoid units and keep their size with ReLU units](../assets/figures/ch03_fig09_fading_gradient.png)
 
-**Figure 3-2. Activation functions, derivative saturation regimes, and multi-layer gradient attenuation.** (a) Sigmoid, tanh, and ReLU functions (top) alongside their exact analytical derivatives (bottom); shaded zones mark saturation regions where sigmoid and tanh derivatives collapse toward zero and where standard ReLU enters the inactive `z < 0` regime (dashed amber reference shows a small leaky slope). (b) Maximum backpropagated gradient magnitude across five network layers: repeated sigmoid multiplication decays exponentially as `0.25ᵏ` (falling from `0.25` at Layer 5 to `0.00098` at Layer 1), whereas active ReLU units (`z > 0`) preserve unit slope.
+**Figure 3-9. The gradient fades from layer to layer.** The area of each square is the largest gradient that the activation functions let through to that layer. With sigmoid units it falls by a factor of at least four in each layer. ReLU units with a positive sum pass it on unchanged. The effect of the weights is left out.
 
 ### Hyperparameter Selection
 
@@ -329,7 +357,7 @@ Unlike weights and biases learned via gradient descent, **hyperparameters**—ar
 | Batch size | 32, 64, 128 | Start at 32 and scale up with GPU memory |
 | Epochs | 10–1,000 | Monitor held-out validation loss with early stopping |
 
-Starting with a compact baseline architecture before increasing capacity guards against silent overfitting on small biological datasets. Combining nonlinear artificial neurons on one-hot DNA or tabular annotations (**Figure 3-1**; **Tables 3-1–3-3**) with task-matched negative log-likelihood objectives (**Table 3-4**), gradient-stabilizing ReLU and residual paths overcoming sigmoid's `0.25ᵏ` decay (**Figure 3-2**), disciplined regularization (**Tables 3-5 and 3-6**), and attribution audits such as simplex-corrected gradients, TF-MoDISco, ChromBPNet, SQUID, and CREME turns multi-layer networks into reliable engines for genomic hypothesis generation.
+Starting with a compact baseline architecture before increasing capacity guards against silent overfitting on small biological datasets. Combining nonlinear artificial neurons on one-hot DNA or tabular annotations (**Figures 3-2 and 3-5**; **Tables 3-1–3-3**) with task-matched negative log-likelihood objectives (**Table 3-4**), gradient-stabilizing ReLU and residual paths overcoming sigmoid's `0.25ᵏ` decay (**Figure 3-9**), disciplined regularization (**Tables 3-5 and 3-6**), and attribution audits such as simplex-corrected gradients, TF-MoDISco, ChromBPNet, SQUID, and CREME turns multi-layer networks into reliable engines for genomic hypothesis generation.
 
 ---
 
