@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="cadd-training.png" alt="Common variants avoid conserved exons, simulated variants do not, and CADD learns the boundary between them" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 7장. CADD의 학습 자료와 선형 모델.
@@ -19,13 +20,12 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const COMMON = [92, 126, 178]
-  const SIM = [214, 106, 84]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
-  const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t))
+  const { C } = aigsParts
+  const INK = '#000000'
+  const MARK = C.NOW
+  const COMMON = C.CELL
+  const SIM = C.VAR
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
 
   /* ---- 집단의 모의실험 ---- */
 
@@ -142,6 +142,7 @@
   const END = 34.5
 
   let P
+  let k0 // 이번 장면의 부품
 
   function setup(view) {
     const { narrow } = view
@@ -173,8 +174,8 @@
     pen.fillStyle = rgba(color, alpha)
     pen.fill()
     if (!edge) return
-    pen.strokeStyle = `rgba(255,255,255,${0.85 * alpha})`
-    pen.lineWidth = 0.8
+    pen.strokeStyle = `rgba(0,0,0,${alpha})`
+    pen.lineWidth = 0.7
     pen.stroke()
   }
 
@@ -186,31 +187,24 @@
     // 엑손이 놓인 세로 구간
     const low = F.fold < 1 ? mix(F.row(ROWS - 1) + 12, P.strip[1] + 12, phase(time, SHRINK[1], GATHER[0] + 0.6)) : P.strip[1] + 12
     for (const [a, z] of EXONS) {
-      pen.fillStyle = 'rgba(45,106,106,0.09)'
+      pen.fillStyle = '#F1F3F6'
       pen.fillRect(F.x + a * F.bin, top, (z - a) * F.bin, low - top)
     }
     HERE.cons.forEach((c, b) => {
-      pen.fillStyle = rgba(TEAL, 0.35 + 0.55 * c)
-      pen.fillRect(F.x + (b + 0.14) * F.bin, base - c * (base - top), F.bin * 0.72, c * (base - top))
+      pen.fillStyle = C.mid.MODEL
+      pen.fillRect(F.x + (b + 0.1) * F.bin, base - c * (base - top), F.bin * 0.8, c * (base - top))
     })
-    pen.fillStyle = rgba(INK, 0.55)
-    pen.fillRect(F.x, P.gene - 0.7, F.w, 1.4)
+    k0.path([[F.x, base], [F.x + F.w, base]], '#000', 0.8)
+    k0.path([[F.x, P.gene], [F.x + F.w, P.gene]], '#000', 1.2)
     for (const [a, z] of EXONS) {
-      pen.fillStyle = rgba(TEAL, 1)
-      pen.fillRect(F.x + a * F.bin, P.gene - 6, (z - a) * F.bin, 12)
-      text(pen, L('엑손', 'Exon'), F.x + ((a + z) / 2) * F.bin, P.gene + 4, { size: 11, bold: true, color: [255, 255, 255], align: 'center' })
+      k0.box(F.x + a * F.bin, P.gene - 7, (z - a) * F.bin, 14, 0, C.mid.CELL, 0.9)
+      text(pen, L('엑손', 'Exon'), F.x + ((a + z) / 2) * F.bin, P.gene + 4, { size: 11, align: 'center' })
     }
   }
 
   function bar(pen, F, y, alpha) {
     if (alpha <= 0) return
-    pen.fillStyle = `rgba(255,255,255,${alpha})`
-    pen.strokeStyle = rgba(INK, 0.28 * alpha)
-    pen.lineWidth = 0.7
-    pen.beginPath()
-    pen.roundRect(F.x, y - F.thick / 2, F.w, F.thick, F.thick / 2)
-    pen.fill()
-    pen.stroke()
+    k0.faded(alpha, () => k0.box(F.x, y - F.thick / 2, F.w, F.thick, F.thick / 2, C.DNA, 0.7))
   }
 
   function drawPeople(pen, time, F) {
@@ -270,9 +264,9 @@
     const seen2 = phase(time, THROW[0] - 0.8, THROW[0] - 0.2)
     const [a, b] = P.strip
     const line = (y, alpha) => bar(pen, { ...F, thick: 6 }, y, alpha)
-    text(pen, L('common variant(자연선택을 통과함)', 'Common variants (tolerated by selection)'), F.x, a - 13, { bold: true, color: blend(COMMON, INK, 0.25), alpha: seen })
+    text(pen, L('common variant(자연선택을 통과함)', 'Common variants (tolerated by selection)'), F.x, a - 13, { bold: true, alpha: seen })
     line(a, seen)
-    text(pen, L('모의 변이(자연선택을 거치지 않음)', 'Simulated variants (no selection)'), F.x, b - 13, { bold: true, color: blend(SIM, INK, 0.25), alpha: seen2 })
+    text(pen, L('모의 변이(자연선택을 거치지 않음)', 'Simulated variants (no selection)'), F.x, b - 13, { bold: true, alpha: seen2 })
     line(b, seen2)
     // common variant: 여러 염색체의 같은 자리가 한 점으로 모인다.
     HERE.common.forEach((v, i) => {
@@ -315,13 +309,6 @@
     const { x, y, w, h } = P.plot
     pen.save()
     pen.globalAlpha = open
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 16
-    pen.shadowOffsetY = 4
-    pen.fillStyle = '#fff'
-    pen.fillRect(x, y, w, h)
-    pen.restore()
     const [w0, w1, b] = model(time)
     const drawn = phase(time, LEARN[0] - 0.5, LEARN[0])
     const value = (c, d) => w0 * c + w1 * d + b
@@ -338,11 +325,11 @@
       for (const [q, color] of [[4, SIM], [-4, COMMON]]) {
         pen.beginPath()
         ;[pt(-4, 0), pt(4, 0), pt(4, q), pt(-4, q)].forEach((p, i) => pen[i ? 'lineTo' : 'moveTo'](...p))
-        pen.fillStyle = rgba(color, 0.13 * drawn)
+        pen.fillStyle = rgba(color, 0.15 * drawn)
         pen.fill()
       }
       const busy = drawn * (1 - phase(time, LEARN[1], LEARN[1] + 0.8))
-      for (const [width, color, alpha] of [[9, MARK, 0.8 * busy], [2.2, INK, drawn]]) {
+      for (const [width, color, alpha] of [[9, MARK, busy], [2.2, INK, drawn]]) {
         pen.beginPath()
         pen.moveTo(...pt(-4, 0))
         pen.lineTo(...pt(4, 0))
@@ -352,18 +339,12 @@
       }
       pen.restore()
     }
-    pen.strokeStyle = rgba(INK, 0.6)
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.moveTo(x, y)
-    pen.lineTo(x, y + h)
-    pen.lineTo(x + w, y + h)
-    pen.stroke()
-    text(pen, L('보존 정도 →', 'Conservation →'), x + w / 2, y + h + 18, { bold: true, align: 'center' })
+    k0.axes(x, y, w, h)
+    text(pen, L('보존 정도', 'Conservation'), x + w / 2, y + h + 18, { bold: true, align: 'center' })
     pen.save()
     pen.translate(x - 10, y + h / 2)
     pen.rotate(-Math.PI / 2)
-    text(pen, L('단백질에 미치는 영향 →', 'Effect on the protein →'), 0, 0, { bold: true, align: 'center' })
+    text(pen, L('단백질에 미치는 영향', 'Effect on the protein'), 0, 0, { bold: true, align: 'center' })
     pen.restore()
     pen.restore()
 
@@ -373,7 +354,7 @@
       const at = REST[0] + (((i * 37) % others.length) / others.length) * (REST[1] - REST[0] - 0.4)
       const t = phase(time, at, at + 0.4)
       const p = inPlot(v)
-      dot(pen, p[0], p[1] - 14 * (1 - t), R - 0.6, v.y < 0 ? COMMON : SIM, 0.75 * t)
+      dot(pen, p[0], p[1] - 14 * (1 - t), R - 0.6, v.y < 0 ? COMMON : SIM, t)
     })
     for (const v of train) {
       if (v.far) continue
@@ -419,15 +400,16 @@
     const wide = pen.measureText(label).width
     pen.fillStyle = `rgba(255,255,255,${0.92 * t})`
     pen.fillRect(px - 16 - wide - 4, py - 10, wide + 8, 19)
-    text(pen, label, px - 16, py + 4.5, { bold: true, alpha: t, align: 'right' })
+    k0.words(['/SCN1A', ' Leu1231Pro'], px - 16, py + 4.5, t, { size: 13, weight: 600, align: 'right' })
   }
 
   function paint(pen, time, view) {
     const { L } = view
-    P.font = view.font
+    P.font = aigsParts.FONT + view.font
     P.narrow = view.narrow
-    pen.fillStyle = '#e9eeee'
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
     const F = frame(time)
     drawGenome(pen, time, F, L)
     const people = L('한 집단의 염색체 18개', '18 chromosomes from one population')
@@ -437,7 +419,7 @@
     drawStrips(pen, time, F, L)
     drawPlot(pen, time, F, L)
     const note = L('점 하나 = 변이 하나, 모의 데이터', 'One dot = one variant, simulated data')
-    text(pen, note, P.W - 10, P.H - 9, { size: 11.5, color: INK, alpha: 0.75, align: 'right' })
+    text(pen, note, P.W - 10, P.H - 9, { size: 11.5, align: 'right' })
   }
 
   conceptAnimation({

@@ -43,7 +43,7 @@
 
 8-bp 필터를 4번 위치(`GATAAGCC`)에서 5번 위치(`ATAAGCCG`)로 단 한 염기만 옮겨도 핵심 motif와 필터 열의 정렬이 어긋나므로 ReLU를 거친 점수는 4번 위치의 `8.5`에서 5번 위치의 `0.0`으로 바로 떨어집니다. 같은 필터가 15번 위치의 두 번째 `GATAAG` motif(`GATAAGTC`)에 도달하면 정확히 동일한 가중치만으로 점수가 다시 `8.6`으로 치솟습니다.
 
-<iframe src="../assets/animations/motif-filter.html" title="하나의 필터가 DNA를 스캔하여 GATAAG motif를 찾는 과정" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/motif-filter.html?v=2" title="하나의 필터가 DNA를 스캔하여 GATAAG motif를 찾는 과정" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![하나의 필터가 DNA를 스캔하여 GATAAG motif를 찾는 과정](../assets/animations/motif-filter.png)
 
@@ -181,7 +181,7 @@ pre-mRNA 전사산물(transcript)에 대응하는 DNA 서열을 스캔해 100번
 
 셀 상태가 덧셈 방식(`f(t) ⊙ C(t − 1) + ...`)으로 갱신되므로 `f(t)`가 1에 가깝게 유지될 때 역전파되는 오차 신호의 기울기 흐름(gradient flow)은 0으로 쪼그라들지 않고 거의 막힘없는 통로를 따라 530번 위치에서 100번 위치까지 거슬러 올라갑니다.
 
-<iframe src="../assets/animations/memory-gates.html" title="RNN은 GT 공여 부위를 잊어버리지만 LSTM은 이를 기억하는 과정" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/memory-gates.html?v=2" title="RNN은 GT 공여 부위를 잊어버리지만 LSTM은 이를 기억하는 과정" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![RNN은 GT 공여 부위를 잊어버리지만 LSTM은 이를 기억하는 과정](../assets/animations/memory-gates.png)
 

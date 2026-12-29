@@ -7,6 +7,7 @@
 | `player.js` | 재생, 시간 막대, 언어, 높이 맞춤을 맡는 공용 코드 |
 | `aigs-parts.js` | 장면이 함께 쓰는 그림 부품(색, 글자, DNA, mRNA, 단백질, 사람). 본문 그림과 같은 양식이다 |
 | `aigs-art.js` | 벡터 소재(세포, 면역세포, Cas9, RNA 중합효소, 여덟 채널 피펫)의 경로. 손으로 고치지 않는다 |
+| `aigs-art-molecules.js`, `aigs-art-animals.js`, `aigs-art-organs.js`, `aigs-art-devices.js` | 벡터 소재를 주제별로 나눈 묶음. 장면은 쓰는 묶음만 불러온다. 원고 저장소의 `scripts/build_animation_art.py`가 만들며 손으로 고치지 않는다 |
 | `<장면>.html` | 장면 하나의 그림과 설명 문구 |
 | `<장면>.png` | 장면의 완성 그림. PDF와 자바스크립트가 없는 화면에 쓴다 |
 

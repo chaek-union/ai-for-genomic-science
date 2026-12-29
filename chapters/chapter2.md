@@ -69,7 +69,7 @@ Single-cell RNA sequencing of genetically identical T cells drawn from the same 
 
 This dispersion reflects physical molecular stochasticity: transcription factors bind and dissociate randomly at the promoter, RNA polymerase initiates in discrete bursts, mRNA transcripts decay at random lifetimes, and cells occupy distinct cell-cycle phases and local microenvironments.
 
-<iframe src="../assets/animations/il2-in-every-cell.html" title="Animation: random transcription in forty T cells adds up to a distribution of IL2 mRNA counts" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/il2-in-every-cell.html?v=2" title="Animation: random transcription in forty T cells adds up to a distribution of IL2 mRNA counts" loading="lazy" style="display:block;width:100%;height:542px;margin:1.5em 0 1em;border:0">
 
 ![Animation: random transcription in forty T cells adds up to a distribution of IL2 mRNA counts](../assets/animations/il2-in-every-cell.png)
 
@@ -149,7 +149,7 @@ Represent every hypothesis as a bag containing exactly *four marbles* (blue = wa
 
 Keeping bag size fixed at four marbles across every hypothesis is essential; shrinking the `p = 0.50` bag to two marbles would compare 2⁹ = 512 sequences against 4⁹ = 262,144 sequences and falsely collapse `p = 0.50` to a single path. Across all five four-marble bags, `0 + 27 + 512 + 729 + 0 = 1,268` paths match the observed sequence `W L W W W L W L W`.
 
-<iframe src="../assets/animations/counting-paths.html" title="Animation: nine globe tosses and the matching paths through three bags of marbles" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/counting-paths.html?v=2" title="Animation: nine globe tosses and the matching paths through three bags of marbles" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
 
 ![Animation: nine globe tosses and the matching paths through three bags of marbles](../assets/animations/counting-paths.png)
 

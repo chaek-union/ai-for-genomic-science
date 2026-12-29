@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="sift-column.png" alt="Amino acids found at one insulin position in 176 vertebrates, and two variants compared with them" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 6.3절. SIFT가 정렬의 한 열을 읽어 치환을 가르는 과정.
@@ -24,15 +25,16 @@
  */
 (() => {
   const { clamp, mix, phase, flash } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const RED = [196, 72, 52]
-  const ACID = [214, 106, 84]
-  const BASIC = [92, 126, 178]
-  const GREY = [150, 166, 168]
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+  const { C } = aigsParts
+  const INK = '#000000'
+  const TEAL = aigsParts.light(C.CELL, -0.15)
+  const MARK = C.NOW
+  const RED = C.VAR
+  // 아미노산의 전하: 음, 양, 없음
+  const ACID = C.mid.CELL
+  const BASIC = C.mid.MODEL
+  const GREY = '#E4E4E4'
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
   const kind = (c) => ('DE'.includes(c) ? ACID : 'KRH'.includes(c) ? BASIC : GREY)
 
   const HUMAN = 'LVCGERGFF'
@@ -58,6 +60,7 @@
   })
 
   let P
+  let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     P = narrow
       ? { narrow, W: 350, H: 580, x0: 146, cw: 20, ch: 20, gap: 25, top: 40, read: 150, clip: [70, 236], bar: { x: 15, w: 16, base: 552, unit: 1.92 }, name: 11 }
@@ -65,9 +68,9 @@
   }
   const barX = (c) => P.bar.x + ORDER.indexOf(c) * P.bar.w
 
-  function text(pen, s, x, y, { size = 12, weight = 400, color = INK, a = 1, align = 'left', font, style = '' } = {}) {
+  function text(pen, s, x, y, { size = 12, weight = 400, color = INK, a = 1, align = 'left', style = '' } = {}) {
     if (a <= 0) return
-    pen.font = `${style} ${weight} ${size}px ${font || P.font}`
+    pen.font = `${style} ${weight} ${size}px ${P.font}`
     pen.textAlign = align
     pen.textBaseline = 'middle'
     pen.fillStyle = rgba(color, a)
@@ -75,32 +78,17 @@
   }
 
   function protein(pen, y, seq, a, hot = 0, bad = 0) {
-    if (a <= 0) return
-    pen.save()
-    pen.globalAlpha *= a
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.18)'
-    pen.shadowBlur = 6
-    pen.shadowOffsetY = 2
-    pen.fillStyle = '#fff'
-    pen.fillRect(P.x0, y - P.ch / 2, P.cw * seq.length, P.ch)
-    pen.restore()
-    ;[...seq].forEach((c, i) => {
-      const x = P.x0 + i * P.cw
-      const own = i === AT
-      if (own && hot > 0) {
-        pen.fillStyle = rgba(MARK, hot)
-        pen.fillRect(x, y - P.ch / 2, P.cw, P.ch)
-      }
-      if (own && bad > 0) {
-        pen.strokeStyle = rgba(RED, bad)
-        pen.lineWidth = 2
-        pen.strokeRect(x + 1, y - P.ch / 2 + 1, P.cw - 2, P.ch - 2)
-      }
-      const color = own ? (kind(c) === GREY ? INK : kind(c)) : INK
-      text(pen, c, x + P.cw / 2, y + 0.5, { size: P.narrow ? 13 : 14, weight: own ? 700 : 400, color, a: own ? 1 : 0.6, align: 'center', font: MONO })
+    k0.faded(a, () => {
+      const top = y - P.ch / 2
+      ;[...seq].forEach((c, i) => {
+        const x = P.x0 + i * P.cw
+        const own = i === AT
+        k0.box(x, top, P.cw, P.ch, 0, own ? kind(c) : '#fff', 0.7)
+        if (own && hot > 0) k0.box(x, top, P.cw, P.ch, 0, rgba(MARK, hot), 0.7)
+        k0.letter(c, x + P.cw / 2, y, P.narrow ? 13 : 14, '#000', own ? 600 : 400)
+      })
+      if (bad > 0) k0.faded(bad, () => k0.box(P.x0 + AT * P.cw, top, P.cw, P.ch, 0, null, 2.2, RED))
     })
-    pen.restore()
   }
 
   /** 곁사슬의 골격. 아미노산 칸 아래로 뻗는다. */
@@ -112,21 +100,21 @@
     const at = (i) => [x + (i ? (i % 2 ? 7 : -7) : 0), y + P.ch / 2 + 2 + (i ? 8 + step * (i - 0.4) : 0)]
     pen.save()
     pen.globalAlpha *= a
-    pen.strokeStyle = rgba(INK, 0.85)
-    pen.lineWidth = 2
+    pen.strokeStyle = '#000'
+    pen.lineWidth = 1.4
     pen.lineCap = pen.lineJoin = 'round'
     pen.beginPath()
     pen.moveTo(...at(0))
     for (let i = 1; i <= carbons; i++) pen.lineTo(...at(i))
     const [ex, ey] = at(carbons)
     const side = carbons % 2 ? 1 : -1
-    const atom = (label, px, py, color, align) => {
-      text(pen, label, px, py, { size: 12, weight: 700, color, align })
+    const atom = (label, px, py, align) => {
+      text(pen, label, px, py, { size: 12, align })
     }
     if (c === 'K') {
       pen.lineTo(ex - side * 12, ey + step - 2)
       pen.stroke()
-      atom('NH₃⁺', ex - side * 16, ey + step + 2, BASIC, side < 0 ? 'left' : 'right')
+      atom('NH₃⁺', ex - side * 16, ey + step + 2, side < 0 ? 'left' : 'right')
     } else {
       // 카복실기. 이중 결합 하나와 단일 결합 하나
       const o1 = [ex + side * 14, ey - 1]
@@ -137,17 +125,18 @@
       pen.moveTo(ex + side * 2, ey + 4)
       pen.lineTo(o1[0], o1[1] + 4)
       pen.stroke()
-      atom('O', o1[0] + side * 7, o1[1] + 1, ACID, 'center')
-      atom('O⁻', o2[0] - side * 2, o2[1] + 7, ACID, 'center')
+      atom('O', o1[0] + side * 7, o1[1] + 1, 'center')
+      atom('O⁻', o2[0] - side * 2, o2[1] + 7, 'center')
     }
     pen.restore()
   }
 
   function paint(pen, time, view) {
     const { L } = view
-    P.font = view.font
-    pen.fillStyle = '#e9eeee'
+    P.font = aigsParts.FONT + view.font
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
     const clear = phase(time, ...CLEAR)
     const colX = P.x0 + AT * P.cw
     const now = passed(time)
@@ -167,18 +156,17 @@
         let [name, seq] = ROWS[k]
         pen.font = `italic 400 ${P.name}px ${P.font}`
         if (pen.measureText(name).width > P.x0 - 15) name = name.replace(/^(.)\S+/, '$1.')
-        const gone = k + 0.5 < now
-        text(pen, name, P.x0 - 9, y, { size: P.name, a: 0.85, align: 'right', style: 'italic' })
-        protein(pen, y, seq, 1, gone ? 0.28 : 0)
+        text(pen, name, P.x0 - 9, y, { size: P.name, align: 'right', style: 'italic' })
+        protein(pen, y, seq, 1)
       }
       pen.strokeStyle = rgba(MARK, on)
-      pen.lineWidth = 3
-      pen.strokeRect(colX - 1.5, P.read - P.ch / 2 - 2, P.cw + 3, P.ch + 4)
-      // 위아래 끝을 바탕색으로 흐린다
+      pen.lineWidth = 4
+      pen.strokeRect(colX - 2, P.read - P.ch / 2 - 2, P.cw + 4, P.ch + 4)
+      // 위아래 끝을 흰색으로 흐린다
       for (const [from, to] of [[P.clip[0], P.clip[0] + 26], [P.clip[1], P.clip[1] - 26]]) {
         const g = pen.createLinearGradient(0, from, 0, to)
-        g.addColorStop(0, 'rgba(233,238,238,1)')
-        g.addColorStop(1, 'rgba(233,238,238,0)')
+        g.addColorStop(0, 'rgba(255,255,255,1)')
+        g.addColorStop(1, 'rgba(255,255,255,0)')
         pen.fillStyle = g
         pen.fillRect(0, Math.min(from, to), P.x0 + P.cw * 9 + 8, 26)
       }
@@ -188,24 +176,24 @@
     /* 사람 서열 */
     text(pen, L('사람 인슐린', 'Human insulin'), P.x0 - 9, P.top, { size: P.narrow ? 12 : 13, weight: 600, align: 'right' })
     protein(pen, P.top, HUMAN, 1)
-    text(pen, '45', colX + P.cw / 2, P.top - P.ch / 2 - 9, { size: 11, a: 0.8, align: 'center' })
+    text(pen, '45', colX + P.cw / 2, P.top - P.ch / 2 - 9, { size: 11, align: 'center' })
 
     /* 쌓이는 칸 */
     const { base, w, unit } = P.bar
-    pen.fillStyle = rgba(INK, 0.5)
+    pen.fillStyle = '#000'
     pen.fillRect(P.bar.x - 2, base, w * 20 + 4, 1)
     const TESTS = [
-      { c: 'D', t: TEST[0], name: 'Glu → Asp', sift: 'SIFT 0.47', verdict: L('허용', 'tolerated'), color: TEAL },
-      { c: 'K', t: TEST[1], name: 'Glu → Lys', sift: 'SIFT 0.01', verdict: L('유해', 'deleterious'), color: RED },
+      { c: 'D', t: TEST[0], name: 'Glu → Asp', sift: 'SIFT 0.47', verdict: L('허용', 'Tolerated'), color: TEAL },
+      { c: 'K', t: TEST[1], name: 'Glu → Lys', sift: 'SIFT 0.01', verdict: L('유해', 'Deleterious'), color: RED },
     ]
     for (const q of TESTS) {
       const on = phase(time, q.t + 1.3, q.t + 1.7)
       if (on <= 0) continue
       const top = base - COUNT[q.c] * unit - 24
-      pen.fillStyle = rgba(MARK, 0.75 * on)
+      pen.fillStyle = rgba(MARK, on)
       pen.fillRect(barX(q.c), top, w, base - top)
     }
-    for (const c of ORDER) text(pen, c, barX(c) + w / 2, base + 12, { size: 13, weight: 700, color: kind(c) === GREY ? INK : kind(c), a: COUNT[c] || time < READ[1] ? 1 : c === 'K' ? 1 : 0.55, align: 'center', font: MONO })
+    for (const c of ORDER) text(pen, c, barX(c) + w / 2, base + 12, { size: 12.5, align: 'center' })
     const landed = {}
     TILES.forEach((q, k) => {
       const u = (time - q.t) / FLY
@@ -220,20 +208,20 @@
       const y = mix(sy, ty, e) - (P.narrow ? 0 : 40) * Math.sin(Math.PI * e)
       const tw = mix(P.cw - 2, w - 3, e)
       const th = mix(P.ch - 2, unit - 0.55, phase(e, 0.5, 1))
-      pen.fillStyle = rgba(e < 1 ? MARK : kind(q.c), e < 1 ? 0.95 : 0.9)
-      pen.fillRect(x, y, tw, th)
-      if (e < 0.8 && th > 9) text(pen, q.c, x + tw / 2, y + th / 2, { size: 13, weight: 700, color: kind(q.c) === GREY ? INK : kind(q.c), align: 'center', font: MONO })
+      if (e < 1) k0.box(x, y, tw, th, 0, MARK, 0.7)
+      else k0.box(x, ty, tw, unit, 0, kind(q.c), 0.4)
+      if (e < 0.8 && th > 9) text(pen, q.c, x + tw / 2, y + th / 2, { size: 13, weight: 600, align: 'center' })
     })
     for (const c of ORDER) {
       if (landed[c]) text(pen, String(landed[c]), barX(c) + w / 2, base - landed[c] * unit - 10, { size: 11.5, weight: 600, align: 'center' })
     }
     text(pen, L('45번 자리의 아미노산', 'Amino acid at position 45'), P.bar.x + w * 20, P.narrow ? base - 222 : P.top - 6, { size: P.narrow ? 12 : 13, weight: 600, align: 'right', a: phase(time, 0.2, 0.8) })
-    text(pen, L(`한 층이 한 종 (모두 ${ROWS.length}종)`, `One layer = one species (${ROWS.length} in all)`), P.bar.x + w * 20, P.narrow ? base - 206 : P.top + 12, { size: 11, a: 0.8 * phase(time, 0.2, 0.8), align: 'right' })
+    text(pen, L(`한 층이 한 종 (모두 ${ROWS.length}종)`, `One layer = one species (${ROWS.length} in all)`), P.bar.x + w * 20, P.narrow ? base - 206 : P.top + 12, { size: 11, a: phase(time, 0.2, 0.8), align: 'right' })
 
     /* 두 변이 */
     if (clear > 0) {
       sideChain(pen, 'E', P.top, clear)
-      const ys = P.narrow ? [128, 218] : [172, 306]
+      const ys = P.narrow ? [134, 224] : [172, 306]
       TESTS.forEach((q, i) => {
         const a = phase(time, q.t, q.t + 0.5)
         if (a <= 0) return
@@ -248,20 +236,12 @@
         const x = mix(colX, barX(q.c), u)
         const ty = mix(y - P.ch / 2, top - 42, u) - 30 * Math.sin(Math.PI * u)
         if (u > 0) {
-          pen.save()
-          pen.shadowColor = 'rgba(28,52,56,0.25)'
-          pen.shadowBlur = 6
-          pen.fillStyle = '#fff'
-          pen.fillRect(x, ty, mix(P.cw, w, u), 18)
-          pen.restore()
-          pen.strokeStyle = rgba(RED)
-          pen.lineWidth = 2
-          pen.strokeRect(x + 1, ty + 1, mix(P.cw, w, u) - 2, 16)
-          text(pen, q.c, x + mix(P.cw, w, u) / 2, ty + 9.5, { size: 12, weight: 700, color: kind(q.c), align: 'center', font: MONO })
+          k0.box(x, ty, mix(P.cw, w, u), 18, 0, kind(q.c), 2, RED)
+          text(pen, q.c, x + mix(P.cw, w, u) / 2, ty + 9.5, { size: 12, weight: 600, align: 'center' })
         }
         const say = phase(time, q.t + 2, q.t + 2.5)
         const sx = P.narrow ? P.x0 + 5.6 * P.cw + 6 : P.x0 + 6 * P.cw + 14
-        text(pen, q.sift, sx, y + P.ch / 2 + (P.narrow ? 14 : 20), { size: P.narrow ? 12.5 : 14, weight: 700, color: q.color, a: say })
+        text(pen, q.sift, sx, y + P.ch / 2 + (P.narrow ? 14 : 20), { size: P.narrow ? 12.5 : 14, weight: 600, color: q.color, a: say })
         text(pen, q.verdict, sx, y + P.ch / 2 + (P.narrow ? 30 : 38), { size: 12.5, weight: 600, color: q.color, a: say })
         if (!COUNT[q.c]) text(pen, '0', barX(q.c) + w / 2, base - 10, { size: 11.5, weight: 600, align: 'center', a: say })
       })

@@ -8,6 +8,8 @@
 <body>
 <noscript><img src="evolution-filter.png" alt="Alignment of an insulin gene segment from six vertebrates with phyloP scores" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-art-animals.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 6.1절. 진화가 거른 자리가 종간 정렬의 보존된 열로 남는 과정.
@@ -27,13 +29,11 @@
  */
 (() => {
   const { clamp, mix, phase, flash, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const RED = [196, 72, 52]
-  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const MONO = "ui-monospace, Menlo, Consolas, monospace"
+  const { C } = aigsParts
+  const INK = '#000000'
+  const MARK = C.NOW
+  const RED = C.VAR
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
 
   const ROOT = 'CAGCACCTGTGTGGCTCTCACCTG'
   const NOW = ['CAACACCTGTGCGGCTCACACCTG', 'CAGCACCTTTGTGGTTCCCACCTG', 'CAGCACCTGTGTGGCTCCCACCTG', 'CAGCACCTCTGTGGCTCCCACTTG', 'CAACACCTGTGTGGGTCTCACCTG', 'CAGCACCTGTGTGGATCTCATCTG']
@@ -120,6 +120,7 @@
   /* ---- 배치 ---- */
 
   let P
+  let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     const first = narrow ? 6 : 0
     const count = narrow ? 15 : 24
@@ -132,7 +133,8 @@
       ch: narrow ? 20 : 22,
       top: narrow ? 62 : 64,
       gap: narrow ? 28 : 30,
-      tree: narrow ? [8, 56] : [16, 140],
+      tree: narrow ? [6, 32] : [14, 108],
+      icon: narrow ? [45, 19, 20] : [130, 30, 26],
       nameX: x0 - (narrow ? 6 : 12),
       size: narrow ? 12 : 14,
     }
@@ -146,53 +148,37 @@
 
   /* ---- 그리기 ---- */
 
-  function text(pen, s, x, y, { size = 12, weight = 400, color = INK, a = 1, align = 'left', font } = {}) {
+  function text(pen, s, x, y, { size = 12, weight = 400, color = INK, a = 1, align = 'left' } = {}) {
     if (a <= 0) return
-    pen.font = `${weight} ${size}px ${font || P.font}`
+    pen.font = `${weight} ${size}px ${P.font}`
     pen.textAlign = align
     pen.textBaseline = 'middle'
     pen.fillStyle = rgba(color, a)
     pen.fillText(s, x, y)
   }
 
-  /** 염기 한 칸. solid는 보존된 열로 채워진 정도, hot은 노란 빛 */
-  function cell(pen, i, y, b, { a = 1, solid = 0, hot = 0, bad = 0 } = {}) {
+  /** 염기 한 칸. tint는 염기 색의 진하기, hot은 방금 바뀐 정도, bad는 아미노산이 바뀐 정도 */
+  function cell(pen, i, y, b, { a = 1, tint = 1, hot = 0, bad = 0 } = {}) {
     if (!shown(i) || a <= 0) return
     const x = colX(i)
-    pen.save()
-    pen.globalAlpha *= a
-    pen.fillStyle = '#fff'
-    pen.fillRect(x + 0.5, y, P.cw - 1, P.ch)
-    if (solid > 0) {
-      pen.fillStyle = rgba(BASE[b], solid)
-      pen.fillRect(x + 0.5, y, P.cw - 1, P.ch)
-    }
-    if (hot > 0) {
-      pen.fillStyle = rgba(MARK, hot)
-      pen.fillRect(x + 0.5, y, P.cw - 1, P.ch)
-    }
-    if (bad > 0) {
-      pen.strokeStyle = rgba(RED, bad)
-      pen.lineWidth = 2
-      pen.strokeRect(x + 1.5, y + 1, P.cw - 3, P.ch - 2)
-    }
-    text(pen, b, x + P.cw / 2, y + P.ch / 2 + 0.5, { size: P.size, weight: 700, color: solid > 0.5 ? [255, 255, 255] : BASE[b], align: 'center', font: MONO })
-    pen.restore()
+    k0.faded(a, () => {
+      const base = k0.blend('#ffffff', k0.TINT[b], tint)
+      k0.box(x, y, P.cw, P.ch, 0, k0.blend(base, MARK, clamp(hot)), 0.7)
+      k0.letter(b, x + P.cw / 2, y + P.ch / 2, P.size, '#000', hot > 0.05 ? 600 : 400)
+      if (bad > 0) k0.faded(bad, () => k0.box(x, y, P.cw, P.ch, 0, null, 2.2, RED))
+    })
   }
 
   function strand(pen, y, seq, opts = {}, each = () => ({}), a = 1) {
-    if (a <= 0) return
-    pen.save()
-    pen.globalAlpha = a
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 8
-    pen.shadowOffsetY = 2
-    pen.fillStyle = '#fff'
-    pen.fillRect(P.x0, y, P.cw * P.count, P.ch)
-    pen.restore()
-    for (let i = P.first; i < P.first + P.count; i++) cell(pen, i, y, seq[i], { ...opts, ...each(i) })
-    pen.restore()
+    k0.faded(a, () => {
+      const marked = []
+      for (let i = P.first; i < P.first + P.count; i++) {
+        const o = { ...opts, ...each(i) }
+        if (o.bad) marked.push([i, o])
+        else cell(pen, i, y, seq[i], o)
+      }
+      for (const [i, o] of marked) cell(pen, i, y, seq[i], o)
+    })
   }
 
   /** 코돈 하나의 아미노산 이름 */
@@ -215,8 +201,8 @@
     const y = (lane) => laneY(lane) + P.ch / 2
     const a = phase(time, SPLIT, SPLIT + 0.5)
     if (a <= 0) return
-    pen.strokeStyle = rgba(TEAL, 0.85 * a)
-    pen.lineWidth = 2
+    pen.strokeStyle = rgba(INK, a)
+    pen.lineWidth = 1.4
     pen.lineCap = 'round'
     pen.lineJoin = 'round'
     for (const n of LINES) {
@@ -243,9 +229,10 @@
 
   function paint(pen, time, view) {
     const { L } = view
-    P.font = view.font
-    pen.fillStyle = '#e9eeee'
+    P.font = aigsParts.FONT + view.font
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
     pen.save()
     camera(pen, time)
     const done = phase(time, TODAY, TODAY + 0.6)
@@ -260,7 +247,7 @@
     for (const v of NEWS) {
       const a = phase(time, v.t + 0.5, v.t + 1)
       if (a <= 0) continue
-      pen.fillStyle = rgba(MARK, 0.5 * a)
+      pen.fillStyle = rgba(MARK, a)
       pen.fillRect(colX(v.i), P.top - 5, P.cw, P.zero + 9 - P.top)
     }
 
@@ -270,8 +257,8 @@
     const fold = Math.abs(early - 0.5) * 2 // 이름이 자리를 옮길 때 흐려진다
     for (let c = P.first; c < P.first + P.count; c += 3) {
       codonTag(pen, c, nameY, AA[ROOT.slice(c, c + 3)], fold)
-      pen.fillStyle = rgba(INK, 0.35 * fold)
-      pen.fillRect(colX(c) + 3, nameY + 10, P.cw * 3 - 6, 1.2)
+      pen.fillStyle = rgba(INK, fold)
+      pen.fillRect(colX(c) + 3, nameY + 10, P.cw * 3 - 6, 1)
     }
 
     drawTree(pen, time)
@@ -290,7 +277,7 @@
         strand(pen, y, seq, {}, (k) => (k === i && flip ? { hot: mix(0.45, 1, flash(time, at + 0.8, 1)), bad: bad ? 1 : 0 } : {}), a)
         text(pen, L('돌연변이가 생긴 자손', 'Offspring with a mutation'), P.x0, y + P.ch + (P.narrow ? 32 : 13), { size: 12, weight: 600, a: a * down * (1 - phase(time, SPLIT - 0.4, SPLIT)) })
         const say = a * phase(time, at + 0.9, at + 1.3)
-        codonTag(pen, i, y + P.ch + 13, bad ? 'Ser' : 'Gly', say, bad ? RED : TEAL)
+        codonTag(pen, i, y + P.ch + 13, bad ? 'Ser' : 'Gly', say, bad ? RED : INK)
       }
     }
 
@@ -301,7 +288,7 @@
       const seq = seqAt(n, time)
       strand(pen, y, seq, {}, (i) => {
         const m = n.muts.find((q) => q.i === i && q.t <= time)
-        return { hot: m && m.t > SPLIT ? flash(time, m.t, 1.6) : 0, solid: SAME[i] ? 0.9 * reach(i) : 0 }
+        return { hot: m && m.t > SPLIT ? flash(time, m.t, 1.6) : 0, tint: SAME[i] ? 1 : 1 - reach(i) }
       })
     }
     // 후손을 남기지 못한 돌연변이: 코돈만 떨어져 나가 사라진다
@@ -317,9 +304,16 @@
     // 종 이름
     const names = [L('사람', 'Human'), L('생쥐', 'Mouse'), L('개', 'Dog'), L('닭', 'Chicken'), L('개구리', 'Frog'), L('제브라피시', 'Zebrafish')]
     names.forEach((s, r) => text(pen, s, P.nameX, laneY(r) + P.ch / 2, { size: P.narrow ? 11.5 : 13, weight: 600, a: done, align: 'right' }))
+    k0.faded(done, () =>
+      ['human-standing', 'mouse', 'dog', 'chicken', 'frog', 'zebrafish'].forEach((name, r) => {
+        const { w, h } = AIGS_ART[name]
+        const [x, wide, tall] = P.icon
+        k0.art(name, x, laneY(r) + P.ch / 2, Math.min(wide, (tall * w) / h), { line: 0.15 })
+      })
+    )
     if (time > SPLIT) {
-      const a = 0.75 * phase(time, SPLIT + 0.8, SPLIT + 1.4)
-      text(pen, L('시간 →', 'Time →'), P.tree[0] - (P.narrow ? 2 : 0), P.top - 20, { size: 11, a })
+      const a = phase(time, SPLIT + 0.8, SPLIT + 1.4)
+      text(pen, L('시간', 'Time'), P.tree[0], P.top - 20, { size: 11, a })
       if (!P.narrow) text(pen, L('현재', 'Today'), P.tree[1], P.top - 20, { size: 11, a, align: 'right' })
     }
 
@@ -327,19 +321,23 @@
     const axis = phase(time, SCAN[0] - 0.3, SCAN[0] + 0.3)
     if (axis > 0) {
       text(pen, 'phyloP', P.nameX, P.zero - P.unit * 5.2, { size: P.narrow ? 12 : 13, weight: 600, a: axis, align: 'right' })
-      text(pen, L('높을수록 보존', 'higher = conserved'), P.nameX, P.zero - P.unit * 5.2 + 17, { size: 11, a: 0.75 * axis, align: 'right' })
-      text(pen, '0', P.nameX + (P.narrow ? 0 : 4), P.zero, { size: 11, a: 0.75 * axis, align: 'right' })
-      pen.fillStyle = rgba(INK, 0.45 * axis)
+      text(pen, L('높을수록 보존', 'higher = conserved'), P.nameX, P.zero - P.unit * 5.2 + 17, { size: 11, a: axis, align: 'right' })
+      ;[[C.MODEL, L('여섯 종이 같음', 'same in all six')], [C.mid.MODEL, L('종마다 다름', 'differs')]].forEach(([color, words], i) => {
+        const y = P.zero - P.unit * 5.2 + 36 + 17 * i
+        k0.faded(axis, () => k0.box(P.nameX - 11, y - 5.5, 11, 11, 0, color, 0.7))
+        text(pen, words, P.nameX - 16, y, { size: 11, a: axis, align: 'right' })
+      })
+      text(pen, '0', P.nameX + (P.narrow ? 0 : 4), P.zero, { size: 11, a: axis, align: 'right' })
+      pen.fillStyle = rgba(INK, axis)
       pen.fillRect(P.x0, P.zero - 0.5, P.cw * P.count, 1)
       for (let i = P.first; i < P.first + P.count; i++) {
         const h = PHYLOP[i] * P.unit * phase(reach(i), 0, 1)
-        pen.fillStyle = rgba(SAME[i] ? TEAL : [150, 166, 168], 0.95)
-        pen.fillRect(colX(i) + 3, Math.min(P.zero, P.zero - h), P.cw - 6, Math.abs(h))
+        if (Math.abs(h) < 0.5) continue
+        k0.box(colX(i) + 2.5, Math.min(P.zero, P.zero - h), P.cw - 5, Math.abs(h), 0, h < 0 ? C.mid.VAR : SAME[i] ? C.MODEL : C.mid.MODEL, 0.7)
       }
       if (time > SCAN[0] && time < SCAN[1]) {
         const x = colX(P.first) + (scan / (P.count + 1)) * P.cw * P.count
-        pen.fillStyle = rgba(MARK, 0.4)
-        pen.fillRect(x - P.cw / 2, P.top - 5, P.cw, P.zero - P.top + 5)
+        k0.box(x - P.cw / 2, P.top - 5, P.cw, P.zero - P.top + 9, 0, null, 3.4, MARK)
       }
     }
 
@@ -350,19 +348,10 @@
       const a = phase(time, v.t, v.t + 0.5)
       if (a <= 0) continue
       const x = colX(v.i)
-      pen.save()
-      pen.shadowColor = 'rgba(28,52,56,0.25)'
-      pen.shadowBlur = 7
       cell(pen, v.i, P.newY - 16 * (1 - a), v.b, { a, bad: 1 })
-      pen.restore()
       const say = phase(time, v.t + 0.5, v.t + 0.9)
       text(pen, v.left ? 'Gly → Ser' : 'Gly → Gly', v.left ? x - 6 : x + P.cw + 6, P.newY + P.ch / 2 + 0.5, { size: 12, weight: 600, a: say, align: v.left ? 'right' : 'left' })
-      pen.strokeStyle = `rgba(233,238,238,${say})`
-      pen.lineWidth = 4
-      pen.font = `700 13px ${P.font}`
-      pen.textAlign = 'center'
-      if (say > 0) pen.strokeText(PHYLOP[v.i].toFixed(1), x + P.cw / 2, P.zero - P.unit * PHYLOP[v.i] - 9)
-      text(pen, PHYLOP[v.i].toFixed(1), x + P.cw / 2, P.zero - P.unit * PHYLOP[v.i] - 9, { size: 13, weight: 700, a: say, align: 'center' })
+      text(pen, PHYLOP[v.i].toFixed(1), x + P.cw / 2, P.zero - P.unit * PHYLOP[v.i] - 9, { size: 13, weight: 600, a: say, align: 'center' })
     }
     pen.restore()
   }

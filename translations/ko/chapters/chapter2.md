@@ -69,7 +69,7 @@ P(가설 | 데이터) ∝ P(데이터 | 가설) × P(가설)
 
 이러한 산포는 물리적인 분자 수준의 확률적 변동(molecular stochasticity)을 반영합니다. 전사인자(transcription factor)가 프로모터(promoter)에 무작위로 결합하고 떨어지며 RNA 중합효소(RNA polymerase)에 의한 전사는 간헐적으로 집중되어 일어나는 transcriptional bursting 양상을 보이고 각 mRNA 전사산물이 무작위 수명을 거쳐 분해되며 각 세포가 서로 다른 세포 주기(cell cycle) 단계와 국소 미세환경(local microenvironment)에 놓여 있기 때문입니다.
 
-<iframe src="../assets/animations/il2-in-every-cell.html" title="애니메이션: 마흔 개 T 세포의 무작위 전사가 모여 IL2 mRNA 분자 수 분포를 이루는 과정" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/il2-in-every-cell.html?v=2" title="애니메이션: 마흔 개 T 세포의 무작위 전사가 모여 IL2 mRNA 분자 수 분포를 이루는 과정" loading="lazy" style="display:block;width:100%;height:542px;margin:1.5em 0 1em;border:0">
 
 ![애니메이션: 마흔 개 T 세포의 무작위 전사가 모여 IL2 mRNA 분자 수 분포를 이루는 과정](../assets/animations/il2-in-every-cell.png)
 
@@ -149,7 +149,7 @@ P(형질 | 생존) ∝ P(생존 | 형질) × P(형질)
 
 모든 가설에서 주머니 크기를 구슬 네 개로 고정하는 일은 매우 중요합니다. 만약 `p = 0.50` 주머니를 구슬 두 개로 줄이면 2⁹ = 512개의 순서열을 4⁹ = 262,144개의 순서열과 비교하게 되어 `p = 0.50`의 경로 수가 잘못해서 단 1개로 축소됩니다. 구슬 네 개 주머니 다섯 개 전체에서 총 `0 + 27 + 512 + 729 + 0 = 1,268`개의 경로가 관측된 순서열 `W L W W W L W L W`와 일치합니다.
 
-<iframe src="../assets/animations/counting-paths.html" title="애니메이션: 아홉 번의 지구본 던지기와 세 구슬 주머니에서 일치하는 경로 세기" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/counting-paths.html?v=2" title="애니메이션: 아홉 번의 지구본 던지기와 세 구슬 주머니에서 일치하는 경로 세기" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
 
 ![애니메이션: 아홉 번의 지구본 던지기와 세 구슬 주머니에서 일치하는 경로 세기](../assets/animations/counting-paths.png)
 

@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="lof-constraint.png" alt="Expected and observed loss-of-function variants in SCN2A, ABCA8 and INS with their LOEUF scores" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 6.6절. 기대된 LoF 변이와 관찰된 LoF 변이의 차이가 제약 점수가 되는 과정.
@@ -26,11 +27,11 @@
  */
 (() => {
   const { clamp, mix, phase, flash, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const RED = [196, 72, 52]
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const { C } = aigsParts
+  const INK = '#000000'
+  const MARK = C.NOW
+  const RED = C.VAR
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
   const DATA = {"SCN2A":{"len":6018,"joins":[267,386,476,605,697,970,1034,1176,1383,1671,2016,2149,2388,2562,2919,3399,3520,3675,3849,3972,4254,4308,4446,4551,4822],"seen":[477,649,823,1158,5972],"gone":[7,115,167,265,267,476,480,605,674,697,731,774,796,948,970,1014,1034,1092,1176,1333,1383,1463,1492,1495,1516,1549,1804,2016,2029,2064,2104,2217,2353,2356,2388,2454,2552,2562,2566,2769,2866,2919,2948,3094,3178,3281,3358,3399,3424,3520,3584,3585,3725,3807,3822,3849,4107,4117,4194,4254,4301,4330,4446,4543,4551,4694,4822,4854,4903,5118,5222,5353,5406,5602,5626,5644,5680,5824]},"ABCA8":{"len":4746,"joins":[96,301,466,570,797,939,1125,1273,1442,1501,1612,1788,1927,2018,2158,2278,2477,2644,2778,2916,3024,3195,3309,3429,3495,3587,3708,3826,3918,4079,4155,4250,4370,4511,4591,4647],"seen":[51,101,110,141,301,302,401,466,467,519,570,675,797,807,939,1076,1123,1273,1274,1288,1442,1442,1502,1555,1612,1612,1613,1681,1729,1771,1847,1927,2021,2032,2071,2107,2159,2200,2278,2302,2347,2404,2407,2418,2683,2778,2778,2890,2899,2916,2917,2917,2964,3025,3077,3195,3310,3429,3460,3472,3496,3532,3708,3826,3826,3827,3892,3969,4214,4243,4250,4250,4250,4339,4387,4504,4511,4597,4615,4647],"gone":[2477]},"INS":{"len":333,"joins":[187],"seen":[136],"gone":[184,187,324]}}
   const GENES = [
     { name: 'SCN2A', exp: 82.663, obs: 5, lo: 0.031, hi: 0.127, rain: [4.8, 9.6], sift: [11.4, 16.4], score: 20.4 },
@@ -57,6 +58,7 @@
   })
 
   let P
+  let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     P = narrow
       ? { narrow, W: 350, H: 620, x0: 16, bp: 318 / 6018, r: 3.5, rows: [92, 232, 364], axis: { x: 76, w: 208, y: 440, end: 580, rows: [462, 504, 546] }, crowd: { cols: 28, dx: 11.45, dy: 25, y: 356 } }
@@ -93,51 +95,40 @@
 
   /** 정지 표지 모양. hollow이면 테두리만 남는다. */
   function stop(pen, x, y, r, a, hollow = 0) {
-    if (a <= 0) return
-    pen.beginPath()
-    for (let i = 0; i < 8; i++) {
-      const t = Math.PI / 8 + (i * Math.PI) / 4
-      pen.lineTo(x + r * 1.06 * Math.cos(t), y + r * 1.06 * Math.sin(t))
-    }
-    pen.closePath()
-    if (hollow < 1) {
-      pen.fillStyle = rgba(RED, a * (1 - hollow))
-      pen.fill()
-    }
-    if (hollow > 0) {
-      pen.strokeStyle = rgba(RED, a * hollow * 0.6)
-      pen.lineWidth = 1
-      pen.stroke()
-    }
-    if (hollow < 1) {
-      pen.fillStyle = `rgba(255,255,255,${a * (1 - hollow)})`
-      pen.fillRect(x - r * 0.55, y - r * 0.16, r * 1.1, r * 0.32)
-    }
+    k0.faded(a, () => {
+      pen.beginPath()
+      for (let i = 0; i < 8; i++) {
+        const t = Math.PI / 8 + (i * Math.PI) / 4
+        pen.lineTo(x + r * 1.06 * Math.cos(t), y + r * 1.06 * Math.sin(t))
+      }
+      pen.closePath()
+      k0.fill(k0.blend(RED, '#ffffff', hollow), r > 6 ? 0.9 : 0.6, k0.blend('#000000', '#9a9a9a', hollow))
+      if (hollow < 1) {
+        pen.fillStyle = `rgba(255,255,255,${1 - hollow})`
+        pen.fillRect(x - r * 0.55, y - r * 0.16, r * 1.1, r * 0.32)
+      }
+    })
   }
 
+  /** 유전자의 엑손을 이어 놓은 띠. cut이 있으면 그 뒤는 만들어지지 않는다 */
   function ribbon(pen, g, y, a, cut) {
-    if (a <= 0) return
-    const w = g.len * P.bp
-    pen.save()
-    pen.globalAlpha = a
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 6
-    pen.shadowOffsetY = 2
-    pen.fillStyle = '#fff'
-    pen.fillRect(P.x0, y - P.h / 2, w, P.h)
-    pen.restore()
     const ends = [0, ...g.joins, g.len]
-    for (let i = 1; i < ends.length; i++) {
-      const x = P.x0 + ends[i - 1] * P.bp
-      const wide = (ends[i] - ends[i - 1]) * P.bp
-      pen.fillStyle = rgba(TEAL, a * (i % 2 ? 0.92 : 0.72))
-      pen.fillRect(x, y - P.h / 2, wide, P.h)
-    }
-    if (cut && cut.a > 0) {
+    k0.faded(a, () => {
+      const strip = (color) => {
+        for (let i = 1; i < ends.length; i++) {
+          k0.box(P.x0 + ends[i - 1] * P.bp, y - P.h / 2, (ends[i] - ends[i - 1]) * P.bp, P.h, 0, color, 0.7)
+        }
+      }
+      strip(C.mid.CELL)
+      if (!cut || cut.a <= 0) return
       const x = P.x0 + cut.p * P.bp
-      pen.fillStyle = `rgba(222,228,228,${0.88 * cut.a})`
-      pen.fillRect(x, y - P.h / 2, P.x0 + w - x, P.h)
-    }
+      pen.beginPath()
+      pen.rect(x, y - P.h, P.W, 2 * P.h)
+      pen.save()
+      pen.clip()
+      k0.faded(cut.a, () => strip('#ffffff'))
+      pen.restore()
+    })
   }
 
   /** 서열을 읽는 사람들. 한 명이 750명을 대신한다. */
@@ -154,25 +145,20 @@
       const top = y + Math.floor(i / cols) * dy
       const k = read * FIGURES - i
       const glow = read < 1 && k > 0 && k < 6
-      pen.fillStyle = glow ? rgba([232, 172, 32], a) : rgba(k > 0 ? TEAL : INK, a * (k > 0 ? 0.8 : 0.25))
-      pen.beginPath()
-      pen.arc(x, top, 2.7, 0, 7)
-      pen.fill()
-      pen.beginPath()
-      pen.roundRect(x - 3.6, top + 3.8, 7.2, 13, [3.4, 3.4, 1.5, 1.5])
-      pen.fill()
+      k0.faded(a, () => k0.person(x, top + 13, 13.5, glow ? MARK : k > 0 ? C.mid.CELL : '#ffffff'))
     }
     text(pen, L('서열을 읽은 사람', 'People read'), P.x0, y - 20, { size: 13, weight: 600, a })
     pen.font = `600 13px ${P.font}`
-    text(pen, Math.round(read * PEOPLE).toLocaleString('en-US'), P.x0 + pen.measureText(L('서열을 읽은 사람', 'People read')).width + 7, y - 20, { size: 13, weight: 700, a })
-    text(pen, L('그림 하나가 750명', 'one figure = 750 people'), P.x0 + (cols - 1) * dx + 9, y - 20, { size: 11, a: 0.8 * a, align: 'right' })
+    text(pen, Math.round(read * PEOPLE).toLocaleString('en-US'), P.x0 + pen.measureText(L('서열을 읽은 사람', 'People read')).width + 7, y - 20, { size: 13, weight: 600, a })
+    text(pen, L('그림 하나가 750명', 'One figure = 750 people'), P.x0 + (cols - 1) * dx + 9, y - 20, { size: 11, a, align: 'right' })
   }
 
   function paint(pen, time, view) {
     const { L } = view
-    P.font = view.font
-    pen.fillStyle = '#e9eeee'
+    P.font = aigsParts.FONT + view.font
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
 
     crowd(pen, time, L)
 
@@ -202,7 +188,7 @@
         const glow = 1 - phase(v, 0.9, 1.6)
         const dy = mix(up, y + P.h / 2 + P.r + 2 + m.down * P.step, phase(v, 0, 1))
         if (glow > 0) {
-          pen.fillStyle = rgba(MARK, 0.9 * glow)
+          pen.fillStyle = rgba(MARK, glow)
           pen.beginPath()
           pen.arc(x, dy, P.r + 3.5, 0, 7)
           pen.fill()
@@ -215,30 +201,33 @@
       pen.font = `italic 600 14px ${P.font}`
       const nx = P.x0 + pen.measureText(g.name).width + 12
       const showExp = a * phase(time, g.rain[0], g.rain[0] + 0.4)
-      text(pen, L('기대', 'expected'), nx, top + 0.5, { size: 12, a: showExp })
+      text(pen, L('기대', 'Expected'), nx, top + 0.5, { size: 12, a: showExp })
       pen.font = `400 12px ${P.font}`
-      text(pen, String(rained), nx + pen.measureText(L('기대', 'expected')).width + 5, top + 0.5, { size: 13, weight: 700, a: showExp })
+      text(pen, String(rained), nx + pen.measureText(L('기대', 'Expected')).width + 5, top + 0.5, { size: 13, weight: 600, a: showExp })
       const showObs = a * phase(time, g.sift[0], g.sift[0] + 0.4)
       const oy = y + (n === 1 ? 62 : 31)
       const ox = P.x0
-      text(pen, L('관찰', 'observed'), ox, oy, { size: 12, a: showObs })
+      text(pen, L('관찰', 'Observed'), ox, oy, { size: 12, a: showObs })
       pen.font = `400 12px ${P.font}`
-      text(pen, String(found), ox + pen.measureText(L('관찰', 'observed')).width + 5, oy, { size: 13, weight: 700, color: RED, a: showObs })
+      text(pen, String(found), ox + pen.measureText(L('관찰', 'Observed')).width + 5, oy, { size: 13, weight: 600, color: RED, a: showObs })
     })
 
     /* 관찰 ÷ 기대 */
     const A = P.axis
     const on = phase(time, GENES[0].score - 0.7, GENES[0].score - 0.1)
     if (on <= 0) return
-    pen.fillStyle = `rgba(255,255,255,${0.75 * on})`
-    pen.fillRect(A.x - 6, A.y, 1.28 * A.w + 6, A.end - A.y)
-    pen.fillStyle = rgba(TEAL, 0.14 * on)
-    pen.fillRect(A.x, A.y, 0.35 * A.w, A.end - A.y)
-    pen.fillStyle = rgba(INK, 0.4 * on)
-    for (const v of [0, 1]) pen.fillRect(axisX(v) - 0.5, A.y, 1, A.end - A.y)
-    for (const v of [0, 0.35, 1]) text(pen, String(v), axisX(v), A.end + 11, { size: 11, a: 0.85 * on, align: 'center' })
-    text(pen, L('관찰 ÷ 기대', 'observed ÷ expected'), axisX(0.62), A.end + (P.narrow ? 27 : 27), { size: 12, weight: 600, a: on, align: 'center' })
-    text(pen, L('제약이 강함 (LOEUF < 0.35)', 'constrained (LOEUF < 0.35)'), A.x + (P.narrow ? 3 : 0), A.y - 10, { size: 11, color: TEAL, weight: 600, a: on })
+    k0.faded(on, () => {
+      pen.fillStyle = C.pale.CELL
+      pen.fillRect(A.x, A.y, 0.35 * A.w, A.end - A.y)
+      pen.setLineDash([3, 3])
+      for (const v of [0.35, 1]) k0.path([[axisX(v), A.y], [axisX(v), A.end]], '#000', 0.8)
+      pen.setLineDash([])
+      k0.axes(A.x, A.y, 1.26 * A.w, A.end - A.y)
+      for (const v of [0, 0.35, 1]) k0.path([[axisX(v), A.end], [axisX(v), A.end + 4]], '#000', 1)
+    })
+    for (const v of [0, 0.35, 1]) text(pen, String(v), axisX(v), A.end + 12, { size: 11, a: on, align: 'center' })
+    text(pen, L('관찰 ÷ 기대', 'Observed ÷ expected'), axisX(0.62), A.end + (P.narrow ? 27 : 27), { size: 12, weight: 600, a: on, align: 'center' })
+    text(pen, L('제약이 강함 (LOEUF < 0.35)', 'Constrained (LOEUF < 0.35)'), A.x + (P.narrow ? 3 : 0), A.y - 10, { size: 11, a: on })
     GENES.forEach((g, n) => {
       const y = A.rows[n]
       const a = phase(time, g.score, g.score + 0.4)
@@ -248,19 +237,22 @@
       const grow = phase(time, g.score + 0.4, g.score + 1.2)
       const lo = mix(mid, axisX(g.lo), grow)
       const hi = mix(mid, axisX(g.hi), grow)
-      pen.fillStyle = rgba(INK, a)
-      pen.fillRect(lo, y - 1, hi - lo, 2)
-      pen.beginPath()
-      pen.arc(mid, y, 4.5, 0, 7)
-      pen.fill()
+      k0.faded(a, () => {
+        k0.path([[lo, y], [hi, y]], '#000', 1.4)
+        k0.path([[lo, y - 5], [lo, y + 5]], '#000', 1.4)
+        k0.disc(mid, y, 5, C.MODEL, 0.9)
+      })
       const end = phase(time, g.score + 1.1, g.score + 1.5)
       if (end > 0) {
         pen.fillStyle = rgba(MARK, end)
-        pen.fillRect(hi - 3, y - 9, 6, 18)
-        pen.fillStyle = rgba(INK, end)
-        pen.fillRect(hi - 1, y - 9, 2, 18)
+        pen.fillRect(hi - 4, y - 10, 8, 20)
+        k0.faded(end, () => k0.path([[hi, y - 7], [hi, y + 7]], '#000', 1.8))
         const right = g.hi > 0.7
-        text(pen, `LOEUF ${g.hi.toFixed(2)}`, right ? hi + 4 : hi + 8, y - (right ? 18 : 0), { size: 13, weight: 700, a: end, align: right ? 'right' : 'left' })
+        const tag = `LOEUF ${g.hi.toFixed(2)}`
+        const wide = k0.wide(tag, { size: 13, weight: 600 })
+        pen.fillStyle = `rgba(255,255,255,${end})`
+        if (right) pen.fillRect(hi + 2 - wide, y - 26, wide + 4, 16)
+        text(pen, tag, right ? hi + 4 : hi + 8, y - (right ? 18 : 0), { size: 13, weight: 600, a: end, align: right ? 'right' : 'left' })
       }
     })
   }

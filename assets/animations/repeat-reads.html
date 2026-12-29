@@ -8,6 +8,8 @@
 <body>
 <noscript><img src="repeat-reads.png" alt="Short reads match every repeat copy equally, while long reads span all five copies and show an insertion" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-art-devices.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 5장. 숏리드와 롱리드가 반복 서열을 지나는 차이.
@@ -19,12 +21,10 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const MARK = [255, 205, 72]
-  const LEFT = [92, 126, 178]
-  const RIGHT = [150, 112, 168]
-  const REP = [214, 106, 84]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  // 양쪽의 고유한 서열과 반복 단위
+  const LEFT = '#D5DAE3'
+  const RIGHT = '#94A1BE'
+  const REP = '#F19C8F'
 
   const UNIT = 1500 // 반복 단위의 길이(염기)
   const OWN = 5 // 이 사람의 반복 수
@@ -91,70 +91,42 @@
     const refs = narrow ? [214, 448] : [204, 446]
     const longs = reach.map(([start, len], i) => ({ start, len, i, t: LONG + 0.55 * i, y: refs[1] - 22 - gap * i }))
     P = { W, H, flank, own, ref, k, x0, shorts, hero, longs, refs, narrow, dna: narrow ? 52 : 44, thick: narrow ? 9 : 11, pitch: 5.6 }
-    P.font = view.font
   }
 
   const X = (p) => P.x0 + p * P.k
-  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = false } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    if (halo) {
-      pen.lineWidth = 4
-      pen.lineJoin = 'round'
-      pen.strokeStyle = `rgba(233,238,238,${alpha})`
-      pen.strokeText(str, x, y)
-    }
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(str, x, y)
+  let k0 // 이번 장면의 부품
+  function text(pen, x, y, str, alpha, { halo = false, ...opts } = {}) {
+    k0.say(str, x, y, alpha, { ...opts, halo: halo ? 4 : 0 })
   }
   /** 이 사람의 DNA에서 p 자리의 색 */
   const hue = (p, n) => (p < P.flank ? LEFT : p < P.flank + n * UNIT ? REP : RIGHT)
 
-  /** 구간 하나를 색 띠로 그린다. 반복 단위마다 같은 화살촉 무늬가 되풀이된다 */
+  /** 구간 하나. 반복 단위는 방향이 있는 조각이다 */
   function strand(pen, y, h, n, count, alpha = 1) {
     const { flank } = P
     const total = 2 * flank + n * UNIT
-    pen.globalAlpha = alpha
-    const block = (a, b, color) => {
-      pen.fillStyle = rgba(color, 1)
-      pen.fillRect(X(a), y - h / 2, (b - a) * P.k, h)
-    }
-    block(0, flank, LEFT)
-    block(total - flank, total, RIGHT)
-    for (let i = 0; i < n; i++) {
-      const a = X(flank + i * UNIT)
-      const w = UNIT * P.k
-      block(flank + i * UNIT, flank + (i + 1) * UNIT, REP)
-      pen.fillStyle = 'rgba(255,255,255,0.28)'
-      pen.beginPath()
-      pen.moveTo(a, y - h / 2)
-      pen.lineTo(a + w * 0.3, y)
-      pen.lineTo(a, y + h / 2)
-      pen.fill()
-      pen.fillStyle = '#fff'
-      pen.fillRect(a - 0.8, y - h / 2, 1.6, h)
-      if (count) {
-        pen.font = `700 ${P.narrow ? 11 : 12.5}px ${P.font}`
-        pen.textAlign = 'center'
-        pen.fillText(String(i + 1), a + w / 2 + 2, y + 4.3)
+    k0.faded(alpha, () => {
+      k0.box(X(0), y - h / 2, flank * P.k, h, 0, LEFT, 0.9)
+      k0.box(X(total - flank), y - h / 2, flank * P.k, h, 0, RIGHT, 0.9)
+      for (let i = n - 1; i >= 0; i--) {
+        const a = X(flank + i * UNIT)
+        const w = UNIT * P.k
+        const tip = Math.min(7, w * 0.22)
+        pen.beginPath()
+        pen.moveTo(a, y - h / 2)
+        pen.lineTo(a + w - tip, y - h / 2)
+        pen.lineTo(a + w, y)
+        pen.lineTo(a + w - tip, y + h / 2)
+        pen.lineTo(a, y + h / 2)
+        pen.closePath()
+        k0.fill(REP, 0.9)
+        if (count) k0.say(String(i + 1), a + w / 2 - 1, y + 4.3, 1, { size: P.narrow ? 11 : 12.5, align: 'center' })
       }
-    }
-    pen.fillStyle = '#fff'
-    pen.fillRect(X(total - flank) - 0.8, y - h / 2, 1.6, h)
-    pen.globalAlpha = 1
+    })
   }
 
   function bar(pen, x, y, w, h, color, alpha, open) {
-    pen.globalAlpha = alpha
-    pen.fillStyle = open ? '#fff' : rgba(color, 1)
-    pen.fillRect(x, y - h / 2, w, h)
-    if (open) {
-      pen.strokeStyle = rgba(color, 1)
-      pen.lineWidth = 1
-      pen.strokeRect(x + 0.5, y - h / 2 + 0.5, w - 1, h - 1)
-    }
-    pen.globalAlpha = 1
+    k0.faded(alpha, () => k0.box(x, y - h / 2, w, h, 0, open ? '#fff' : color, open ? 0.9 : 0.5, open ? k0.C.VAR : '#000'))
   }
 
   /** 롱리드의 s번째 염기가 놓이는 자리. fold가 커질수록 남는 두 사본이 고리로 밀려 나온다 */
@@ -175,34 +147,32 @@
     const { flank, k, thick, narrow } = P
     pen.save()
     pen.globalAlpha = alpha
-    pen.shadowColor = 'rgba(28,52,56,0.25)'
-    pen.shadowBlur = 5
-    pen.shadowOffsetY = 2
     const end = r.start + r.len
     const cut = [r.start, flank, ...Array.from({ length: OWN - 1 }, (_, i) => flank + (i + 1) * UNIT), flank + OWN * UNIT, end]
     pen.lineCap = 'butt'
     pen.lineJoin = 'round'
+    const runs = []
     for (let i = 0; i + 1 < cut.length; i++) {
-      pen.strokeStyle = rgba(hue(cut[i] + 1, OWN), 1)
-      pen.lineWidth = thick - 2
-      pen.beginPath()
       const n = Math.max(2, Math.ceil((cut[i + 1] - cut[i]) / 40))
-      for (let j = 0; j <= n; j++) {
+      const pts = Array.from({ length: n + 1 }, (_, j) => {
         const [x, dy] = lay(r, mix(cut[i], cut[i + 1], j / n) - r.start, fold)
-        pen[j ? 'lineTo' : 'moveTo'](x, y + dy)
-      }
-      pen.stroke()
-      pen.shadowColor = 'transparent'
+        return [x, y + dy]
+      })
+      runs.push([pts, hue(cut[i] + 1, OWN)])
     }
+    const all = runs.flatMap(([pts]) => pts)
+    const [from, to] = [all[0], all[all.length - 1]]
+    k0.path([[from[0] - 0.9, from[1]], ...all, [to[0] + 0.9, to[1]]], '#000', thick - 0.2)
+    for (const [pts, color] of runs) k0.path(pts, color, thick - 2)
     // 사본의 경계
-    pen.strokeStyle = '#fff'
-    pen.lineWidth = 1.6
+    pen.strokeStyle = '#000'
+    pen.lineWidth = 0.9
     for (const c of cut.slice(1, -1)) {
       const [x, dy] = lay(r, c - r.start, fold)
       const [x2, dy2] = lay(r, c - r.start + 30, fold)
       const d = Math.hypot(x2 - x, dy2 - dy) || 1
       const [nx, ny] = [-(dy2 - dy) / d, (x2 - x) / d]
-      const w = thick / 2 - 1
+      const w = thick / 2 - 0.4
       pen.beginPath()
       pen.moveTo(x - nx * w, y + dy - ny * w)
       pen.lineTo(x + nx * w, y + dy + ny * w)
@@ -217,19 +187,21 @@
     const refs = [P.refs[0] + (narrow ? 150 : 140) * (1 - phase(time, LONG - 2, LONG - 0.8)), P.refs[1]]
     const { L } = view
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, W, H)
+    k0 = aigsParts(pen, time, view)
+    const { C } = k0
     const small = { size: narrow ? 11.5 : 12, weight: 600 }
 
     // 이 사람의 DNA
     text(pen, X(0), dna - thick - 6, L('이 사람의 DNA', "This person's DNA"), 1, small)
-    text(pen, X(flank + (OWN * UNIT) / 2), dna - thick - 6, L('같은 서열이 5번', narrow ? 'same sequence × 5' : 'the same sequence, 5 times in a row'), phase(time, 0.8, 1.6), { ...small, align: 'center', color: REP.map((v) => v * 0.82) })
+    text(pen, X(flank + (OWN * UNIT) / 2), dna - thick - 6, L('같은 서열이 5번', narrow ? 'same sequence × 5' : 'the same sequence, 5 times in a row'), phase(time, 0.8, 1.6), { ...small, align: 'center' })
     strand(pen, dna, thick + 4, OWN, true)
-    for (const p of [flank / 2, flank * 1.5 + OWN * UNIT]) text(pen, X(p), dna + 4, L('고유 서열', narrow ? 'unique' : 'unique sequence'), 1, { size: narrow ? 11 : 11.5, weight: 600, align: 'center', color: [255, 255, 255] })
+    for (const p of [flank / 2, flank * 1.5 + OWN * UNIT]) text(pen, X(p), dna + 4, L('고유 서열', narrow ? 'unique' : 'unique sequence'), 1, { size: narrow ? 11 : 11.5, weight: 600, align: 'center' })
 
     // 숏리드 줄의 참조
     text(pen, X(0), refs[0] + 24, L('참조 유전체', 'Reference genome'), 1, small)
-    text(pen, X(flank + (REF * UNIT) / 2), refs[0] + 24, L('3번', '× 3'), phase(time, 1.6, 2.4), { ...small, align: 'center', color: REP.map((v) => v * 0.82) })
+    text(pen, X(flank + (REF * UNIT) / 2), refs[0] + 24, L('3번', '× 3'), phase(time, 1.6, 2.4), { ...small, align: 'center' })
     strand(pen, refs[0], thick + 2, REF, false)
 
     // 숏리드 하나가 맞는 자리를 찾는다.
@@ -246,23 +218,23 @@
       hero.at.forEach((q, i) => {
         const tx = mix(x, X(q), split)
         const ty = mix(y, refs[0] - 14, split)
-        pen.strokeStyle = rgba(INK, 0.5 * split)
-        pen.lineWidth = 1
+        pen.strokeStyle = k0.rgba('#000000', split)
+        pen.lineWidth = 0.9
         pen.setLineDash([3, 3])
         pen.beginPath()
         pen.moveTo(x + w / 2, refs[0] - 70)
         pen.lineTo(tx + w / 2, ty)
         pen.stroke()
         pen.setLineDash([])
-        pen.fillStyle = rgba(MARK, 0.9 * born * gone)
+        pen.fillStyle = k0.rgba(C.NOW, born * gone)
         pen.beginPath()
         pen.roundRect(tx - 4, ty - 7, w + 8, 14, 3)
         pen.fill()
         bar(pen, tx, ty, w, 7, REP, born * gone, i > 0 || split > 0.5)
-        text(pen, tx + w / 2, ty - 11, '?', split * gone, { size: 14, weight: 700, align: 'center' })
+        text(pen, tx + w / 2, ty - 11, '?', split * gone, { size: 14, weight: 600, align: 'center' })
       })
       pen.globalAlpha = 1
-      text(pen, x + w + 10, y + 4, L('숏리드 하나, 150염기', 'one short read, 150 bases'), born * (1 - split), { ...small, halo: true })
+      text(pen, x + w + 10, y + 4, L('숏리드 하나, 150염기', 'One short read, 150 bases'), born * (1 - split), { ...small, halo: true })
     }
 
     const sign = refs[0] - (narrow ? 112 : 114)
@@ -276,19 +248,23 @@
       bar(pen, x, y, Math.max(2.6, w - 0.8), h, hue(r.start + SHORT / 2, OWN), 1, r.at.length > 1)
     }
     const known = phase(time, RAIN[1] - 0.2, RAIN[1] + 0.6)
-    text(pen, X(0), sign, L('숏리드', 'Short reads'), phase(time, RAIN[0], RAIN[0] + 0.6), { size: narrow ? 13 : 14, weight: 700, halo: true })
+    text(pen, X(0), sign, L('숏리드', 'Short reads'), phase(time, RAIN[0], RAIN[0] + 0.6), { size: narrow ? 13 : 14, weight: 600, halo: true })
     if (!narrow) text(pen, X(0) + 52 + (view.lang === 'en' ? 32 : 0), sign, L('150염기', '150 bases'), phase(time, RAIN[0], RAIN[0] + 0.6), { halo: true })
-    text(pen, narrow ? X(flank) + 8 : X(flank + (REF * UNIT) / 2), sign, L('몇 번 이어지는가?', narrow ? 'How many copies?' : 'How many copies in a row?'), known, { size: narrow ? 12.5 : 14, weight: 700, align: narrow ? 'left' : 'center', halo: true })
+    text(pen, narrow ? X(flank) + 8 : X(flank + (REF * UNIT) / 2), sign, L('몇 번 이어지는가?', narrow ? 'How many copies?' : 'How many copies in a row?'), known, { size: narrow ? 12.5 : 14, weight: 600, align: narrow ? 'left' : 'center', halo: true })
 
     // 롱리드
     const show = phase(time, LONG - 0.8, LONG)
     strand(pen, refs[1], thick + 2, REF, false, show)
     text(pen, X(0), refs[1] + 24, L('참조 유전체', 'Reference genome'), show, small)
-    text(pen, X(flank + (REF * UNIT) / 2), refs[1] + 24, L('3번', '× 3'), show, { ...small, align: 'center', color: REP.map((v) => v * 0.82) })
+    text(pen, X(flank + (REF * UNIT) / 2), refs[1] + 24, L('3번', '× 3'), show, { ...small, align: 'center' })
     const top = refs[0] + (narrow ? 52 : 50)
-    text(pen, X(0), top, L('롱리드', 'Long reads'), show, { size: narrow ? 13 : 14, weight: 700 })
+    text(pen, X(0), top, L('롱리드', 'Long reads'), show, { size: narrow ? 13 : 14, weight: 600 })
     text(pen, X(0) + (narrow ? 46 : 52) + (view.lang === 'en' ? 32 : 0), top, L('10,000염기 이상', 'over 10,000 bases'), show, { size: narrow ? 11.5 : 12 })
 
+    // 리드를 만드는 장비
+    const machine = X(P.ref) + (W - X(P.ref)) / 2 - (narrow ? 2 : 6)
+    k0.faded(phase(time, RAIN[0], RAIN[0] + 0.6), () => k0.art('sequencer', machine, refs[0] - (narrow ? 44 : 52), narrow ? 54 : 84, { line: 0.1 }))
+    k0.faded(show, () => k0.art('nanopore', machine, refs[1] - (narrow ? 48 : 60), narrow ? 60 : 92, { line: 0.1 }))
     const judge = phase(time, COUNT, COUNT + 0.8)
     // 고유한 서열에 걸린 양 끝
     for (const r of longs) {
@@ -302,7 +278,7 @@
         const [xa] = lay(r, 0, fold)
         const [xb] = lay(r, r.len, fold)
         const lit = fold * (1 - judge)
-        pen.fillStyle = rgba(MARK, lit)
+        pen.fillStyle = k0.rgba(C.NOW, lit)
         pen.fillRect(xa - 4, y - thick / 2 - 4, X(flank) - xa + 4, thick + 8)
         const xr = X(flank + REF * UNIT + (1 - fold) * (OWN - REF) * UNIT)
         pen.fillRect(xr, y - thick / 2 - 4, xb - xr + 4, thick + 8)
@@ -315,10 +291,10 @@
       const lead = longs[longs.length - 1]
       const r = ((OWN - REF) * UNIT * k) / (2 * Math.PI)
       for (const q of longs) {
-        text(pen, X(flank + 2 * UNIT), q.y - r + 4, '+2', judge, { size: narrow ? 11 : 13, weight: 700, align: 'center', color: REP.map((v) => v * 0.75) })
+        text(pen, X(flank + 2 * UNIT), q.y - r + 4, '+2', judge, { size: narrow ? 11 : 13, weight: 600, align: 'center' })
       }
       const x = narrow ? X(flank + 2 * UNIT) + r + 10 : X(flank + 2 * UNIT) + r + 16
-      text(pen, x, lead.y - r - (narrow ? 2 : 4), L('사본 2개 더: 3,000염기 삽입', narrow ? '2 extra copies' : '2 extra copies: a 3,000-base insertion'), judge, { size: narrow ? 12 : 13.5, weight: 700, halo: true })
+      text(pen, x, lead.y - r - (narrow ? 2 : 4), L('사본 2개 더: 3,000염기 삽입', narrow ? '2 extra copies' : '2 extra copies: a 3,000-base insertion'), judge, { size: narrow ? 12 : 13.5, weight: 600, halo: true })
     }
   }
 

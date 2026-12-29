@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="dilated-convolution.png" alt="Receptive fields of four standard and four dilated convolutional layers on the same DNA" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 9.5절 Dilated Convolutions.
@@ -18,19 +19,16 @@
  */
 (() => {
   const { mix, phase } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const DEEP = [214, 150, 20]
-  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
-  const MONO = "ui-monospace, Menlo, Consolas, monospace"
+  const { C, TINT, blend } = aigsParts
+  const INK = '#000000'
+  const MARK = C.NOW
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
 
   const WIDTH = 3 // 필터 너비
   const SEQ = 'GCTGACTCAGGCCTGCACTGCCCAGATAAGC'
   const N = SEQ.length
   const MID = (N - 1) / 2
-  const MOTIFS = [['AP-1', 'TGACTCA'], ['GATA', 'AGATAA']].map(([name, text]) => ({ name, at: SEQ.indexOf(text), n: text.length }))
+  const MOTIFS = [['AP-1', 'TGACTCA'], ['GATA', 'AGATAAG']].map(([name, text]) => ({ name, at: SEQ.indexOf(text), n: text.length }))
 
   /** 필터 하나가 읽는 세 자리. 가운데에서 팽창률만큼 떨어진 곳이다. */
   const taps = (center, d) => Array.from({ length: WIDTH }, (_, i) => center + (i - (WIDTH - 1) / 2) * d)
@@ -62,6 +60,7 @@
   const END = DONE + 5.4
 
   let P
+  let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     const W = narrow ? 350 : 722
     const left = narrow ? 34 : 84
@@ -72,22 +71,10 @@
   const Y = (panel, k) => P.tops[panel] + 36 + k * P.gap
 
   function base(pen, i, y, on, hot) {
-    const c = BASE[SEQ[i]]
-    const w = P.cell - (P.narrow ? 0.6 : 1.6)
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(X(i) - w / 2, y - 11, w, 22, 2)
-    pen.fill()
-    pen.fillStyle = rgba(c, 0.04 + 0.2 * on)
-    pen.fill()
-    if (hot > 0) {
-      pen.fillStyle = rgba(MARK, 0.8 * hot)
-      pen.fill()
-    }
-    pen.fillStyle = rgba(c, 0.38 + 0.62 * on)
-    pen.font = `700 ${P.narrow ? 11.5 : 13.5}px ${MONO}`
-    pen.textAlign = 'center'
-    pen.fillText(SEQ[i], X(i), y + 4.6)
+    const b = SEQ[i]
+    const tint = blend('#ffffff', TINT[b], on)
+    k0.box(X(i) - P.cell / 2, y - 11, P.cell, 22, 0, blend(tint, MARK, hot), P.narrow ? 0.5 : 0.7)
+    k0.letter(b, X(i), y, P.narrow ? 11 : 13, on > 0.5 ? '#000' : '#6B6B6B', 400)
   }
 
   function leg(pen, x0, y0, x1, y1, t, color, alpha, width) {
@@ -112,37 +99,28 @@
 
     pen.textAlign = 'left'
     pen.fillStyle = rgba(INK, 1)
-    pen.font = `600 ${P.narrow ? 12.5 : 14}px ${view.font}`
+    pen.font = `600 ${P.narrow ? 12.5 : 14}px ${aigsParts.FONT}${view.font}`
     pen.fillText(which ? view.L(P.narrow ? '팽창 합성곱 (d = 팽창률)' : '팽창 합성곱', P.narrow ? 'Dilated convolution (d = dilation)' : 'Dilated convolution') : view.L('일반 합성곱', 'Standard convolution'), P.narrow ? 8 : 12, P.tops[which] - 6)
 
     // 빈 층
     const ch = 12
-    const cw = P.cell - (P.narrow ? 2 : 4)
-    const box = (i, k) => {
-      pen.beginPath()
-      pen.roundRect(X(i) - cw / 2, Y(which, k) - ch / 2, cw, ch, 2.5)
-    }
+    const cr = P.narrow ? 3.7 : ch / 2
     for (let k = 1; k <= DEPTH; k++) {
       const lit = k < stage || (k === stage && at >= 0)
       for (let i = 0; i < N; i++) {
-        box(i, k)
-        pen.fillStyle = 'rgba(255,255,255,0.75)'
-        pen.fill()
-        pen.strokeStyle = rgba(INK, lit ? 0.17 : 0.1)
-        pen.lineWidth = 0.8
-        pen.stroke()
+        k0.disc(X(i), Y(which, k), cr, '#fff', 0.7, lit ? '#8A8A8A' : '#CFCFCF')
       }
-      pen.font = `400 ${P.narrow ? 11.5 : 12.5}px ${view.font}`
-      pen.fillStyle = rgba(INK, lit ? 0.9 : 0.4)
+      pen.font = `400 ${P.narrow ? 11.5 : 12.5}px ${aigsParts.FONT}${view.font}`
+      pen.fillStyle = rgba(INK, lit ? 1 : 0.45)
       pen.textAlign = 'left'
-      pen.fillText(P.narrow ? `d=${rates[k - 1]}` : `${view.L('팽창률', 'dilation')} ${rates[k - 1]}`, P.narrow ? 6 : 12, Y(which, k) + 4)
+      pen.fillText(P.narrow ? `d=${rates[k - 1]}` : `${view.L('팽창률', 'Dilation')} ${rates[k - 1]}`, P.narrow ? 6 : 12, Y(which, k) + 4)
       // 그 층의 칸 하나가 보는 범위
       const known = k < stage ? 1 : k === stage ? phase(p, 0.78, 0.92) : 0
       if (known > 0) {
         pen.globalAlpha = alpha * known
         pen.textAlign = 'right'
-        pen.font = `600 ${P.narrow ? 11.5 : 13}px ${view.font}`
-        pen.fillStyle = rgba(k === stage && p < 1 ? DEEP : TEAL, 1)
+        pen.font = `600 ${P.narrow ? 11.5 : 13}px ${aigsParts.FONT}${view.font}`
+        pen.fillStyle = '#000'
         pen.fillText(`${span(stages[k - 1][0])} bp`, P.W - (P.narrow ? 5 : 11), Y(which, k) + 4)
         pen.globalAlpha = alpha
       }
@@ -166,7 +144,7 @@
           const t = old ? 1 : top ? phase(p, 0, 0.1) : arrive(k)
           taps(c, top ? mix(1, d, spread) : d).forEach((q) => {
             const fresh = old ? 0 : hot
-            leg(pen, X(c), Y(which, k) - ch / 2, X(q), Y(which, k - 1) + (k === 1 ? 11 : ch / 2), t, fresh > 0.5 ? DEEP : TEAL, fresh > 0.5 ? 0.95 : 0.55, fresh > 0.5 ? 1.7 : 1.1)
+            leg(pen, X(c), Y(which, k) - cr, X(q), Y(which, k - 1) + (k === 1 ? 11 : cr), t, fresh > 0.5 ? INK : C.MODEL, fresh > 0.5 ? 1 : 0.7, fresh > 0.5 ? 1.6 : 1)
           })
         }
       }
@@ -174,13 +152,8 @@
         for (const c of rows[k]) {
           const old = has(before, k, c)
           const t = old ? 1 : k === stage ? phase(p, 0, 0.1) : arrive(k + 1)
-          box(c, k)
-          pen.fillStyle = rgba(TEAL, t * (k === stage ? 1 : 0.62))
-          pen.fill()
-          if (!old && hot > 0) {
-            pen.fillStyle = rgba(MARK, hot * t)
-            pen.fill()
-          }
+          const tone = k === stage ? C.MODEL : C.mid.MODEL
+          k0.faded(t, () => k0.disc(X(c), Y(which, k), cr, old ? tone : blend(tone, MARK, hot), 0.9))
         }
     }
 
@@ -198,11 +171,11 @@
       const h = stage === 1 ? 26 : 18
       const place = taps(MID, mix(1, rates[stage - 1], spread))
       pen.globalAlpha = alpha * phase(p, 0, 0.08) * hot
-      pen.strokeStyle = rgba(DEEP, 1)
-      pen.lineWidth = 2
+      pen.strokeStyle = MARK
+      pen.lineWidth = 3.4
       for (const q of place) {
         pen.beginPath()
-        pen.roundRect(X(q) - P.cell / 2, y - h / 2, P.cell, h, 3)
+        pen.rect(X(q) - P.cell / 2, y - h / 2, P.cell, h)
         pen.stroke()
       }
       pen.globalAlpha = alpha
@@ -215,14 +188,14 @@
       const x0 = X(m.at) - P.cell / 2
       const w = m.n * P.cell
       pen.globalAlpha = alpha * named
-      pen.strokeStyle = rgba(INK, mix(0.5, 1, seen))
-      pen.lineWidth = mix(1.2, 2.2, seen)
+      pen.strokeStyle = '#000'
+      pen.lineWidth = mix(1.4, 2.4, seen)
       pen.beginPath()
-      pen.roundRect(x0 - 0.5, Y(which, 0) - 12.5, w + 1, 25, 3)
+      pen.roundRect(x0 - 0.5, Y(which, 0) - 12.5, w + 1, 25, 0)
       pen.stroke()
-      pen.font = `600 12px ${view.font}`
+      pen.font = `600 12px ${aigsParts.FONT}${view.font}`
       pen.textAlign = 'center'
-      pen.fillStyle = rgba(INK, mix(0.65, 1, seen))
+      pen.fillStyle = '#000'
       pen.fillText(m.name, x0 + w / 2, Y(which, 0) - 17)
     }
     pen.restore()
@@ -234,8 +207,9 @@
     setup,
     paint(pen, time, view) {
       pen.globalAlpha = 1
-      pen.fillStyle = '#e9eeee'
+      pen.fillStyle = '#fff'
       pen.fillRect(0, 0, P.W, P.H)
+      k0 = aigsParts(pen, time, view)
       drawPanel(pen, time, view, 0, A)
       drawPanel(pen, time, view, 1, B)
     },

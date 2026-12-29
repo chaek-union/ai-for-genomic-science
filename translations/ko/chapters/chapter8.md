@@ -128,7 +128,7 @@ DNA는 {A, C, G, T}라는 네 글자 알파벳으로 이루어진 이산 서열(
 
 이 서열-염색질 아키텍처의 여섯 단계를 거치면서 텐서의 서열 축 길이는 감소하는 반면 특성 채널 수(channel depth)는 증가하여 히스톤 변형, 접근성, 인자 점유의 고유한 조합에 따라 활성 인핸서, 활성 프로모터, CTCF 인슐레이터, Polycomb에 의해 억제된 영역이 뚜렷이 구분됩니다.
 
-<iframe src="../assets/animations/sequence-to-chromatin.html" title="DNA 서열이 원-핫 행렬로 변환되어 신경망 층을 거쳐 세 가지 염색질 예측값으로 출력되는 과정" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/sequence-to-chromatin.html?v=2" title="DNA 서열이 원-핫 행렬로 변환되어 신경망 층을 거쳐 세 가지 염색질 예측값으로 출력되는 과정" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
 
 ![DNA 서열이 원-핫 행렬로 변환되어 신경망 층을 거쳐 세 가지 염색질 예측값으로 출력되는 과정](../assets/animations/sequence-to-chromatin.png)
 
@@ -174,7 +174,7 @@ DNA는 {A, C, G, T}라는 네 글자 알파벳으로 이루어진 이산 서열(
 
 **그림 8-9. 염기별 점수에서 motif까지.** (a) 조절 서열 세 개의 기여도 점수입니다. 글자가 클수록 예측에 더 중요합니다. 테두리는 점수가 높은 구간인 seqlet입니다. (b) TF-MoDISco는 비슷한 seqlet을 묶고 묶음마다 평균을 내어 motif를 만듭니다. 여기서는 GATA 인자의 motif(왼쪽)와 AP-1의 motif(오른쪽)를 얻습니다. 점수는 시뮬레이션입니다.
 
-<iframe src="../assets/animations/one-base-change.html" title="DNA 서열을 따라 일어나는 모든 단일 염기 변화와 열린 염색질에 대한 예측 영향" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/one-base-change.html?v=2" title="DNA 서열을 따라 일어나는 모든 단일 염기 변화와 열린 염색질에 대한 예측 영향" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
 
 ![DNA 서열을 따라 일어나는 모든 단일 염기 변화와 열린 염색질에 대한 예측 영향](../assets/animations/one-base-change.png)
 

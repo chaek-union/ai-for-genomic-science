@@ -8,6 +8,8 @@
 <body>
 <noscript><img src="enhancer-attention.png" alt="Convolution layers and an attention layer reading the same beta-globin locus" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-art-molecules.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 10장. 먼 인핸서와 어텐션.
@@ -21,13 +23,13 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const DEEP = [214, 150, 20]
-  const LCR = [214, 106, 84]
-  const NEAR = [58, 142, 128]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const { C, blend } = aigsParts
+  const INK = '#000000'
+  const MARK = C.NOW
+  const LCR = C.ENH
+  const NEAR = C.CELL
+  const GREY = '#A6A6A6'
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
 
   // chr11, hg38. 유전자는 모두 왼쪽으로 전사된다(음의 가닥). RefSeq Select 전사체의 시작과 끝
   const FROM = 5217000
@@ -98,6 +100,7 @@
   const END = 31
 
   let P
+  let k0 // 이번 장면의 부품
   function setup(view) {
     const { narrow } = view
     const W = narrow ? 350 : 722
@@ -107,7 +110,7 @@
       ? { W, H: 548, L, cw, rowH: 13, dna: 216, top: 98, feat: 276, fh: 7, ask: 326, base: 422, bar: 44, out: 494 }
       : { W, H: 512, L, cw, rowH: 13, dna: 216, top: 98, feat: 274, fh: 7, ask: 324, base: 416, bar: 44, out: 472 }
     P.narrow = narrow
-    P.font = view.font
+    P.font = aigsParts.FONT + view.font
     P.x = (bp) => L + ((bp - FROM) / KB) * cw
     P.mid = (i) => L + (i + 0.5) * cw
     P.row = (r) => P.top + (LAYERS - 1 - r) * (P.rowH + 4) // r = 0이 DNA 바로 위
@@ -121,7 +124,7 @@
     pen.fillText(str, x, y)
   }
   function bracket(pen, a, b, y, tick, alpha) {
-    pen.strokeStyle = rgba(INK, 0.6 * alpha)
+    pen.strokeStyle = rgba(INK, alpha)
     pen.lineWidth = 1
     pen.beginPath()
     pen.moveTo(a, y + tick)
@@ -138,57 +141,54 @@
   function locus(pen, time, view) {
     const { x, dna, L, W, narrow } = P
     const come = phase(time, 0.1, 1.1)
-    pen.strokeStyle = rgba(INK, 0.75)
-    pen.lineWidth = 2
-    pen.beginPath()
-    pen.moveTo(L, dna)
-    pen.lineTo(mix(L, W - L, come), dna)
-    pen.stroke()
+    if (come > 0) k0.box(L, dna - 3, (W - 2 * L) * come, 6, 0, C.DNA, 0.8)
     GENES.forEach(([name, a, b], i) => {
       const on = phase(time, 0.4 + 0.1 * i, 0.8 + 0.1 * i)
       if (on <= 0) return
       const main = i === 0
       const [l, r] = [x(a), x(b)]
       const h = 7
-      const color = main ? TEAL : [120, 138, 140]
-      pen.fillStyle = rgba(color, on)
       pen.beginPath()
       pen.moveTo(r, dna - h)
       pen.lineTo(l + 3, dna - h)
       pen.lineTo(l - 4, dna)
       pen.lineTo(l + 3, dna + h)
       pen.lineTo(r, dna + h)
-      pen.fill()
-      if (main) text(pen, (l + r) / 2, dna + 22, name, on, { size: 13, weight: 600, align: 'center', color: TEAL, italic: true })
-      else if (!narrow) text(pen, (l + r) / 2, dna + 22, name, 0.75 * on, { size: 11, align: 'center', italic: true })
+      pen.closePath()
+      k0.faded(on, () => k0.fill(main ? C.CELL : C.NEU, 0.9))
+      if (main) text(pen, (l + r) / 2, dna + 22, name, on, { size: 13, weight: 600, align: 'center', italic: true })
+      else if (!narrow) text(pen, (l + r) / 2, dna + 22, name, on, { size: 11, align: 'center', italic: true })
     })
-    if (narrow) text(pen, (x(GENES[2][1]) + x(GENES[3][2])) / 2, dna + 22, view.L('다른 글로빈 유전자', 'other globin genes'), 0.75 * phase(time, 0.8, 1.2), { size: 11, align: 'center' })
+    if (narrow) text(pen, (x(GENES[2][1]) + x(GENES[3][2])) / 2, dna + 22, view.L('다른 글로빈 유전자', 'Other globin genes'), phase(time, 0.8, 1.2), { size: 11, align: 'center' })
 
     // LCR. 뒤섞으면 다섯 부위의 줄무늬가 흩어진다.
     const on = phase(time, 0.9, 1.4)
     const broken = scrambled(time)
     const random = seeded(5)
     const [a, b] = [x(5274400), x(5292600)]
-    pen.fillStyle = rgba(LCR, 0.16 * on)
-    pen.fillRect(a, dna - 9, b - a, 18)
+    k0.faded(on, () => k0.box(a, dna - 9, b - a, 18, 0, broken > 0.5 ? '#F2F2F2' : C.pale.ENH, 0.9))
     for (const s of SITES)
       for (let k = 0; k < 5; k++) {
         const home = x(s) + (k - 2) * (narrow ? 1.3 : 2.2)
         const away = a + 3 + (b - a - 6) * random()
-        pen.fillStyle = rgba(broken > 0.5 ? [150, 150, 150] : LCR, on * mix(1, 0.75, broken))
+        pen.fillStyle = rgba(broken > 0.5 ? GREY : LCR, on)
         pen.fillRect(mix(home, away, broken) - 0.6, dna - 9, narrow ? 1.1 : 1.5, 18)
       }
-    text(pen, (a + b) / 2, dna + 22, broken > 0.5 ? view.L('LCR 뒤섞음', 'LCR scrambled') : 'LCR', on, { size: 13, weight: 600, align: 'center', color: broken > 0.5 ? [110, 110, 110] : LCR.map((v) => v * 0.85) })
+    text(pen, (a + b) / 2, dna + 22, broken > 0.5 ? view.L('LCR 뒤섞음', 'LCR scrambled') : 'LCR', on, { size: 13, weight: 600, align: 'center' })
+
+    // LCR의 인핸서에 붙은 전사인자. 서열이 뒤섞이면 떨어진다.
+    const tf = narrow ? 13 : 15
+    for (const s of SITES) k0.faded(on * (1 - phase(broken, 0, 0.6)), () => k0.art('tf-dimer', x(s), dna - 9 - tf * 0.42 - 14 * broken, tf, { map: { '#4a1442': C.ENH }, line: 0.2 }))
 
     const gap = phase(time, SPAN, SPAN + 0.7)
     if (gap > 0) {
-      const y = dna - 17
+      const y = dna - 28
       bracket(pen, x(HS2), mix(x(HS2), x(TSS), gap), y, 5, 1)
       const label = `${Math.round((HS2 - TSS) / 1000)} kb`
       const mx = (x(HS2) + x(TSS)) / 2
       pen.font = `600 12px ${P.font}`
       const w = pen.measureText(label).width + 12
-      pen.fillStyle = `rgba(233,238,238,${gap})`
+      pen.fillStyle = `rgba(255,255,255,${gap})`
       pen.fillRect(mx - w / 2, y - 7, w, 13)
       text(pen, mx, y + 4, label, gap, { size: 12, weight: 600, align: 'center' })
     }
@@ -208,21 +208,16 @@
       const head = clamp((time - from) / (each - 0.1)) * N // 필터가 지난 칸
       for (let i = 0; i < N; i++) {
         const done = clamp(head - i)
-        pen.fillStyle = `rgba(255,255,255,${show * mix(0.45, 0.95, done)})`
-        pen.beginPath()
-        pen.roundRect(L + i * cw + 0.6, y, cw - 1.2, rowH, 1.5)
-        pen.fill()
+        let tone = '#ffffff'
         const far = (r + 1) * REACH
         const mine = Math.abs(i - HOME) <= far
         const theirs = ENH.some((e) => Math.abs(i - e) <= far)
         if (mine || theirs) {
           const gone = theirs && !mine ? clamp(broken * LAYERS - r) : 0
           const c = mine ? NEAR : LCR
-          pen.fillStyle = rgba(gone > 0.5 ? [150, 150, 150] : c, 0.62 * done * mix(1, 0.7, gone))
-          pen.beginPath()
-          pen.roundRect(L + i * cw + 0.6, y, cw - 1.2, rowH, 1.5)
-          pen.fill()
+          tone = blend('#ffffff', gone > 0.5 ? GREY : c, 0.62 * done)
         }
+        k0.faded(show, () => k0.box(L + i * cw, y, cw, rowH, 0, tone, 0.5, blend('#C4C4C4', '#000000', done)))
       }
       // 지금 계산하는 칸과 그 칸이 읽는 아래층의 다섯 칸
       if (head > 0 && head < N) {
@@ -230,14 +225,14 @@
         const below = r ? row(r - 1) : dna - 9
         const lo = Math.max(0, i - REACH)
         const hi = Math.min(N - 1, i + REACH)
-        pen.fillStyle = rgba(MARK, 0.5)
+        pen.fillStyle = rgba(MARK, 0.6)
         pen.beginPath()
         pen.moveTo(L + i * cw, y + rowH)
         pen.lineTo(L + (i + 1) * cw, y + rowH)
         pen.lineTo(L + (hi + 1) * cw, below)
         pen.lineTo(L + lo * cw, below)
         pen.fill()
-        pen.strokeStyle = rgba(DEEP, 1)
+        pen.strokeStyle = '#000'
         pen.lineWidth = 1.4
         pen.strokeRect(L + lo * cw + 0.5, below, (hi + 1 - lo) * cw - 1, r ? rowH : 18)
         pen.strokeRect(L + i * cw + 0.5, y, cw - 1, rowH)
@@ -248,11 +243,11 @@
     if (out <= 0) return
     const y = row(LAYERS - 1)
     const x = mid(HOME)
-    pen.strokeStyle = rgba(TEAL, out)
+    pen.strokeStyle = rgba(INK, out)
     pen.lineWidth = 2
     pen.strokeRect(L + HOME * cw, y - 0.5, cw, rowH + 1)
     const edge = L + (HOME + LAYERS * REACH + 1) * cw
-    pen.strokeStyle = rgba(TEAL, 0.9 * out)
+    pen.strokeStyle = rgba(INK, out)
     pen.lineWidth = 1.2
     pen.setLineDash([4, 3])
     pen.beginPath()
@@ -260,7 +255,7 @@
     pen.lineTo(edge, dna - 10)
     pen.stroke()
     pen.setLineDash([])
-    text(pen, edge - (narrow ? 4 : 12), y - 6, view.L('20 kb까지 닿음', 'reaches 20 kb'), out, { size: 12, weight: 600, color: TEAL })
+    text(pen, edge - (narrow ? 4 : 12), y - 6, view.L('20 kb까지 닿음', 'Reaches 20 kb'), out, { size: 12, weight: 600 })
     gauge(pen, y - 13, -1, CONV, CONV, out, time, view)
   }
 
@@ -271,37 +266,30 @@
     const len = narrow ? 124 : 250
     const at = dir < 0 ? y - 24 : y
     const turn = phase(time, AGAIN + 1.2, AGAIN + 2.4) * (1 - phase(time, REST, REST + 0.8))
-    pen.strokeStyle = rgba(TEAL, 0.8 * alpha)
-    pen.lineWidth = 1.6
+    pen.strokeStyle = rgba(INK, alpha)
+    pen.lineWidth = 1.2
     pen.beginPath()
     pen.moveTo(x, dir < 0 ? y + 11 : at - 10)
     pen.lineTo(x, dir < 0 ? at + 12 : at)
     pen.stroke()
-    pen.fillStyle = `rgba(255,255,255,${0.9 * alpha})`
-    pen.beginPath()
-    pen.roundRect(x - 4, at, len, 12, 2)
-    pen.fill()
+    k0.faded(alpha, () => k0.box(x - 4, at, len, 12, 0, '#fff', 0.9))
     const w = (v) => (len * v) / 0.9
-    pen.fillStyle = rgba(TEAL, alpha)
-    pen.beginPath()
-    pen.roundRect(x - 4, at, alpha * w(mix(intact, broken, turn)), 12, 2)
-    pen.fill()
+    if (alpha > 0) k0.box(x - 4, at, alpha * w(mix(intact, broken, turn)), 12, 0, C.MODEL, 0.9)
     const seen = phase(time, AGAIN + 1.4, AGAIN + 2.4)
     if (seen > 0) {
       const m = x - 4 + w(broken)
-      pen.fillStyle = rgba(LCR, seen)
+      pen.fillStyle = rgba(C.VAR, seen)
       pen.fillRect(m - 1.2, at - 4, 2.4, 20)
-      text(pen, dir < 0 ? m + (narrow ? 6 : 8) : m - 2, dir < 0 ? at - 4 : at + 27, broken === intact ? view.L('LCR을 뒤섞어도 같음', 'same with LCR scrambled') : view.L('LCR을 뒤섞으면', 'with LCR scrambled'), seen, { size: 11, weight: 600, color: LCR.map((v) => v * 0.8) })
+      text(pen, dir < 0 ? m + (narrow ? 6 : 8) : m - 2, dir < 0 ? at - 4 : at + 27, broken === intact ? view.L('LCR을 뒤섞어도 같음', 'Same with LCR scrambled') : view.L('LCR을 뒤섞으면', 'With LCR scrambled'), seen, { size: 11, weight: 600, color: C.VAR })
     }
-    const name = view.L('HBB 발현 예측', 'Predicted HBB expression')
-    text(pen, narrow ? x + len + 2 : x + len + 6, at + 10.5, name, alpha, { size: 12, weight: 600 })
+    k0.words(view.L(['/HBB', ' 발현 예측'], ['Predicted ', '/HBB', ' expression']), narrow ? x + len + 2 : x + len + 6, at + 10.5, alpha, { size: 12, weight: 600 })
   }
 
   /* ---- 어텐션 층 ---- */
   function vector(pen, x, y, w, h, v, color, alpha) {
     v.forEach((a, d) => {
-      pen.fillStyle = rgba(color, alpha * clamp(a) * 0.92)
-      pen.fillRect(x, y + d * h, w, h - 0.7)
+      pen.fillStyle = rgba(color, alpha * clamp(a))
+      pen.fillRect(x, y + d * h, w, h + (d < DIM - 1 ? 0.2 : 0))
     })
   }
   function attention(pen, time, view) {
@@ -311,22 +299,20 @@
     const re = phase(time, AGAIN, AGAIN + 1.4) * (1 - phase(time, REST, REST + 0.8))
     const { w, out: predicted } = attend(re)
     text(pen, L, feat - 10, view.L('어텐션 층', 'Attention layer'), show, { size: 14, weight: 600 })
-    text(pen, W - L, feat - 10, view.L('칸마다 key 하나', 'one key per position'), show, { size: 11, align: 'right' })
+    text(pen, W - L, feat - 10, view.L('칸마다 key 하나', 'One key per position'), show, { size: 11, align: 'right' })
     const head = mix(-0.5, N, clamp((time - ASK[0]) / (ASK[1] - ASK[0])))
     const asking = time > ASK[0] && time < ASK[1]
     for (let i = 0; i < N; i++) {
       const come = phase(time, FEAT + 0.2 + 0.02 * i, FEAT + 0.6 + 0.02 * i)
-      pen.fillStyle = `rgba(255,255,255,${come})`
-      pen.fillRect(L + i * cw + 0.6, feat - 1, cw - 1.2, DIM * fh + 1)
-      const hue = isEnh(i) ? LCR : i === HOME ? NEAR : INK
-      vector(pen, L + i * cw + 0.6, feat, cw - 1.2, fh, feature(i, re), re > 0.5 && isEnh(i) ? [130, 130, 130] : hue, come)
+      const hue = isEnh(i) ? LCR : i === HOME ? NEAR : '#7A7A7A'
+      vector(pen, L + i * cw, feat, cw, fh, feature(i, re), re > 0.5 && isEnh(i) ? GREY : hue, come)
+      k0.faded(come, () => k0.box(L + i * cw, feat, cw, DIM * fh, 0, null, 0.5))
       // 질의가 지난 칸에 가중치 막대가 선다.
       const got = clamp(head - i)
       const v = (w[i] / TOP) * bar * got
-      pen.fillStyle = rgba(isEnh(i) ? (re > 0.5 ? [130, 130, 130] : LCR) : i === HOME ? NEAR : [120, 138, 140], 1)
-      pen.fillRect(L + i * cw + 1.4, base - v, cw - 2.8, v)
+      if (v > 0.3) k0.box(L + i * cw + 1.2, base - v, cw - 2.4, v, 0, isEnh(i) ? (re > 0.5 ? GREY : LCR) : i === HOME ? NEAR : GREY, 0.6)
     }
-    pen.fillStyle = rgba(INK, 0.4 * show)
+    pen.fillStyle = rgba(INK, show)
     pen.fillRect(L, base, W - 2 * L, 1)
 
     // 프로모터의 질의
@@ -339,22 +325,21 @@
       const x = L + i * cw
       if (asking) {
         const k = Math.min(N - 1, Math.floor(head < 0 ? 0 : head))
-        pen.strokeStyle = rgba(DEEP, 1)
-        pen.lineWidth = 1.6
+        pen.strokeStyle = MARK
+        pen.lineWidth = 3
         pen.strokeRect(L + k * cw, feat - 2, cw, DIM * fh + 3)
       }
       const qw = Math.max(cw, 11)
       pen.fillStyle = rgba(MARK, born)
-      pen.beginPath()
-      pen.roundRect(x + cw / 2 - qw / 2 - 2.5, ask - 2.5, qw + 5, DIM * 5.4 + 5, 2.5)
-      pen.fill()
+      pen.fillRect(x + cw / 2 - qw / 2 - 3, ask - 3, qw + 6, DIM * 5.4 + 6)
       pen.fillStyle = `rgba(255,255,255,${born})`
       pen.fillRect(x + cw / 2 - qw / 2, ask, qw, DIM * 5.4)
-      vector(pen, x + cw / 2 - qw / 2, ask, qw, 5.4, QUERY, INK, born)
+      vector(pen, x + cw / 2 - qw / 2, ask, qw, 5.4, QUERY, NEAR, born)
+      k0.faded(born, () => k0.box(x + cw / 2 - qw / 2, ask, qw, DIM * 5.4, 0, null, 0.7))
       const right = i > N - 12
-      text(pen, x + cw / 2 + (right ? -1 : 1) * (qw / 2 + 7), ask + 20, view.L('프로모터의 query', 'promoter’s query'), born, { size: 12, weight: 600, align: right ? 'right' : 'left' })
+      text(pen, x + cw / 2 + (right ? -1 : 1) * (qw / 2 + 7), ask + 20, view.L('프로모터의 query', 'Promoter’s query'), born, { size: 12, weight: 600, align: right ? 'right' : 'left' })
     }
-    text(pen, W - L, base - bar - 3, view.L('가중치', 'weights'), phase(time, ASK[0] + 0.3, ASK[0] + 0.9), { size: 11, align: 'right' })
+    text(pen, W - L, base - bar - 3, view.L('가중치', 'Weights'), phase(time, ASK[0] + 0.3, ASK[0] + 0.9), { size: 11, align: 'right' })
 
     // 가중치만큼의 폭으로 값을 가져온다.
     const x1 = mid(HOME)
@@ -366,8 +351,8 @@
       if (grow <= 0) continue
       const x0 = mid(i)
       const width = Math.max(0.3, 30 * w[i])
-      const hue = isEnh(i) ? (re > 0.5 ? [130, 130, 130] : LCR) : i === HOME ? NEAR : [120, 138, 140]
-      pen.strokeStyle = rgba(hue, isEnh(i) || i === HOME ? 0.72 : 0.4)
+      const hue = isEnh(i) ? (re > 0.5 ? GREY : LCR) : i === HOME ? NEAR : GREY
+      pen.strokeStyle = rgba(hue, isEnh(i) || i === HOME ? 0.8 : 0.6)
       pen.lineWidth = width
       pen.beginPath()
       const steps = 60
@@ -383,14 +368,16 @@
       pen.stroke()
     }
     const done = phase(time, PULL + 1.8, PULL + 2.6)
+    text(pen, W - L, out - 8, view.L('가중치 × value의 합', 'Sum of weight × value'), done, { size: 11, align: 'right' })
     if (done > 0) gauge(pen, out, 1, INTACT.out, BROKEN.out, done, time, view)
   }
 
   function paint(pen, time, view) {
     const { W, H } = P
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, W, H)
+    k0 = aigsParts(pen, time, view)
     // 어텐션이 나오기 전에는 그림을 화면 가운데에 둔다.
     pen.save()
     pen.translate(0, 120 * (1 - phase(time, FEAT - 0.9, FEAT)))

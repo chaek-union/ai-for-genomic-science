@@ -124,7 +124,7 @@ z = (0.8 × conservation) + (−0.6 × frequency) + (0.5 × structural_impact) +
 
 입력과 출력 사이에 자리하여 내부 특성 표현(feature representation)을 학습하는 중간 **은닉층**이 진화적 보존도, 구조적 영향 및 두 값의 합을 각각 판별하는 서로 다른 선형 경계 세 개에 뉴런을 배치하면 다음 단계의 출력 뉴런은 이들의 ReLU 활성화 값을 조합해 다각형 형태의 결정 영역(decision region)을 구성하거나 여러 직선 구간으로 곡선 경계를 근사할 수 있습니다.
 
-<iframe src="../assets/animations/bending-boundary.html" title="직선 하나로는 병원성 유전변이를 분리할 수 없지만 은닉 뉴런 세 개는 경계를 휘어 감싸 분리합니다" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/bending-boundary.html?v=2" title="직선 하나로는 병원성 유전변이를 분리할 수 없지만 은닉 뉴런 세 개는 경계를 휘어 감싸 분리합니다" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
 
 ![직선 하나로는 병원성 유전변이를 분리할 수 없지만 은닉 뉴런 세 개는 경계를 휘어 감싸 분리합니다](../assets/animations/bending-boundary.png)
 
@@ -255,7 +255,7 @@ Loss = −[y · ln(ŷ) + (1 − y) · ln(1 − ŷ)]
   가중치 갱신:  w_new = w_old − learning_rate × (∂Loss / ∂w)
 ```
 
-<iframe src="../assets/animations/forward-backward.html" title="유전변이가 3-3-1 신경망을 순방향으로 통과하고 오차가 각 가중치로 역방향 전달되는 과정" loading="lazy" style="display:block;width:100%;height:550px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/forward-backward.html?v=2" title="유전변이가 3-3-1 신경망을 순방향으로 통과하고 오차가 각 가중치로 역방향 전달되는 과정" loading="lazy" style="display:block;width:100%;height:550px;margin:1.5em 0 1em;border:0">
 
 ![유전변이가 3-3-1 신경망을 순방향으로 통과하고 오차가 각 가중치로 역방향 전달되는 과정](../assets/animations/forward-backward.png)
 
@@ -297,7 +297,7 @@ Loss = −[y · ln(ŷ) + (1 − y) · ln(1 − ŷ)]
 
 **과적합**은 신경망이 학습 표본 크기에 비해 지나치게 큰 모델 용량(model capacity)을 지녀 개별 학습 유전변이와 레이블 잡음(label noise)을 암기하는 대신 학습에서 제외한 평가용 데이터(held-out data)에서의 일반화 성능을 떨어뜨릴 때 발생하며 거의 완벽한 학습 정확도(예: 99.5%)와 낮은 독립 테스트 세트의 정확도(62.3%)가 함께 나타납니다. 과적합된 모델은 희귀성이나 evolutionary constraint(진화적 선택 압력에 의한 제약) 같은 일반화 가능한 생물학적 기준을 놓친 채 특정 locus에 국한된 우연한 특성만 외워 버립니다.
 
-<iframe src="../assets/animations/overfitting-boundary.html" title="결정 경계가 학습 유전변이를 암기하는 동안 새로운 유전변이에 대한 손실이 상승하는 과정" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/overfitting-boundary.html?v=2" title="결정 경계가 학습 유전변이를 암기하는 동안 새로운 유전변이에 대한 손실이 상승하는 과정" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
 
 ![결정 경계가 학습 유전변이를 암기하는 동안 새로운 유전변이에 대한 손실이 상승하는 과정](../assets/animations/overfitting-boundary.png)
 

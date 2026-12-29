@@ -10,7 +10,7 @@
 window.aigsParts = (pen, time, view) => {
   const { clamp, mix, seeded } = motion
   const TAU = Math.PI * 2
-  const { C, FONT, rgba, blend, light } = aigsParts
+  const { C, BASE, TINT, FONT, rgba, blend, light } = aigsParts
   const shown = (a) => a > 0.004
 
   /** alpha를 곱한 채로 draw를 부른다 */
@@ -77,6 +77,7 @@ window.aigsParts = (pen, time, view) => {
     faded(a, () => {
       pen.font = `${style} ${weight} ${size}px ${FONT}${view.font}`
       pen.textAlign = align
+      pen.textBaseline = 'alphabetic'
       if (halo) {
         pen.strokeStyle = '#fff'
         pen.lineWidth = halo
@@ -87,23 +88,45 @@ window.aigsParts = (pen, time, view) => {
       pen.fillText(text, x, y)
     })
   }
+  /** say로 쓸 글자의 너비 */
+  function wide(text, { size = 12, weight = 400, style = '' } = {}) {
+    pen.font = `${style} ${weight} ${size}px ${FONT}${view.font}`
+    return pen.measureText(text).width
+  }
 
-  /** 벡터 소재. 너비 w로 (x, y)에 가운데를 맞춘다. line은 작게 그릴 때 외곽선에 더하는 굵기다 */
-  function art(name, x, y, w, { turn = 0, flip = 1, line = 0 } = {}) {
+  /** 유전자 이름처럼 기울일 낱말이 섞인 한 줄. '/'로 시작하는 토막을 기울여 쓴다 */
+  function words(parts, x, y, a = 1, opts = {}) {
+    const { size = 12, weight = 400, align = 'left' } = opts
+    const bits = parts.map((t) => (t[0] === '/' ? [t.slice(1), 'italic'] : [t, '']))
+    const widths = bits.map(([t, style]) => wide(t, { size, weight, style }))
+    let at = x - widths.reduce((p, q) => p + q) * (align === 'right' ? 1 : align === 'center' ? 0.5 : 0)
+    bits.forEach(([t, style], i) => {
+      say(t, at, y, a, { ...opts, align: 'left', style })
+      at += widths[i]
+    })
+  }
+
+  /** 벡터 소재. 너비 w로 (x, y)에 가운데를 맞춘다. line은 작게 그릴 때 외곽선에 더하는 굵기이고 map은 바꿀 색이다 */
+  function art(name, x, y, w, { turn = 0, flip = 1, line = 0, map = null } = {}) {
     const a = window.AIGS_ART[name]
-    if (!a.ready) a.ready = a.paths.map(([color, d]) => [color, new Path2D(d)])
+    if (!a.ready) a.ready = a.paths.map(([color, d, edge]) => [color, new Path2D(d), edge])
     const s = w / a.w
     pen.save()
     pen.translate(x, y)
     if (turn) pen.rotate(turn)
     pen.scale(s * flip, s)
     pen.translate(-a.w / 2, -a.h / 2)
-    for (const [color, d] of a.ready) {
+    for (const [color, d, edge] of a.ready) {
       const black = color === '#000000'
-      pen.fillStyle = pen.strokeStyle = color
+      pen.fillStyle = pen.strokeStyle = (map && map[color]) || color
       pen.lineWidth = black ? line / s : 0.35 // 색이 맞닿은 틈을 메운다
       pen.fill(d)
-      if (pen.lineWidth && (!black || line)) pen.stroke(d)
+      if (!black || line) pen.stroke(d)
+      if (edge) {
+        pen.strokeStyle = '#000'
+        pen.lineWidth = edge + line / s
+        pen.stroke(d)
+      }
     }
     pen.restore()
     return (w * a.h) / a.w
@@ -157,6 +180,25 @@ window.aigsParts = (pen, time, view) => {
     }
     strands(true)
     pen.restore()
+  }
+
+  /** 뉴클레오솜. 히스톤 여덟 개를 DNA가 두 번 가까이 감는다 */
+  function nucleosome(x, y, r, { core = '#CFCFCF', dna = C.DNA } = {}) {
+    placed(x, y, r / 20, () => {
+      pen.beginPath()
+      pen.roundRect(-15, -16, 30, 32, [15, 15, 13, 13])
+      fill(core, 1)
+      pen.beginPath()
+      pen.ellipse(0, -9, 14.6, 6.4, 0, 0, TAU)
+      fill(light(core, 0.45), 0.7)
+      for (const s of [-1.5, 9]) {
+        const pts = Array.from({ length: 13 }, (_, i) => {
+          const q = mix(-1, 1, i / 12)
+          return [19 * q, s - 2.2 * q + 5 * (1 - q * q)]
+        })
+        tube(pts, dna, 4.4, 0.9)
+      }
+    })
   }
 
   /** mRNA 한 가닥. (x, y)가 가운데다 */
@@ -227,6 +269,60 @@ window.aigsParts = (pen, time, view) => {
     fill('#000', 0)
   }
 
+  /* ---- 서열 ---- */
+
+  /** 염기 한 칸. 연한 염기 색 바탕에 검은 글자다. tint가 0이면 흰 바탕이다 */
+  function tile(base, x, y, w, h, { tint = 1, line = 0.7, size = Math.min(h * 0.66, w * 0.8), ink = '#000', weight = 400 } = {}) {
+    box(x, y, w, h, 0, blend('#ffffff', TINT[base], tint), line)
+    letter(base, x + w / 2, y + h / 2, size, ink, weight)
+  }
+  /** 염기 글자 하나. (x, y)가 글자의 한가운데다 */
+  function letter(base, x, y, size, color = BASE[base], weight = 700) {
+    pen.font = `${weight} ${size}px ${FONT}${view.font}`
+    pen.textAlign = 'center'
+    pen.textBaseline = 'alphabetic'
+    pen.fillStyle = color
+    pen.fillText(base, x, y + size * 0.355)
+  }
+  /** 서열 로고의 글자. 바닥이 y이고 너비 w, 높이 h를 꽉 채운다 */
+  function logo(base, x, y, w, h, color = BASE[base]) {
+    if (h < 0.4) return
+    pen.save()
+    pen.font = `700 100px ${FONT}${view.font}`
+    pen.textAlign = 'left'
+    pen.textBaseline = 'alphabetic'
+    const m = pen.measureText(base)
+    const wide = m.actualBoundingBoxRight + m.actualBoundingBoxLeft
+    const tall = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent
+    pen.translate(x, y)
+    pen.scale(w / wide, h / tall)
+    pen.fillStyle = color
+    pen.fillText(base, m.actualBoundingBoxLeft, -m.actualBoundingBoxDescent)
+    pen.restore()
+  }
+
+  /* ---- 자료와 신경망 ---- */
+
+  /** 그래프의 왼쪽 축과 아래 축 */
+  function axes(x, y, w, h, width = 1) {
+    path([[x, y], [x, y + h], [x + w, y + h]], '#000', width)
+  }
+  /** 뉴런 하나. value(0~1)만큼 색이 찬다. now는 지금 계산하는 정도다 */
+  function neuron(x, y, r, value, { color = C.MODEL, now = 0, line = 0.9 } = {}) {
+    if (now > 0) disc(x, y, r + Math.max(3, r * 0.24), rgba(C.NOW, now), 0)
+    disc(x, y, r, blend('#ffffff', color, clamp(value)), line)
+  }
+  /** 두 점을 잇는 부드러운 가로 곡선 */
+  function curve(x0, y0, x1, y1, color, width) {
+    const m = (x0 + x1) / 2
+    pen.strokeStyle = color
+    pen.lineWidth = width
+    pen.beginPath()
+    pen.moveTo(x0, y0)
+    pen.bezierCurveTo(m, y0, m, y1, x1, y1)
+    pen.stroke()
+  }
+
   /** from에서 to로 계속 나아가는 분자. rate(태어난 시각)가 진하기다 */
   function stream({ every, life, rate, route, draw }) {
     for (let i = Math.floor((time - life) / every); i * every <= time; i++) {
@@ -241,7 +337,7 @@ window.aigsParts = (pen, time, view) => {
     }
   }
 
-  return { pen, C, TAU, clamp, mix, seeded, rgba, blend, light, faded, placed, fill, disc, oval, box, path, tube, say, art, helix, mrna, protein, person, rounded, arrow, stream }
+  return { pen, C, BASE, TINT, TAU, clamp, mix, seeded, rgba, blend, light, faded, placed, fill, disc, oval, box, path, tube, say, wide, words, art, helix, nucleosome, mrna, protein, person, rounded, arrow, stream, tile, letter, logo, axes, neuron, curve }
 }
 
 /* 색과 색 계산. 색은 모두 #rrggbb로 다룬다 */
@@ -255,6 +351,9 @@ window.aigsParts = (pen, time, view) => {
       pale: { VAR: '#FADED9', MODEL: '#DCE6F5', ENH: '#FBF0D9', CELL: '#D8F0EA', NEU: '#EFEFEF' },
       mid: { VAR: '#F19C8F', MODEL: '#94A1BE', ENH: '#F2CA73', CELL: '#73CABD' },
     },
+    // 염기 색은 모든 장에서 같다
+    BASE: { A: '#3A8E80', C: '#5C7EB2', G: '#D69614', T: '#D66A54', U: '#D66A54' },
+    TINT: { A: '#9BD3C5', C: '#A9CDEC', G: '#F6D988', T: '#F5AFA0', U: '#F5AFA0' },
     FONT: 'Helvetica, Arial, ',
     rgba: (h, a) => `rgba(${rgb(h).join(',')},${a})`,
     blend,

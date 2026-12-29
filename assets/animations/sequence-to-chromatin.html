@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="sequence-to-chromatin.png" alt="A DNA sequence becomes a one-hot matrix and passes through network layers to three chromatin predictions" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 8장 8.6절. 서열에서 염색질 예측까지.
@@ -19,14 +20,13 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
+  const { C, BASE, TINT, blend } = aigsParts
+  const INK = '#000000'
+  const MARK = C.NOW
   const BASES = 'ACGT'
-  const HUE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
   const PAIR = { A: 'T', C: 'G', G: 'C', T: 'A' }
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const tint = (c, v) => rgba(c.map((x) => mix(255, x, v)))
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
+  const tint = (c, v) => blend('#ffffff', c, clamp(v))
 
   const N = 1000
   const FROM = 494 // 확대해서 보이는 조각의 첫 위치
@@ -35,9 +35,9 @@
   const BIN = 25 // 풀링 구간
   const UNITS = 12
   const OUT = [
-    { name: 'DNase', ko: '열린 염색질', en: 'open chromatin', value: 0.86 },
-    { name: 'H3K4me3', ko: '활성 프로모터', en: 'active promoter', value: 0.16 },
-    { name: 'H3K27ac', ko: '활성 인핸서', en: 'active enhancer', value: 0.74 },
+    { name: 'DNase', ko: '열린 염색질', en: 'Open chromatin', value: 0.86 },
+    { name: 'H3K4me3', ko: '활성 프로모터', en: 'Active promoter', value: 0.16 },
+    { name: 'H3K27ac', ko: '활성 인핸서', en: 'Active enhancer', value: 0.74 },
   ]
 
   // 시각(초)
@@ -78,10 +78,11 @@
     }
     return c
   }
-  const strip = bitmap(N, 4, (x, y) => (seq[x] === BASES[y] ? rgba(HUE[seq[x]]) : '#fff'))
-  const maps = bitmap(N - WIDE + 1, FILTERS, (x, y) => tint(TEAL, signal[y][x]))
+  const strip = bitmap(N, 4, (x, y) => (seq[x] === BASES[y] ? BASE[seq[x]] : '#fff'))
+  const maps = bitmap(N - WIDE + 1, FILTERS, (x, y) => tint(C.MODEL, signal[y][x]))
 
   let P
+  let k0 // 이번 장면의 부품
 
   function setup({ narrow, font }) {
     const W = narrow ? 350 : 722
@@ -99,37 +100,23 @@
 
   function text(pen, x, y, str, { size = 13, weight = 600, color = INK, alpha = 1, align = 'left' } = {}) {
     if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${P.font}`
+    pen.font = `${weight} ${size}px ${aigsParts.FONT}${P.font}`
     pen.textAlign = align
     pen.fillStyle = rgba(color, alpha)
     pen.fillText(str, x, y)
   }
 
   function sheet(pen, x, y, w, h, alpha = 1) {
-    pen.save()
-    pen.globalAlpha *= alpha
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 7
-    pen.shadowOffsetY = 2
-    pen.fillStyle = '#fff'
-    pen.fillRect(x, y, w, h)
-    pen.restore()
+    k0.faded(alpha, () => k0.box(x, y, w, h, 0, '#fff', 0.9))
   }
 
   function base(pen, x, y, b, alpha = 1, lit = 0) {
-    if (alpha <= 0) return
-    const s = P.cell - 4
+    const s = P.cell
     if (lit > 0) {
-      pen.fillStyle = rgba(MARK, 0.9 * lit * alpha)
-      pen.beginPath()
-      pen.roundRect(x - s / 2 - 3, y - 14, s + 6, 28, 5)
-      pen.fill()
+      pen.fillStyle = rgba(MARK, lit * alpha)
+      pen.fillRect(x - s / 2 - 4, y - 15, s + 8, 30)
     }
-    pen.fillStyle = rgba(HUE[b], alpha)
-    pen.beginPath()
-    pen.roundRect(x - s / 2, y - 11, s, 22, 3)
-    pen.fill()
-    text(pen, x, y + 5, b, { size: 14, weight: 700, color: [255, 255, 255], alpha, align: 'center' })
+    k0.faded(alpha, () => k0.tile(b, x - s / 2, y - 11, s, 22, { size: 14 }))
   }
 
   function paint(pen, time, view) {
@@ -137,8 +124,9 @@
     const { L } = view
     const size = narrow ? 12 : 13
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, W, H)
+    k0 = aigsParts(pen, time, view)
     const right = x0 + cols * cell
     // 처음에는 조각을 크게 가운데에 보이고, 행렬 전체가 나올 때 제자리로 올라간다
     const away = 1 - phase(time, SHRINK[0] - 0.9, SHRINK[0] + 0.4)
@@ -151,14 +139,13 @@
 
     /* 두 가닥의 DNA. 모델은 한 가닥만 읽는다 */
     const pair = 1 - phase(time, LONE, LONE + 0.9)
-    pen.fillStyle = rgba(INK, 0.45)
-    pen.fillRect(0, tile - 13, W, 2)
+    const back = (y, a) => k0.faded(a, () => k0.box(-60, y, W + 120, 5, 0, C.DNA, 0.9))
+    back(tile - 16, 1)
     if (pair > 0) {
-      pen.fillStyle = rgba(INK, 0.45 * pair)
-      pen.fillRect(0, tile + 39, W, 2)
+      back(tile + 39, pair)
       for (let i = 0; i < cols; i++) {
-        pen.fillStyle = rgba(INK, 0.35 * pair)
-        pen.fillRect(mid(i) - 1, tile + 10, 2, 8)
+        pen.fillStyle = rgba(INK, pair)
+        pen.fillRect(mid(i) - 0.5, tile + 11, 1, 7)
         base(pen, mid(i), tile + 28, PAIR[seq[FROM + i]], pair)
       }
     }
@@ -167,9 +154,9 @@
     const open = phase(time, LONE + 0.7, DROP)
     if (open > 0) {
       sheet(pen, x0, grid, cols * cell, 4 * row, open)
-      for (let r = 0; r < 4; r++) text(pen, x0 - 9, grid + row * (r + 0.5) + 4.5, BASES[r], { size: 13, weight: 700, color: HUE[BASES[r]], alpha: open, align: 'right' })
-      pen.strokeStyle = rgba(INK, 0.13 * open)
-      pen.lineWidth = 1
+      for (let r = 0; r < 4; r++) text(pen, x0 - 9, grid + row * (r + 0.5) + 4.5, BASES[r], { size: 13, weight: 600, alpha: open, align: 'right' })
+      pen.strokeStyle = rgba(INK, open)
+      pen.lineWidth = 0.4
       pen.beginPath()
       for (let i = 1; i < cols; i++) pen.moveTo(x0 + i * cell, grid), pen.lineTo(x0 + i * cell, grid + 4 * row)
       for (let r = 1; r < 4; r++) pen.moveTo(x0, grid + r * row), pen.lineTo(right, grid + r * row)
@@ -181,16 +168,15 @@
       const e = phase(time, drops[i], drops[i] + pace(i))
       const lit = phase(time, drops[i] - 0.15, drops[i]) * (1 - phase(time, drops[i] + pace(i) + 0.15, drops[i] + pace(i) + 0.45))
       if (lit > 0) {
-        pen.fillStyle = rgba(MARK, 0.35 * lit)
+        pen.fillStyle = rgba(MARK, 0.6 * lit)
         pen.fillRect(x0 + i * cell, grid, cell, 4 * row)
       }
       const r = BASES.indexOf(b)
       const done = phase(time, drops[i] + 0.8 * pace(i), drops[i] + pace(i) + 0.1)
       if (done > 0) {
-        pen.fillStyle = rgba(HUE[b], done)
-        pen.fillRect(x0 + i * cell + 0.5, grid + r * row + 0.5, cell - 1, row - 1)
+        k0.faded(done, () => k0.box(x0 + i * cell, grid + r * row, cell, row, 0, TINT[b], 0.7))
       }
-      for (let q = 0; q < 4; q++) text(pen, mid(i), grid + row * (q + 0.5) + 4.5, q === r ? '1' : '0', { size: 13, weight: q === r ? 700 : 400, color: q === r ? [255, 255, 255] : INK, alpha: done * (q === r ? 1 : 0.5), align: 'center' })
+      for (let q = 0; q < 4; q++) text(pen, mid(i), grid + row * (q + 0.5) + 4.5, q === r ? '1' : '0', { size: 13, weight: q === r ? 700 : 400, alpha: done * (q === r ? 1 : 0.5), align: 'center' })
       base(pen, mid(i), tile, b, 1, lit)
       if (e > 0 && e < 1) base(pen, mid(i), mix(tile, grid + row * (r + 0.5), e), b, 1 - 0.8 * phase(e, 0.7, 1))
     }
@@ -206,7 +192,7 @@
     if (small > 0) {
       const [ax, bx] = [mix(x0, seat, small), mix(right, seat + seatW, small)]
       const ay = mix(grid + 4 * row, sy, small)
-      pen.fillStyle = rgba(MARK, 0.3)
+      pen.fillStyle = '#EEF0F4'
       pen.beginPath()
       pen.moveTo(x0, grid + 4 * row)
       pen.lineTo(right, grid + 4 * row)
@@ -217,13 +203,14 @@
         const [a, b] = [mix(FROM, 0, spread), mix(FROM + cols, N, spread)]
         sheet(pen, left + a * px, sy, (b - a) * px, sh)
         pen.drawImage(strip, a, 0, b - a, 4, left + a * px, sy, (b - a) * px, sh)
+        k0.box(left + a * px, sy, (b - a) * px, sh, 0, null, 0.9)
       }
       if (small < 1) {
         pen.imageSmoothingEnabled = false
         pen.drawImage(strip, FROM, 0, cols, 4, ax, ay, bx - ax, mix(4 * row, sh, small))
         pen.imageSmoothingEnabled = true
       }
-      pen.strokeStyle = rgba([190, 130, 10], small)
+      pen.strokeStyle = rgba(INK, small)
       pen.lineWidth = 1.5
       pen.strokeRect(ax - 1, ay - 1, bx - ax + 2, mix(4 * row, sh, small) + 2)
       text(pen, left, sy - 8, L('원핫 행렬 4 × 1000', 'One-hot matrix, 4 × 1000'), { size, alpha: spread })
@@ -238,16 +225,17 @@
       text(pen, left, conv - 7, L('합성곱층', 'Convolutional layers'), { size, alpha: phase(time, CONV[0], CONV[0] + 0.6) })
       sheet(pen, left, conv, width, ch, phase(time, CONV[0], CONV[0] + 0.4))
       pen.drawImage(maps, 0, 0, maps.width * scan, FILTERS, left, conv, width * scan, ch)
+      k0.box(left, conv, width, ch, 0, null, 0.9)
       if (scan < 1) {
-        pen.fillStyle = rgba(MARK, 0.35)
+        pen.fillStyle = rgba(MARK, 0.6)
         pen.beginPath()
         pen.moveTo(x - 7, sy)
         pen.lineTo(x + 7, sy)
         pen.lineTo(x + 1.5, conv + ch)
         pen.lineTo(x - 1.5, conv + ch)
         pen.fill()
-        pen.strokeStyle = rgba([190, 130, 10])
-        pen.lineWidth = 1.8
+        pen.strokeStyle = '#000'
+        pen.lineWidth = 1.4
         pen.strokeRect(x - 7, sy - 2, 14, sh + 4)
       }
     }
@@ -263,14 +251,14 @@
         const v = clamp(kept - i)
         if (v <= 0) break
         for (let f = 0; f < FILTERS; f++) {
-          pen.fillStyle = tint(TEAL, pooled[f][i] * v)
+          pen.fillStyle = tint(C.MODEL, pooled[f][i] * v)
           pen.fillRect(left + i * bw + 0.4, pool + f * lay + 0.4, bw - 0.8, lay - 0.8)
         }
       }
+      k0.box(left, pool, width, ch, 0, null, 0.9)
       if (kept < bins) {
         const i = Math.floor(kept)
-        pen.fillStyle = rgba(MARK, 0.4)
-        pen.fillRect(left + i * bw, conv, bw, pool + ch - conv)
+        k0.box(left + i * bw - 1, conv - 2, bw + 2, pool + ch - conv + 4, 0, null, 2.6, MARK)
       }
     }
 
@@ -286,7 +274,7 @@
         const w = Math.abs(links[u][i])
         if (w < 0.55) continue
         const [ax, ay] = [left + (i + 0.5) * bw, pool + ch + 1]
-        pen.strokeStyle = rgba(TEAL, 0.26 * w * units[u])
+        pen.strokeStyle = rgba(C.MODEL, 0.3 * w * units[u])
         pen.lineWidth = 0.7
         pen.beginPath()
         pen.moveTo(ax, ay)
@@ -294,7 +282,7 @@
         pen.stroke()
       }
       for (let u = 0; u < UNITS && give > 0; u++) for (let k = 0; k < OUT.length; k++) {
-        pen.strokeStyle = rgba(TEAL, 0.5 * units[u] * OUT[k].value)
+        pen.strokeStyle = rgba(C.MODEL, 0.6 * units[u] * OUT[k].value)
         pen.lineWidth = 0.9
         pen.beginPath()
         pen.moveTo(ux(u), P.units + 7)
@@ -303,15 +291,7 @@
       }
       const born = phase(time, FULL[1] - 0.7, FULL[1])
       for (let u = 0; u < UNITS; u++) {
-        pen.fillStyle = tint(TEAL, units[u] * born)
-        pen.strokeStyle = rgba(TEAL, born)
-        pen.lineWidth = 1.2
-        pen.globalAlpha = born
-        pen.beginPath()
-        pen.arc(ux(u), P.units, narrow ? 6 : 7.5, 0, 2 * Math.PI)
-        pen.fill()
-        pen.stroke()
-        pen.globalAlpha = 1
+        k0.faded(born, () => k0.neuron(ux(u), P.units, narrow ? 6.5 : 8, units[u]))
       }
       text(pen, left, P.units + 4, L('완전 연결층', 'Fully connected layers'), { size, alpha: phase(time, FULL[0], FULL[0] + 0.6) })
     }
@@ -322,9 +302,9 @@
       const x = ox(k) - w / 2
       sheet(pen, x, oy, w, 12, show)
       const cool = phase(time, PREDICT[1], PREDICT[1] + 0.8)
-      pen.fillStyle = rgba(MARK.map((v, i) => mix(v, TEAL[i], cool)))
-      pen.fillRect(x, oy, w * o.value * phase(time, PREDICT[0] + 0.9, PREDICT[1]), 12)
-      text(pen, ox(k), oy - 6, o.name, { size: narrow ? 13 : 14, weight: 700, alpha: show, align: 'center' })
+      const grown = phase(time, PREDICT[0] + 0.9, PREDICT[1])
+      if (grown > 0) k0.box(x, oy, w * o.value * grown, 12, 0, blend(MARK, C.MODEL, cool), 0.9)
+      text(pen, ox(k), oy - 6, o.name, { size: narrow ? 13 : 14, weight: 600, alpha: show, align: 'center' })
       text(pen, ox(k), oy + 28, L(o.ko, o.en), { size: 12, weight: 400, alpha: show, align: 'center' })
     })
     pen.restore()

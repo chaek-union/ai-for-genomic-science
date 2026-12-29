@@ -20,7 +20,7 @@
 
 **그림 6-1. 전구체의 나머지 부분보다 엄격하게 보존되는 호르몬.** 위는 인간 프리프로인슐린의 아미노산 110개입니다. B사슬과 A사슬(초록색)이 호르몬을 이루고 나머지는 잘려 나갑니다. 아래는 전구체 전체(회색)와 호르몬(초록색)이 인간 서열과 일치하는 비율입니다. 생쥐 전구체의 값은 *Ins2*의 것입니다.
 
-<iframe src="../assets/animations/evolution-filter.html" title="진화가 인슐린 유전자에 보존된 열을 남기는 과정" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/evolution-filter.html?v=2" title="진화가 인슐린 유전자에 보존된 열을 남기는 과정" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![진화가 인슐린 유전자에 보존된 열을 남기는 과정](../assets/animations/evolution-filter.png)
 
@@ -76,7 +76,7 @@ DNA 보존을 정량화하는 출발점은 삽입, 결실, 계통 분기 순서�
 
 뉴클레오타이드 보존 점수는 유전체 좌표가 제약되어 있는지를 알려 주지만 missense variant는 특정 아미노산 하나를 다른 아미노산으로 바꾸므로 정확히 같은 위치라도 어떤 치환이 일어나느냐에 따라 생화학적 결과가 정반대일 수 있습니다. **SIFT**(Sorting Intolerant From Tolerant; [Ng & Henikoff 2003](https://doi.org/10.1093/nar/gkg509))는 오로지 ortholog 단백질 서열만으로 치환 영향을 예측합니다. 분석 대상 단백질(query protein)이 주어지면 SIFT는 여러 종에서 상동 서열을 검색하고 계통학적 중복(phylogenetic redundancy)을 보정하도록 가중치를 부여합니다. 그런 다음 Dirichlet mixture 기반의 pseudocount를 추가하여 각 열의 20가지 아미노산 전체에 대한 위치 특이적 확률 분포(position-specific probability distribution)를 계산하고 각 아미노산 확률을 해당 열에서 가장 흔한 잔기의 확률로 정규화(normalization)합니다. 정규화 확률이 `0.05` 미만인 치환은 유해(Deleterious)로, `0.05` 이상인 치환은 허용(Tolerated)으로 예측합니다. 중앙값 서열 정보량(sequence information content) 검사(임계값 `3.0`)는 진화적 다양성이 부족해 신뢰도가 낮은 판정이 나오는 단백질 열을 경고합니다. 고전적 벤치마크에서 SIFT는 알려진 질환 치환에 대해 약 69%의 민감도(진양성률)를 달성하면서 중립 다형성에서 약 20%의 위양성률(false-positive rate)을 보입니다([Ng & Henikoff 2003](https://doi.org/10.1093/nar/gkg509)). 구체적인 임상 사례로 확립된 유전성 유방암 및 난소암 변이인 *BRCA1* `c.191G>A`(`p.Cys64Tyr`, `ENST00000357654.9`, GRCh38 `chr17:43,106,477 C>T`)는 척추동물 ortholog 전반에서 불변인 RING(really interesting new gene) 도메인(잔기 24–65)의 아연 배위 시스테인을 바꾸므로 `SIFT = 0.00`(유해)을 받습니다. SIFT는 실행이 빠르고 해석이 투명하지만 3차원 단백질 접힘(protein folding)을 무시하며 진화적으로 다양한 ortholog 서열을 충분히 확보하기 어려운, 비교적 최근에 출현한 유전자나 영장류 특이적 유전자에서는 statistical power를 잃습니다.
 
-<iframe src="../assets/animations/sift-column.html" title="SIFT가 단백질 서열 정렬의 한 열을 판독하는 방식" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/sift-column.html?v=2" title="SIFT가 단백질 서열 정렬의 한 열을 판독하는 방식" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![SIFT가 단백질 서열 정렬의 한 열을 판독하는 방식](../assets/animations/sift-column.png)
 
@@ -182,7 +182,7 @@ HumVar(`0.909`), HumDiv(`0.957`), Possibly damaging(`0.447`) 임계값 사이를
 | *CFTR* | 낭포성 섬유증 (상염색체 열성) | `77.1 / 84`, LOEUF `1.307`, pLI `0.00` | `171.6 / 181`, LOEUF `1.193`, pLI `0.00` | 이형접합 보인자가 건강하므로 이형접합 pLoF 제약 없음 |
 | *OR4F5* | 후각 수용체 (짧은 유전자) | `2.3 / 2`, LOEUF `1.84`, pLI `0.030` | `5.8 / 1`, LOEUF `0.820`, pLI `0.719` | 매우 낮은 기대 건수로 인해 추정 불확실성이 큰 LOEUF/pLI |
 
-<iframe src="../assets/animations/lof-constraint.html" title="관찰되지 않은 loss-of-function 변이가 제약된 유전자를 드러내는 과정" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/lof-constraint.html?v=2" title="관찰되지 않은 loss-of-function 변이가 제약된 유전자를 드러내는 과정" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![관찰되지 않은 loss-of-function 변이가 제약된 유전자를 드러내는 과정](../assets/animations/lof-constraint.png)
 

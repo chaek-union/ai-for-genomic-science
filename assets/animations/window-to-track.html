@@ -8,6 +8,8 @@
 <body>
 <noscript><img src="window-to-track.png" alt="A 1 kb DeepSEA window and a 131 kb Basenji window with predicted expression tracks" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-art-organs.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 9.3절 How Basenji Makes Predictions.
@@ -19,12 +21,11 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const DEEP = [214, 150, 20]
-  const BASE = [[58, 142, 128], [92, 126, 178], [214, 150, 20], [214, 106, 84]]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const { C, blend } = aigsParts
+  const INK = '#000000'
+  const MARK = C.NOW
+  const BASE = ['A', 'C', 'G', 'T'].map((b) => aigsParts.BASE[b])
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
 
   const SMALL = 1000
   const LARGE = 131072
@@ -50,9 +51,9 @@
     { name: 'C', tss: 88000, end: 121000, exons: [[88000, 1300], [96800, 700], [105500, 800], [113500, 600], [119000, 2000]] },
   ]
   const TRACKS = [
-    { name: ['뉴런', 'Neurons'], level: [0.16, 0.95, 0.5], color: [92, 126, 178] },
-    { name: ['간', 'Liver'], level: [0.92, 0.12, 0.42], color: [214, 106, 84] },
-    { name: ['심장', 'Heart'], level: [0.3, 0.2, 0.9], color: [150, 112, 168] },
+    { name: ['뉴런', 'Neurons'], level: [0.16, 0.95, 0.5], art: ['neuron', 54] },
+    { name: ['간', 'Liver'], level: [0.92, 0.12, 0.42], art: ['liver', 34] },
+    { name: ['심장', 'Heart'], level: [0.3, 0.2, 0.9], art: ['heart', 20] },
   ]
   const SHAPE = [0.1, 0.28, 0.62, 1, 0.74, 0.36, 0.16]
   for (const t of TRACKS) {
@@ -75,6 +76,7 @@
   const END = 30
 
   let P
+  let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     P = narrow
       ? { W: 350, H: 490, x: 9, w: 332, dna: 58, net: [106, 156, 206], big: [40, 300, 280, 38], card: [9, 374, 150], lens: [186, 374, 155], bands: [80, 91, 102], track: [120, 72, 50] }
@@ -91,7 +93,7 @@
   }
 
   function text(pen, view, s, x, y, { size = 12.5, bold = false, align = 'left', color = INK, alpha = 1 } = {}) {
-    pen.font = `${bold ? 600 : 400} ${size}px ${view.font}`
+    pen.font = `${bold ? 600 : 400} ${size}px ${aigsParts.FONT}${view.font}`
     pen.textAlign = align
     pen.fillStyle = rgba(color, alpha)
     pen.fillText(s, x, y)
@@ -118,25 +120,24 @@
     pen.rect(P.x, 0, P.w, P.H)
     pen.clip()
     pen.globalAlpha = come
-    rect(pen, P.x, y - 9, P.w, 18, 2, '#fff')
     // 염기 하나가 가는 줄 하나다.
     const px = P.w / cam.span
     const x0 = cam.x(FROM)
     bases.forEach((b, i) => {
-      pen.fillStyle = rgba(BASE[b], 0.85)
+      pen.fillStyle = BASE[b]
       pen.fillRect(x0 + i * px, y - 9, Math.max(px, 0.12), 18)
     })
     const far = phase(cam.t, 0.25, 0.6)
     if (far > 0) {
       // 멀어지면 염기는 보이지 않고 유전자가 보인다.
       pen.globalAlpha = come * far
-      pen.fillStyle = rgba(INK, 0.14)
-      pen.fillRect(P.x, y - 9, P.w, 18)
+      pen.fillStyle = '#fff'
+      pen.fillRect(P.x, y - 10, P.w, 20)
+      k0.box(P.x, y - 4, P.w, 8, 0, C.DNA, 0.8)
       for (const g of GENES) {
         const [a, b] = [cam.x(Math.min(g.tss, g.end)), cam.x(Math.max(g.tss, g.end) + (g.tss < g.end ? 1000 : 0))]
-        pen.fillStyle = rgba(INK, 0.75)
-        pen.fillRect(a, y - 0.8, b - a, 1.6)
-        for (const [s, n] of g.exons) pen.fillRect(cam.x(s), y - 6, Math.max(2.4, cam.x(s + n) - cam.x(s)), 12)
+        k0.box(a, y - 4, b - a, 8, 0, C.pale.CELL, 0.8)
+        for (const [s, n] of g.exons) k0.box(cam.x(s), y - 7, Math.max(2.4, cam.x(s + n) - cam.x(s)), 14, 0, C.CELL, 0.8)
         // 전사 시작점의 꺾인 화살표
         const dir = g.end > g.tss ? 1 : -1
         const tx = cam.x(g.tss)
@@ -161,9 +162,9 @@
     const yr = 15
     const bp = cam.t >= 1 ? LARGE : cam.t <= 0 ? SMALL : Math.round(cam.span / 100) * 100
     const label = `${bp.toLocaleString('en-US')} bp`
-    pen.font = `600 12.5px ${view.font}`
+    pen.font = `600 12.5px ${aigsParts.FONT}${view.font}`
     const half = pen.measureText(label).width / 2 + 8
-    pen.strokeStyle = rgba(INK, 0.5)
+    pen.strokeStyle = '#000'
     pen.lineWidth = 1
     pen.beginPath()
     const mid = P.x + P.w / 2
@@ -188,9 +189,9 @@
     const small = phase(time, ZOOM[0] + 1.6, ZOOM[1])
     // 줄어든 창의 자리
     if (cam.t > 0) {
-      pen.fillStyle = rgba(DEEP, 0.28 * phase(cam.t, 0.5, 1))
+      pen.fillStyle = rgba(MARK, 0.7 * phase(cam.t, 0.5, 1))
       pen.fillRect(left, P.dna - 9, width, P.card[1] - 22 - P.dna + 9)
-      rect(pen, left - 1, P.dna - 11, width + 2, 22, 1.5, null, rgba(DEEP, phase(cam.t, 0.1, 0.4)), 1.8)
+      rect(pen, left - 1, P.dna - 11, width + 2, 22, 0, null, rgba(INK, phase(cam.t, 0.1, 0.4)), 1.5)
     }
     const step = (NET[1] - NET[0]) / LAYERS.length
     if (fade > 0 && time > NET[0] - 0.3) {
@@ -206,13 +207,15 @@
         const w = width / n
         const lit = 1 - phase(time, NET[0] + step * (k + 0.8), NET[0] + step * (k + 1.8))
         const kind = k < 2 ? view.L('합성곱과 풀링', 'convolution and pooling') : view.L('합성곱', 'convolution')
-        text(pen, view, view.L(`${k + 1}층 ${kind}: ${n}칸`, `Layer ${k + 1}, ${kind}: ${n} cells`), left, y - 7, { size: 12, alpha: 0.85 * (1 - phase(cam.t, 0, 0.15)) })
+        text(pen, view, view.L(`${k + 1}층 ${kind}: ${n}칸`, `Layer ${k + 1}, ${kind}: ${n} cells`), left, y - 7, { size: 12, alpha: 1 - phase(cam.t, 0, 0.15) })
         pen.fillStyle = '#fff'
         pen.fillRect(left, y, width, 20)
         cells[k].forEach((v, i) => {
-          pen.fillStyle = rgba(TEAL.map((c, q) => mix(c, DEEP[q], lit)), 0.08 + 0.85 * v)
-          pen.fillRect(left + i * w, y, Math.max(0.3, w - (w > 3 ? 1 : 0.25)), 20)
+          pen.fillStyle = blend(blend('#ffffff', C.MODEL, 0.06 + 0.9 * v), MARK, 0.75 * lit)
+          pen.fillRect(left + i * w, y, w + 0.2, 20)
         })
+        if (w > 3) for (let i = 1; i < n; i++) k0.path([[left + i * w, y], [left + i * w, y + 20]], '#000', 0.4)
+        k0.box(left, y, width, 20, 0, null, 0.9)
       })
       pen.restore()
     }
@@ -237,7 +240,7 @@
       for (let i = 0; i < n; i++) {
         const sx = left + ((i + 0.5) * width) / n
         const ex = mix(sx, x + name + (w - name) / 2, 1)
-        pen.strokeStyle = rgba(TEAL, 0.34 * fade)
+        pen.strokeStyle = rgba(C.MODEL, 0.45 * fade)
         pen.lineWidth = 0.8
         pen.beginPath()
         pen.moveTo(sx, y0)
@@ -255,14 +258,14 @@
       const grow = phase(time, FAN[0] + 0.9 + 0.15 * i, FAN[1] + 0.15 * i)
       text(pen, view, label, x, cy + 4.5, { size: mix(13.5, 12, small) })
       const t = mix(15, 10, small)
-      rect(pen, x + name, cy - t / 2, w - name, t, 2, '#fff')
-      rect(pen, x + name, cy - t / 2, (w - name) * v * grow, t, 2, rgba(TEAL, 1))
+      rect(pen, x + name, cy - t / 2, w - name, t, 0, '#fff', '#000', 0.9)
+      rect(pen, x + name, cy - t / 2, (w - name) * v * grow, t, 0, C.MODEL, '#000', 0.9)
     })
-    text(pen, view, view.L('특징 919개마다 값 하나', 'one value for each of 919 features'), x + (small ? 0 : 0), y + 3 * h + mix(2, 3, small), { size: 12, alpha: 0.8 * (1 - phase(small, 0, 0.3)) })
+    text(pen, view, view.L('특징 919개마다 값 하나', 'One value for each of 919 features'), x + (small ? 0 : 0), y + 3 * h + mix(2, 3, small), { size: 12, alpha: 1 * (1 - phase(small, 0, 0.3)) })
     if (small > 0) {
-      pen.globalAlpha = small
-      text(pen, view, 'DeepSEA, 1 kb', P.card[0], P.card[1], { bold: true, color: DEEP.map((c) => c * 0.72) })
-      text(pen, view, view.L('특징마다 값 하나', 'one value per feature'), P.card[0], P.card[1] + 17, { size: 12 })
+      pen.globalAlpha = phase(small, 0.85, 1)
+      text(pen, view, 'DeepSEA, 1 kb', P.card[0], P.card[1], { bold: true, size: 14 })
+      text(pen, view, view.L('특징마다 값 하나', 'One value per feature'), P.card[0], P.card[1] + 17, { size: 12 })
     }
     pen.restore()
   }
@@ -284,11 +287,10 @@
       for (let i = 0; i < n; i++) {
         const bp = ((i + 0.5) / n) * LARGE
         const v = Math.min(1, 0.12 + 0.3 * cells[0][(i * (k + 2)) % LAYERS[0]] + 0.75 * around(bp, 1500 + 1400 * k))
-        pen.fillStyle = 'rgba(255,255,255,0.8)'
-        pen.fillRect(P.x + i * w, y, w - 0.6, 8)
-        pen.fillStyle = rgba(TEAL.map((c, q) => mix(c, DEEP[q], lit)), v * t)
-        pen.fillRect(P.x + i * w, y, w - 0.6, 8)
+        pen.fillStyle = blend(blend('#ffffff', C.MODEL, v * t), MARK, 0.75 * lit)
+        pen.fillRect(P.x + i * w, y, w + 0.2, 8)
       }
+      k0.box(P.x, y, P.w, 8, 0, null, 0.8)
     })
     // 트랙
     const [ty, gap, high] = P.track
@@ -297,22 +299,23 @@
       const start = k ? MORE[k - 1] : RISE
       const seen = k ? phase(time, start - 0.4, start + 0.1) : on
       pen.globalAlpha = seen
-      rect(pen, P.x, y - high - 6, P.w, high + 6, 2, '#fff')
       const w = P.w / BINS
       track.bins.forEach((v, i) => {
         const up = phase(time, start, start + 1.1) * v * high
         if (up < 0.05) return
-        pen.fillStyle = rgba(track.color, 1)
+        pen.fillStyle = C.MODEL
         pen.fillRect(P.x + i * w - (P.narrow ? 0.4 : 0.2), y - up, Math.max(w, P.narrow ? 1 : 0.9), up)
       })
-      pen.fillStyle = rgba(INK, 0.4)
-      pen.fillRect(P.x, y, P.w, 0.8)
-      text(pen, view, view.L(...track.name), P.x + P.w - 6, y - high + 9, { bold: true, align: 'right', color: track.color.map((c) => c * 0.8) })
+      pen.fillStyle = '#000'
+      pen.fillRect(P.x, y, P.w, 1)
+      text(pen, view, view.L(...track.name), P.x + P.w - 6, y - high + 9, { bold: true, align: 'right' })
+      const [art, wide] = track.art
+      k0.art(art, P.x + P.w - 6 - wide / 2, y - high + 28, wide * (P.narrow ? 0.8 : 1), { line: 0.12 })
     })
     // 전사 시작점과 봉우리를 잇는 선
     const tie = phase(time, RISE + 1.2, RISE + 2)
     if (tie > 0) {
-      pen.globalAlpha = 0.55 * tie
+      pen.globalAlpha = tie
       pen.strokeStyle = rgba(INK, 1)
       pen.lineWidth = 0.9
       pen.setLineDash([3, 3])
@@ -336,8 +339,8 @@
       const b = cam.x((SEEN.from + SEEN.n) * BIN)
       const box = { x: lx, y: ly + 26, w: lw, h: 56 }
       pen.globalAlpha = open
-      rect(pen, a - 1.5, y0 - high - 4, b - a + 3, high + 4, 1.5, null, rgba(DEEP, 1), 1.6)
-      pen.strokeStyle = rgba(DEEP, 0.75)
+      rect(pen, a - 1.5, y0 - high - 4, b - a + 3, high + 4, 0, null, '#000', 1.2)
+      pen.strokeStyle = '#000'
       pen.lineWidth = 1
       pen.beginPath()
       pen.moveTo(a - 1.5, y0)
@@ -347,19 +350,19 @@
       pen.stroke()
       const late = phase(time, LENS[0] + 0.7, LENS[1])
       pen.globalAlpha = late
-      rect(pen, box.x, box.y, box.w, box.h, 2, '#fff', rgba(DEEP, 1), 1.4)
+      rect(pen, box.x, box.y, box.w, box.h, 0, '#fff', '#000', 1)
       const w = box.w / SEEN.n
       for (let i = 0; i < SEEN.n; i++) {
         const v = track.bins[SEEN.from + i] * phase(time, LENS[1] + 0.06 * i, LENS[1] + 0.06 * i + 0.6)
-        pen.fillStyle = rgba(track.color, 1)
+        pen.fillStyle = C.MODEL
         pen.fillRect(box.x + i * w + 1, box.y + box.h - v * (box.h - 6), w - 2, v * (box.h - 6))
         if (i) {
-          pen.fillStyle = rgba(INK, 0.12)
+          pen.fillStyle = '#D9D9D9'
           pen.fillRect(box.x + i * w - 0.4, box.y, 0.8, box.h)
         }
       }
-      text(pen, view, 'Basenji, 131 kb', lx, ly, { bold: true, color: TRACKS[0].color.map((c) => c * 0.8) })
-      text(pen, view, view.L('128 bp 칸마다 값 하나', 'one value per 128 bp bin'), lx, ly + 17, { size: 12 })
+      text(pen, view, 'Basenji, 131 kb', lx, ly, { bold: true, size: 14 })
+      text(pen, view, view.L('128 bp 칸마다 값 하나', 'One value per 128 bp bin'), lx, ly + 17, { size: 12 })
     }
     pen.restore()
   }
@@ -370,22 +373,23 @@
     setup,
     paint(pen, time, view) {
       pen.globalAlpha = 1
-      pen.fillStyle = '#e9eeee'
+      pen.fillStyle = '#fff'
       pen.fillRect(0, 0, P.W, P.H)
+      k0 = aigsParts(pen, time, view)
       const cam = camera(time)
       drawBasenji(pen, view, time, cam)
       drawNet(pen, view, time, cam)
       drawDna(pen, view, time, cam)
       const sim = phase(time, FAN[0] + 0.9, FAN[1])
-      if (sim > 0) text(pen, view, view.L('모의 데이터', 'Simulated data'), P.x + P.w, P.H - 9, { size: 11.5, align: 'right', alpha: 0.65 * sim })
-      if (cam.t > 0.1) rect(pen, cam.x(FROM) - 1, P.dna - 11, cam.x(FROM + SMALL) - cam.x(FROM) + 2, 22, 1.5, null, rgba(DEEP, phase(cam.t, 0.1, 0.4)), 1.8)
+      if (sim > 0) text(pen, view, view.L('모의 데이터', 'Simulated data'), P.x + P.w, P.H - 9, { size: 11.5, align: 'right', alpha: sim })
+      if (cam.t > 0.1) rect(pen, cam.x(FROM) - 1, P.dna - 11, cam.x(FROM + SMALL) - cam.x(FROM) + 2, 22, 0, null, rgba(INK, phase(cam.t, 0.1, 0.4)), 1.5)
     },
     caption(time, { L }) {
       if (time < NET[0]) return L('DeepSEA가 한 번에 읽는 DNA는 1,000 bp다. 가는 줄 하나가 염기 하나다.', 'DeepSEA reads 1,000 bp of DNA at a time. Each thin line is one base.')
       if (time < FAN[0]) return L('합성곱과 풀링을 지날 때마다 칸의 수가 줄어든다.', 'Convolution and pooling leave fewer cells at each layer.')
       if (time < ZOOM[0]) return L('마지막에는 모든 칸이 합쳐져 특징마다 값 하나가 된다. 1,000 bp 안의 어디에서 나온 신호인지는 남지 않는다.', 'At the end all cells are combined into one value per feature. The output does not say where in the 1,000 bp the signal came from.')
       if (time < RUN[0]) return L('화면을 넓힌다. Basenji는 131,072 bp를 한 번에 읽는다. DeepSEA의 창은 그 안의 가는 띠다.', 'Zooming out: Basenji reads 131,072 bp at once. The DeepSEA window is only a thin band inside it.')
-      if (time < LENS[0]) return L('Basenji는 자리마다 값을 내어 DNA를 따라가는 트랙을 만든다. CAGE 신호의 봉우리는 전사가 시작하는 자리에, 높이는 발현량에 해당한다.', 'Basenji keeps the position and returns a track along the DNA. Peaks in the CAGE signal mark where transcription starts, and their height gives the expression level.')
+      if (time < LENS[0]) return L('Basenji의 층(얇은 띠 세 줄)은 자리마다 값을 남겨 DNA를 따라가는 트랙을 만든다. CAGE 신호의 봉우리는 전사가 시작하는 자리에, 높이는 발현량에 해당한다.', 'Basenji’s layers (the three thin strips) keep a value at every position and return a track along the DNA. Peaks in the CAGE signal mark where transcription starts, and their height gives the expression level.')
       if (time < MORE[0]) return L(`트랙은 128 bp 칸 ${BINS.toLocaleString('en-US')}개로 되어 있다. 칸마다 예측값이 하나씩 있다.`, `The track is made of ${BINS.toLocaleString('en-US')} bins of 128 bp, each with its own predicted value.`)
       return L('세포나 조직마다 트랙이 따로 나온다. 그래서 어느 유전자가 어느 조직에서 발현하는지 한 창 안에서 견줄 수 있다.', 'Each cell type or tissue gets its own track, so one window shows which gene is expressed in which tissue.')
     },

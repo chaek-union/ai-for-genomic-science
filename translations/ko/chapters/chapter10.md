@@ -26,7 +26,7 @@
 
 아래 애니메이션은 β-globin locus에서 두 접근법을 나란히 실행합니다. LCR은 *HBB* 프로모터에서 약 54 kb 떨어져 있습니다. 합성곱 층에서는 각 위치가 이웃만 읽으므로 LCR의 신호가 층마다 옆으로 조금씩만 퍼져 프로모터에 끝내 닿지 못합니다. 반면 어텐션 층에서는 프로모터의 쿼리가 모든 위치의 키와 비교되어 LCR이 가장 큰 가중치를 받고 그 값이 단 한 단계 만에 도착합니다. 따라서 LCR 서열을 뒤섞으면 어텐션 기반 예측만 변합니다. 여기 쓰인 특성과 가중치는 시뮬레이션 값입니다. 인핸서에 도달할 수 있다고 해서 학습된 모델이 이를 반드시 활용한다는 보장은 없으므로 각 예측은 여전히 검증되어야 합니다.
 
-<iframe src="../assets/animations/enhancer-attention.html" title="β-globin locus를 읽는 합성곱 층과 어텐션 층의 비교" loading="lazy" style="display:block;width:100%;height:611px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/enhancer-attention.html?v=2" title="β-globin locus를 읽는 합성곱 층과 어텐션 층의 비교" loading="lazy" style="display:block;width:100%;height:611px;margin:1.5em 0 1em;border:0">
 
 ![β-globin locus를 읽는 합성곱 층과 어텐션 층의 비교로 어텐션만 54 kb 떨어진 LCR과 HBB 프로모터를 연결함](../assets/animations/enhancer-attention.png)
 
@@ -158,7 +158,7 @@ pre-mRNA 스플라이싱은 엑손 경계에서 수천 뉴클레오타이드 떨
 
 아래 애니메이션은 cryptic splice site 활성화를 따라갑니다. SpliceAI는 양쪽 5,000 nt 서열을 바탕으로 pre-mRNA의 모든 위치에 점수를 매깁니다. 인트론 깊숙한 곳에서 단일 C>T 변화가 GC를 GT로 바꾸면 그 위치가 공여 부위로 높은 점수를 받게 됩니다. 그보다 47 nt 앞에 이미 존재하던 AG 역시 수용 부위로 점수가 매겨집니다. 세포가 두 부위를 모두 사용하면 그 사이의 47 nt가 pseudoexon으로 mRNA에 남습니다. 47은 3의 배수가 아니므로 다음 엑손의 해독틀(reading frame)이 밀려 곧바로 종결 코돈(stop codon)에 도달합니다. 서열과 점수는 시뮬레이션 값입니다.
 
-<iframe src="../assets/animations/cryptic-splice-site.html" title="deep-intronic 유전변이가 공여 부위를 만들어 pseudoexon을 추가하는 과정" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cryptic-splice-site.html?v=2" title="deep-intronic 유전변이가 공여 부위를 만들어 pseudoexon을 추가하는 과정" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![인트론 깊숙한 곳의 C>T 유전변이가 공여 부위를 생성해 mRNA에 47 nt pseudoexon을 삽입하고 해독틀을 이동시켜 조기 종결 코돈을 만드는 과정](../assets/animations/cryptic-splice-site.png)
 

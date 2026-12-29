@@ -124,7 +124,7 @@ On a linearly separable dataset, tuning `w₁`, `w₂`, and `b` aligns a single 
 
 When an intermediate **hidden layer**—a layer of neurons situated between inputs and outputs that learns internal feature representations—places three neurons along distinct linear boundaries testing conservation, structural impact, and their joint sum, a downstream output neuron can combine their ReLU activations to enclose a polygonal or curved decision region.
 
-<iframe src="../assets/animations/bending-boundary.html" title="A single line fails to separate the pathogenic variants; three hidden neurons bend the boundary around them" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/bending-boundary.html?v=2" title="A single line fails to separate the pathogenic variants; three hidden neurons bend the boundary around them" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
 
 ![A single line fails to separate the pathogenic variants; three hidden neurons bend the boundary around them](../assets/animations/bending-boundary.png)
 
@@ -255,7 +255,7 @@ For each epoch and mini-batch:
   Weight update:   w_new = w_old − learning_rate × (∂Loss / ∂w)
 ```
 
-<iframe src="../assets/animations/forward-backward.html" title="A variant passes forward through a 3-3-1 network, and the error passes backward to its weights" loading="lazy" style="display:block;width:100%;height:550px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/forward-backward.html?v=2" title="A variant passes forward through a 3-3-1 network, and the error passes backward to its weights" loading="lazy" style="display:block;width:100%;height:550px;margin:1.5em 0 1em;border:0">
 
 ![A variant passes forward through a 3-3-1 network, and the error passes backward to its weights](../assets/animations/forward-backward.png)
 
@@ -297,7 +297,7 @@ Interpretability also uncovers hidden experimental shortcuts and nonlinear *cis*
 
 **Overfitting** occurs when a network with excessive capacity relative to training sample size memorizes individual training variants and label noise while degrading held-out generalization, yielding near-perfect training accuracy (for example, 99.5%) alongside weak held-out test accuracy (62.3%). An overfitted model memorizes specific locus quirks while missing generalizable biological criteria such as rarity and evolutionary constraint.
 
-<iframe src="../assets/animations/overfitting-boundary.html" title="The boundary memorizes the training variants while the loss on new variants rises" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/overfitting-boundary.html?v=2" title="The boundary memorizes the training variants while the loss on new variants rises" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
 
 ![The boundary memorizes the training variants while the loss on new variants rises](../assets/animations/overfitting-boundary.png)
 

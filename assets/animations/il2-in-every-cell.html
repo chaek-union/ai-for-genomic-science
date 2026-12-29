@@ -8,6 +8,9 @@
 <body>
 <noscript><img src="il2-in-every-cell.png" alt="Forty T cells sorted by the number of IL2 mRNA molecules they hold" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-art.js"></script>
+<script src="aigs-art-molecules.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 2장. 유전자 발현은 값 하나가 아니라 분포이다.
@@ -19,14 +22,6 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const MARK = [255, 205, 72]
-  const DEEP = [214, 150, 20]
-  const TEAL = [45, 106, 106]
-  const MRNA = [214, 106, 84]
-  const POL = [92, 126, 178]
-  const TF = [150, 112, 168]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
 
   // 두 상태 전사 모형의 속도(초당)
   const RATE = { on: 0.16, off: 0.2, make: 3.4, lose: 0.2 }
@@ -93,7 +88,7 @@
   function setup(view) {
     const { narrow } = view
     const W = narrow ? 350 : 722
-    const H = narrow ? 560 : 440
+    const H = narrow ? 560 : 444
     const big = narrow ? { x: 175, y: 186, r: 158 } : { x: 236, y: 222, r: 194 }
     const cols = narrow ? 5 : 8
     const cw = narrow ? 68 : 88
@@ -155,230 +150,138 @@
     return [mix(leg.from[0], leg.to[0], e), mix(leg.from[1], leg.to[1], e)]
   }
 
-  /* ---- 그리는 도구 ---- */
-
-  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = INK, halo = 0 } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    if (halo) {
-      pen.strokeStyle = `rgba(255,255,255,${0.9 * alpha})`
-      pen.lineWidth = halo
-      pen.lineJoin = 'round'
-      pen.strokeText(str, x, y)
-    }
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(str, x, y)
-  }
-  function disc(pen, x, y, r, color) {
-    pen.fillStyle = color
-    pen.beginPath()
-    pen.arc(x, y, r, 0, 6.2832)
-    pen.fill()
-  }
-  /** 물결 모양의 mRNA 한 가닥 */
-  function strand(pen, x, y, length, tilt, wave, width, color, cut = 0) {
-    pen.save()
-    pen.translate(x, y)
-    pen.rotate(tilt)
-    pen.strokeStyle = color
-    pen.lineWidth = width
-    pen.lineCap = 'round'
-    // 분해될 때는 세 토막으로 벌어진다.
-    for (let part = 0; part < (cut > 0 ? 3 : 1); part++) {
-      const [a, b] = cut > 0 ? [part / 3 + 0.05 * cut, (part + 1) / 3 - 0.05 * cut] : [0, 1]
-      const dx = cut * (part - 1) * length * 0.3
-      pen.beginPath()
-      for (let i = 0; i <= 12; i++) {
-        const u = mix(a, b, i / 12)
-        pen[i ? 'lineTo' : 'moveTo']((u - 0.5) * length + dx, 0.17 * length * Math.sin(u * 9.4 + wave))
-      }
-      pen.stroke()
-    }
-    pen.restore()
-  }
+  /* ---- 그리기 ---- */
 
   const near = (spans, t, before, after) => Math.max(0, ...spans.map(([a, b]) => phase(t, a - before, a) * (1 - phase(t, b, b + after))))
+  const NUCLEUS = '#BFE6DD'
 
   /** 핵 안의 IL2 유전자. 전사인자, 중합효소와 자라는 mRNA가 함께 있다. */
-  function gene(pen, x, y, r, cell, t, alpha, view) {
+  function gene(k, x, y, r, cell, t, view) {
+    const { pen, C } = k
     const L = view.L
     const left = x - 0.44 * r
     const promoter = x - 0.24 * r // 프로모터의 오른쪽 끝, 전사 시작 자리
     const right = x + 0.36 * r
     const on = near(cell.spans, t, 0.3, 0.3)
-    pen.save()
-    pen.globalAlpha *= alpha
-    // DNA 이중나선
     const y0 = y + 0.08 * r
     const amp = 0.042 * r
-    const edge = Math.sqrt(Math.max(0, 0.53 ** 2 - 0.08 ** 2)) * r
-    const helix = (px, s) => y0 + s * amp * Math.sin((px - left) / (0.036 * r))
-    if (on > 0) {
-      pen.fillStyle = rgba(MARK, 0.75 * on)
-      pen.beginPath()
-      pen.roundRect(left - 3, y0 - amp - 5, right - left + 6, 2 * amp + 10, 6)
-      pen.fill()
-    }
-    for (let px = x - edge; px < x + edge; px += 0.0565 * r) {
-      pen.strokeStyle = rgba(INK, 0.22)
-      pen.lineWidth = 1
-      pen.beginPath()
-      pen.moveTo(px, helix(px, 1))
-      pen.lineTo(px, helix(px, -1))
-      pen.stroke()
-    }
-    for (const s of [1, -1])
-      for (const [a, b, color] of [[x - edge, left, [150, 164, 166]], [left, promoter, TF], [promoter, right, TEAL], [right, x + edge, [150, 164, 166]]]) {
-        pen.strokeStyle = rgba(color, s > 0 ? 1 : 0.6)
-        pen.lineWidth = 2.2
-        pen.beginPath()
-        for (let px = a; px <= b; px += 1) pen[px === a ? 'moveTo' : 'lineTo'](px, helix(px, s))
-        pen.stroke()
-      }
-    text(pen, (left + promoter) / 2, y0 + 0.13 * r, L('프로모터', 'Promoter'), 1, { size: 11.5, align: 'center', color: TF, weight: 600 })
-    text(pen, (promoter + right) / 2 + 4, y0 + 0.13 * r, L('IL2 유전자', 'IL2 gene'), 1, { size: 11.5, align: 'center', color: TEAL, weight: 600 })
+    const edge = Math.sqrt(Math.max(0, 0.53 ** 2 - 0.08 ** 2)) * r - 1
+    if (on > 0) k.box(left - 3, y0 - amp - 7, right - left + 6, 2 * amp + 14, 7, k.rgba(C.NOW, 0.9 * on), 0)
+    pen.save()
+    pen.beginPath()
+    pen.rect(x - edge, y0 - r, 2 * edge, 2 * r)
+    pen.clip()
+    k.helix(x - edge - 4, x + edge + 4, y0, { amp, turn: 0.226 * r, wide: 0.021 * r, tone: (px) => (px < left || px > right ? C.DNA : px < promoter ? C.ENH : C.CELL) })
+    pen.restore()
+    k.say(L('프로모터', 'Promoter'), (left + promoter) / 2 + 1, y0 + 0.14 * r, 1, { size: 11.5, align: 'center' })
+    k.words(['/IL2', L(' 유전자', ' gene')], (promoter + right) / 2 + 6, y0 + 0.14 * r, 1, { size: 11.5, align: 'center' })
     // 전사인자. 하나는 켜질 때 프로모터에 붙고 나머지는 핵 안을 떠다닌다.
     const bound = near(cell.spans, t, 0.7, 0.8)
-    const seat = [(left + promoter) / 2, y0 - amp - 0.045 * r]
-    const drift = (k) => [x + r * (0.3 * Math.sin(0.55 * t + 2.1 * k) + 0.06 * Math.sin(1.7 * t + k)), y - r * (0.25 + 0.05 * Math.sin(0.8 * t + 1.7 * k))]
-    for (const k of [0, 1, 2]) {
-      const d = drift(k)
-      const hold = k ? 0 : bound
-      const p = [mix(d[0], seat[0], hold), mix(d[1], seat[1], hold)]
-      pen.fillStyle = rgba(TF, 1)
-      pen.beginPath()
-      pen.ellipse(p[0], p[1], 0.068 * r, 0.048 * r, 0.25 * (1 - hold) * Math.sin(t + k), 0, 6.2832)
-      pen.fill()
-      pen.fillStyle = 'rgba(255,255,255,0.35)'
-      pen.beginPath()
-      pen.ellipse(p[0] - 0.02 * r, p[1] - 0.015 * r, 0.024 * r, 0.014 * r, 0, 0, 6.2832)
-      pen.fill()
+    const seat = [(left + promoter) / 2, y0 - 0.05 * r]
+    const drift = (i) => [x + r * (0.3 * Math.sin(0.55 * t + 2.1 * i) + 0.06 * Math.sin(1.7 * t + i)), y - r * (0.245 + 0.05 * Math.sin(0.8 * t + 1.7 * i))]
+    for (const i of [2, 1, 0]) {
+      const d = drift(i)
+      const hold = i ? 0 : bound
+      k.art('tf-dimer', mix(d[0], seat[0], hold), mix(d[1], seat[1], hold), 0.125 * r, { turn: 0.5 * (1 - hold) * Math.sin(t + i), map: { '#4a1442': C.ENH }, line: 0.2 })
     }
-    text(pen, x, y - 0.42 * r, L('전사인자', 'Transcription factor'), 1, { size: 11.5, align: 'center', color: TF, weight: 600 })
+    k.say(L('전사인자', 'Transcription factor'), x, y - 0.42 * r, 1, { size: 11.5, align: 'center' })
     // RNA 중합효소
     for (const m of cell.strands) {
       const u = (t - m.start) / TRAVEL
       if (u <= 0 || u >= 1) continue
       const px = mix(promoter, right, u)
-      const py = y0 - amp - 1
       const show = Math.min(1, u * 8, (1 - u) * 12)
       const grown = 0.2 * r * u
-      pen.strokeStyle = rgba(MRNA, show)
-      pen.lineWidth = 2.4
-      pen.lineCap = 'round'
-      pen.beginPath()
-      for (let i = 0; i <= 10; i++) pen[i ? 'lineTo' : 'moveTo'](px - 0.35 * grown * (i / 10) + 1.6 * Math.sin(i * 1.2 + m.wave), py - 0.03 * r - grown * (i / 10))
-      pen.stroke()
-      pen.fillStyle = rgba(POL, show)
-      pen.beginPath()
-      pen.ellipse(px, py, 0.05 * r, 0.042 * r, 0, 0, 6.2832)
-      pen.fill()
+      k.faded(show, () => {
+        const tail = Array.from({ length: 11 }, (_, i) => [px - 0.35 * grown * (i / 10) + 1.6 * Math.sin(i * 1.2 + m.wave), y0 - 0.06 * r - grown * (i / 10)])
+        k.tube(tail, C.VAR, 2.2, 0.7)
+        k.art('rna-polymerase', px, y0 - 0.005 * r, 0.14 * r, { line: 0.2 })
+      })
     }
-    pen.restore()
   }
 
   /** T세포 하나. close는 확대된 정도, detail은 핵 안의 유전자를 자세히 보이는 정도 */
-  function drawCell(pen, x, y, r, cell, t, close, detail, view) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.22)'
-    pen.shadowBlur = 5 + 9 * close
-    pen.shadowOffsetY = 1.5 + 2 * close
-    disc(pen, x, y, r, '#fff')
-    pen.restore()
-    pen.strokeStyle = rgba(TEAL, 0.5)
-    pen.lineWidth = 0.9 + 1.4 * close
-    pen.beginPath()
-    pen.arc(x, y, r, 0, 6.2832)
-    pen.stroke()
-    const on = near(cell.spans, t, 0.3, 0.3)
-    disc(pen, x, y, 0.53 * r, rgba([211, 226, 226], 1))
-    if (detail < 1) {
-      // 멀리서는 켜진 유전자가 노랗게 보인다.
-      const kept = pen.globalAlpha
-      pen.globalAlpha = kept * clamp(1 - 2 * detail)
-      disc(pen, x, y, 0.53 * r, rgba(MARK, 0.85 * on))
-      pen.strokeStyle = rgba(TEAL, 0.85)
-      pen.lineWidth = Math.max(1, 0.055 * r)
-      pen.beginPath()
-      for (let i = 0; i <= 20; i++) pen[i ? 'lineTo' : 'moveTo'](x + r * 0.32 * (i / 10 - 1), y + 0.07 * r * Math.sin(i * 0.95))
-      pen.stroke()
-      pen.globalAlpha = kept
+  function drawCell(k, x, y, r, cell, t, close, detail, view) {
+    const { pen, C } = k
+    // 막에 박힌 T세포 수용체
+    if (close > 0.02) for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * 6.2832 + 0.2
+      k.faded(close, () =>
+        k.placed(x + r * Math.cos(a), y + r * Math.sin(a), r / 194, () => {
+          for (const s of [-1, 1]) k.tube([[2.6 * s, 7], [2.6 * s, -4], [6.4 * s, -11]], C.mid.CELL, 2.8, 0.8)
+        }, a + Math.PI / 2)
+      )
     }
-    if (detail > 0.5) gene(pen, x, y, r, cell, t, 2 * detail - 1, view)
-    const length = r * mix(0.24, 0.15, close)
-    const width = Math.max(1.2, r * mix(0.062, 0.016, close))
+    k.disc(x, y, r, C.pale.CELL, 0.9 + 0.7 * close)
+    const on = near(cell.spans, t, 0.3, 0.3)
+    k.disc(x, y, 0.53 * r, detail < 1 ? k.blend(NUCLEUS, C.NOW, on * clamp(1 - 2 * detail)) : NUCLEUS, 0.7 + 0.4 * close)
+    if (detail < 0.5) k.faded(clamp(1 - 2 * detail), () => k.path(Array.from({ length: 21 }, (_, i) => [x + r * 0.32 * (i / 10 - 1), y + 0.07 * r * Math.sin(i * 0.95)]), '#000', Math.max(1, 0.05 * r)))
+    if (detail > 0.5) k.faded(2 * detail - 1, () => gene(k, x, y, r, cell, t, view))
+    const long = r * mix(0.25, 0.15, close)
+    const wide = Math.max(1.5, r * mix(0.07, 0.017, close))
+    const line = mix(0.35, 0.75, close)
+    pen.lineCap = 'round'
     for (const m of cell.strands) {
       if (t < m.born || t > m.gone + 0.5) continue
       const out = phase(t, m.born, m.born + 0.9)
       const dying = clamp((t - m.gone) / 0.5)
-      const from = [0.36, 0.0]
       const sway = 0.012 * r
-      const px = x + r * mix(from[0], m.spot[0], out) + sway * Math.sin(1.3 * t + m.turn)
-      const py = y + r * mix(from[1], m.spot[1], out) + sway * Math.cos(1.1 * t + m.turn)
-      strand(pen, px, py, length, m.tilt + 0.25 * Math.sin(0.7 * t + m.turn), m.wave, width, rgba(MRNA, 1 - dying), dying)
+      const px = x + r * mix(0.36, m.spot[0], out) + sway * Math.sin(1.3 * t + m.turn)
+      const py = y + r * mix(0, m.spot[1], out) + sway * Math.cos(1.1 * t + m.turn)
+      const tilt = m.tilt + 0.25 * Math.sin(0.7 * t + m.turn)
+      if (dying <= 0) k.mrna(px, py, tilt, 1, { long, wide, color: C.VAR, line })
+      // 분해될 때는 세 토막으로 벌어진다
+      else for (const s of [-1, 0, 1]) k.mrna(px + s * long * (0.33 + 0.3 * dying) * Math.cos(tilt), py + s * long * (0.33 + 0.3 * dying) * Math.sin(tilt), tilt + 0.6 * s * dying, 1 - dying, { long: 0.24 * long, wide, color: C.VAR, line })
     }
   }
 
   /** 크게 본 세포의 mRNA 수. 시간에 따라 오르내린 자취를 함께 그린다. */
-  function readout(pen, time, alpha, view) {
-    if (alpha <= 0) return
+  function readout(k, time, view) {
+    const { C } = k
     const { narrow } = P
     const L = view.L
     const cell = cells[HERO]
-    const x = narrow ? 24 : 468
-    const y = narrow ? 384 : 152
-    const w = narrow ? 302 : 222
-    const h = narrow ? 104 : 122
-    pen.save()
-    pen.globalAlpha = alpha
+    const [x, y, w, h] = narrow ? [28, 400, 296, 96] : [478, 156, 212, 122]
     const n = countAt(cell, inner(time))
-    const label = L('이 세포의 IL2 mRNA', 'IL2 mRNA in this cell')
-    text(pen, x, y - 12, label, 1, { size: 13, weight: 600 })
-    text(pen, x + w, y - 10, String(n), 1, { size: 26, weight: 600, align: 'right', color: MRNA })
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, 4)
-    pen.fill()
-    const px = (t) => x + 8 + ((w - 16) * t) / OUT[0]
-    const py = (v) => y + h - 9 - ((h - 22) * v) / 20
+    k.words(L([ '이 세포의 ', '/IL2', ' mRNA' ], [ '/IL2', ' mRNA in this cell' ]), x, y - 14, 1, { size: 13, weight: 600 })
+    k.say(String(n), x + w, y - 12, 1, { size: 24, weight: 600, align: 'right' })
+    const px = (t) => x + (w * t) / OUT[0]
+    const py = (v) => y + h - (h * v) / 20
     for (const [a, b] of cell.spans) {
       const from = Math.max(0, a)
       const to = Math.min(time, b, OUT[0])
-      if (to > from) {
-        pen.fillStyle = rgba(MARK, 0.5)
-        pen.fillRect(px(from), y, px(to) - px(from), h)
-      }
+      if (to > from) k.box(px(from), y, px(to) - px(from), h, 0, C.NOW, 0)
     }
-    pen.strokeStyle = rgba(MRNA, 1)
-    pen.lineWidth = 2
-    pen.lineJoin = 'round'
-    pen.beginPath()
     const stop = Math.min(time, OUT[0])
     let v = countAt(cell, 0)
-    pen.moveTo(px(0), py(v))
+    const line = [[px(0), py(v)]]
     for (let t = 0; t <= stop; t += 0.04) {
       const c = countAt(cell, t)
-      if (c !== v) pen.lineTo(px(t), py(v)), pen.lineTo(px(t), py((v = c)))
+      if (c !== v) line.push([px(t), py(v)], [px(t), py((v = c))])
     }
-    pen.lineTo(px(stop), py(v))
-    pen.stroke()
-    text(pen, x + w, y + h + 17, L('시간 →', 'Time →'), 0.75, { size: 11.5, align: 'right' })
-    pen.fillStyle = rgba(MARK, 0.75)
-    pen.fillRect(x, y + h + 8, 14, 11)
-    text(pen, x + 19, y + h + 17, L('유전자가 켜진 동안', 'Gene on'), 0.75, { size: 11.5 })
-    pen.restore()
+    line.push([px(stop), py(v)])
+    k.pen.lineJoin = 'round'
+    k.path(line, C.VAR, 1.9)
+    k.disc(px(stop), py(v), 3.4, C.VAR, 0.9)
+    k.axes(x, y, w, h)
+    for (const q of [0, 10, 20]) {
+      k.path([[x - 4, py(q)], [x, py(q)]], '#000', 1)
+      k.say(String(q), x - 7, py(q) + 4, 1, { size: 11, align: 'right' })
+    }
+    k.say(L('시간', 'Time'), x + w, y + h + 18, 1, { size: 12, align: 'right' })
+    k.box(x, y + h + 8, 14, 11, 0, C.NOW, 0.7)
+    k.say(L('유전자가 켜진 동안', 'Gene on'), x + 20, y + h + 18, 1, { size: 12 })
   }
 
   const meanAt = (time) => cells.reduce((s, c) => s + countAt(c, inner(time)), 0) / COUNT
 
   function paint(pen, time, view) {
-    P.font = view.font
     const { W, H, narrow, big, seat, small, mini, step, floor, tracks, counts } = P
     const L = view.L
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, W, H)
+    const k = aigsParts(pen, time, view)
     const t = inner(time)
     const away = phase(time, ...OUT)
     const sorted = phase(time, SORT[0] + 0.2, SORT[0] + 1.2)
@@ -391,31 +294,27 @@
       BINS.forEach((_, b) => {
         const x = W / 2 + step * (b - 2)
         const rows = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].reduce((v, d) => v + Math.ceil(past(time - d)[b] / P.per) / 8, 0)
-        const label = [L('0개', '0'), '1–5', '6–10', '11–15', '16+'][b]
-        text(pen, x, floor + 18, label, sorted, { size: 13, weight: 600, align: 'center' })
-        text(pen, x, floor - 10 - P.gap * rows, String(now[b]), phase(time, SORT[1] - 0.4, SORT[1] + 0.2), { size: 13, weight: 600, align: 'center', color: TEAL })
+        k.say([L('0개', '0'), '1–5', '6–10', '11–15', '16+'][b], x, floor + 18, sorted, { size: 13, align: 'center' })
+        k.say(L(`${now[b]}개`, String(now[b])), x, floor - 10 - P.gap * rows, phase(time, SORT[1] - 0.4, SORT[1] + 0.2), { size: 13, weight: 600, align: 'center' })
       })
-      pen.strokeStyle = rgba(INK, 0.6 * sorted)
-      pen.lineWidth = 1.4
-      pen.beginPath()
-      pen.moveTo(W / 2 - step * 2.46, floor)
-      pen.lineTo(W / 2 + step * 2.46, floor)
-      pen.stroke()
-      text(pen, W / 2, floor + 38, L('세포 하나에 든 IL2 mRNA 수', 'IL2 mRNA molecules in a cell'), sorted, { size: 12.5, align: 'center' })
-      text(pen, narrow ? 12 : 24, narrow ? 24 : 34, L('T세포 40개', '40 T cells'), phase(time, SORT[1] - 0.6, SORT[1]), { size: 13.5, weight: 600 })
+      k.faded(sorted, () => k.path([[W / 2 - step * 2.46, floor], [W / 2 + step * 2.46, floor]], '#000', 1.1))
+      k.words(L(['세포 하나에 든 ', '/IL2', ' mRNA 수'], ['/IL2', ' mRNA molecules in a cell']), W / 2, floor + (narrow ? 60 : 62), sorted, { size: 13, align: 'center' })
+      k.say(L('T세포 40개', '40 T cells'), narrow ? 12 : 24, narrow ? 24 : 34, phase(time, SORT[1] - 0.6, SORT[1]), { size: 14, weight: 600 })
+      k.faded(phase(time, SORT[1] - 0.6, SORT[1]), () => k.disc(narrow ? 18 : 30, narrow ? 38 : 50, 6, k.C.NOW, 0.9))
+      k.say(L('유전자가 켜짐', 'Gene on'), narrow ? 30 : 42, narrow ? 42 : 54, phase(time, SORT[1] - 0.6, SORT[1]), { size: 12 })
+      // 평균의 자리
       const m = phase(time, SORT[1] + 3.4, SORT[1] + 4.2)
-      if (m > 0) {
+      if (m > 0) k.faded(m, () => {
         const b = binOf(Math.round(mean))
         const x = W / 2 + step * (b - 2)
-        const tag = `${L('평균', 'Average')} ${mean.toFixed(1)}`
-        pen.font = `600 12.5px ${P.font}`
-        const w = pen.measureText(tag).width + 20
-        pen.fillStyle = rgba(INK, m)
         pen.beginPath()
-        pen.roundRect(x - w / 2, floor + 47, w, 23, 11.5)
-        pen.fill()
-        text(pen, x, floor + 63, tag, m, { size: 12.5, weight: 600, align: 'center', color: [255, 255, 255] })
-      }
+        pen.moveTo(x, floor + 24)
+        pen.lineTo(x - 5.5, floor + 33)
+        pen.lineTo(x + 5.5, floor + 33)
+        pen.closePath()
+        k.fill('#000', 0)
+        k.say(`${L('평균', 'Average')} ${mean.toFixed(1)}`, x + 10, floor + 36, 1, { size: 12.5, weight: 600 })
+      })
     }
 
     // 멀어지면 처음 본 세포가 제자리로 줄어들고 다른 세포가 둘레에서 들어온다.
@@ -435,19 +334,17 @@
       }
       const show = i === HERO ? 1 : phase(away, 0.05, 0.5)
       if (show <= 0 || p[0] < -r || p[0] > W + r || p[1] < -r || p[1] > H + r) continue
-      pen.globalAlpha = show
-      drawCell(pen, p[0], p[1], r, cells[i], t, 1 - away, i === HERO ? 1 - phase(away, 0, 0.3) : 0, view)
-      pen.globalAlpha = 1
+      k.faded(show, () => drawCell(k, p[0], p[1], r, cells[i], t, 1 - away, i === HERO ? 1 - phase(away, 0, 0.3) : 0, view))
       const label = phase(time, OUT[1] - 0.6, OUT[1]) * (1 - phase(time, SORT[0], SORT[0] + 0.4))
-      text(pen, p[0], p[1] + r + 13.5, String(countAt(cells[i], t)), label, { size: 12, weight: 600, align: 'center', color: MRNA })
+      k.say(String(countAt(cells[i], t)), p[0], p[1] + r + 13.5, label, { size: 12, align: 'center' })
     }
 
     const close = 1 - phase(time, OUT[0], OUT[0] + 0.7)
-    if (close > 0) {
-      text(pen, narrow ? 12 : 24, narrow ? 24 : 34, L('T세포 하나', 'One T cell'), close, { size: 13.5, weight: 600 })
-      text(pen, big.x, big.y + 0.46 * big.r, L('핵', 'Nucleus'), 0.8 * close, { size: 11.5, align: 'center' })
-      readout(pen, time, close, view)
-    }
+    if (close > 0) k.faded(close, () => {
+      k.say(L('T세포 하나', 'One T cell'), narrow ? 12 : 24, narrow ? 24 : 34, 1, { size: 14, weight: 600 })
+      k.say(L('핵', 'Nucleus'), big.x, big.y + 0.455 * big.r, 1, { size: 11.5, align: 'center' })
+      readout(k, time, view)
+    })
   }
 
   function caption(time, view) {
@@ -461,7 +358,7 @@
 
   conceptAnimation({
     seconds: END,
-    size: (view) => (view.narrow ? [350, 560] : [722, 440]),
+    size: (view) => (view.narrow ? [350, 560] : [722, 444]),
     setup,
     paint,
     caption,

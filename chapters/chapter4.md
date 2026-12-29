@@ -43,7 +43,7 @@ For one-hot encoded DNA, an 8-bp convolutional filter holds an `8 × 4` table of
 
 Because shifting the 8-bp filter by even one base from position 4 (`GATAAGCC`) to position 5 (`ATAAGCCG`) misaligns the core motif across the filter columns, the score drops straight from `8.5` at position 4 to `0.0` at position 5 after ReLU. When the same filter reaches a second copy of `GATAAG` at position 15 (`GATAAGTC`), the score jumps again to `8.6` using the exact same weights.
 
-<iframe src="../assets/animations/motif-filter.html" title="One filter scans DNA and finds GATAAG" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/motif-filter.html?v=2" title="One filter scans DNA and finds GATAAG" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![One filter scans DNA and finds GATAAG](../assets/animations/motif-filter.png)
 
@@ -181,7 +181,7 @@ Analogous gated retention applies to longitudinal differentiation and immune-act
 
 Because the cell state updates additively (`f(t) ⊙ C(t − 1) + ...`), when `f(t)` stays close to 1, backpropagated error signals travel backward from position 530 to position 100 along a nearly unimpeded path without shrinking to zero.
 
-<iframe src="../assets/animations/memory-gates.html" title="An RNN forgets the GT donor and an LSTM keeps it" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/memory-gates.html?v=2" title="An RNN forgets the GT donor and an LSTM keeps it" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![An RNN forgets the GT donor and an LSTM keeps it](../assets/animations/memory-gates.png)
 
