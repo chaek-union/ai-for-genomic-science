@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="masked-dna.png" alt="Two DNA sequences whose hidden six bases are predicted from the neighbours on both sides" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 13.2절. 가린 염기를 양쪽 문맥으로 맞히며 배우는 과정.
@@ -22,12 +23,7 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
-  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const { C, TINT, blend: tone } = aigsParts
   const SIDE = 9
   const GAP = 6
   const LEN = 2 * SIDE + GAP
@@ -109,6 +105,7 @@
   const END = OPEN[1] + 3.2
 
   let P
+  let k0 // 이번 장면의 부품
 
   function setup({ narrow }) {
     P = narrow
@@ -117,28 +114,17 @@
     P.narrow = narrow
   }
 
-  function say(pen, str, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', font = P.font } = {}) {
+  function say(pen, str, x, y, { size = 13, weight = 600, color = '#000', align = 'left', font = P.font } = {}) {
     pen.font = `${weight} ${size}px ${font}`
     pen.textAlign = align
     pen.textBaseline = 'alphabetic'
     pen.fillStyle = color
     pen.fillText(str, x, y)
   }
-  const dark = (c) => rgba(BASE[c].map((v) => v * 0.86))
 
   function tile(pen, base, x, y, u, h, { lit = 0, dim = 0, size = 14 } = {}) {
-    pen.beginPath()
-    pen.roundRect(x + 1, y, u - 2, h, 3)
-    pen.fillStyle = '#fff'
-    pen.fill()
-    if (lit > 0) {
-      pen.fillStyle = rgba(MARK, 0.85 * lit)
-      pen.fill()
-    }
-    pen.save()
-    pen.globalAlpha *= 1 - 0.68 * dim
-    say(pen, base, x + u / 2, y + h / 2 + size * 0.36, { size, weight: 700, color: dark(base), align: 'center', font: MONO })
-    pen.restore()
+    k0.box(x, y, u, h, 0, tone(tone(TINT[base], '#ffffff', dim), C.NOW, lit), 0.7)
+    k0.letter(base, x + u / 2, y + h / 2, size, '#000', 400)
   }
 
   /** 확률만큼 늘인 글자를 쌓는다. 가장 그럴듯한 염기가 맨 위에 온다 */
@@ -148,21 +134,7 @@
       const order = [0, 1, 2, 3].sort((a, b) => p[a] - p[b] || b - a)
       for (const a of order) {
         const tall = p[a] * height
-        if (tall > 0.8) {
-          pen.save()
-          pen.font = `700 40px ${MONO}`
-          pen.textAlign = 'left'
-          pen.textBaseline = 'alphabetic'
-          const c = 'ACGT'[a]
-          const box = pen.measureText(c)
-          const wide = box.actualBoundingBoxLeft + box.actualBoundingBoxRight
-          const high = box.actualBoundingBoxAscent + box.actualBoundingBoxDescent
-          pen.translate(x + m * u + 1.5, base - 0.4)
-          pen.scale((u - 3) / wide, Math.max(0.4, tall - 0.8) / high)
-          pen.fillStyle = rgba(BASE[c])
-          pen.fillText(c, box.actualBoundingBoxLeft, -box.actualBoundingBoxDescent)
-          pen.restore()
-        }
+        if (tall > 0.8) k0.logo('ACGT'[a], x + m * u + 1.5, base - 0.4, u - 3, tall - 0.8)
         base -= tall
       }
     })
@@ -179,10 +151,11 @@
     if (grown > 0) {
       pen.save()
       pen.globalAlpha *= grown
-      pen.fillStyle = 'rgba(255,255,255,0.6)'
-      pen.beginPath()
-      pen.roundRect(gx - 3, y - P.logo - 10, GAP * u + 6, P.logo + 6, 4)
-      pen.fill()
+      k0.path([[gx - 4, y - 7 - P.logo], [gx - 4, y - 7]], '#000', 1)
+      for (const v of [0, 1]) {
+        k0.path([[gx - 7, y - 7 - v * P.logo], [gx - 4, y - 7 - v * P.logo]], '#000', 1)
+        k0.say(`${v}`, gx - 9, y - 3 - v * P.logo, 1, { size: 11, align: 'right' })
+      }
       logo(pen, guess, gx, y - 7, u, P.logo * grown)
       pen.restore()
     }
@@ -199,17 +172,12 @@
     })
     // 가림막은 위에서 내려와 덮고, 답을 볼 때 아래로 접힌다
     if (cover > 0) {
-      pen.fillStyle = rgba(INK.map((v) => v + 34))
-      pen.beginPath()
-      pen.roundRect(gx, y - 1, GAP * u, (h + 2) * cover, 3)
-      pen.fill()
-      if (cover > 0.7) for (let m = 0; m < GAP; m++) say(pen, '?', gx + (m + 0.5) * u, y + h / 2 + 5, { size: narrow ? 13 : 15, color: `rgba(255,255,255,${(cover - 0.7) / 0.3})`, align: 'center' })
+      for (let m = 0; m < GAP; m++) {
+        k0.box(gx + m * u, y, u, h * cover, 0, C.NEU, 0.9)
+        k0.say('?', gx + (m + 0.5) * u, y + h / 2 + 5, clamp((cover - 0.7) / 0.3), { size: narrow ? 13 : 15, weight: 600, align: 'center' })
+      }
     } else {
-      pen.strokeStyle = rgba(INK, 0.75)
-      pen.lineWidth = 1.4
-      pen.beginPath()
-      pen.roundRect(gx, y - 1, GAP * u, h + 2, 3)
-      pen.stroke()
+      k0.box(gx, y, GAP * u, h, 0, null, 2)
     }
     pen.restore()
   }
@@ -252,26 +220,16 @@
       if (come <= 0) return
       pen.globalAlpha = alpha * come
       const ry = rows + k * rh
-      say(pen, L(`${it.n.toLocaleString('en')}번째`, `No. ${it.n.toLocaleString('en')}`), x0 - 8, ry + 12, { size: 11, weight: 400, align: 'right', color: rgba(INK, 0.75) })
+      say(pen, L(`${it.n.toLocaleString('en')}번째`, `No. ${it.n.toLocaleString('en')}`), x0 - 8, ry + 12, { size: 11, weight: 400, align: 'right' })
       it.seq.forEach((a, p) => {
         const m = p - SIDE
         const hidden = m >= 0 && m < GAP
         const got = hidden ? it.guess[m].indexOf(Math.max(...it.guess[m])) : a
         const wrong = hidden && got !== a
         const cx = x0 + (p + 0.5) * ru
-        if (hidden) {
-          pen.fillStyle = wrong ? 'rgba(255,255,255,0.9)' : 'rgba(196,224,220,1)'
-          pen.fillRect(cx - ru / 2 + 0.5, ry, ru - 1, rh - 4)
-        }
-        say(pen, 'ACGT'[got], cx, ry + 12.2, { size: narrow ? 11 : 12, weight: hidden ? 700 : 400, color: hidden ? dark('ACGT'[got]) : rgba(INK, 0.45), align: 'center', font: MONO })
-        if (wrong) {
-          pen.strokeStyle = rgba(INK, 0.8)
-          pen.lineWidth = 1.2
-          pen.beginPath()
-          pen.moveTo(cx - ru / 2 + 1.5, ry + rh - 6)
-          pen.lineTo(cx + ru / 2 - 1.5, ry + 2)
-          pen.stroke()
-        }
+        if (hidden) k0.box(cx - ru / 2, ry, ru, rh - 4, 0, wrong ? '#ffffff' : TINT['ACGT'[got]], 0.6)
+        k0.letter('ACGT'[got], cx, ry + (rh - 4) / 2, 11, '#000', 400)
+        if (wrong) k0.path([[cx - ru / 2 + 1, ry + rh - 5], [cx + ru / 2 - 1, ry + 1]], C.VAR, 1.6)
       })
     })
     pen.restore()
@@ -281,8 +239,9 @@
     const { L } = view
     const { W, H, x, u, y, narrow } = P
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, W, H)
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
 
     const learn = 1 - phase(time, TEST - 0.4, TEST + 0.2)
     if (learn > 0) train(pen, time, L, learn)
@@ -303,7 +262,7 @@
       pen.globalAlpha = come
       const top = y[k] - P.logo - (narrow ? 22 : 0)
       say(pen, L(`처음 보는 서열 ${k + 1}`, `New sequence ${k + 1}`), x, top)
-      say(pen, L('모델에게 가린 염기', 'Hidden from the model'), x + (SIDE + GAP / 2) * u, y[k] + P.h + 18, { size: 12, weight: 400, color: rgba(INK, 0.75), align: 'center' })
+      say(pen, L('모델에게 가린 염기', 'Hidden from the model'), x + (SIDE + GAP / 2) * u, y[k] + P.h + 18, { size: 12, weight: 400, align: 'center' })
       pen.restore()
     })
 
@@ -313,13 +272,12 @@
       pen.save()
       pen.globalAlpha = g
       const right = x + (SIDE + GAP) * u + 12
-      const color = rgba(INK, 0.75)
       if (narrow) {
-        if (time < TEST) say(pen, L('글자 높이 = 확률', 'Letter height = probability'), x, y[0] - P.logo - 22, { size: 12, weight: 400, color })
-        else say(pen, L('글자 높이 = 확률', 'Letter height = probability'), W - 13, y[0] - P.logo - 22, { size: 11.5, weight: 400, color, align: 'right' })
+        if (time < TEST) say(pen, L('글자 높이 = 확률', 'Letter height = probability'), x, y[0] - P.logo - 22, { size: 12, weight: 400 })
+        else say(pen, L('글자 높이 = 확률', 'Letter height = probability'), W - 13, y[0] - P.logo - 22, { size: 11.5, weight: 400, align: 'right' })
       } else {
         say(pen, L('모델의 예측', 'Model’s prediction'), right, y[0] - P.logo + 4)
-        say(pen, L('글자 높이 = 확률', 'Letter height = probability'), right, y[0] - P.logo + 21, { size: 12, weight: 400, color })
+        say(pen, L('글자 높이 = 확률', 'Letter height = probability'), right, y[0] - P.logo + 21, { size: 12, weight: 400 })
       }
       pen.restore()
     }
@@ -330,7 +288,7 @@
     size: ({ narrow }) => (narrow ? [350, 456] : [722, 430]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint,
     caption(time, { L }) {

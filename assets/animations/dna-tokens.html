@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="dna-tokens.png" alt="The same DNA sequence cut into overlapping 6-mers and into BPE tokens" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 13.3절. 6-mer와 BPE 토큰.
@@ -18,12 +19,7 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
-  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const { C, TINT, blend } = aigsParts
   const K = 6
   const LEN = 24
   const WORD = 'ACGTAA' // 모의 서열에 자주 넣은 말. 본문의 보기와 같다
@@ -72,6 +68,7 @@
   const dropAt = (i) => mix(...SLIDE, i / (KMERS.length - 1))
 
   let P
+  let k0 // 이번 장면의 부품
 
   function setup({ narrow }) {
     P = narrow
@@ -80,7 +77,7 @@
     P.narrow = narrow
   }
 
-  function say(pen, str, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', font = P.font } = {}) {
+  function say(pen, str, x, y, { size = 13, weight = 600, color = '#000', align = 'left', font = P.font } = {}) {
     pen.font = `${weight} ${size}px ${font}`
     pen.textAlign = align
     pen.textBaseline = 'middle'
@@ -88,29 +85,19 @@
     pen.fillText(str, x, y)
   }
 
-  /** 토큰 하나. 글자는 언제나 서열의 자기 자리에 있다 */
+  /** 토큰 하나. 염기 색 칸을 검은 테두리 하나로 묶는다. 글자는 언제나 서열의 자기 자리에 있다 */
   function token(pen, word, x, y, u, h, { alpha = 1, lit = 0, size = 13 } = {}) {
-    if (alpha <= 0) return
     const n = word.length
-    pen.save()
-    pen.globalAlpha *= alpha
     const inset = Math.min(1.2, u * 0.08)
-    const long = clamp((n - 1) / 5)
-    pen.beginPath()
-    pen.roundRect(x + inset, y + 1, n * u - 2 * inset, h - 2, 3)
-    pen.fillStyle = `rgb(${[255, 255, 255].map((v, i) => Math.round(mix(v, [196, 224, 220][i], long)))})`
-    pen.fill()
-    if (lit > 0) {
-      pen.fillStyle = rgba(MARK, 0.85 * lit)
-      pen.fill()
-    }
-    pen.strokeStyle = rgba(TEAL, n > 1 ? 0.75 : 0.18)
-    pen.lineWidth = n > 1 ? 1.1 : 0.8
-    pen.stroke()
-    ;[...word].forEach((c, i) => letter(pen, c, x + (i + 0.5) * u, y + h / 2, size))
-    pen.restore()
+    k0.faded(alpha, () => {
+      ;[...word].forEach((b, i) => {
+        const from = x + i * u + (i ? 0 : inset)
+        k0.box(from, y + 1, x + (i + 1) * u - (i === n - 1 ? inset : 0) - from, h - 2, 0, blend(TINT[b], C.NOW, clamp(lit)), 0)
+        k0.letter(b, x + (i + 0.5) * u, y + h / 2, size, '#000', 400)
+      })
+      k0.box(x + inset, y + 1, n * u - 2 * inset, h - 2, 0, null, n > 1 ? 1.1 : 0.6)
+    })
   }
-  const letter = (pen, c, x, y, size) => say(pen, c, x, y + 0.5, { size, weight: 700, color: rgba(BASE[c].map((v) => v * 0.86)), align: 'center', font: MONO })
 
   /** BPE로 나눈 서열 한 줄. 합치는 순간에는 앞뒤 상태를 겹쳐 그린다 */
   function split(pen, row, x, y, u, h, now, size) {
@@ -145,12 +132,12 @@
     const { L } = view
     const { W, H, x, u, seq, h, stair, sh, bpe, narrow } = P
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, W, H)
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
     const now = step(time)
     const big = narrow ? 12 : 14
     const pick = phase(time, COLUMN, COLUMN + 0.8)
-    const soft = rgba(INK, 0.72)
 
     const name = (y, title, note, alpha = 1) => {
       if (alpha <= 0) return
@@ -159,10 +146,10 @@
       if (narrow) {
         say(pen, title, x, y - 11)
         const w = pen.measureText(title).width
-        say(pen, note, x + w + 8, y - 11, { weight: 400, size: 12, color: soft })
+        say(pen, note, x + w + 8, y - 11, { weight: 400, size: 12 })
       } else {
         say(pen, title, 24, y + 12)
-        say(pen, note, 24, y + 29, { weight: 400, size: 12, color: soft })
+        say(pen, note, 24, y + 29, { weight: 400, size: 12 })
       }
       pen.restore()
     }
@@ -181,20 +168,20 @@
       if (come <= 0) return
       made++
       const y = mix(seq, stair + (i % K) * sh, come)
-      token(pen, word, x + i * u, y, u, sh, { alpha: come, lit: 1 - phase(time, dropAt(i) + 0.3, dropAt(i) + 0.8), size: narrow ? 11 : 12 })
+      token(pen, word, x + i * u, y, u, sh, { alpha: come, lit: 1 - phase(time, dropAt(i) + 0.3, dropAt(i) + 0.8), size: 11 })
       if (pick > 0 && PICK >= i && PICK < i + K) {
         const cx = x + PICK * u
-        pen.fillStyle = rgba(MARK, 0.9 * pick)
-        pen.fillRect(cx + 1.5, y + 2, u - 3, sh - 4)
-        letter(pen, word[PICK - i], cx + u / 2, y + sh / 2, narrow ? 11 : 12)
+        k0.faded(pick, () => {
+          k0.box(cx + 1.2, y + 1, u - 2.4, sh - 2, 0, C.NOW, 0.9)
+          k0.letter(word[PICK - i], cx + u / 2, y + sh / 2, 11, '#000', 600)
+        })
       }
     })
     if (window > 0) {
-      pen.strokeStyle = rgba([214, 150, 20], window)
-      pen.lineWidth = 2.4
-      pen.beginPath()
-      pen.roundRect(x + Math.round(at) * u - 1, seq - 2, K * u + 2, h + 4, 5)
-      pen.stroke()
+      k0.faded(window, () => {
+        k0.box(x + Math.round(at) * u - 1, seq - 2, K * u + 2, h + 4, 0, null, 4.6, '#000')
+        k0.box(x + Math.round(at) * u - 1, seq - 2, K * u + 2, h + 4, 0, null, 3, C.NOW)
+      })
     }
     name(stair, L('겹치는 6-mer', 'Overlapping 6-mers'), L(`토큰 ${made}개`, `${made} tokens`), phase(time, SLIDE[0] - 0.4, SLIDE[0] + 0.2))
 
@@ -206,9 +193,10 @@
       pen.globalAlpha = open
       split(pen, 0, x, bpe, u, h, now, big)
       if (pick > 0) {
-        pen.fillStyle = rgba(MARK, 0.9 * pick)
-        pen.fillRect(x + PICK * u + 1.5, bpe + 3, u - 3, h - 6)
-        letter(pen, ROWS[0][PICK], x + (PICK + 0.5) * u, bpe + h / 2, big)
+        k0.faded(pick, () => {
+          k0.box(x + PICK * u + 1.2, bpe + 1, u - 2.4, h - 2, 0, C.NOW, 0.9)
+          k0.letter(ROWS[0][PICK], x + (PICK + 0.5) * u, bpe + h / 2, big, '#000', 600)
+        })
       }
       pen.restore()
       name(narrow ? bpe : bpe - 8, L('BPE 토큰', 'BPE tokens'), L(`토큰 ${count[0].length}개`, `${count[0].length} tokens`), open)
@@ -232,7 +220,7 @@
           pen.save()
           pen.globalAlpha = open * born
           token(pen, m.word, px, py, wu, 19, { size: 11, lit: i === now.k ? now.glow : 0 })
-          say(pen, `×${m.n}`, px + m.word.length * wu + 3, py + 10, { size: 11, weight: 400, color: soft })
+          say(pen, `×${m.n}`, px + m.word.length * wu + 3, py + 10, { size: 11, weight: 400 })
           pen.restore()
         }
         px += w
@@ -248,7 +236,7 @@
     size: ({ narrow }) => (narrow ? [350, 524] : [722, 436]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint,
     caption(time, { L }) {

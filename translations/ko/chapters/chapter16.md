@@ -4,7 +4,7 @@
 
 밀집 셀프 어텐션에서는 층마다 헤드 하나가 순서가 있는 위치 쌍 `L²`개를 비교합니다. 실제로 조절 부위와 표적 유전자 사이의 거리가 메가베이스에 이르는 경우도 있습니다. *LMBR1*의 5번 인트론(intron) 안에 자리한 *SHH* 사지 인핸서(ZRS)는 인간에서 약 1 Mb, 생쥐에서 약 848 kb 떨어진 *SHH*를 조절하며([Lettice et al. 2003](https://doi.org/10.1093/hmg/ddg180), [Bower et al. 2025](https://doi.org/10.1038/s41586-025-09221-6)) *MYC*와 *SOX9*을 조절하는 원거리 조절 영역은 0.2에서 1.8 Mb에 걸쳐 있습니다([Zhou 2022](https://doi.org/10.1038/s41588-022-01065-4)). 각 locus의 생물학적 특성을 면밀히 살펴보는 일은 인핸서와 표적 유전자 사이의 거리를 과대평가하지 않도록 막아 주기도 합니다. *IRF6* 구순열 인핸서 MCS9.7은 *IRF6* 상류 9.7에서 22 kb에 자리하며 검증된 원인 변이 `rs11119348`은 −10 kb, `rs661849`는 −22 kb 위치에 있습니다([Kumari et al. 2025](https://doi.org/10.1038/s41467-025-61734-w)). 수 kb에서 Mb 규모에 걸친 결실(deletion), 중복(duplication), inversion 같은 structural variant와 phasing된 haplotype, 긴 인트론 역시 끊기지 않는 연속 서열을 요구합니다. 희소 어텐션(Longformer와 BigBird), 슬라이딩 윈도우, 저해상도 빈 풀링 같은 초기 트랜스포머 우회책은 임의의 경계를 만들거나 전역 혼합 전에 염기 수준 문법을 흐려 버렸습니다. 단일 염기 해상도에서 `O(L²)` 장벽을 깨려면 `O(L log L)` 또는 `O(L)`로 증가하는 **sub-quadratic 서열 연산자**(sub-quadratic sequence operator, 서열 길이 L에 대해 O(L²)보다 낮은 점근적 연산 복잡도를 갖는 연산자)가 필요했습니다.
 
-<iframe src="../assets/animations/attention-cost.html" title="모든 염기 쌍 비교와 한 번의 통과로 수행하는 상태 갱신 비교" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/attention-cost.html?v=2" title="모든 염기 쌍 비교와 한 번의 통과로 수행하는 상태 갱신 비교" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
 
 ![모든 염기 쌍 비교와 한 번의 통과로 수행하는 상태 갱신 비교](../assets/animations/attention-cost.png)
 
@@ -79,7 +79,7 @@ HyenaDNA가 정적 주파수 영역 커널에 의존하는 반면 **상태 공�
 
 **그림 16-5. 대형 유인원 5종을 구별하는 데 도움이 되는 선택적 상태.** DNA 염기 약 100만 개를 읽고 종을 맞힌 정확도이며 모델 아래에 가중치 수를 적었습니다. 점선은 다섯 종 가운데 아무렇게나 골랐을 때의 20.0%입니다. 다섯째 종인 오랑우탄은 그리지 않았습니다. 자료: [Gu & Dao 2023](https://doi.org/10.48550/arxiv.2312.00752).
 
-<iframe src="../assets/animations/selective-state.html" title="Motif, 반복 서열, TATA 박스를 읽는 동안 고정 크기 상태가 유지하는 정보" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/selective-state.html?v=2" title="Motif, 반복 서열, TATA 박스를 읽는 동안 고정 크기 상태가 유지하는 정보" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
 
 ![Motif, 반복 서열, TATA 박스를 읽는 동안 고정 크기 상태가 유지하는 정보](../assets/animations/selective-state.png)
 
@@ -95,7 +95,7 @@ HyenaDNA가 정적 주파수 영역 커널에 의존하는 반면 **상태 공�
 
 `O(L)` 시간 안에 양방향 문맥을 포착하기 위해 **BiMamba**는 공유 투영으로 선택적 Mamba 스캔을 정방향(5′→3′)과 역방향(3′→5′)으로 모두 실행하고 매 염기에서 두 은닉 상태를 합산(`h_bi = h_fwd + h_bwd`)해 상류 인핸서와 하류 프로모터 신호가 중간 변이 위치에서 직접 만나도록 합니다([Schiff et al. 2024](https://doi.org/10.48550/arxiv.2403.03234); **그림16-3a**).
 
-<iframe src="../assets/animations/ssm-discretization-bimamba.html" title="양측 motif를 가로지르는 선택적 상태 공간 이산화와 양방향 BiMamba 상태 융합" loading="lazy" style="display:block;width:100%;height:636px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/ssm-discretization-bimamba.html?v=2" title="양측 motif를 가로지르는 선택적 상태 공간 이산화와 양방향 BiMamba 상태 융합" loading="lazy" style="display:block;width:100%;height:585px;margin:1.5em 0 1em;border:0">
 
 ![중앙 변이 위치에서 기억 보존을 제어하는 선택적 상태 공간 단계 크기와 정방향 및 역방향 BiMamba 상태 융합](../assets/animations/ssm-discretization-bimamba.png)
 
@@ -109,7 +109,7 @@ HyenaDNA가 정적 주파수 영역 커널에 의존하는 반면 **상태 공�
 
 **그림 16-6. 조절 DNA에서 가장 크게 도움이 되는 긴 시야와 두 가닥.** 가중치가 0.26M에서 0.47M개인 작은 모델 다섯 개의 Genomic Benchmarks 과제 세 가지 정확도입니다. 왼쪽부터 열린 염색질, 인핸서, 코딩 서열입니다. 모델은 사전학습 방법도 서로 다릅니다. 축은 65%에서 시작합니다. 자료: [Schiff et al. 2024](https://doi.org/10.48550/arxiv.2403.03234).
 
-<iframe src="../assets/animations/both-strands.html" title="하나의 DNA 분자를 단일 가닥과 양쪽 가닥에서 읽을 때의 차이" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/both-strands.html?v=2" title="하나의 DNA 분자를 단일 가닥과 양쪽 가닥에서 읽을 때의 차이" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
 
 ![하나의 DNA 분자를 단일 가닥과 양쪽 가닥에서 읽을 때의 차이](../assets/animations/both-strands.png)
 
@@ -129,7 +129,7 @@ HyenaDNA가 정적 주파수 영역 커널에 의존하는 반면 **상태 공�
 
 순수 합성곱과 고정 크기 상태 공간 점화식은 선형 메모리와 높은 처리량을 제공하지만 수백 kb를 고정 차원 은닉 벡터에 압축하면 긴 중간 구간을 사이에 둔 위치에서 특정 key에 대응하는 value를 정확하게 검색하는 능력(associative recall)이 서서히 약화됩니다. 2024년부터 2026년 사이 긴 문맥 DNA 파운데이션 모델은 Mb 규모 전파의 대부분을 Hyena나 Mamba 층에 맡기고 정밀한 장거리 조회를 위해 드물게 배치한 어텐션 층을 끼워 넣는 **멀티 하이브리드 아키텍처**로 수렴했습니다(**그림16-4**).
 
-<iframe src="../assets/animations/striped-hybrid-routing.html" title="멀티 하이브리드 백본에서 순수 상태 공간 기억 감쇠와 주기적 회전 어텐션 조회 비교" loading="lazy" style="display:block;width:100%;height:634px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/striped-hybrid-routing.html?v=2" title="멀티 하이브리드 백본에서 순수 상태 공간 기억 감쇠와 주기적 회전 어텐션 조회 비교" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![중간 블록을 지나며 순수 고정 크기 상태 공간의 정보 검색 성능이 저하되는 과정과 멀티 하이브리드 스택의 주기적 어텐션 층이 직접 장거리 조회를 수행하는 과정 비교](../assets/animations/striped-hybrid-routing.png)
 

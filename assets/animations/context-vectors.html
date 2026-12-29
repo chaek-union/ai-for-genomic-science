@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="context-vectors.png" alt="The word expression ends at two places in vector space, one for each sentence" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 11장 11.2. 문맥에 따라 달라지는 벡터와 어텐션.
@@ -19,11 +20,13 @@
  */
 (() => {
   const { clamp, mix, phase } = motion
-  const INK = [38, 56, 58]
-  const MARK = [255, 205, 72]
-  const SELF = [120, 82, 140]
-  const HUE = [[70, 104, 160], [200, 88, 66]]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const { C } = aigsParts
+  const INK = '#000000'
+  const MARK = C.NOW
+  const SELF = '#8E7CC3'
+  const HUE = [C.CELL, C.ENH]
+  const PALE = [C.pale.CELL, C.pale.ENH]
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
 
   // 어텐션을 거치기 전의 단어 벡터(위쪽이 +)
   const SPOT = {
@@ -53,16 +56,17 @@
   const END = 31
 
   let P
+  let k0 // 이번 장면의 부품
 
   function setup(view) {
     const { narrow } = view
     const cards = narrow
-      ? [{ x: 10, y: 10, w: 330, h: 128 }, { x: 10, y: 146, w: 330, h: 128 }]
+      ? [{ x: 10, y: 4, w: 330, h: 146 }, { x: 10, y: 154, w: 330, h: 146 }]
       : [{ x: 14, y: 14, w: 326, h: 178 }, { x: 14, y: 204, w: 326, h: 178 }]
-    const space = narrow ? { x: 10, y: 284, w: 330, h: 262 } : { x: 354, y: 14, w: 354, h: 368 }
+    const space = narrow ? { x: 10, y: 312, w: 330, h: 262 } : { x: 354, y: 14, w: 354, h: 368 }
     const unit = narrow ? [79, 80] : [84, 112]
     P = {
-      cards, space, narrow, font: view.font, L: view.L, 
+      cards, space, narrow, font: aigsParts.FONT + view.font, L: view.L,
       at: ([x, y]) => [space.x + space.w / 2 + unit[0] * x, space.y + (narrow ? 0.535 : 0.56) * space.h - unit[1] * (y - 0.12)],
       base: narrow ? 72 : 92, tall: narrow ? 20 : 34, size: 13,
     }
@@ -70,17 +74,7 @@
 
   const face = (weight, size) => `${weight} ${size}px ${P.font}`
 
-  function card(pen, { x, y, w, h }) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.22)'
-    pen.shadowBlur = 9
-    pen.shadowOffsetY = 3
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, 3)
-    pen.fill()
-    pen.restore()
-  }
+
 
   const dot = (pen, [x, y], r, color) => {
     pen.fillStyle = color
@@ -89,7 +83,7 @@
     pen.fill()
   }
 
-  function tag(pen, str, x, y, color, alpha, { weight = 600, size = 13, align = 'center' } = {}) {
+  function tag(pen, str, x, y, alpha, { weight = 600, size = 13, align = 'center' } = {}) {
     if (alpha <= 0) return
     pen.font = face(weight, size)
     pen.textAlign = align
@@ -97,7 +91,7 @@
     pen.lineJoin = 'round'
     pen.strokeStyle = `rgba(255,255,255,${0.9 * alpha})`
     pen.strokeText(str, x, y)
-    pen.fillStyle = rgba(color, alpha)
+    pen.fillStyle = rgba(INK, alpha)
     pen.fillText(str, x, y)
   }
 
@@ -125,20 +119,24 @@
   function sentence(pen, time, s) {
     const c = P.cards[s]
     const come = phase(time, 0.3 + 0.5 * s, 0.9 + 0.5 * s)
-    card(pen, c)
     const y = c.y + P.base
     const box = boxes(pen, s)
     const words = SENTENCE[s]
     const self = words.indexOf('expression')
     const hue = HUE[s]
 
+    // expression과 가중치가 큰 단어의 바탕
+    words.forEach((w, i) => {
+      const a = i === self ? come : phase(looked(time, s, i) * RESULT[s].weight[i], 0.05, 0.09)
+      k0.faded(a, () => k0.box(box[i].x - box[i].w / 2 - 3, y - P.size - 1, box[i].w + 6, P.size + 6, 0, i === self ? '#E3DDF2' : PALE[s], 0.7))
+    })
     // 지금 보는 단어
     words.forEach((_, i) => {
       const a = looking(time, s, i)
       if (a <= 0) return
-      pen.fillStyle = rgba(MARK, 0.75 * a)
+      pen.fillStyle = rgba(MARK, a)
       pen.beginPath()
-      pen.roundRect(box[i].x - box[i].w / 2 - 3, y - P.size - 1, box[i].w + 6, P.size + 7, 3)
+      pen.rect(box[i].x - box[i].w / 2 - 3, y - P.size - 1, box[i].w + 6, P.size + 6)
       pen.fill()
     })
     words.forEach((w, i) => {
@@ -149,7 +147,7 @@
         const [a, b] = [box[self].x, box[i].x]
         const top = y - P.size - 6
         const rise = Math.min(P.base - P.size - 16, 14 + 0.3 * Math.abs(b - a)) * 1.3
-        pen.strokeStyle = rgba(hue, 0.35 + 0.5 * (share / TOP))
+        pen.strokeStyle = rgba(hue, 0.55 + 0.45 * (share / TOP))
         pen.lineWidth = 0.8 + 9 * share
         pen.lineCap = 'round'
         pen.beginPath()
@@ -162,32 +160,32 @@
       }
       // 가중치 막대
       if (v > 0) {
-        pen.fillStyle = rgba(i === self ? SELF : hue, 0.85)
         const h = Math.max(1.5, (P.tall * share) / TOP) * v
-        pen.fillRect(box[i].x - 7, y + 10, 14, h)
+        k0.box(box[i].x - 7, y + 10, 14, h, 0, i === self ? SELF : hue, 0.8)
+        if (share > 0.04) tag(pen, share.toFixed(2), box[i].x, y + 23 + h, phase(v, 0.6, 1), { weight: 400, size: 11.5 })
       }
-      const strong = i === self || v * share > 0.08
       pen.font = face(600, P.size)
       pen.textAlign = 'center'
-      pen.fillStyle = i === self ? rgba(SELF, come) : rgba(strong ? hue : INK, come * (strong ? 1 : 0.72))
+      pen.fillStyle = rgba(INK, come)
       pen.fillText(w, box[i].x, y)
     })
     const low = c.y + c.h - (P.narrow ? 9 : 16)
-    tag(pen, s ? P.L('그녀의 얼굴 표정에 당황한 기색이 보였다', 'expression = showing emotion') : P.L('RNA-seq로 유전자 발현을 측정했다', 'expression = transcription activity'), c.x + c.w / 2, low, INK, 0.66 * come, { weight: 400, size: 12 })
+    tag(pen, s ? P.L('그녀의 얼굴 표정에 당황한 기색이 보였다', 'expression = showing emotion') : P.L('RNA-seq로 유전자 발현을 측정했다', 'expression = transcription activity'), c.x + c.w / 2, low, come, { weight: 400, size: 12 })
     return [box[self].x, P.narrow ? y + 8 : y - P.size - 2]
   }
 
-  function paint(pen, time) {
+  function paint(pen, time, view) {
     const { space, at, narrow, L } = P
-    const [W, H] = narrow ? [350, 556] : [722, 396]
+    const [W, H] = narrow ? [350, 584] : [722, 396]
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, W, H)
+    k0 = aigsParts(pen, time, view)
     const ends = [0, 1].map((s) => sentence(pen, time, s))
 
-    card(pen, space)
+    k0.box(space.x, space.y, space.w, space.h, 0, null, 1)
     const [ox, oy] = at([0, 0])
-    pen.strokeStyle = rgba(INK, 0.13)
+    pen.strokeStyle = '#D9D9D9'
     pen.lineWidth = 1
     pen.beginPath()
     pen.moveTo(space.x + 12, oy)
@@ -195,10 +193,7 @@
     pen.moveTo(ox, space.y + 12)
     pen.lineTo(ox, space.y + space.h - 12)
     pen.stroke()
-    pen.font = face(400, 11.5)
-    pen.textAlign = 'left'
-    pen.fillStyle = rgba(INK, 0.6)
-    pen.fillText(L('벡터 공간', 'Vector space'), space.x + 12, space.y + space.h - (narrow ? 9 : 14))
+    k0.say(L('벡터 공간', 'Vector space'), space.x + 10, space.y + (narrow ? space.h - 9 : 22), 1, { size: 14, weight: 600 })
 
     const home = at(SPOT.expression)
     const moved = [0, 1].map((s) => phase(time, PULL[s] + 0.9, PULL[s] + 3.2))
@@ -213,7 +208,7 @@
         if (w === 'expression') return
         const share = RESULT[s].weight[i]
         const a = at(SPOT[w])
-        pen.strokeStyle = rgba(HUE[s], (0.25 + 0.45 * (share / TOP)) * rest)
+        pen.strokeStyle = rgba(HUE[s], (0.45 + 0.5 * (share / TOP)) * rest)
         pen.lineWidth = 0.8 + 14 * share
         pen.beginPath()
         pen.moveTo(...a)
@@ -229,10 +224,10 @@
         if (w === 'expression') return
         const p = at(SPOT[w])
         const lit = Math.max(looking(time, s, i), 0)
-        if (lit) dot(pen, p, 10, rgba(MARK, 0.85 * lit))
+        if (lit) dot(pen, p, 10, rgba(MARK, lit))
         const strong = RESULT[s].weight[i] > 0.08
-        dot(pen, p, 4.2 * come, rgba(strong ? HUE[s] : INK, strong ? 1 : 0.5))
-        tag(pen, w, p[0], p[1] + (SPOT[w][1] > 1.2 ? -10 : 19), strong ? HUE[s] : INK, come * (strong ? 1 : 0.65), { size: 12.5, weight: strong ? 600 : 400 })
+        k0.disc(p[0], p[1], 4.6 * come, strong ? HUE[s] : C.NEU, 0.9)
+        tag(pen, w, p[0], p[1] + (SPOT[w][1] > 1.2 ? -10 : 19), come, { size: 12.5, weight: strong ? 600 : 400 })
       })
     )
 
@@ -240,7 +235,7 @@
     const link = phase(time, LINK, LINK + 1) * (1 - phase(time, LOOK[0] - 0.9, LOOK[0] - 0.2))
     if (link > 0) {
       ends.forEach(([x, y], s) => {
-        pen.strokeStyle = rgba(SELF, 0.7 * link)
+        pen.strokeStyle = rgba(SELF, link)
         pen.lineWidth = 1.6
         pen.setLineDash([5, 4])
         const grown = phase(time, LINK + 0.2 * s, LINK + 1.1 + 0.2 * s)
@@ -258,30 +253,23 @@
 
     // expression. 처음 자리는 빈 고리로 남는다.
     const both = clamp(moved[0] + moved[1])
-    dot(pen, home, 6.5 * come, '#fff')
-    pen.strokeStyle = rgba(SELF, come)
-    pen.lineWidth = 1.8
-    pen.beginPath()
-    pen.arc(...home, 5.6 * come, 0, Math.PI * 2)
-    pen.stroke()
-    dot(pen, home, 5.6 * come, rgba(SELF, moved[0] === 0 || (time > LOOK[1] - 0.6 && moved[1] === 0) ? come : 0))
-    tag(pen, 'expression', home[0], home[1] - mix(12, 26, both), SELF, come * mix(1, 0.8, both), { weight: 700, size: 13 })
-    tag(pen, L('어텐션 전', 'before attention'), home[0], home[1] - 12, SELF, 0.8 * both, { weight: 400, size: 12 })
+    k0.disc(home[0], home[1], 6.4 * come, moved[0] === 0 || (time > LOOK[1] - 0.6 && moved[1] === 0) ? SELF : '#fff', 1)
+    tag(pen, 'expression', home[0], home[1] - mix(12, 26, both), come, { weight: 600, size: 13 })
+    tag(pen, L('어텐션 전', 'before attention'), home[0], home[1] - 12, both, { weight: 400, size: 12 })
     const gloss = [L('발현', 'transcription'), L('표정', 'emotion')]
     for (const s of [0, 1]) {
       if (moved[s] <= 0) continue
       const p = now[s]
-      dot(pen, p, 7.5, '#fff')
-      dot(pen, p, 6, rgba(SELF, 1))
+      k0.disc(p[0], p[1], 6.4, SELF, 1)
       const named = phase(time, PULL[s] + 2.8, PULL[s] + 3.5)
-      tag(pen, 'expression', p[0], p[1] + 22, SELF, named, { weight: 700, size: 13 })
-      tag(pen, gloss[s], p[0], p[1] + 36, SELF, named, { weight: 400, size: 12 })
+      tag(pen, 'expression', p[0], p[1] + 22, named, { weight: 600, size: 13 })
+      tag(pen, gloss[s], p[0], p[1] + 36, named, { weight: 400, size: 12 })
     }
   }
 
   conceptAnimation({
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 556] : [722, 396]),
+    size: ({ narrow }) => (narrow ? [350, 584] : [722, 396]),
     setup,
     paint,
     caption(time, { L }) {

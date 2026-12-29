@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="both-strands.png" alt="One DNA molecule read on one strand gives two different answers; read on both strands it gives the same answer" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 14.4절. 한 방향으로 읽는 모델과 두 가닥을 함께 읽는 모델.
@@ -19,14 +20,9 @@
  */
 (() => {
   const { clamp, mix, phase } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
+  const { C, TINT } = aigsParts
   const PAIR = { A: 'T', C: 'G', G: 'C', T: 'A' }
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const MONO = "ui-monospace, Menlo, Consolas, monospace"
-
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
   const MOTIF = 'GATAAG'
   const UP = 'CACCTTATCGAGTGTGGTAC'
   const N = UP.length
@@ -54,20 +50,19 @@
   const angle = (time) => Math.PI * (phase(time, ...TURN[0]) + phase(time, ...TURN[1]))
 
   let P
+  let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     P = narrow
       ? { W: 350, H: 556, cx: 175, cy: 124, p: 15.2, chip: 19, letter: 12, small: 0.66, up: 34, cards: [{ x: 10, y: 254, w: 330, h: 140 }, { x: 10, y: 406, w: 330, h: 140 }] }
       : { W: 722, H: 446, cx: 361, cy: 134, p: 27, chip: 25, letter: 16, small: 0.42, up: 40, cards: [{ x: 21, y: 282, w: 332, h: 146 }, { x: 369, y: 282, w: 332, h: 146 }] }
+    P.narrow = narrow
     P.gap = P.chip / 2 + 5
     P.rail = P.gap + P.chip / 2 + 6
     P.live = { x: P.cx - (N / 2) * P.p, w: N * P.p, h: P.up }
   }
 
-  function label(pen, text, x, y, size, color, align = 'left', weight = 600) {
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    pen.fillStyle = color
-    pen.fillText(text, x, y)
+  function label(pen, text, x, y, size, a = 1, align = 'left', weight = 400) {
+    k0.say(text, x, y, a, { size, align, weight })
   }
 
   /** 신호 곡선. x는 화면의 왼쪽부터다. */
@@ -86,26 +81,25 @@
     }
     pen.beginPath()
     for (let k = 0; k <= M; k++) pen[k ? 'lineTo' : 'moveTo'](box.x + (box.w * k) / M, box.y - box.h * value((N * k) / M))
-    pen.strokeStyle = rgba(TEAL, alpha)
+    pen.strokeStyle = rgba(C.MODEL, alpha)
     pen.lineWidth = 2.2
     pen.lineJoin = 'round'
     pen.stroke()
     pen.lineTo(box.x + box.w, box.y)
     pen.lineTo(box.x, box.y)
-    pen.fillStyle = rgba(TEAL, 0.22 * alpha)
+    pen.fillStyle = rgba(C.MODEL, 0.2 * alpha)
     pen.fill()
   }
 
   /** 결과 표에 그리는 작은 분자. 색칠한 자리가 모티프다. */
   function mini(pen, x, y, w, turned) {
     const s = w / N
-    pen.fillStyle = rgba(INK, 0.5)
+    pen.fillStyle = '#8A8A8A'
     pen.fillRect(x, y, w, 2)
     pen.fillRect(x, y + 12, w, 2)
     for (let i = 0; i < N; i++) pen.fillRect(x + (i + 0.5) * s - 0.5, y + 2, 1, 10)
     const a = turned ? N - SITE[1] : SITE[0]
-    pen.fillStyle = rgba([214, 150, 20])
-    pen.fillRect(x + a * s, turned ? y - 1.5 : y + 8.5, 6 * s, 7)
+    k0.box(x + a * s, turned ? y - 2 : y + 9, 6 * s, 7, 0, C.ENH, 0.8)
   }
 
   function molecule(pen, time, reading, progress) {
@@ -125,21 +119,21 @@
     const front = (strand) => (strand ? N - progress : progress) - N / 2 // 읽은 곳의 끝
 
     // 모티프 자리
-    pen.strokeStyle = rgba(INK, 0.85)
+    pen.strokeStyle = '#000'
     pen.lineWidth = 1.6
     pen.beginPath()
     for (const [x, y] of [[SITE[0], -1], [SITE[1], -1], [SITE[1], 1], [SITE[0], 1]]) pen.lineTo(...at((x - N / 2) * p, y * (rail - 3)))
     pen.closePath()
-    pen.fillStyle = 'rgba(255,255,255,0.85)'
+    pen.fillStyle = C.pale.ENH
     pen.fill()
     pen.stroke()
 
     // 뼈대와 염기쌍 사이의 수소 결합(A와 T는 2개, C와 G는 3개)
-    pen.strokeStyle = rgba(INK, 0.4)
-    pen.lineWidth = 2 * s
+    pen.strokeStyle = '#000'
+    pen.lineWidth = 1.6 * s
     for (const y of [-rail, rail]) line((-N / 2) * p, y, (N / 2) * p, y)
-    pen.strokeStyle = rgba(INK, 0.55)
-    pen.lineWidth = 1.2 * s
+    pen.strokeStyle = '#000'
+    pen.lineWidth = 0.9 * s
     for (let i = 0; i < N; i++) {
       const bonds = UP[i] === 'A' || UP[i] === 'T' ? [-2, 2] : [-4, 0, 4]
       for (const d of bonds) line(X(i) + d * (p / 27), -5, X(i) + d * (p / 27), 5)
@@ -147,32 +141,25 @@
     // 읽는 자리
     const strands = !reading ? [] : reading.both ? [0, 1] : [reading.turned ? 1 : 0]
     const moving = reading && progress < N
+    const now = []
     if (moving)
       for (const k of strands) {
         const i = k ? N - 1 - Math.floor(progress) : Math.floor(progress)
-        const [x, y] = at(X(i), k ? gap : -gap)
-        pen.fillStyle = rgba(MARK)
-        pen.fillRect(x - p / 2 - 1, y - chip / 2 - 3, p + 2, chip + 6)
+        now.push([k, i])
       }
     // 염기. 분자가 돌아도 글자는 바로 선다.
-    const cw = (p - 1.6) * s
+    const cw = p * s
     const ch = chip * s
-    pen.textAlign = 'center'
-    pen.font = `700 ${letter * s}px ${MONO}`
     for (let i = 0; i < N; i++)
       for (const [c, y] of [[UP[i], -gap], [DOWN[i], gap]]) {
         const [x, yy] = at(X(i), y)
-        pen.fillStyle = rgba(BASE[c])
-        pen.beginPath()
-        pen.roundRect(x - cw / 2, yy - ch / 2, cw, ch, 2.5 * s)
-        pen.fill()
-        pen.fillStyle = '#fff'
-        pen.fillText(c, x, yy + letter * 0.36 * s)
+        k0.box(x - cw / 2, yy - ch / 2, cw, ch, 0, now.some(([k, at]) => at === i && (k ? 1 : -1) === Math.sign(y)) ? C.NOW : TINT[c], 0.7)
+        k0.letter(c, x, yy, letter * s, '#000', 400)
       }
     // 5'과 3'
     for (const [x, y, text] of [[-1, -1, '5′'], [1, -1, '3′'], [-1, 1, '3′'], [1, 1, '5′']]) {
       const [tx, ty] = at(x * ((N / 2) * p + (P.W < 400 ? 9 : 15)), y * gap)
-      label(pen, text, tx, ty + 4.5, 12.5, rgba(INK, 0.8), 'center')
+      label(pen, text, tx, ty + 4.5, 12, 1, 'center')
     }
     // 읽은 길. 가닥마다 5'에서 3'으로 간다.
     if (progress > 0)
@@ -180,10 +167,10 @@
         const y = k ? rail : -rail
         const dir = k ? -1 : 1
         const x = front(k) * p
-        pen.strokeStyle = rgba(TEAL)
+        pen.strokeStyle = C.MODEL
         pen.lineWidth = 4
         line((-dir * N * p) / 2, y, x - dir * 5, y)
-        pen.fillStyle = rgba(TEAL)
+        pen.fillStyle = C.MODEL
         pen.beginPath()
         pen.moveTo(...at(x + dir * 5, y))
         pen.lineTo(...at(x - dir * 7, y - 7))
@@ -192,11 +179,13 @@
       }
   }
 
-  function paint(pen, time, { L }) {
+  function paint(pen, time, view) {
+    const { L } = view
     const { W, H, cx, cy, rail, live, cards } = P
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, W, H)
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
 
     // 결과 표
     const slotBox = (c, i) => {
@@ -205,25 +194,22 @@
       return { x: x + 16 + i * (sw + 16), y: y + 82, w: sw, h: 36 }
     }
     cards.forEach((card, c) => {
-      pen.save()
-      pen.shadowColor = 'rgba(28,52,56,0.18)'
-      pen.shadowBlur = 12
-      pen.shadowOffsetY = 3
-      pen.fillStyle = '#fff'
-      pen.beginPath()
-      pen.roundRect(card.x, card.y, card.w, card.h, 3)
-      pen.fill()
-      pen.restore()
-      label(pen, c ? L('두 가닥을 함께 읽기', 'Both strands') : L('한 가닥만 읽기', 'One strand, one direction'), card.x + 16, card.y + 25, 14, rgba(INK), 'left', 700)
+      if (!P.narrow && c) k0.path([[card.x - 8, card.y + 8], [card.x - 8, card.y + card.h - 8]], '#B5B5B5', 0.8)
+      label(pen, c ? L('두 가닥을 함께 읽기', 'Both strands') : L('한 가닥을 한 방향으로 읽기', 'One strand, one direction'), card.x + 16, card.y + 22, 13, 1, 'left', 600)
+      if (c) {
+        const mx = card.x + card.w - k0.wide(L('모티프', 'Motif')) - 16
+        k0.box(mx - 22, card.y + 14, 16, 7, 0, C.ENH, 0.8)
+        k0.say(L('모티프', 'Motif'), mx, card.y + 22)
+      }
       for (const i of [0, 1]) {
         const box = slotBox(c, i)
         const saved = READS.find((r) => r.slot[0] === c && r.slot[1] === i)
-        pen.globalAlpha = 0.3 + 0.7 * phase(time, saved.save, saved.save + 0.7)
+        pen.globalAlpha = phase(time, saved.save, saved.save + 0.7)
         mini(pen, box.x, box.y + 8, box.w, saved.turned)
         pen.globalAlpha = 1
       }
       const both = Math.max(...READS.filter((r) => r.slot[0] === c).map((r) => r.save))
-      label(pen, c ? L('어느 쪽으로 놓아도 신호가 같다', 'The same signal either way up') : L('같은 분자인데 신호가 다르다', 'One molecule, two different signals'), card.x + 16, card.y + card.h - 13, 13, rgba(INK, 0.85 * phase(time, both + 0.8, both + 1.4)))
+      label(pen, c ? L('어느 쪽으로 놓아도 신호가 같다', 'The same signal either way up') : L('같은 분자인데 신호가 다르다', 'One molecule, two different signals'), card.x + 16, card.y + card.h - 13, 12, phase(time, both + 0.8, both + 1.4))
     })
 
     // 지금 읽는 분자
@@ -238,7 +224,8 @@
       const out = READS.indexOf(reading) === READS.length - 1 ? 0 : phase(time, reading.save + 0.9, reading.save + 1.2)
       for (const k of reading.both ? [0, 1] : [reading.turned ? 1 : 0]) curve(pen, [k], progress, reading.turned, row(above(k, reading.turned)), 1 - out)
       const top = row(true)
-      label(pen, L('신호', 'Signal'), top.x, top.y - 9, 12.5, rgba(TEAL, (1 - out) * phase(time, reading.from, reading.from + 0.4)))
+      if (reading.both) label(pen, L('신호', 'Signal'), top.x, row(false).y + 15, 12, (1 - out) * phase(time, reading.from, reading.from + 0.4))
+      label(pen, L('신호', 'Signal'), top.x, top.y - 9, 12, (1 - out) * phase(time, reading.from, reading.from + 0.4))
     }
     // 신호를 결과 표로 옮긴다
     for (const r of READS) {
@@ -260,7 +247,7 @@
     size: ({ narrow }) => (narrow ? [350, 556] : [722, 446]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint,
     caption(time, { L }) {

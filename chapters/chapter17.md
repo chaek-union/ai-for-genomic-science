@@ -65,7 +65,7 @@ Third, evolutionary prompting steers cell-type specificity from sequence homolog
 
 **Figure 17-7. EnhancAR writes a new enhancer from the enhancers of related species.** (a) The model reads the same enhancer from several mammals and continues with a new sequence that keeps the motifs (navy and teal). The drawing is schematic. (b) Correlation of motif content between new enhancers and the relatives in their own prompt or in other prompts. (c) An enhancer of K562 cells and a shorter design, to scale, with the predicted activity (log2) at the right. The places of the motifs are schematic. Data from [Duncan et al. 2026](https://doi.org/10.64898/2026.04.13.718170) (preprint).
 
-<iframe src="../assets/animations/guided-dna-generation.html" title="Unconstrained DNA sampling compared with oracle- and prompt-guided HepG2 enhancer design" loading="lazy" style="display:block;width:100%;height:636px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/guided-dna-generation.html?v=2" title="Unconstrained DNA sampling compared with oracle- and prompt-guided HepG2 enhancer design" loading="lazy" style="display:block;width:100%;height:526px;margin:1.5em 0 1em;border:0">
 
 ![Unconstrained DNA sampling loses repeats and motif clusters while guided generation builds a HepG2 HNF4A enhancer over K562](../assets/animations/guided-dna-generation.png)
 
@@ -125,7 +125,7 @@ The second trap is **gene-position confounding**. It occurs when genomic coordin
 
 **Figure 17-14. A rule that uses only position can beat a language model.** (a) If disease variants in a dataset lie close to splice sites, the distance alone separates them from harmless ones. The arrows mark the distance from a splice site to the closest harmless variant. The boxes (teal) are exons, and the gene is an example. (b) AUROC of simple rules (amber) and of the best language model in each benchmark (navy). Each row names a task and, below it, the rule. For disease variants, 0.77 is the best score in the paper that introduced the benchmark, and models tested later reach 0.98, as high as the rule. The eQTL scores are means of nine tissues. The axis starts at 0.5. Data from [Tomar 2026b](https://doi.org/10.5281/zenodo.23605240), [Cheng et al. 2025](https://doi.org/10.1038/s41467-025-65077-4) and [Albors et al. 2025](https://doi.org/10.1007/978-3-031-90252-9_7).
 
-<iframe src="../assets/animations/benchmark-leakage-confounding.html" title="Random splits with homology leakage and constructed negatives versus homology-clustered genomic splits" loading="lazy" style="display:block;width:100%;height:652px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/benchmark-leakage-confounding.html?v=2" title="Random splits with homology leakage and constructed negatives versus homology-clustered genomic splits" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
 
 ![Homology-clustered chromosome splits eliminate lookup leakage while genomic negatives expose severe shortcuts from constructed negatives](../assets/animations/benchmark-leakage-confounding.png)
 

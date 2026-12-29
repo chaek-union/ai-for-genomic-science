@@ -43,7 +43,7 @@ The scale that **Figure 14-3** shows rarely determines accuracy by itself: compa
 
 **DNABERT** was the first widely adopted genomic adaptation of the bidirectional BERT encoder from Chapter 11 ([Ji et al. 2021](https://doi.org/10.1093/bioinformatics/btab083)). Mirroring BERT-Base—12 encoder layers, 768 hidden dimensions, 12 attention heads, and ~89M parameters—it processed up to 512 overlapping k-mer tokens (*k* = 3–6; 4,101 tokens for 6-mers) across 2.75 billion non-ambiguous bases of human GRCh38/hg38. Because masking a single overlapping 6-mer leaks all six bases through flanking tokens (Chapter 13), DNABERT introduced **contiguous span masking**—hiding contiguous *k*-length spans simultaneously (15% of tokens for 100,000 steps, then 20% for 20,000 steps) so reconstruction required flanking bidirectional context ([Ji et al. 2021](https://doi.org/10.1093/bioinformatics/btab083)). Unsupervised masked reconstruction clustered promoters, splice sites, repeats, and conserved motifs before any labeled fine-tuning while attention heads focused on binding sites such as CTCF motifs. Fine-tuned DNABERT delivered strong promoter, ChIP-seq, and splice-site accuracy with modest labels and flagged regulatory mutations including a 4-bp CTCF deletion near *MYO7A* and a YY1 substitution near *SUMF1* ([Ji et al. 2021](https://doi.org/10.1093/bioinformatics/btab083)).
 
-<iframe src="../assets/animations/masked-dna.html" title="Two new DNA sequences whose six hidden bases are predicted from the neighbours on both sides" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/masked-dna.html?v=2" title="Two new DNA sequences whose six hidden bases are predicted from the neighbours on both sides" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
 
 ![Two new DNA sequences whose six hidden bases are predicted from the neighbours on both sides](../assets/animations/masked-dna.png)
 
@@ -145,7 +145,7 @@ Column-aligned WGA encoders remained trapped at 128 bp because alignments are ov
 
 **Figure 14-10. Removing gaps makes room for longer sequences.** (a) On average, 73 of 100 tokens in the alignment of 100 vertebrates are gaps. RAGenome drops them and keeps the original position of each base. (b) Length of the human sequence that each model reads, on one scale. (c) Scores of three models that use related species, on finding genes and on variants in ClinVar. Data from [Marin et al. 2026](https://doi.org/10.48550/arxiv.2610.11761) (preprint).
 
-<iframe src="../assets/animations/msa-retrieval-cross-attention.html" title="Cross-species attention over a gap-stripped vertebrate alignment sharpening a non-coding variant score" loading="lazy" style="display:block;width:100%;height:583px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/msa-retrieval-cross-attention.html?v=2" title="Cross-species attention over a gap-stripped vertebrate alignment sharpening a non-coding variant score" loading="lazy" style="display:block;width:100%;height:509px;margin:1.5em 0 1em;border:0">
 
 ![Cross-species attention over a gap-stripped vertebrate alignment sharpening a non-coding variant score](../assets/animations/msa-retrieval-cross-attention.png)
 

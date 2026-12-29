@@ -100,7 +100,7 @@ In 2026, **GENERator-v2** ([Li et al. 2026a](https://doi.org/10.64898/2026.01.27
 >
 > Given ground-truth *k*-mer `y = (y_1, …, y_k)`, training minimizes the sum of per-base negative log-likelihoods `L_FNS = −∑_{j=1}^k log P(y_j)`. At inference, scoring a substitution `ref → alt` at slot `j` uses the same marginals to isolate the single-base effect from its *k* − 1 neighbors: `LLR_j = log P(alt_j) − log P(ref_j)`.
 
-<iframe src="../assets/animations/fns-marginal-decoding.html" title="Factorized nucleotide-level supervision marginalizing 6-mer probabilities back to single-base resolution" loading="lazy" style="display:block;width:100%;height:591px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/fns-marginal-decoding.html?v=2" title="Factorized nucleotide-level supervision marginalizing 6-mer probabilities back to single-base resolution" loading="lazy" style="display:block;width:100%;height:473px;margin:1.5em 0 1em;border:0">
 
 ![Factorized nucleotide-level supervision marginalizing non-overlapping 6-mer probabilities over a splice-donor hexamer back into single-base probabilities and log-likelihood ratios](../assets/animations/fns-marginal-decoding.png)
 
@@ -114,7 +114,7 @@ In this 18-bp illustrative exon–intron sequence, single-nucleotide tokenizatio
 
 To avoid both overlapping k-mer redundancy and rigid stride-*k* grids, second-generation encoders adopted **byte-pair encoding** (BPE; Chapter 11). Starting from single nucleotides (`A`, `C`, `G`, `T`, `N`), BPE counts adjacent token-pair frequencies across a genomic corpus, merges the most frequent pair into a new vocabulary entry, and repeats until reaching a target vocabulary size. Recurring oligomers and repeat substrings collapse into single multi-base tokens—typically compressing DNA 4× to 6× (~5 bp per token)—while rare sequences decompose into shorter subwords without `[UNK]` errors.
 
-<iframe src="../assets/animations/dna-tokens.html" title="The same DNA sequence cut into 19 overlapping 6-mers and into 10 BPE tokens" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/dna-tokens.html?v=2" title="The same DNA sequence cut into 19 overlapping 6-mers and into 10 BPE tokens" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
 
 ![The same DNA sequence cut into 19 overlapping 6-mers and into 10 BPE tokens](../assets/animations/dna-tokens.png)
 
@@ -146,7 +146,7 @@ Information density varies sharply along every chromosome: roughly 2% of human D
 
 **Figure 13-8. Learned tokens change length with the region, and motif tokens come from a list.** (a) Most frequent token length, drawn as if all tokens had it. BPE gives about 6 bases everywhere (amber). MergeDNA gives different lengths in three kinds of region (teal). The base colors are examples. (b) The vocabulary of DNAMotifTokenizer. Most of its 901 tokens are known binding motifs. Data from [Li et al. 2026b](https://doi.org/10.1609/aaai.v40i1.37032) and [Zhou et al. 2025](https://doi.org/10.48550/arxiv.2512.17126) (preprint).
 
-<iframe src="../assets/animations/bpe-vs-learnable-chunking.html" title="Static BPE merging across a splice boundary compared with learnable adaptive chunking" loading="lazy" style="display:block;width:100%;height:636px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/bpe-vs-learnable-chunking.html?v=2" title="Static BPE merging across a splice boundary compared with learnable adaptive chunking" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
 
 ![Comparison of static corpus-frequency BPE fusing bases across a splice junction against context-aware learnable chunking placing short tokens on conserved motifs and long chunks across repeats](../assets/animations/bpe-vs-learnable-chunking.png)
 

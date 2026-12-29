@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="word-vectors.png" alt="Words that fit the same sentences sit close together in vector space" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 11장 11.1.2. 단어 임베딩.
@@ -18,10 +19,12 @@
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const INK = [38, 56, 58]
-  const MARK = [255, 205, 72]
-  const HUE = [[40, 122, 108], [70, 104, 160], [200, 88, 66]]
-  const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
+  const { C } = aigsParts
+  const INK = '#000000'
+  const MARK = C.NOW
+  const HUE = [C.CELL, C.MODEL, C.ENH]
+  const PALE = [C.pale.CELL, C.pale.MODEL, C.pale.ENH]
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
 
   // 문장 틀 세 개와 빈칸에 들어가는 단어 세 개씩. *는 이웃으로 세는 단어, _는 빈칸이다.
   const FRAMES = {
@@ -96,6 +99,7 @@
   const SIDE = [[-1, 0.2], [0, -1], [1, 0], [0, -1], [0, 1], [1, 0], [-1, 0], [0, -1], [0, 1]]
 
   let P
+  let k0 // 이번 장면의 부품
 
   function setup(view) {
     const { narrow } = view
@@ -107,7 +111,7 @@
       W, H: narrow ? 600 : 430, paper, space, narrow,
       at: ([x, y]) => [space.x + space.w / 2 + unit * (x + 0.2), space.y + space.h / 2 + unit * (y + 0.32)],
       top: narrow ? 30 : 58, row: narrow ? 20 : 30, gap: narrow ? 11 : 30, size: narrow ? 13 : 13,
-      frames: FRAMES[view.lang], font: view.font,
+      frames: FRAMES[view.lang], font: aigsParts.FONT + view.font,
     }
   }
 
@@ -122,32 +126,22 @@
     return { step: i, e: (time - T[i]) / (T[i + 1] - T[i]), on: 1 }
   }
 
-  function card(pen, { x, y, w, h }) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.22)'
-    pen.shadowBlur = 9
-    pen.shadowOffsetY = 3
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, 3)
-    pen.fill()
-    pen.restore()
-  }
+
 
   const rowY = (w) => P.paper.y + P.top + P.row * w + P.gap * Math.floor(w / 3)
 
   function sentences(pen, time, now) {
     const { paper, size, narrow } = P
-    card(pen, paper)
+    k0.say(P.L('학습하는 문장', 'Training sentences'), paper.x + (narrow ? 8 : 12), paper.y + (narrow ? 8 : 22), 1, { size: 14, weight: 600 })
     // 처음 한 번은 문장마다 멈춰 읽고, 그 뒤로는 줄을 따라 미끄러지며 되풀이해 읽는다.
     if (now.on) {
       const w = now.step % 9
       const slow = now.step < 9
       const y = slow ? rowY(w) : mix(rowY(w), rowY(Math.min(8, w + 1)), now.e)
       const a = slow ? Math.min(phase(now.e, 0, 0.12), 1 - phase(now.e, 0.92, 1)) : 1
-      pen.fillStyle = rgba(MARK, 0.42 * a)
+      pen.fillStyle = rgba(MARK, 0.6 * a)
       pen.beginPath()
-      pen.roundRect(paper.x + 8, y - size - 3, paper.w - 16, size + 11, 4)
+      pen.rect(paper.x + 8, y - size - 3, paper.w - 16, size + 11)
       pen.fill()
     }
     const end = phase(time, NEAR, NEAR + 0.6)
@@ -157,8 +151,7 @@
       let x = paper.x + (narrow ? 18 : 20)
       const y = rowY(w)
       const seen = phase(time, 0.1 + 0.12 * w, 0.6 + 0.12 * w)
-      const lit = now.on && now.step < 9 && now.step === w ? phase(now.e, 0.05, 0.25) : 0
-      for (const raw of text) {
+        for (const raw of text) {
         const own = raw === '_'
         const near = raw[0] === '*'
         const str = own ? words[w % 3] : raw.replace('*', '')
@@ -166,10 +159,11 @@
         const width = pen.measureText(str).width
         // 마지막에는 첫 틀의 이웃 단어가 세 문장에서 같다는 것을 밑줄로 보인다.
         if (near && end > 0 && g === 0) {
-          pen.fillStyle = rgba(MARK, 0.55 * end)
+          pen.fillStyle = rgba(MARK, 0.8 * end)
           pen.fillRect(x - 2, y - size + 0.5, width + 4, size + 4)
         }
-        pen.fillStyle = own ? rgba(HUE[g], seen) : rgba(INK, seen * (near ? 0.82 : mix(0.5, 0.42, lit)))
+        if (own) k0.faded(seen, () => k0.box(x - 1.5, y - size - 0.5, width + 3, size + 5, 0, PALE[g], 0.7))
+        pen.fillStyle = rgba(INK, seen)
         pen.textAlign = 'left'
         pen.fillText(str, x, y)
         x += width + size * 0.3
@@ -179,12 +173,12 @@
     if (pass) {
       pen.font = face(400, 11.5)
       pen.textAlign = 'right'
-      pen.fillStyle = rgba(INK, 0.6)
+      pen.fillStyle = rgba(INK)
       pen.fillText(P.L(`${pass}번째 읽기`, `Reading ${pass}`), paper.x + paper.w - 14, paper.y + paper.h - (narrow ? 9 : 14))
     }
   }
 
-  function tag(pen, str, [x, y], side, color, alpha, { weight = 600, size = 13.5, gap = 8 } = {}) {
+  function tag(pen, str, [x, y], side, alpha, { weight = 600, size = 13.5, gap = 8 } = {}) {
     if (alpha <= 0) return
     pen.font = face(weight, size)
     const [sx, sy] = side
@@ -195,7 +189,7 @@
     pen.lineJoin = 'round'
     pen.strokeStyle = `rgba(255,255,255,${0.9 * alpha})`
     pen.strokeText(str, tx, ty)
-    pen.fillStyle = rgba(color, alpha)
+    pen.fillStyle = rgba(INK, alpha)
     pen.fillText(str, tx, ty)
   }
 
@@ -206,21 +200,22 @@
     pen.fill()
   }
 
-  function paint(pen, time) {
+  function paint(pen, time, view) {
     const { W, H: height, space, at, frames, narrow } = P
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, W, height)
+    k0 = aigsParts(pen, time, view)
     const now = reading(time)
     sentences(pen, time, now)
 
-    card(pen, space)
+    k0.box(space.x, space.y, space.w, space.h, 0, null, 1)
     pen.save()
     pen.beginPath()
     pen.rect(space.x, space.y, space.w, space.h)
     pen.clip()
     const [ox, oy] = at([0, 0])
-    pen.strokeStyle = rgba(INK, 0.13)
+    pen.strokeStyle = '#D9D9D9'
     pen.lineWidth = 1
     pen.beginPath()
     pen.moveTo(space.x + 12, oy)
@@ -252,8 +247,8 @@
         pen.moveTo(...from)
         pen.lineTo(mix(from[0], to[0], grown), mix(from[1], to[1], grown))
         pen.stroke()
-        dot(pen, to, 3, rgba(INK, 0.5 * a))
-        tag(pen, near[c], to, [0, c === 1 ? 1 : -1], INK, 0.68 * a, { weight: 400, size: 12, gap: 6 })
+        dot(pen, to, 3, rgba('#8A8A8A', a))
+        tag(pen, near[c], to, [0, c === 1 ? 1 : -1], a, { weight: 400, size: 12, gap: 6 })
       }
     }
 
@@ -262,23 +257,23 @@
     const far = phase(time, FAR, FAR + 1)
     const [insulin, glucose, umbrella] = [0, 1, 6].map((i) => place('W', i))
     if (far > 0) {
-      pen.strokeStyle = rgba(INK, 0.6)
-      pen.lineWidth = 1.4
+      pen.strokeStyle = rgba(INK)
+      pen.lineWidth = 1.2
       pen.setLineDash([5, 4])
       pen.beginPath()
       pen.moveTo(...insulin)
       pen.lineTo(mix(insulin[0], umbrella[0], far), mix(insulin[1], umbrella[1], far))
       pen.stroke()
       pen.setLineDash([])
-      tag(pen, P.L('멀다', 'far'), [mix(insulin[0], umbrella[0], 0.56), mix(insulin[1], umbrella[1], 0.56)], [1, 0], INK, far, { size: 12.5, gap: 5 })
+      tag(pen, P.L('멀다', 'far'), [mix(insulin[0], umbrella[0], 0.56), mix(insulin[1], umbrella[1], 0.56)], [1, 0], far, { size: 12.5, gap: 5 })
     }
     if (near > 0) {
       const [cx, cy] = [0, 1].map((k) => (place('W', 0)[k] + place('W', 1)[k] + place('W', 2)[k]) / 3)
-      pen.fillStyle = rgba(MARK, 0.35 * near)
+      pen.fillStyle = rgba(MARK, 0.6 * near)
       pen.beginPath()
       pen.arc(cx, cy, 30 * near, 0, Math.PI * 2)
       pen.fill()
-      tag(pen, P.L('가깝다', 'near'), [cx - 26, cy - 13], [-1, 0], INK, near, { size: 12.5, gap: 5 })
+      tag(pen, P.L('가깝다', 'near'), [cx - 26, cy - 13], [-1, 0], near, { size: 12.5, gap: 5 })
     }
 
     const come = phase(time, 1.1, 2)
@@ -288,16 +283,13 @@
       const h = HUE[Math.floor(i / 3)]
       const active = now.on && now.step < 9 && i === w ? phase(now.e, 0.04, 0.18) * (1 - phase(now.e, 0.92, 1)) : 0
       if (active) dot(pen, p, 11, rgba(MARK, 0.8 * active))
-      dot(pen, p, 5 * come, rgba(h, 1))
+      k0.disc(p[0], p[1], 5 * come, h, 0.9)
       const turned = clamp((time - T[9] - 0.4 * i) / 0.5)
-      tag(pen, name, p, FIRST[i], h, come * (1 - turned), { weight: 700, gap: 9 })
-      tag(pen, name, p, SIDE[i], h, turned, { weight: 700, gap: 9 })
+      tag(pen, name, p, FIRST[i], come * (1 - turned), { weight: 600, gap: 9 })
+      tag(pen, name, p, SIDE[i], turned, { weight: 600, gap: 9 })
     })
     pen.restore()
-    pen.font = face(400, 11.5)
-    pen.textAlign = 'left'
-    pen.fillStyle = rgba(INK, 0.6)
-    pen.fillText(P.L('벡터 공간', 'Vector space'), space.x + 12, space.y + space.h - (narrow ? 9 : 14))
+    k0.say(P.L('벡터 공간', 'Vector space'), space.x + 10, space.y + 22, 1, { size: 14, weight: 600 })
   }
 
   conceptAnimation({

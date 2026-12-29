@@ -52,7 +52,7 @@
 
 아래 애니메이션은 원거리 인핸서가 1-bp 해상도로 표시된 `GT` 스플라이스 공여 부위보다 상류에 놓인 모의 64염기 구간에서 이 순환 과정을 보여 줍니다. 세 번의 stride-2 단계가 64염기를 8개 bin으로 압축하는 동안 미세 특성은 skip connection 경로에 저장되며 병목 어텐션은 이 축소 예시 구간에서 어텐션 쌍을 64× 줄여 실제 128-bp 모델의 16,384× 절감 원리를 반영합니다. 단순 업샘플링만 적용하면 접합부가 8염기 블록으로 번지지만 skip connection 특성을 더하면 정확한 1-bp `GT` 피크가 복원되며 화면의 모든 신호는 설명용 모의 값입니다.
 
-<iframe src="../assets/animations/unet-multiscale-dna.html" title="1차원 유전체 U-Net의 다운샘플링, 병목 어텐션 및 skip connection 복원" loading="lazy" style="display:block;width:100%;height:652px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/unet-multiscale-dna.html?v=2" title="1차원 유전체 U-Net의 다운샘플링, 병목 어텐션 및 skip connection 복원" loading="lazy" style="display:block;width:100%;height:581px;margin:1.5em 0 1em;border:0">
 
 ![64염기 예시 구간을 8개 bin으로 압축해 어텐션 쌍을 64배 줄이고 실제 128-bp 모델의 16,384배 절감과 skip connection 기반 1-bp 스플라이스 공여 정밀도 복원을 보여 주는 1차원 유전체 U-Net](../assets/animations/unet-multiscale-dna.png)
 
@@ -172,7 +172,7 @@ NTv3는 **8M**(2층, 차원 256), **100M**(6층, 차원 768), **650M**(12층, �
 
 아래 애니메이션은 두 설계 방식을 대조합니다. 전반부에서는 6-mer 토큰과 두 단계의 stride-2 풀링이 창 위에 24-nt 격자를 형성하고 엑손 염기를 오프셋 0에서 23 nt로 옮길 때 SegmentNT의 관측 범위 7.9%–31.0%에 맞춘 모의 24-nt 인트론 진동 곡선이 나타납니다. 후반부에서는 NTv3 같은 단일 뉴클레오타이드 U-Net이 고정 k-mer 격자를 없애고 비레이블 다종 유전체에서 사전학습한 다중 해상도 가중치를 24종 15,889개 기능 트랙에 대한 사후학습에 1-bp 해상도로 직접 적응시킵니다.
 
-<iframe src="../assets/animations/unet-phase-and-posttraining.html" title="SegmentNT의 24-nt 위상 진동과 NTv3 2단계 단일 뉴클레오타이드 U-Net 학습의 대조" loading="lazy" style="display:block;width:100%;height:575px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/unet-phase-and-posttraining.html?v=2" title="SegmentNT의 24-nt 위상 진동과 NTv3 2단계 단일 뉴클레오타이드 U-Net 학습의 대조" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
 ![SegmentNT의 6-mer 및 4배 U-Net 풀링에서 비롯된 모의 24-nt 위상 진동과 NTv3의 단일 뉴클레오타이드 사전학습 및 24종 15,889트랙 사후학습의 비교](../assets/animations/unet-phase-and-posttraining.png)
 

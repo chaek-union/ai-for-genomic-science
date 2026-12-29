@@ -8,40 +8,37 @@
 <body>
 <noscript><img src="msa-retrieval-cross-attention.png" alt="An illustrative 12-bp 8-species whole-genome alignment showing primate exclusion, RAGenome gap stripping with preserved RoPE column coordinates, and phylogenetic cross-species attention sharpening variant LLR" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-art-animals.js"></script>
+<script src="aigs-art-primates.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * Ch 14. Multi-species MSA retrieval, gap stripping with RoPE, and cross-species attention.
  *
  * Illustrative 12-bp regulatory motif (E-box CACGTG centered at col 7 = G) across 8 species:
  *   Human (target, col 7 masked), Chimp & Gorilla (close primates excluded to stop trivial
- *   copying), and 5 distant vertebrates (Mouse, Dog, Opossum, Chicken, Zebrafish) containing
+ *   copying), and 5 distant vertebrates (Mouse, Dog, Chicken, Frog, Zebrafish) containing
  *   alignment gaps (-). Stripping gaps compacts distant rows while RoPE preserves original
  *   alignment column indices (col 7), allowing phylogenetic branch-length weighted cross-
  *   species attention to compute P(G) = 0.91, P(A) = 0.03, LLR = -3.41 live vs unaligned -0.35.
  */
 (() => {
   const { clamp, mix, phase } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const CORAL = [214, 106, 84]
-  const MARK = [255, 205, 72]
-  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
-  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
+  const { C, TINT, blend } = aigsParts
   const MINUS = '\u2212'
 
   /* ---- Illustrative 12-bp 8-species WGA (target column = index 6 = col 7, ref G) ---- */
   const NCOLS = 12
   const TARGET_COL = 6 // 0-indexed (1-indexed col 7)
   const SPECIES = [
-    { en: 'Human',     ko: '인간',     kind: 'target',  branch: 0.00, seq: 'ATGCACGTGTAC' },
-    { en: 'Chimp',     ko: '침팬지',   kind: 'primate', branch: 0.01, seq: 'ATGCACGTGTAC' },
-    { en: 'Gorilla',   ko: '고릴라',   kind: 'primate', branch: 0.02, seq: 'ATGCACGTGTAT' },
-    { en: 'Mouse',     ko: '마우스',   kind: 'distant', branch: 0.48, seq: '-TGCACGTG-A-' },
-    { en: 'Dog',       ko: '개',       kind: 'distant', branch: 0.36, seq: '--GCACGTG--C' },
-    { en: 'Opossum',   ko: '주머니쥐', kind: 'distant', branch: 0.72, seq: '---CACGTG---' },
-    { en: 'Chicken',   ko: '닭',       kind: 'distant', branch: 0.96, seq: '----ACGTG---' },
-    { en: 'Zebrafish', ko: '제브라피시', kind: 'distant', branch: 1.48, seq: '-----CGT----' },
+    { en: 'Human', ko: '사람', art: 'human-standing', wide: 0.42, kind: 'target', branch: 0, seq: 'ATGCACGTGTAC' },
+    { en: 'Chimpanzee', ko: '침팬지', art: 'chimpanzee', wide: 0.8, kind: 'primate', branch: 0.01, seq: 'ATGCACGTGTAC' },
+    { en: 'Gorilla', ko: '고릴라', art: 'gorilla', wide: 0.8, kind: 'primate', branch: 0.02, seq: 'ATGCACGTGTAT' },
+    { en: 'Dog', ko: '개', art: 'dog', wide: 1, kind: 'distant', branch: 0.36, seq: '--GCACGTG--C' },
+    { en: 'Mouse', ko: '생쥐', art: 'mouse', wide: 1, kind: 'distant', branch: 0.48, seq: '-TGCACGTG-A-' },
+    { en: 'Chicken', ko: '닭', art: 'chicken', wide: 0.8, kind: 'distant', branch: 0.96, seq: '----ACGTG---' },
+    { en: 'Frog', ko: '개구리', art: 'frog', wide: 0.95, kind: 'distant', branch: 1.2, seq: '---CACGTG---' },
+    { en: 'Zebrafish', ko: '제브라피시', art: 'zebrafish', wide: 1.1, kind: 'distant', branch: 1.48, seq: '-----CGT----' },
   ]
   const DISTANT = SPECIES.filter((s) => s.kind === 'distant')
   const TOTAL_BRANCH = DISTANT.reduce((s, sp) => s + sp.branch, 0)
@@ -87,73 +84,33 @@
 
   const END = 32
   let P
+  let k0 // 이번 장면의 부품
 
   function setup({ narrow }) {
     P = narrow
-      ? {
-          W: 350, H: 716, narrow: true,
-          msa: { x: 10, y: 12, w: 330, h: 376 },
-          gx: 76, u: 20.4, rowY: 74, rowStep: 35, tileH: 17,
-          pred: { x: 10, y: 400, w: 330, h: 268 },
-          footY: 690,
-        }
-      : {
-          W: 722, H: 484, narrow: false,
-          msa: { x: 16, y: 14, w: 440, h: 434 },
-          gx: 96, u: 26.2, rowY: 78, rowStep: 42, tileH: 20,
-          pred: { x: 468, y: 14, w: 238, h: 434 },
-          footY: 466,
-        }
+      ? { W: 350, H: 596, gx: 98, u: 16.8, rowY: 40, step: 38, th: 18, size: 11, icon: 24, ix: 17, name: 33, bar: 304, barW: 16, bus: 262, busStep: 7, gapY: 356, px: 10, pHead: 386, pY: 398, pRow: 20, pBar: 36, pW: 260, sHead: 498, sY: 508, sRow: 22, sX: 128, sW: 170 }
+      : { W: 722, H: 412, gx: 118, u: 24, rowY: 42, step: 42, th: 21, size: 13, icon: 30, ix: 21, name: 42, bar: 408, barW: 34, bus: 348, busStep: 8, gapY: 398, px: 506, pHead: 26, pY: 42, pRow: 30, pBar: 534, pW: 136, sHead: 206, sY: 236, sRow: 56, sX: 506, sW: 196 }
+    P.narrow = narrow
   }
 
-  // Build obstacle-free cross-species attention path from distant G(7) through its
-  // private horizontal gutter -> open right bus channel -> Human masked col 7.
-  // Never crosses any RoPE coordinate number (1..12) or the "Primates excluded" badge.
-  function buildAttnPath(sx, sy, tx, ty, dIdx, narrow) {
-    const gutterY = sy - (narrow ? 4.3 : 5.5)
-    const busX = narrow ? 270 + dIdx * 11 : 340 + dIdx * 8
-    const txOff = tx + (dIdx - 2) * (narrow ? 2.1 : 2.6)
-    const yJoin = ty + (narrow ? 42 + dIdx * 5 : 52 + dIdx * 6)
-    const r1 = narrow ? 3.5 : 4.5
-    const r2 = narrow ? 9 : 12
-    const pts = []
-    // 1. Short vertical rise + rounded turn right into private horizontal gutter
-    pts.push([sx, sy])
-    const q1N = 6
-    for (let k = 1; k <= q1N; k++) {
-      const t = k / q1N
-      const mt = 1 - t
-      const x = mt * mt * sx + 2 * mt * t * sx + t * t * (sx + r1)
-      const y = mt * mt * sy + 2 * mt * t * gutterY + t * t * gutterY
-      pts.push([x, y])
+  /** 다른 종의 일곱째 열에서 사람의 가린 자리로 가는 길. 줄 사이와 오른쪽 빈자리를 지나 글자를 가리지 않는다 */
+  function buildAttnPath(sx, sy, tx, ty, i, narrow) {
+    const y = sy - (narrow ? 5 : 6)
+    const x = P.bus + i * P.busStep
+    const r = narrow ? 6 : 9
+    const join = P.rowY + 2 * P.step + P.th
+    const pts = [[sx, sy], [sx, y + 2], [sx + 2, y], [x - r, y]]
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 6
+      pts.push([mix(x - r, x, 1 - (1 - t) ** 2), y - r * t * t])
     }
-    // 2. Straight horizontal glide along gutter to open right bus channel
-    pts.push([busX - r2, gutterY])
-    // 3. Rounded turn upward onto bus lane x = busX
-    const q2N = 8
-    for (let k = 1; k <= q2N; k++) {
-      const t = k / q2N
-      const mt = 1 - t
-      const x = mt * mt * (busX - r2) + 2 * mt * t * busX + t * t * busX
-      const y = mt * mt * gutterY + 2 * mt * t * gutterY + t * t * (gutterY - r2)
-      pts.push([x, y])
-    }
-    // 4. Vertical rise in open bus lane up to primate zone
-    if (gutterY - r2 > yJoin) pts.push([busX, yJoin])
-    const startX = busX
-    const startY = Math.min(gutterY - r2, yJoin)
-    // 5. Smooth cubic Bezier from bus lane directly into bottom of Human '?' (col 7)
-    const c1x = busX
-    const c1y = ty + (narrow ? 14 + dIdx * 4 : 18 + dIdx * 5)
-    const c2x = txOff + (narrow ? 6 + dIdx * 3 : 8 + dIdx * 4)
-    const c2y = ty + (narrow ? 20 + dIdx * 3 : 26 + dIdx * 4)
-    const bN = 20
-    for (let k = 1; k <= bN; k++) {
-      const t = k / bN
-      const mt = 1 - t
-      const x = mt ** 3 * startX + 3 * mt ** 2 * t * c1x + 3 * mt * t ** 2 * c2x + t ** 3 * txOff
-      const y = mt ** 3 * startY + 3 * mt ** 2 * t * c1y + 3 * mt * t ** 2 * c2y + t ** 3 * ty
-      pts.push([x, y])
+    const from = Math.min(y - r, join)
+    pts.push([x, from])
+    const end = tx + (i - 2) * 2.4
+    for (let k = 1; k <= 20; k++) {
+      const t = k / 20
+      const m = 1 - t
+      pts.push([m ** 3 * x + 3 * m * m * t * x + 3 * m * t * t * (end + 6 + 4 * i) + t ** 3 * end, m ** 3 * from + 3 * m * m * t * (ty + 24 + 5 * i) + 3 * m * t * t * (ty + 22 + 4 * i) + t ** 3 * ty])
     }
     return pts
   }
@@ -176,538 +133,137 @@
     return pts[pts.length - 1]
   }
 
-  function say(pen, str, x, y, { size = 13, weight = 600, color = rgba(INK), align = 'left', base = 'middle', font = P.font } = {}) {
-    pen.font = `${weight} ${size}px ${font}`
-    pen.textAlign = align
-    pen.textBaseline = base
-    pen.fillStyle = color
-    pen.fillText(str, x, y)
-  }
-
-  function card(pen, x, y, w, h, { stroke = rgba(INK, 0.14), lw = 1, fill = '#fff' } = {}) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.14)'
-    pen.shadowBlur = 12
-    pen.shadowOffsetY = 3
-    pen.fillStyle = fill
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, 8)
-    pen.fill()
-    pen.restore()
-    if (lw > 0) {
-      pen.strokeStyle = stroke
-      pen.lineWidth = lw
-      pen.beginPath()
-      pen.roundRect(x, y, w, h, 8)
-      pen.stroke()
-    }
-  }
-
   function paint(pen, time, view) {
     const { L } = view
-    const { W, H, narrow, msa, gx, u, rowY, rowStep, tileH, pred, footY } = P
-
+    const { narrow, gx, u, rowY, step, th, size, icon, ix, name, bar, barW, gapY, px, pHead, pY, pRow, pBar, pW, sHead, sY, sRow, sX, sW } = P
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, W, H)
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
 
-    // Phase envelopes (MARK yellow strictly zero for t >= 23.8, well before END-3 = 29)
-    const pPrimateInspect = phase(time, 2.2, 3.2) * (1 - phase(time, 7.2, 7.9))
-    const pMask = phase(time, 8.0, 9.0)
-    const pExclude = phase(time, 8.2, 9.4)
-    const pStrip = phase(time, 9.6, 11.8)
-    const pRopeLit = phase(time, 10.2, 11.0) * (1 - phase(time, 14.2, 14.9))
-    const attnProg = DISTANT.map((_, i) => phase(time, 15.2 + i * 0.95, 16.5 + i * 0.95))
-    const pAttnLit = phase(time, 15.4, 16.2) * (1 - phase(time, 22.8, 23.7))
-    const pFinalCard = phase(time, 23.8, 25.0)
-
-    const { probs, llr } = computeDistribution(attnProg)
-
-    // ---- Left / Top Card: 8-species WGA -> RoPE MSA ----
-    card(pen, msa.x, msa.y, msa.w, msa.h)
-    say(
-      pen,
-      L('8종 척추동물 정렬 (12 bp 예시)', '8-species vertebrate WGA (12-bp motif)'),
-      msa.x + 12,
-      msa.y + 18,
-      { size: narrow ? 12 : 13.5, weight: 700 }
-    )
-    const subText = pStrip > 0.5
-      ? L('근연 영장류 제외, 갭 제거 후 RoPE 열 번호 유지', 'Close primates excluded · Gaps stripped, RoPE coords kept')
-      : L('갭(-) 다수 및 인간과 거의 동일한 근연 영장류 포함', 'Many gap (-) tokens and near-identical close primate rows')
-    say(pen, subText, msa.x + 12, msa.y + 34, {
-      size: 11, weight: 400, color: pStrip > 0.5 ? rgba(TEAL) : rgba(INK, 0.68),
-    })
-
-    // Column coordinate header (1..12)
-    for (let c = 0; c < NCOLS; c++) {
-      const cx = gx + (c + 0.5) * u
-      const isT = c === TARGET_COL
-      say(pen, String(c + 1), cx, rowY - 12, {
-        size: 11,
-        weight: isT ? 700 : 400,
-        color: isT ? rgba(TEAL) : rgba(INK, 0.52),
-        align: 'center',
-      })
+    const same = phase(time, 2.2, 3.2) * (1 - phase(time, 7.2, 7.9))
+    const mask = phase(time, 8, 9)
+    const exclude = phase(time, 8.2, 9.4)
+    const strip = phase(time, 9.6, 11.8)
+    const column = phase(time, 11.8, 12.4) * (1 - phase(time, 14.2, 14.9))
+    const seen = DISTANT.map((_, i) => phase(time, 15.2 + i * 0.95, 16.5 + i * 0.95))
+    const looking = phase(time, 15.2, 15.6) * (1 - phase(time, 21.4, 22.2))
+    const { probs, llr } = computeDistribution(seen)
+    const tile = (b, x, y, lit) => {
+      k0.box(x, y, u, th, 0, blend(TINT[b], C.NOW, lit), 0.7)
+      k0.letter(b, x + u / 2, y + th / 2, size, '#000', 400)
     }
 
-    // Target column subtle vertical highlight before stripping
-    pen.fillStyle = rgba(TEAL, 0.08 * (1 - 0.5 * pStrip))
-    pen.fillRect(gx + TARGET_COL * u, rowY - 4, u, rowStep * 8 - 8)
+    k0.say(L('열', 'Column'), name, rowY - 9, 1, { size: 11 })
+    for (let c = 0; c < NCOLS; c++) k0.say(`${c + 1}`, gx + (c + 0.5) * u, rowY - 9, 1, { size: 11, align: 'center', weight: c === TARGET_COL ? 600 : 400 })
 
-    // Precompute obstacle-free cross-species attention routes
-    const humanMaskPos = { x: gx + (TARGET_COL + 0.5) * u, y: rowY + tileH }
-    const distantAnchors = DISTANT.map((sp, dIdx) => {
-      const ri = SPECIES.indexOf(sp)
-      const ry = rowY + ri * rowStep
-      const slot = mix(sp.targetPacked.col, sp.targetPacked.packedIdx, pStrip)
-      const sx = gx + (slot + 0.5) * u
-      const sy = ry
-      const pts = buildAttnPath(sx, sy, humanMaskPos.x, humanMaskPos.y + 1, dIdx, narrow)
-      return { sp, dIdx, x: sx, y: sy, pts }
+    const lineage = (sp, r, a) => {
+      const y = rowY + r * step + th / 2
+      k0.faded(a, () => {
+        k0.art(sp.art, ix, y, icon * sp.wide, { line: 0.25 })
+        k0.say(L(sp.ko, sp.en), name, y + 4, 1, { size: narrow ? 11 : 12, weight: 600 })
+      })
+    }
+    // 사람과 가까운 두 영장류
+    SPECIES.forEach((sp, r) => {
+      if (sp.kind === 'distant') return
+      const y = rowY + r * step
+      const a = sp.kind === 'primate' ? mix(1, 0.3, exclude) : 1
+      lineage(sp, r, a)
+      k0.faded(a, () => sp.packed.forEach(({ ch, col }) => tile(ch, gx + col * u, y, sp.kind === 'primate' ? same : 0)))
     })
 
-    distantAnchors.forEach(({ sp, dIdx, pts }) => {
-      const ap = attnProg[dIdx]
-      if (ap <= 0.01) return
-      pen.save()
-      const lw = 1.2 + sp.weight * (narrow ? 4.8 : 6.8)
-      pen.strokeStyle = rgba(TEAL, (0.36 + 0.44 * sp.weight / 0.37) * ap)
-      pen.lineWidth = lw
-      pen.lineCap = 'round'
-      pen.lineJoin = 'round'
-      pen.beginPath()
-      pts.forEach(([px, py], k) => {
-        if (k === 0) pen.moveTo(px, py)
-        else pen.lineTo(px, py)
+    // 종간 어텐션
+    const goal = [gx + (TARGET_COL + 0.5) * u, rowY + th]
+    const routes = DISTANT.map((sp, i) => {
+      const slot = mix(sp.targetPacked.col, sp.targetPacked.packedIdx, strip)
+      return buildAttnPath(gx + (slot + 0.5) * u, rowY + (3 + i) * step, goal[0], goal[1], i, narrow)
+    })
+    DISTANT.forEach((sp, i) => {
+      if (seen[i] <= 0) return
+      k0.faded(seen[i], () => {
+        pen.lineJoin = 'round'
+        k0.path(routes[i], aigsParts.C.mid.MODEL, 1 + sp.weight * (narrow ? 6 : 9))
       })
-      pen.stroke()
-      pen.restore()
+    })
+    k0.say(L('제외', 'Excluded'), gx + 4, rowY + 1.5 * step + th / 2 + 4, exclude, { size: narrow ? 11 : 12, weight: 600, halo: 4 })
+    const x7 = gx + TARGET_COL * u
+    k0.faded(mask, () => {
+      k0.box(x7, rowY, u, th, 0, blend(C.NEU, C.NOW, Math.max(looking, column)), 1.6)
+      k0.letter('?', x7 + u / 2, rowY + th / 2, size + 1, '#000', 600)
     })
 
-    SPECIES.forEach((sp, ri) => {
-      const ry = rowY + ri * rowStep
-      const isPrimate = sp.kind === 'primate'
-      const isDistant = sp.kind === 'distant'
-      const isHuman = sp.kind === 'target'
-
-      // Species name
-      pen.save()
-      pen.globalAlpha = isPrimate ? mix(1, 0.42, pExclude) : 1
-      say(pen, L(sp.ko, sp.en), msa.x + 12, ry + tileH / 2, {
-        size: narrow ? 11 : 12,
-        weight: isHuman ? 700 : 600,
-        color: isHuman ? rgba(TEAL) : rgba(INK, isPrimate ? 0.68 : 0.88),
+    // 먼 종들. 갭을 빼면 왼쪽으로 모이고 열 번호는 그대로 남는다
+    DISTANT.forEach((sp, i) => {
+      const r = 3 + i
+      const y = rowY + r * step
+      lineage(sp, r, 1)
+      k0.faded(1 - strip, () => [...sp.seq].forEach((b, c) => {
+        if (b !== '-') return
+        k0.box(gx + c * u, y, u, th, 0, '#ffffff', 0.6, '#9A9A9A')
+        k0.say(MINUS, gx + (c + 0.5) * u, y + th / 2 + 4, 1, { size: 12, align: 'center', color: '#8A8A8A' })
+      }))
+      sp.packed.forEach(({ ch, col, packedIdx }) => {
+        const x = gx + mix(col, packedIdx, strip) * u
+        const mine = col === TARGET_COL
+        const now = looking * phase(time, 15.2 + i * 0.95, 15.5 + i * 0.95) * (1 - phase(time, 16.4 + i * 0.95, 16.9 + i * 0.95))
+        tile(ch, x, y, mine ? Math.max(column, now) : 0)
+        k0.say(`${col + 1}`, x + u / 2, y + th + 11, phase(strip, 0.2, 1), { size: 11, align: 'center', weight: mine ? 600 : 400 })
       })
-      pen.restore()
-
-      // Highlight identical primate rows during Step 1 inspection ONLY
-      if (isPrimate && pPrimateInspect > 0.01) {
-        pen.fillStyle = rgba(MARK, 0.36 * pPrimateInspect)
-        pen.beginPath()
-        pen.roundRect(gx - 2, ry - 2, NCOLS * u + 4, tileH + 4, 4)
-        pen.fill()
-      }
-
-      // Draw gap tiles (-) fading out during RAGenome gap stripping
-      if (isDistant && pStrip < 0.99) {
-        pen.save()
-        pen.globalAlpha = 1 - pStrip
-        for (let c = 0; c < NCOLS; c++) {
-          if (sp.seq[c] !== '-') continue
-          const x = gx + c * u
-          pen.fillStyle = '#e7ecec'
-          pen.strokeStyle = rgba(INK, 0.22)
-          pen.lineWidth = 0.8
-          pen.beginPath()
-          pen.roundRect(x + 1.2, ry + 1, u - 2.4, tileH - 2, 3)
-          pen.fill()
-          pen.stroke()
-          say(pen, MINUS, x + u / 2, ry + tileH / 2, { size: 11.5, weight: 600, color: rgba(INK, 0.42), align: 'center', font: MONO })
-        }
-        pen.restore()
-      }
-
-      // Draw actual nucleotides (interpolating x from original col -> packedIdx during gap stripping!)
-      sp.packed.forEach((tok) => {
-        const slot = isDistant ? mix(tok.col, tok.packedIdx, pStrip) : tok.col
-        const x = gx + slot * u
-        const isTarget = tok.col === TARGET_COL
-
-        if (isHuman && isTarget && pMask > 0.01) {
-          // Masked human target base [M] / ?
-          const maskLit = Math.max(pRopeLit * 0.6, pAttnLit * 0.75)
-          if (maskLit > 0.01) {
-            pen.fillStyle = rgba(MARK, 0.85 * maskLit)
-            pen.beginPath()
-            pen.roundRect(x - 2, ry - 2, u + 4, tileH + 4, 4.5)
-            pen.fill()
-          }
-          pen.fillStyle = rgba(INK)
-          pen.beginPath()
-          pen.roundRect(x + 0.8, ry, u - 1.6, tileH, 3.5)
-          pen.fill()
-          say(pen, pMask > 0.5 ? '?' : tok.ch, x + u / 2, ry + tileH / 2 + 0.5, {
-            size: narrow ? 12 : 13.5, weight: 700, color: '#fff', align: 'center', font: MONO,
-          })
-          return
-        }
-
-        pen.save()
-        const alpha = isPrimate ? mix(1, 0.28, pExclude) : 1
-        pen.globalAlpha = alpha
-
-        // Active yellow glow on RoPE col 7 tokens ONLY during Step 2/3
-        const dIdx = isDistant ? DISTANT.indexOf(sp) : -1
-        const activeArcLit = isDistant && isTarget ? Math.max(pRopeLit, pAttnLit * attnProg[dIdx]) : 0
-        if (activeArcLit > 0.01) {
-          pen.fillStyle = rgba(MARK, 0.9 * activeArcLit)
-          pen.beginPath()
-          pen.roundRect(x - 2, ry - 2, u + 4, tileH + 4, 4.5)
-          pen.fill()
-        }
-
-        pen.fillStyle = rgba(BASE[tok.ch], isDistant && !isTarget && pStrip > 0.5 ? 0.72 : 1)
-        pen.beginPath()
-        pen.roundRect(x + 0.8, ry, u - 1.6, tileH, 3)
-        pen.fill()
-        if (isDistant && isTarget && pStrip > 0.5) {
-          pen.strokeStyle = rgba(TEAL, 0.95)
-          pen.lineWidth = 1.6
-          pen.stroke()
-        }
-        say(pen, tok.ch, x + u / 2, ry + tileH / 2 + 0.5, {
-          size: narrow ? 11.5 : 13, weight: 700, color: '#fff', align: 'center', font: MONO,
-        })
-
-        // RoPE coordinate badge below each packed distant base
-        if (isDistant && pStrip > 0.15) {
-          pen.globalAlpha = pStrip
-          say(pen, String(tok.col + 1), x + u / 2, ry + tileH + (narrow ? 6.2 : 7.0), {
-            size: 11,
-            weight: isTarget ? 700 : 400,
-            color: isTarget ? rgba(TEAL) : rgba(INK, 0.58),
-            align: 'center',
-          })
-        }
-        pen.restore()
+      const long = (barW * sp.weight) / 0.33
+      k0.faded(seen[i], () => {
+        if (!narrow) k0.box(bar, y + 5, long, 11, 0, C.MODEL, 0.8)
+        k0.say(sp.weight.toFixed(2), narrow ? 344 : bar + long + 5, y + 14, 1, { size: 11, align: narrow ? 'right' : 'left' })
       })
-
-      // Diagonal exclusion hatch + pill over close primates (Chimp, Gorilla),
-      // placed on the LEFT cols 1-4 so no cross-species attention arc ever touches it.
-      if (isPrimate && pExclude > 0.01) {
-        pen.save()
-        pen.globalAlpha = pExclude
-        pen.strokeStyle = rgba(INK, 0.35)
-        pen.lineWidth = 1.2
-        pen.beginPath()
-        pen.moveTo(gx, ry + tileH / 2)
-        pen.lineTo(gx + NCOLS * u, ry + tileH / 2)
-        pen.stroke()
-        if (ri === 1) {
-          const bw = narrow ? 94 : 112
-          const bx = gx + 2
-          const by = ry + tileH / 2 + rowStep / 2 - 10
-          pen.fillStyle = 'rgba(233,238,238,0.96)'
-          pen.strokeStyle = rgba(INK, 0.45)
-          pen.lineWidth = 1
-          pen.beginPath()
-          pen.roundRect(bx, by, bw, 20, 4)
-          pen.fill()
-          pen.stroke()
-          say(pen, L('근연 영장류 제외', narrow ? 'Primates masked' : 'Primates excluded'), bx + bw / 2, by + 10.5, {
-            size: 11, weight: 600, color: rgba(INK, 0.85), align: 'center',
-          })
-        }
-        pen.restore()
-      }
-
-      // Branch-length weight badge on right freed space of each distant row (desktop only)
-      if (isDistant && !narrow) {
-        const dIdx = DISTANT.indexOf(sp)
-        const ap = attnProg[dIdx]
-        if (ap > 0.01) {
-          pen.save()
-          pen.globalAlpha = ap
-          const wx = msa.x + msa.w - 72
-          const wy = ry + tileH / 2
-          const barW = 30 * (sp.weight / 0.38)
-          pen.fillStyle = 'rgba(45,106,106,0.12)'
-          pen.fillRect(wx, wy - 5, 30, 10)
-          pen.fillStyle = rgba(TEAL, 0.82)
-          pen.fillRect(wx, wy - 5, barW * ap, 10)
-          say(pen, sp.weight.toFixed(2), wx + 34, wy, { size: 11, weight: 600, color: rgba(TEAL), font: MONO })
-          pen.restore()
-        }
+      const u0 = (time - (15.2 + i * 0.95)) / 1.3
+      if (u0 > 0.02 && u0 < 0.98) {
+        const [ax, ay] = samplePolyline(routes[i], u0)
+        k0.box(ax - 6, ay - 6, 12, 12, 0, C.NOW, 0.9)
+        k0.letter('G', ax, ay, 11, '#000', 600)
       }
     })
+    k0.say(L('가중치', 'Weight'), narrow ? 344 : bar, rowY + 3 * step - 10, seen[0], { size: narrow ? 11 : 12, weight: 600, align: narrow ? 'right' : 'left' })
+    k0.say(L(`${LOCAL_CELLS}칸 가운데 갭 ${LOCAL_GAPS}칸을 뺐다. 염기 밑의 번호는 원래 열이다.`, narrow ? `${LOCAL_GAPS} of ${LOCAL_CELLS} cells were gaps. Numbers keep the column.` : `${LOCAL_GAPS} of ${LOCAL_CELLS} cells were gaps and are removed. Numbers show the original column.`), narrow ? 10 : 24, gapY, strip, { size: narrow ? 11 : 12 })
 
-    // Small anchor dots on top border of distant G(7) tiles so arc origin is unmistakable
-    distantAnchors.forEach(({ dIdx, x, y }) => {
-      const ap = attnProg[dIdx]
-      if (ap <= 0.01) return
-      pen.save()
-      pen.globalAlpha = ap
-      pen.fillStyle = rgba(TEAL, 0.95)
-      pen.beginPath()
-      pen.arc(x, y, 2.6, 0, Math.PI * 2)
-      pen.fill()
-      pen.restore()
+    // 일곱째 열의 예측과 변이 점수
+    k0.say(L('사람 7번 열의 예측', 'Prediction for human column 7'), px, pHead, 1, { size: 13, weight: 600 })
+    BASES.forEach((b, i) => {
+      const y = pY + i * pRow
+      k0.tile(b, px, y, 18, 16, { size: 12 })
+      k0.box(pBar, y + 1, pW * probs[b], 14, 0, TINT[b], 0.8)
+      k0.say(probs[b].toFixed(2), pBar + pW * probs[b] + 6, y + 12, 1, { weight: 600 })
     })
-
-    // Column header for branch weights on desktop once attention begins
-    if (!narrow && attnProg[0] > 0.01) {
-      pen.save()
-      pen.globalAlpha = attnProg[0]
-      say(pen, L('분지 가중치', 'Branch wt'), msa.x + msa.w - 42, rowY + 2 * rowStep + tileH + 10, {
-        size: 11, weight: 600, color: rgba(TEAL, 0.85), align: 'center',
+    k0.path([[pBar, pY - 3], [pBar, pY + 3 * pRow + 19]], '#000', 1)
+    k0.say(L('변이 G>A의 점수 (LLR)', 'Score of G>A (LLR)'), px, sHead, 1, { size: 13, weight: 600 })
+    if (!narrow) k0.say(`ln P(A) ${MINUS} ln P(G)`, px, sHead + 17)
+    ;[[L('서열 하나', 'One sequence'), UNALIGNED_LLR, 1], [L('정렬한 여러 종', narrow ? 'Aligned species' : 'With the aligned species'), llr, seen[0]]].forEach(([text, v, a], i) => {
+      const y = sY + i * sRow
+      const long = (sW * Math.abs(v)) / 4
+      k0.faded(a, () => {
+        if (narrow) k0.say(text, px, y + 12, 1)
+        else k0.say(text, sX + sW, y + 6, 1, { align: 'right' })
+        const by = narrow ? y : y + 11
+        k0.box(sX + sW - long, by, long, 15, 0, C.VAR, 0.8)
+        if (narrow) k0.say(fmtSigned(v), sX + sW + 6, y + 12, 1, { weight: 600 })
+        else k0.say(fmtSigned(v), sX + sW - long - 6, by + 12, 1, { weight: 600, align: 'right' })
       })
-      pen.restore()
-    }
-
-    // ---- Active attention pulses (drawn above tiles ONLY during Step 3) ----
-    if (pAttnLit > 0.01) {
-      distantAnchors.forEach(({ dIdx, pts }) => {
-        const pulse = clamp((time - (15.2 + dIdx * 0.95)) / 1.3)
-        if (pulse <= 0.03 || pulse >= 0.97) return
-        const [px, py] = samplePolyline(pts, pulse)
-        pen.fillStyle = rgba(MARK, pAttnLit)
-        pen.beginPath()
-        pen.arc(px, py, 3.8, 0, Math.PI * 2)
-        pen.fill()
-      })
-    }
-
-    // RAGenome gap stripping summary pill at bottom of MSA card
-    if (pStrip > 0.05) {
-      pen.save()
-      pen.globalAlpha = pStrip
-      const py = msa.y + msa.h - 21
-      pen.fillStyle = 'rgba(45,106,106,0.09)'
-      pen.beginPath()
-      pen.roundRect(msa.x + 12, py - 11, msa.w - 24, 22, 5)
-      pen.fill()
-      say(
-        pen,
-        L(
-          narrow
-            ? `예시 갭 ${LOCAL_GAPS}/${LOCAL_CELLS} 제거 (전장 ~73%), RoPE 유지`
-            : `RAGenome: 예시 갭 ${LOCAL_GAPS}/${LOCAL_CELLS} 제거 (전장 WGA ~73%), RoPE 열 유지`,
-          narrow
-            ? `${LOCAL_GAPS}/${LOCAL_CELLS} motif gaps stripped (full WGA ~73%)`
-            : `RAGenome: ${LOCAL_GAPS}/${LOCAL_CELLS} motif gaps stripped (full WGA ~73%); RoPE kept`
-        ),
-        msa.x + msa.w / 2,
-        py,
-        { size: 11, weight: 600, color: rgba(TEAL), align: 'center' }
-      )
-      pen.restore()
-    }
-
-    // ---- Right / Bottom Card: Live Cross-Attention Output & LLR ----
-    card(pen, pred.x, pred.y, pred.w, pred.h, {
-      stroke: pFinalCard > 0.5 ? rgba(TEAL, 0.85) : rgba(INK, 0.14),
-      lw: pFinalCard > 0.5 ? 1.8 : 1,
     })
-    say(
-      pen,
-      L('표적 열 7 예측 (G → A)', 'Target col 7 output (G \u2192 A)'),
-      pred.x + 12,
-      pred.y + 18,
-      { size: narrow ? 12 : 13.5, weight: 700 }
-    )
-    say(
-      pen,
-      attnProg[0] > 0.05
-        ? L('원연 척추동물 교차 어텐션 반영', 'Conditioned on distant vertebrates')
-        : L('비정렬 단일 서열 사전 분포', 'Unaligned single-sequence baseline'),
-      pred.x + 12,
-      pred.y + 34,
-      { size: 11, weight: 400, color: attnProg[0] > 0.05 ? rgba(TEAL) : rgba(INK, 0.65) }
-    )
-
-    // Base probability bars
-    const pStart = pred.y + (narrow ? 56 : 64)
-    const pStep = narrow ? 22 : 31
-    const pBarX = pred.x + 56
-    const pBarW = pred.w - 110
-    const pValX = pred.x + pred.w - 12
-
-    BASES.forEach((b, bi) => {
-      const by = pStart + bi * pStep
-      const bh = narrow ? 15 : 19
-      const val = probs[b]
-      const tag = b === 'G' ? 'G ref' : b === 'A' ? 'A alt' : b
-
-      // Base color chip
-      pen.fillStyle = rgba(BASE[b])
-      pen.beginPath()
-      pen.roundRect(pred.x + 12, by - bh / 2, 16, bh, 3)
-      pen.fill()
-      say(pen, b, pred.x + 20, by + 0.5, { size: 11.5, weight: 700, color: '#fff', align: 'center', font: MONO })
-      if (b === 'G' || b === 'A') {
-        say(pen, b === 'G' ? 'ref' : 'alt', pred.x + 31, by, { size: 11, weight: 600, color: rgba(INK, 0.72) })
-      }
-
-      // Track + bar
-      pen.fillStyle = 'rgba(233,238,238,0.85)'
-      pen.beginPath()
-      pen.roundRect(pBarX, by - bh / 2, pBarW, bh, 3)
-      pen.fill()
-
-      pen.fillStyle = rgba(BASE[b], b === 'G' || b === 'A' ? 0.92 : 0.55)
-      pen.beginPath()
-      pen.roundRect(pBarX, by - bh / 2, Math.max(2, val * pBarW), bh, 3)
-      pen.fill()
-
-      say(pen, val.toFixed(2), pValX, by, { size: 11.5, weight: 700, color: rgba(INK), align: 'right', font: MONO })
-    })
-
-    // Divider
-    const divY = pStart + 4 * pStep + (narrow ? 2 : 10)
-    pen.fillStyle = rgba(INK, 0.14)
-    pen.fillRect(pred.x + 12, divY, pred.w - 24, 1)
-
-    // LLR comparison (0 to -4.0 scale, bars extend leftward from right origin 0 or rightward by magnitude)
-    const llrHeadY = divY + (narrow ? 15 : 22)
-    say(
-      pen,
-      L(`변이 점수 LLR = ln P(A) ${MINUS} ln P(G)`, `LLR = ln P(A) ${MINUS} ln P(G)`),
-      pred.x + 12,
-      llrHeadY,
-      { size: narrow ? 11.5 : 12, weight: 700 }
-    )
-
-    const scaleX = pred.x + 12
-    const scaleW = pred.w - 24
-    const maxMag = 4.0
-    const llrRows = [
-      {
-        label: L('MSA 교차 어텐션', 'MSA cross-attention'),
-        val: llr,
-        col: TEAL,
-        lit: pAttnLit,
-      },
-      {
-        label: L('비정렬 단일 서열', 'Unaligned single-seq'),
-        val: UNALIGNED_LLR,
-        col: [130, 146, 150],
-        lit: 0,
-      },
-    ]
-
-    const lrStart = llrHeadY + (narrow ? 18 : 26)
-    const lrStep = narrow ? 36 : 52
-
-    llrRows.forEach((row, idx) => {
-      const y = lrStart + idx * lrStep
-      const bh = narrow ? 14 : 18
-      say(pen, row.label, scaleX, y, { size: 11, weight: 600, color: idx === 0 ? rgba(TEAL) : rgba(INK, 0.72) })
-      say(pen, fmtSigned(row.val), scaleX + scaleW, y, {
-        size: 12, weight: 700, color: idx === 0 ? rgba(TEAL) : rgba(INK, 0.75), align: 'right', font: MONO,
-      })
-      const by = y + (narrow ? 10 : 14)
-      pen.fillStyle = 'rgba(233,238,238,0.85)'
-      pen.beginPath()
-      pen.roundRect(scaleX, by, scaleW, bh, 3.5)
-      pen.fill()
-
-      // Negative bar extending leftward from 0 (right edge) to emphasize deleterious negative LLR
-      const magFrac = clamp(Math.abs(row.val) / maxMag)
-      const bw = magFrac * scaleW
-      if (row.lit > 0.01) {
-        pen.fillStyle = rgba(MARK, 0.7 * row.lit)
-        pen.beginPath()
-        pen.roundRect(scaleX + scaleW - bw - 2, by - 2, bw + 4, bh + 4, 4.5)
-        pen.fill()
-      }
-      pen.fillStyle = rgba(row.col, idx === 0 ? 0.9 : 0.72)
-      pen.beginPath()
-      pen.roundRect(scaleX + scaleW - bw, by, Math.max(4, bw), bh, 3.5)
-      pen.fill()
-    })
-
-    // Axis ticks (-4 .. 0 with Unicode minus)
-    const axisY = lrStart + 2 * lrStep - (narrow ? 2 : 6)
-    pen.fillStyle = rgba(INK, 0.25)
-    pen.fillRect(scaleX, axisY, scaleW, 1)
-    for (let v = 0; v <= 4; v++) {
-      const tx = scaleX + scaleW - (v / maxMag) * scaleW
-      pen.fillRect(tx - 0.5, axisY - 3, 1, 5)
-      say(pen, v === 0 ? '0' : `${MINUS}${v}`, tx, axisY + 11, {
-        size: 11,
-        weight: 400,
-        color: rgba(INK, 0.62),
-        align: v === 0 ? 'right' : v === 4 ? 'left' : 'center',
-        font: MONO,
-      })
+    const low = narrow ? sY + 2 * sRow - 2 : sY + 2 * sRow - 18
+    k0.path([[sX, low], [sX + sW, low]], '#000', 1)
+    for (let v = 0; v <= 4; v += 2) {
+      const x = sX + sW - (sW * v) / 4
+      k0.path([[x, low], [x, low + 4]], '#000', 1)
+      k0.say(v ? `${MINUS}${v}` : '0', x, low + 16, 1, { size: 11, align: 'center' })
     }
-
-    // Bottom takeaway pill inside desktop right card
-    if (!narrow) {
-      const ty = pred.y + pred.h - 48
-      const strong = llr < -2.0
-      const active = attnProg[0] > 0.05
-      pen.fillStyle = strong ? 'rgba(45,106,106,0.1)' : 'rgba(130,146,150,0.12)'
-      pen.strokeStyle = strong ? rgba(TEAL, 0.38) : rgba(INK, 0.2)
-      pen.lineWidth = 1
-      pen.beginPath()
-      pen.roundRect(pred.x + 10, ty, pred.w - 20, 36, 5)
-      pen.fill()
-      pen.stroke()
-      const statusText = strong
-        ? L('강한 정화선택 신호 포착', 'Strong purifying selection')
-        : active
-        ? L('원연 척추동물 어텐션 집계 중', 'Aggregating distant vertebrates')
-        : L('비정렬 기준선 (약한 신호)', 'Unaligned baseline (weak signal)')
-      say(pen, statusText, pred.x + pred.w / 2, ty + 11.5, {
-        size: 11.5, weight: 700, color: strong ? rgba(TEAL) : rgba(INK, 0.76), align: 'center',
-      })
-      say(
-        pen,
-        `G ${probs.G.toFixed(2)}, A ${probs.A.toFixed(2)}, LLR ${fmtSigned(llr)}`,
-        pred.x + pred.w / 2,
-        ty + 26.5,
-        { size: 11, weight: 600, color: rgba(INK, 0.84), align: 'center', font: MONO }
-      )
-    }
-
-    // Footer illustrative note
-    if (!narrow) {
-      say(
-        pen,
-        L(
-          '원리 설명용 12 bp 조절 motif와 예시 계통 가중 확률 (GPN-MSA, GPN-Star, RAGenome 원리 요약)',
-          'Illustrative 12-bp regulatory motif and toy branch-weighted scores modeling GPN-MSA, GPN-Star, and RAGenome'
-        ),
-        W / 2,
-        footY,
-        { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
-      )
-    } else {
-      say(
-        pen,
-        L('원리 설명용 12 bp 예시 motif와', 'Illustrative 12-bp regulatory motif'),
-        W / 2,
-        footY - 4,
-        { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
-      )
-      say(
-        pen,
-        L('계통 가중 모의 확률 및 LLR', 'and toy branch-weighted LLR scores'),
-        W / 2,
-        footY + 11,
-        { size: 11, weight: 400, color: rgba(INK, 0.62), align: 'center' }
-      )
-    }
+    k0.say(L('예시 정렬과 모의 확률', 'Example alignment, simulated probabilities'), narrow ? 10 : sX + sW, P.H - (narrow ? 8 : 14), 1, { size: 11, align: narrow ? 'left' : 'right' })
   }
 
   conceptAnimation({
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 716] : [722, 484]),
+    size: ({ narrow }) => (narrow ? [350, 596] : [722, 412]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint,
     caption(time, { L }) {

@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="selective-state.png" alt="Two states after reading the same DNA: the motif survives only when the step depends on the input" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 14.3절. 상태 공간 모델의 상태에 무엇이 남는가.
@@ -19,13 +20,8 @@
  */
 (() => {
   const { clamp, mix, phase } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const MONO = "ui-monospace, Menlo, Consolas, monospace"
-
+  const { C, TINT, blend } = aigsParts
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
   const MOTIF = 'GATAAG'
   const REPEAT = 'CA'.repeat(12)
   const SEQ = MOTIF + REPEAT + 'TATAAA'
@@ -62,6 +58,7 @@
   }
 
   let P
+  let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     P = narrow
       ? { W: 350, H: 470, x: 10, w: 330, seq: 48, ch: 22, rows: [118, 302], bar: 30, box: 50 }
@@ -69,34 +66,27 @@
     P.step = P.w / N
   }
 
-  function label(pen, text, x, y, size, color, align = 'left', weight = 600) {
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    pen.fillStyle = color
-    pen.fillText(text, x, y)
+  function label(pen, text, x, y, size, a = 1, align = 'left', weight = 400) {
+    k0.say(text, x, y, a, { size, align, weight })
   }
   /** 너비 w에 맞춘 글자 한 칸. 좁아지면 글자가 옆으로 눌린다. */
-  function tile(pen, c, x, y, w, h) {
+  function tile(pen, c, x, y, w, h, now = 0) {
     if (w <= 0) return
-    const gap = Math.min(1, w * 0.12)
-    pen.fillStyle = rgba(BASE[c])
-    pen.fillRect(x, y, Math.max(w - gap, 0.4), h)
+    pen.fillStyle = blend(TINT[c], C.NOW, now)
+    pen.fillRect(x, y, Math.max(w, 0.4), h)
     if (w < 2.5) return
-    const size = Math.min(h * 0.62, 32)
-    pen.font = `700 ${size}px ${MONO}`
-    const own = size * 0.62
+    if (w > 5) k0.box(x, y, w, h, 0, null, 0.7)
+    const size = Math.min(h * 0.62, 30)
     pen.save()
-    pen.translate(x + (w - gap) / 2, y + h / 2 + size * 0.36)
-    pen.scale(Math.min(1, (w - gap) / own), 1)
-    pen.textAlign = 'center'
-    pen.fillStyle = '#fff'
-    pen.fillText(c, 0, 0)
+    pen.translate(x + w / 2, y + h / 2)
+    pen.scale(Math.min(1, (w - 1) / (size * 0.72)), 1)
+    k0.letter(c, 0, 0, size, '#000', 400)
     pen.restore()
   }
   function brace(pen, x0, x1, y, up) {
     const d = up ? -5 : 5
-    pen.strokeStyle = rgba(INK, 0.75)
-    pen.lineWidth = 1.3
+    pen.strokeStyle = '#000'
+    pen.lineWidth = 1
     pen.beginPath()
     pen.moveTo(x0, y - d)
     pen.lineTo(x0, y)
@@ -109,8 +99,9 @@
     const { L } = view
     const { W, H, x, w, step, seq, ch, rows, bar, box } = P
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, W, H)
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
 
     let now = -1
     for (let i = 0; i < N; i++) if (time >= READ[i][0] && time < READ[i][0] + READ[i][1]) now = i
@@ -118,21 +109,11 @@
     // 서열
     for (const [a, b, text] of [[0, 6, L('결합 모티프', view.narrow ? 'Motif' : 'Binding motif')], [6, 30, L('반복 서열', 'Repeat')], [30, 36, L('TATA 상자', 'TATA box')]]) {
       brace(pen, x + a * step + 1.5, x + b * step - 1.5, seq - 8, true)
-      label(pen, text, x + ((a + b) / 2) * step, seq - 16, 13, rgba(INK), 'center')
-    }
-    if (now >= 0) {
-      pen.fillStyle = rgba(MARK)
-      pen.fillRect(x + now * step - 1.5, seq - 3, step + 3, ch + 6)
+      label(pen, text, x + ((a + b) / 2) * step, seq - 16, 12, 1, 'center')
     }
     for (let i = 0; i < N; i++) {
-      const read = time >= READ[i][0]
-      pen.globalAlpha = read ? 1 : 0.5
-      pen.fillStyle = rgba(BASE[SEQ[i]])
-      pen.fillRect(x + i * step + 0.5, seq, step - 1, ch)
-      pen.fillStyle = '#fff'
-      pen.font = `700 ${view.narrow ? 11 : 15}px ${MONO}`
-      pen.textAlign = 'center'
-      pen.fillText(SEQ[i], x + (i + 0.5) * step, seq + ch / 2 + (view.narrow ? 4 : 5.3))
+      k0.box(x + i * step, seq, step, ch, 0, i === now ? C.NOW : TINT[SEQ[i]], 0.7)
+      k0.letter(SEQ[i], x + (i + 0.5) * step, seq + ch / 2, view.narrow ? 11 : 14, '#000', 400)
     }
     pen.globalAlpha = 1
 
@@ -141,28 +122,19 @@
       { gate: CHOSEN, name: L('Mamba: 입력에 따라 다르게 쓴다', 'Mamba: the input sets how much to write'), y: rows[1] },
     ]
     for (const { gate, name, y } of models) {
-      label(pen, name, x, y, 14, rgba(INK), 'left', 700)
+      label(pen, name, x, y, 13, 1, 'left', 600)
       // 염기마다 쓰는 세기
       const floor = y + 12 + bar
-      pen.fillStyle = rgba(INK, 0.35)
-      pen.fillRect(x, floor, w, 1)
       for (let i = 0; i < N; i++) {
         const u = phase(time, READ[i][0], READ[i][0] + READ[i][1] * 0.35)
         if (u <= 0) continue
         const h = (gate[i] / 0.15) * bar * u
-        pen.fillStyle = i === now ? rgba(MARK) : rgba(TEAL, 0.8)
-        pen.fillRect(x + i * step + 1, floor - h, step - 2, h)
+        k0.box(x + i * step + 1, floor - h, step - 2, h, 0, i === now ? C.NOW : C.MODEL, h > 3 ? 0.7 : 0)
       }
+      k0.path([[x, floor], [x + w, floor]], '#000', 1)
       // 상태
       const top = floor + 14
       const part = shares(gate, time)
-      pen.save()
-      pen.shadowColor = 'rgba(28,52,56,0.2)'
-      pen.shadowBlur = 12
-      pen.shadowOffsetY = 3
-      pen.fillStyle = '#fff'
-      pen.fillRect(x, top, w, box)
-      pen.restore()
       let at = x + part[0] * w
       const from = at
       let to = at
@@ -180,13 +152,13 @@
         const fx = mix(x + now * step, x + w - big, fall)
         const fw = mix(step, big, fall)
         pen.globalAlpha = 0.9 * (1 - phase(u, 0.75, 1))
-        if (pen.globalAlpha > 0.01) tile(pen, SEQ[now], fx, mix(seq, top, fall), fw, mix(ch, box, fall))
+        if (pen.globalAlpha > 0.01) tile(pen, SEQ[now], fx, mix(seq, top, fall), fw, mix(ch, box, fall), 1 - fall)
         pen.globalAlpha = 1
       }
-      pen.strokeStyle = rgba(INK, 0.7)
-      pen.lineWidth = 1.4
+      pen.strokeStyle = '#000'
+      pen.lineWidth = 1.1
       pen.strokeRect(x, top, w, box)
-      if (part[0] > 0.3) label(pen, L('빈 상태', 'Empty state'), x + (part[0] * w) / 2, top + box / 2 + 5, 13, rgba(INK, 0.6), 'center')
+      if (part[0] > 0.3) label(pen, L('빈 상태', 'Empty state'), x + (part[0] * w) / 2, top + box / 2 + 4, 12, 1, 'center')
       // 모티프가 차지하는 몫
       const seen = phase(time, READ[5][0] + READ[5][1], READ[5][0] + READ[5][1] + 0.5)
       if (seen > 0) {
@@ -194,9 +166,8 @@
         brace(pen, from, Math.max(to, from + 2), top + box + 9, false)
         const share = Math.round(100 * part.slice(1, 7).reduce((a, b) => a + b, 0))
         const text = L(`상태의 ${share}%가 ${MOTIF}`, `${MOTIF}: ${share}% of the state`)
-        pen.font = `600 13px ${P.font}`
-        const tw = pen.measureText(text).width
-        label(pen, text, Math.max(x, Math.min(x + w - tw, (from + to) / 2 - tw / 2)), top + box + 26, 13, rgba(INK))
+        const tw = k0.wide(text, { weight: 600 })
+        label(pen, text, Math.max(x, Math.min(x + w - tw, (from + to) / 2 - tw / 2)), top + box + 25, 12, seen, 'left', 600)
         pen.globalAlpha = 1
       }
     }
@@ -207,7 +178,7 @@
     size: ({ narrow }) => (narrow ? [350, 470] : [722, 436]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint,
     caption(time, { L }) {

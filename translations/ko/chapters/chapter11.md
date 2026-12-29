@@ -36,7 +36,7 @@
 
 밀집 임베딩 공간은 도메인에서 반복적으로 나타나는 유추 관계를 벡터 간 선형적인 차이(linear relational offset)로 표현하기도 합니다. 일반 언어의 고전적 관계인 `king − man + woman ≈ queen`을 넘어 의생명과학 말뭉치에서도 `BRCA1 − breast + ovary ≈ BRCA2`나 `insulin − pancreas + liver ≈ glucose` 같은 도메인 특유의 규칙적 관계가 형성됩니다. 유전성 난소암이나 간 포도당 대사를 다루는 논문들이 유방암이나 췌장 연구와 유사한 통사적 문맥(syntactic context)을 공유하기 때문입니다. 이처럼 정적 임베딩은 수작업 온톨로지(ontology) 설계 없이도 말뭉치 전반의 동시 출현(co-occurrence) 패턴을 재사용 가능한 수치 특성(feature)으로 압축합니다. 그러나 어휘의 각 문자열에 단 하나의 고정 좌표만 배정하기 때문에 한 용어가 학문 분야에 따라 여러 뜻을 지닐 때 곧바로 한계에 부딪힙니다.
 
-<iframe src="../assets/animations/word-vectors.html" title="문장을 읽어 나가며 단어가 벡터 공간에서 자리를 찾아가는 애니메이션" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/word-vectors.html?v=2" title="문장을 읽어 나가며 단어가 벡터 공간에서 자리를 찾아가는 애니메이션" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
 
 ![벡터 공간에서 서로 가까이 모인 인슐린, 포도당, 글루카곤과 멀리 떨어진 우산](../assets/animations/word-vectors.png)
 
@@ -68,7 +68,7 @@
 
 정적 임베딩 표는 다의어(polysemous word)의 서로 다른 뜻을 벡터 하나로 합쳐 버리므로 생물학 텍스트에서 심각한 모호성을 일으킵니다. 명사 "expression"은 "We measured gene *expression* using RNA-seq"(RNA-seq을 이용해 유전자 발현을 측정했다)에서는 전사(transcription) 활성을 뜻하지만 "Her facial *expression* suggested confusion"(그녀의 표정에서 혼란스러움이 드러났다)에서는 정서적 표정을 뜻합니다. 마찬가지로 기호 `CAT`은 인간 카탈레이스(catalase) 유전자(*CAT*), 집고양이(*Felis catus*), 컴퓨터 단층촬영(computed axial tomography), 클로람페니콜 아세틸전달효소(chloramphenicol acetyltransferase)를 모두 가리킬 수 있습니다. **문맥 의존적 임베딩**(contextualized embedding)은 문장 안의 모든 주변 단어에 조건화된 문맥 의존적 토큰 벡터를 생성해 다의성을 해결합니다. **어텐션 메커니즘**(attention mechanism)은 입력 서열에서 각 토큰의 Query를 다른 모든 토큰의 Key와 비교해 적합도 점수(compatibility score)를 계산하고 이를 소프트맥스(softmax)로 정규화한 가중치로 각 토큰의 Value 벡터를 가중합하는 미분 가능(differentiable) 라우팅(routing) 연산으로 이러한 문맥 통합을 수행합니다. "The *TP53* gene encodes a protein that regulates cell cycle progression"(*TP53* 유전자는 세포 주기 진행을 조절하는 단백질을 부호화한다)이라는 문장을 생각해 봅시다. `protein`의 문맥 벡터를 구성할 때 어텐션은 `TP53`(특정 유전자 산물인 gene product를 식별하는 데 예컨대 0.45), `regulates`(분자 활성인 molecular activity를 부호화하는 데 0.30), `cell cycle`(관련 생물학적 경로를 특정하는 데 0.15)에 높은 가중치(weight)를 배정하는 반면 `The`, `a`, `that` 같은 기능어(function word)에는 합쳐서 0.02 안팎의 미미한 가중치만 부여합니다. 이 가중치는 현재 입력 텍스트에 등장한 토큰들에 따라 달라지므로 표면상 같은 단어 `expression`이라도 유전체학 논문에서는 전사와 RNA-seq 이웃 쪽으로, 임상 기록에서는 정서와 심리 이웃 쪽으로 이동합니다. 모든 토큰 쌍의 적합도를 병렬로 계산하면 단일 층 안에서도 모든 위치가 가까운 수식어와 먼 절의 문맥을 함께 모을 수 있습니다. 각 층이 문장 전체로부터 토큰 벡터를 한꺼번에 갱신하므로 문맥 모델은 수작업 의미 사전 없이도 생물학적 의미와 비생물학적 의미를 안정적으로 분리합니다.
 
-<iframe src="../assets/animations/context-vectors.html" title="서로 다른 두 문장에서 어텐션이 단어 expression의 벡터를 이동시키는 애니메이션" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/context-vectors.html?v=2" title="서로 다른 두 문장에서 어텐션이 단어 expression의 벡터를 이동시키는 애니메이션" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
 
 ![두 문장 각각에 따라 벡터 공간의 서로 다른 두 위치에 놓인 단어 expression](../assets/animations/context-vectors.png)
 

@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="ssm-discretization-bimamba.png" alt="Top: an illustrative selective SSM state cell with A = −1.0 showing how step size Δ(t) sets both retention Ā_t = exp(Δ_t A) and input write weight B̄_t = Δ_t B(t). Bottom: forward and reverse BiMamba scans carry upstream GATAAG and downstream TATAAA across low-Δ repeats to a central variant and sum them as h_bi = h_fwd + h_bwd in O(L) time." style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * Ch 16. Selective SSM discretization (Δ(t), Ā_t = exp(Δ_t A), B̄_t = Δ_t B(t))
@@ -17,16 +18,10 @@
  * and is intentionally not mixed into this scene.
  */
 (() => {
-  const { clamp, phase } = motion
-  const BG = '#e9eeee'
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const CORAL = [214, 106, 84]
-  const PURPLE = [150, 112, 168]
-  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const MONO = 'ui-monospace, Menlo, Consolas, monospace'
+  const { mix, phase } = motion
+  const { C } = aigsParts
+  const GATA = C.ENH // 상류 모티프
+  const TATA = C.CELL // 하류 모티프
 
   const END = 32
   const LOCUS = 'GATAAG' + 'CACACACA' + 'G' + 'CACACACA' + 'TATAAA'
@@ -67,613 +62,163 @@
   const VAR_FWD_G = normFwd[VAR_IDX][0]
   const VAR_BWD_T = normBwd[VAR_IDX][1]
 
+  const BI_MAX = Math.max(...normBi.map((v) => Math.max(...v)))
+
   let P
-  function setup(view) {
-    const { narrow, font } = view
-    if (narrow) {
-      P = {
-        narrow: true, font,
-        W: 350, H: 696,
-        cellCard: { x: 10, y: 10, w: 330, h: 204 },
-        seqX: 10, seqW: 330, seqY: 244, seqH: 20, deltaH: 18,
-        scanCard: { x: 10, y: 314, w: 330, h: 372 },
-      }
-    } else {
-      P = {
-        narrow: false, font,
-        W: 722, H: 536,
-        cellCard: { x: 16, y: 12, w: 690, h: 124 },
-        seqX: 46, seqW: 654, seqY: 168, seqH: 22, deltaH: 18,
-        scanCard: { x: 16, y: 224, w: 690, h: 300 },
-      }
-    }
-    P.step = P.seqW / N
+  let k0 // 이번 장면의 부품
+  function setup({ narrow }) {
+    P = narrow
+      ? { W: 350, H: 630, x: 26, w: 318, eq: [[10, 40], [10, 60]], cases: [[10, 84], [10, 134]], unit: 238, seq: 206, h: 20, dh: 20, rows: [308, 400, 492], u: 46, size: 11 }
+      : { W: 722, H: 486, x: 34, w: 674, eq: [[260, 18], [500, 18]], cases: [[14, 46], [376, 46]], unit: 250, seq: 124, h: 23, dh: 22, rows: [222, 302, 382], u: 42, size: 14 }
+    P.narrow = narrow
+    P.step = P.w / N
   }
 
-  function card(pen, c) {
-    pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.14)'
-    pen.shadowBlur = 10
-    pen.shadowOffsetY = 2.5
-    pen.fillStyle = '#fff'
-    pen.beginPath()
-    pen.roundRect(c.x, c.y, c.w, c.h, 8)
-    pen.fill()
-    pen.restore()
-    pen.strokeStyle = rgba(INK, 0.1)
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.roundRect(c.x, c.y, c.w, c.h, 8)
-    pen.stroke()
-  }
-
-  function txt(pen, str, x, y, size, color, align = 'left', weight = 600, family = null) {
-    pen.font = `${weight} ${Math.max(11, size)}px ${family || P.font}`
-    pen.textAlign = align
-    pen.fillStyle = color
-    pen.fillText(str, x, y)
-  }
-
-  /** Draw clean typeset math tokens with real subscripts (size >= 11) and crisp overbars */
-  function measureRuns(pen, runs, size, weight, family) {
-    let w = 0
-    for (const r of runs) {
-      const sz = Math.max(11, r.sub ? Math.max(11, size - 1.5) : size)
-      pen.font = `${r.weight || weight} ${sz}px ${r.mono ? MONO : family || P.font}`
-      w += pen.measureText(r.t).width
-    }
-    return w
-  }
-
-  function drawRuns(pen, runs, x, y, size, color, align = 'left', weight = 600, family = null) {
-    const total = measureRuns(pen, runs, size, weight, family)
-    let cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x
-    pen.textAlign = 'left'
-    for (const r of runs) {
-      const sz = Math.max(11, r.sub ? Math.max(11, size - 1.5) : size)
-      const fam = r.mono ? MONO : family || P.font
-      pen.font = `${r.weight || weight} ${sz}px ${fam}`
-      pen.fillStyle = r.color || color
-      const dy = r.sub ? 3.5 : 0
-      pen.fillText(r.t, cx, y + dy)
-      const tw = pen.measureText(r.t).width
-      if (r.bar) {
-        pen.strokeStyle = r.color || color
-        pen.lineWidth = 1.4
-        pen.beginPath()
-        pen.moveTo(cx + 0.5, y - sz + 1.5)
-        pen.lineTo(cx + tw - 0.5, y - sz + 1.5)
-        pen.stroke()
-      }
-      cx += tw
-    }
-    return total
-  }
-
-  function drawRegimeBox(pen, box, title, tag, aVal, bVal, accent, activeGlow, view) {
-    const { L } = view
-    pen.save()
-    pen.fillStyle = activeGlow > 0.05 ? rgba(MARK, 0.24 * activeGlow) : rgba(accent, 0.06)
-    pen.beginPath()
-    pen.roundRect(box.x, box.y, box.w, box.h, 6)
-    pen.fill()
-    pen.strokeStyle = activeGlow > 0.05 ? rgba(MARK, 0.95 * activeGlow) : rgba(accent, 0.35)
-    pen.lineWidth = activeGlow > 0.05 ? 2.2 : 1.1
-    pen.stroke()
-
-    txt(pen, title, box.x + 10, box.y + 18, 11.5, rgba(INK), 'left', 700)
-    txt(pen, tag, box.x + box.w - 10, box.y + 18, 11, rgba(accent), 'right', 700)
-
-    const barX = box.x + (P.narrow ? 96 : 104)
-    const barW = box.w - (P.narrow ? 148 : 162)
-    const rows = [
-      { sym: 'A', label: L('보존', 'keep'), val: aVal, col: TEAL },
-      { sym: 'B', label: L('쓰기', 'write'), val: bVal, col: CORAL },
-    ]
-    for (let r = 0; r < 2; r++) {
-      const ry = box.y + 36 + r * 20
-      drawRuns(
-        pen,
-        [
-          { t: rows[r].sym, bar: true, mono: true, weight: 700 },
-          { t: 't', sub: true, mono: true, weight: 600 },
-          { t: ` (${rows[r].label})`, color: rgba(INK, 0.72), weight: 600 },
-        ],
-        box.x + 10,
-        ry + 4,
-        12,
-        rgba(INK),
-        'left',
-        600
-      )
-
-      pen.fillStyle = rgba(INK, 0.1)
-      pen.beginPath()
-      pen.roundRect(barX, ry - 6, barW, 10, 3)
-      pen.fill()
-      pen.fillStyle = rgba(rows[r].col, 0.9)
-      pen.beginPath()
-      pen.roundRect(barX, ry - 6, Math.max(3, barW * rows[r].val), 10, 3)
-      pen.fill()
-
-      txt(pen, rows[r].val.toFixed(2), box.x + box.w - 10, ry + 4, 11, rgba(INK), 'right', 700, MONO)
-    }
-    pen.restore()
-  }
-
-  /* ---- TOP CARD: Illustrative State Cell (A = −1.0) ---- */
-  function drawCellCard(pen, time, view) {
-    const { L } = view
-    const c = P.cellCard
-    card(pen, c)
-
-    const padX = P.narrow ? 10 : 14
-
-    // Typeset recurrence formula with real subscripts & crisp overbars
-    const recRuns = [
-      { t: L('예시 상태 셀 (A = −1.0):  ', 'Illustrative cell (A = −1.0):  '), weight: 700 },
-      { t: 'h', mono: true, weight: 700 },
-      { t: 't', sub: true, mono: true },
-      { t: ' = ', mono: true },
-      { t: 'A', bar: true, mono: true, weight: 700 },
-      { t: 't', sub: true, mono: true },
-      { t: ' h', mono: true, weight: 700 },
-      { t: 't−1', sub: true, mono: true },
-      { t: ' + ', mono: true },
-      { t: 'B', bar: true, mono: true, weight: 700 },
-      { t: 't', sub: true, mono: true },
-      { t: ' x', mono: true, weight: 700 },
-      { t: 't', sub: true, mono: true },
-    ]
-    const discRuns = [
-      { t: 'A', bar: true, mono: true, weight: 700 },
-      { t: 't', sub: true, mono: true },
-      { t: ' = exp(Δ', mono: true },
-      { t: 't', sub: true, mono: true },
-      { t: 'A),  ', mono: true },
-      { t: 'B', bar: true, mono: true, weight: 700 },
-      { t: 't', sub: true, mono: true },
-      { t: ' = Δ', mono: true },
-      { t: 't', sub: true, mono: true },
-      { t: 'B(t)', mono: true },
-    ]
-
-    let motifGlow = 0
-    let repeatGlow = 0
-    if (time >= 0.6 && time < 4.0) {
-      motifGlow = phase(time, 0.6, 1.2) * (1 - phase(time, 3.4, 4.0))
-    } else if (time >= 4.0 && time < 7.5) {
-      repeatGlow = phase(time, 4.0, 4.6) * (1 - phase(time, 6.9, 7.5))
-    } else if (time >= 8.2 && time < 13.0) {
-      const idx = Math.min(N - 1, Math.floor(phase(time, 8.2, 13.0) * N))
-      const fade = 1 - phase(time, 12.6, 13.0)
-      if (DELTA[idx] > 0.5) motifGlow = 0.85 * fade
-      else repeatGlow = 0.85 * fade
-    } else if (time >= 16.2 && time < 21.0) {
-      const idx = Math.max(0, N - 1 - Math.floor(phase(time, 16.2, 21.0) * N))
-      const fade = 1 - phase(time, 20.6, 21.0)
-      if (DELTA[idx] > 0.5) motifGlow = 0.85 * fade
-      else repeatGlow = 0.85 * fade
-    }
-
-    if (P.narrow) {
-      drawRuns(pen, recRuns, c.x + padX, c.y + 20, 11, rgba(INK), 'left', 600)
-      drawRuns(pen, discRuns, c.x + padX, c.y + 40, 11, rgba(TEAL), 'left', 600)
-      const bw = c.w - 2 * padX
-      drawRegimeBox(
-        pen,
-        { x: c.x + padX, y: c.y + 52, w: bw, h: 68 },
-        L('모티프: Δ = 0.85 (큰 스텝)', 'Motif: Δ = 0.85 (large step)'),
-        L('새 정보 기록', 'Write'),
-        Math.exp(-0.85),
-        0.85,
-        CORAL,
-        motifGlow,
-        view
-      )
-      drawRegimeBox(
-        pen,
-        { x: c.x + padX, y: c.y + 126, w: bw, h: 68 },
-        L('반복: Δ = 0.05 (작은 스텝)', 'Repeat: Δ = 0.05 (small step)'),
-        L('상태 보존', 'Keep'),
-        Math.exp(-0.05),
-        0.05,
-        TEAL,
-        repeatGlow,
-        view
-      )
-    } else {
-      drawRuns(pen, recRuns, c.x + padX, c.y + 22, 12.5, rgba(INK), 'left', 600)
-      drawRuns(pen, discRuns, c.x + c.w - padX, c.y + 22, 11.5, rgba(TEAL), 'right', 600)
-      const gap = 14
-      const bw = (c.w - 2 * padX - gap) / 2
-      drawRegimeBox(
-        pen,
-        { x: c.x + padX, y: c.y + 36, w: bw, h: 76 },
-        L('모티프 위치: Δ(t) = 0.85', 'Motif base: Δ(t) = 0.85'),
-        L('강하게 기록', 'Write motif'),
-        Math.exp(-0.85),
-        0.85,
-        CORAL,
-        motifGlow,
-        view
-      )
-      drawRegimeBox(
-        pen,
-        { x: c.x + padX + bw + gap, y: c.y + 36, w: bw, h: 76 },
-        L('반복 구간: Δ(t) = 0.05', 'Repeat base: Δ(t) = 0.05'),
-        L('이전 상태 보존', 'Keep state'),
-        Math.exp(-0.05),
-        0.05,
-        TEAL,
-        repeatGlow,
-        view
-      )
+  /** 식 한 줄. '_'로 시작하는 토막은 아래 첨자이고 '^'로 시작하면 글자 위에 줄을 긋는다 */
+  function formula(bits, x, y) {
+    let at = x
+    for (const b of bits) {
+      const sub = b[0] === '_'
+      const bar = b[0] === '^'
+      const t = sub || bar ? b.slice(1) : b
+      const size = sub ? 11 : 13
+      k0.say(t, at, y + (sub ? 4 : 0), 1, { size })
+      const w = k0.wide(t, { size })
+      if (bar) k0.path([[at + 0.5, y - 12], [at + w - 0.5, y - 12]], '#000', 1)
+      at += w
     }
   }
 
-  function brace(pen, x0, x1, y) {
-    pen.strokeStyle = rgba(INK, 0.6)
-    pen.lineWidth = 1.2
-    pen.beginPath()
-    pen.moveTo(x0, y + 4)
-    pen.lineTo(x0, y)
-    pen.lineTo(x1, y)
-    pen.lineTo(x1, y + 4)
-    pen.stroke()
+  /** 새 상태 = 남긴 몫 + 새로 쓴 몫. 막대의 길이가 두 값이다 */
+  function regime([x, y], name, delta, now, L) {
+    const keep = Math.exp(-delta)
+    const { unit } = P
+    k0.say(name, x, y, 1, { weight: 600 })
+    if (now > 0) k0.box(x - 3, y + 5, unit * (keep + delta) + 6, 26, 0, k0.rgba(C.NOW, now), 0)
+    k0.box(x, y + 8, unit * keep, 20, 0, C.pale.MODEL)
+    k0.box(x + unit * keep, y + 8, unit * delta, 20, 0, C.mid.MODEL)
+    k0.say(L(`남김 ${keep.toFixed(2)}`, `Keeps ${keep.toFixed(2)}`), x + (unit * keep) / 2, y + 22, 1, { align: 'center' })
+    const text = L(`씀 ${delta.toFixed(2)}`, `Writes ${delta.toFixed(2)}`)
+    if (delta > 0.5) k0.say(text, x + unit * (keep + delta / 2), y + 22, 1, { align: 'center' })
+    else k0.say(text, x + unit * (keep + delta) + 7, y + 22)
   }
 
-  /* ---- MIDDLE: 29-bp DNA Locus + Δ(t) stem track ---- */
-  function drawSequence(pen, time, view) {
-    const { L } = view
-    const { seqX, seqW, seqY, seqH, step, deltaH } = P
-
-    const zones = [
-      [0, 6, 'GATAAG', TEAL],
-      [6, 14, L('반복', 'Repeat'), INK],
-      [14, 15, L('변이', 'Var'), PURPLE],
-      [15, 23, L('반복', 'Repeat'), INK],
-      [23, 29, 'TATAAA', CORAL],
-    ]
-    for (const [a, b, lbl, col] of zones) {
-      if (b - a > 1) brace(pen, seqX + a * step + 1.5, seqX + b * step - 1.5, seqY - 6)
-      txt(pen, lbl, seqX + ((a + b) / 2) * step, seqY - 12, 11, rgba(col), 'center', 700)
-    }
-
-    let activeIdx = -1
-    let activeA = 0
-    if (time >= 8.2 && time < 13.4) {
-      const p = phase(time, 8.2, 13.0)
-      activeIdx = Math.min(N - 1, Math.floor(p * N))
-      activeA = 1 - phase(time, 13.0, 13.4)
-    } else if (time >= 16.2 && time < 21.4) {
-      const p = phase(time, 16.2, 21.0)
-      activeIdx = Math.max(0, N - 1 - Math.floor(p * N))
-      activeA = 1 - phase(time, 21.0, 21.4)
-    }
-
-    if (activeIdx >= 0 && activeA > 0.01) {
-      pen.fillStyle = rgba(MARK, 0.95 * activeA)
-      pen.beginPath()
-      pen.roundRect(seqX + activeIdx * step - 1.5, seqY - 3, step + 3, seqH + 6, 3)
-      pen.fill()
-    }
-
-    for (let i = 0; i < N; i++) {
-      const bx = seqX + i * step
-      pen.fillStyle = rgba(BASE[LOCUS[i]], 1)
-      pen.beginPath()
-      pen.roundRect(bx + 0.5, seqY, step - 1, seqH, 2)
-      pen.fill()
-      if (i === VAR_IDX) {
-        pen.strokeStyle = rgba(PURPLE, 0.95)
-        pen.lineWidth = 2
-        pen.strokeRect(bx + 0.5, seqY - 0.5, step - 1, seqH + 1)
-      }
-      pen.fillStyle = '#fff'
-      pen.font = `700 ${P.narrow ? 11 : 13}px ${MONO}`
-      pen.textAlign = 'center'
-      pen.fillText(LOCUS[i], bx + step / 2, seqY + seqH / 2 + (P.narrow ? 4 : 4.5))
-    }
-
-    // Small Δ(t) bars cleanly labeled without clipping (left gutter on desktop, below strip on mobile)
-    const dFloor = seqY + seqH + deltaH + 4
-    pen.fillStyle = rgba(INK, 0.28)
-    pen.fillRect(seqX, dFloor, seqW, 1)
-    for (let i = 0; i < N; i++) {
-      const h = (DELTA[i] / 0.85) * (deltaH - 2)
-      const isHot = i === activeIdx && activeA > 0.05
-      pen.fillStyle = isHot ? rgba(MARK, activeA) : i < 6 ? rgba(TEAL, 0.8) : i >= 23 ? rgba(CORAL, 0.8) : rgba(INK, 0.35)
-      pen.fillRect(seqX + i * step + 1.5, dFloor - h, Math.max(2, step - 3), h)
-    }
-    if (P.narrow) {
-      txt(pen, L('스텝 크기 Δ(t): 모티프 0.85, 반복 0.05', 'Step size Δ(t): motif 0.85 · repeat 0.05'), seqX + seqW / 2, dFloor + 14, 11, rgba(INK, 0.72), 'center', 600)
-    } else {
-      txt(pen, 'Δ(t)', seqX - 6, dFloor - 3, 11, rgba(INK, 0.78), 'right', 700, MONO)
-    }
+  /** 지금 읽는 염기의 번호와 진하기 */
+  function reading(time) {
+    if (time >= 8.2 && time < 13.4) return [Math.min(N - 1, Math.floor(phase(time, 8.2, 13) * N)), 1 - phase(time, 13, 13.4)]
+    if (time >= 16.2 && time < 21.4) return [Math.max(0, N - 1 - Math.floor(phase(time, 16.2, 21) * N)), 1 - phase(time, 21, 21.4)]
+    return [-1, 0]
   }
 
-  function drawStateTrack(pen, x, y, w, h, series, dir, progress, mode, activeTipAlpha) {
-    const step = w / N
-    const baseY = y + h
-
-    pen.strokeStyle = rgba(INK, 0.25)
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.moveTo(x, baseY)
-    pen.lineTo(x + w, baseY)
-    pen.stroke()
-
+  function track(y, series, back, progress, top, tip) {
+    const { x, w, u, step } = P
+    const floor = y + u * top
+    k0.axes(x, y, w, u * top)
+    for (let v = 0; v <= top; v++) k0.say(`${v}`, x - 5, floor - v * u + 4, 1, { size: 11, align: 'right' })
     if (progress <= 0.005) return
-
-    const maxSteps = progress * N
-    const drawCurve = (ch, color) => {
-      pen.save()
-      pen.beginPath()
-      let started = false
-      let lastX = x
-      let lastY = baseY
-      if (dir >= 0) {
-        for (let i = 0; i < N; i++) {
-          if (i > maxSteps) break
-          const px = x + (i + 0.5) * step
-          const py = baseY - clamp(series[i][ch]) * (h - 6)
-          pen[started ? 'lineTo' : 'moveTo'](px, py)
-          started = true
-          lastX = px
-          lastY = py
-        }
-      } else {
-        for (let k = 0; k < N; k++) {
-          if (k > maxSteps) break
-          const i = N - 1 - k
-          const px = x + (i + 0.5) * step
-          const py = baseY - clamp(series[i][ch]) * (h - 6)
-          pen[started ? 'lineTo' : 'moveTo'](px, py)
-          started = true
-          lastX = px
-          lastY = py
-        }
+    for (const [ch, color] of back ? [[1, TATA], [0, GATA]] : [[0, GATA], [1, TATA]]) {
+      const pts = []
+      for (let k = 0; k < N && k <= progress * N; k++) {
+        const i = back ? N - 1 - k : k
+        pts.push([x + (i + 0.5) * step, floor - series[i][ch] * u])
       }
-      if (!started) {
-        pen.restore()
-        return
-      }
-      pen.strokeStyle = rgba(color, 0.95)
-      pen.lineWidth = 2.4
-      pen.lineJoin = 'round'
-      pen.stroke()
-
-      const startX = dir >= 0 ? x + 0.5 * step : x + (N - 0.5) * step
-      pen.lineTo(lastX, baseY)
-      pen.lineTo(startX, baseY)
-      pen.closePath()
-      pen.fillStyle = rgba(color, 0.16)
-      pen.fill()
-      pen.restore()
-
-      if (activeTipAlpha > 0.01 && ((mode === 'fwd' && ch === 0) || (mode === 'bwd' && ch === 1))) {
-        pen.fillStyle = rgba(MARK, activeTipAlpha)
-        pen.beginPath()
-        pen.arc(lastX, lastY, 5.5, 0, Math.PI * 2)
-        pen.fill()
-        pen.strokeStyle = rgba(INK, 0.8 * activeTipAlpha)
-        pen.lineWidth = 1.2
-        pen.stroke()
-      }
+      const last = pts[pts.length - 1]
+      k0.pen.beginPath()
+      ;[[pts[0][0], floor], ...pts, [last[0], floor]].forEach((p, i) => k0.pen[i ? 'lineTo' : 'moveTo'](...p))
+      k0.fill(k0.rgba(color, 0.18), 0)
+      k0.path(pts, color, 2.4)
+      if (tip > 0.01 && ch === (back ? 1 : 0)) k0.faded(tip, () => k0.disc(...last, 5, C.NOW))
     }
-
-    if (mode === 'fwd') {
-      drawCurve(0, TEAL)
-      drawCurve(1, CORAL)
-    } else if (mode === 'bwd') {
-      drawCurve(1, CORAL)
-      drawCurve(0, TEAL)
-    } else {
-      drawCurve(0, TEAL)
-      drawCurve(1, CORAL)
-    }
-  }
-
-  /* ---- BOTTOM CARD: Forward, Reverse, and BiMamba Fusion ---- */
-  function drawScanCard(pen, time, view) {
-    const { L } = view
-    const c = P.scanCard
-    card(pen, c)
-
-    const x = P.seqX
-    const w = P.seqW
-    const varX = x + (VAR_IDX + 0.5) * P.step
-    const lblX = P.narrow ? c.x + 10 : c.x + 16
-    const rightLblX = c.x + c.w - (P.narrow ? 10 : 16)
-
-    const fwdProg = phase(time, 8.2, 13.0)
-    const fwdTipA = time >= 8.2 && time < 13.4 ? 1 - phase(time, 13.0, 13.4) : 0
-
-    const bwdProg = phase(time, 16.2, 21.0)
-    const bwdTipA = time >= 16.2 && time < 21.4 ? 1 - phase(time, 21.0, 21.4) : 0
-
-    const biProg = phase(time, 24.0, 26.8)
-    const biGlow = time >= 24.4 && time < 27.6 ? phase(time, 24.4, 25.2) * (1 - phase(time, 26.8, 27.6)) : 0
-
-    const trackH = P.narrow ? 48 : 44
-    const rows = P.narrow
-      ? [c.y + 34, c.y + 136, c.y + 240]
-      : [c.y + 32, c.y + 118, c.y + 206]
-
-    // Vertical dashed guide through central variant across all 3 tracks
-    pen.save()
-    pen.strokeStyle = rgba(PURPLE, 0.45)
-    pen.lineWidth = 1.3
-    pen.setLineDash([4, 3])
-    pen.beginPath()
-    pen.moveTo(varX, c.y + 8)
-    pen.lineTo(varX, rows[2] + trackH + 4)
-    pen.stroke()
-    pen.setLineDash([])
-    pen.restore()
-
-    // Track 1: Forward selective scan (5' -> 3')
-    drawRuns(
-      pen,
-      [
-        { t: L('1. 순방향 스캔 ', '1. Forward scan '), weight: 700 },
-        { t: 'h', mono: true, weight: 700 },
-        { t: 'fwd', sub: true, mono: true },
-        { t: ' (5′ → 3′)', weight: 700 },
-      ],
-      lblX,
-      rows[0] - 9,
-      P.narrow ? 11.5 : 12.5,
-      rgba(TEAL),
-      'left',
-      700
-    )
-    if (!P.narrow) {
-      txt(pen, L('중앙 변이: 상류 GATAAG만 도달', 'At variant: upstream GATAAG only'), rightLblX, rows[0] - 9, 11, rgba(INK, 0.72), 'right', 600)
-    }
-    drawStateTrack(pen, x, rows[0], w, trackH, normFwd, 1, fwdProg, 'fwd', fwdTipA)
-    if (fwdProg > 0.55) {
-      const py = rows[0] + trackH - VAR_FWD_G * (trackH - 6)
-      pen.fillStyle = rgba(TEAL)
-      pen.beginPath()
-      pen.arc(varX, py, 4, 0, Math.PI * 2)
-      pen.fill()
-      // Placed cleanly ABOVE the curve (zero crossing!)
-      txt(pen, 'GATAAG', varX + 8, py - 8, 11, rgba(TEAL), 'left', 700)
-    }
-
-    // Track 2: Reverse selective scan (3' -> 5')
-    const r2A = Math.max(0.22, phase(time, 15.6, 16.4))
-    pen.save()
-    pen.globalAlpha = r2A
-    const coralDark = rgba(CORAL.map((v) => Math.round(v * 0.88)))
-    drawRuns(
-      pen,
-      [
-        { t: L('2. 역방향 스캔 ', '2. Reverse scan '), weight: 700 },
-        { t: 'h', mono: true, weight: 700 },
-        { t: 'bwd', sub: true, mono: true },
-        { t: ' (3′ → 5′)', weight: 700 },
-      ],
-      lblX,
-      rows[1] - 9,
-      P.narrow ? 11.5 : 12.5,
-      coralDark,
-      'left',
-      700
-    )
-    if (!P.narrow) {
-      txt(pen, L('중앙 변이: 하류 TATAAA만 도달', 'At variant: downstream TATAAA only'), rightLblX, rows[1] - 9, 11, rgba(INK, 0.72), 'right', 600)
-    }
-    drawStateTrack(pen, x, rows[1], w, trackH, normBwd, -1, bwdProg, 'bwd', bwdTipA)
-    if (bwdProg > 0.55) {
-      const py = rows[1] + trackH - VAR_BWD_T * (trackH - 6)
-      pen.fillStyle = rgba(CORAL)
-      pen.beginPath()
-      pen.arc(varX, py, 4, 0, Math.PI * 2)
-      pen.fill()
-      // Placed cleanly ABOVE the curve (zero crossing!)
-      txt(pen, 'TATAAA', varX - 8, py - 8, 11, coralDark, 'right', 700)
-    }
-    pen.restore()
-
-    // Track 3: BiMamba bidirectional fusion h_bi = h_fwd + h_bwd
-    const r3A = Math.max(0.22, phase(time, 23.4, 24.4))
-    pen.save()
-    pen.globalAlpha = r3A
-    const purpDark = rgba(PURPLE.map((v) => Math.round(v * 0.82)))
-    drawRuns(
-      pen,
-      [
-        { t: L('3. BiMamba 융합: ', '3. BiMamba fusion: '), weight: 700 },
-        { t: 'h', mono: true, weight: 700 },
-        { t: 'bi', sub: true, mono: true },
-        { t: ' = ', mono: true },
-        { t: 'h', mono: true, weight: 700 },
-        { t: 'fwd', sub: true, mono: true },
-        { t: ' + ', mono: true },
-        { t: 'h', mono: true, weight: 700 },
-        { t: 'bwd', sub: true, mono: true },
-      ],
-      lblX,
-      rows[2] - 9,
-      P.narrow ? 11.5 : 12.5,
-      purpDark,
-      'left',
-      700
-    )
-    if (!P.narrow) {
-      txt(pen, L('선형 시간 O(L), 양쪽 문맥 결합', 'Linear time O(L) · both flanks united'), rightLblX, rows[2] - 9, 11, rgba(TEAL), 'right', 700)
-    }
-    drawStateTrack(pen, x, rows[2], w, trackH, normBi, 1, biProg, 'bi', 0)
-
-    if (biProg > 0.5) {
-      const pyG = rows[2] + trackH - VAR_FWD_G * (trackH - 6)
-      const pyT = rows[2] + trackH - VAR_BWD_T * (trackH - 6)
-      if (biGlow > 0.01) {
-        pen.fillStyle = rgba(MARK, 0.85 * biGlow)
-        pen.beginPath()
-        pen.arc(varX, pyG, 12, 0, Math.PI * 2)
-        pen.fill()
-      }
-      pen.fillStyle = rgba(TEAL)
-      pen.beginPath()
-      pen.arc(varX - 4, pyG, 4.2, 0, Math.PI * 2)
-      pen.fill()
-      pen.fillStyle = rgba(CORAL)
-      pen.beginPath()
-      pen.arc(varX + 4, pyT, 4.2, 0, Math.PI * 2)
-      pen.fill()
-
-      const pillShow = phase(time, 25.8, 27.0)
-      if (pillShow > 0.01) {
-        pen.save()
-        pen.globalAlpha = r3A * pillShow
-        const pw = P.narrow ? 292 : 340
-        const ph = 26
-        const px = P.narrow ? c.x + (c.w - pw) / 2 : varX - pw / 2
-        const py = rows[2] + trackH + (P.narrow ? 18 : 13)
-        pen.fillStyle = rgba(TEAL, 0.1)
-        pen.beginPath()
-        pen.roundRect(px, py, pw, ph, 5)
-        pen.fill()
-        pen.strokeStyle = rgba(TEAL, 0.35)
-        pen.lineWidth = 1
-        pen.stroke()
-        drawRuns(
-          pen,
-          [
-            { t: L('중앙 변이 ', 'Central variant '), weight: 700 },
-            { t: 'h', mono: true, weight: 700 },
-            { t: 'bi', sub: true, mono: true },
-            { t: ' = GATAAG + TATAAA  |  O(L)', weight: 700 },
-          ],
-          px + pw / 2,
-          py + 16,
-          11,
-          rgba(TEAL),
-          'center',
-          700
-        )
-        pen.restore()
-      }
-    }
-    pen.restore()
   }
 
   function paint(pen, time, view) {
+    const { L } = view
+    const { narrow, x, w, step, seq, h, dh, rows, u, size } = P
     pen.globalAlpha = 1
-    pen.fillStyle = BG
+    pen.fillStyle = '#fff'
     pen.fillRect(0, 0, P.W, P.H)
-    drawCellCard(pen, time, view)
-    drawSequence(pen, time, view)
-    drawScanCard(pen, time, view)
+    k0 = aigsParts(pen, time, view)
+
+    // 상태 하나를 고치는 식과, 큰 걸음과 작은 걸음에서의 두 몫
+    const [idx, on] = reading(time)
+    const lit = (motif) => (idx >= 0 ? (DELTA[idx] > 0.5 === motif ? on : 0) : motif ? phase(time, 0.6, 1.2) * (1 - phase(time, 3.4, 4)) : phase(time, 4, 4.6) * (1 - phase(time, 6.9, 7.5)))
+    k0.say(L('상태 하나를 고치는 식 (A = \u22121)', 'Updating one state (A = \u22121)'), narrow ? 10 : 14, 18, 1, { size: 13, weight: 600 })
+    formula(['h', '_t', ' = ', '^A', '_t', ' h', '_t\u22121', ' + ', '^B', '_t', ' x', '_t'], ...P.eq[0])
+    formula(['^A', '_t', ' = exp(Δ', '_t', ' A),  ', '^B', '_t', ' ≈ Δ', '_t', ' B'], ...P.eq[1])
+    regime(P.cases[0], L('모티프 염기: Δ = 0.85', 'Motif base: Δ = 0.85'), 0.85, lit(true), L)
+    regime(P.cases[1], L('반복 염기: Δ = 0.05', 'Repeat base: Δ = 0.05'), 0.05, lit(false), L)
+
+    // 가운데 변이의 자리를 아래까지 잇는다
+    const vx = x + (VAR_IDX + 0.5) * step
+    const r1 = phase(time, 7.4, 8.2)
+    const r2 = phase(time, 15.4, 16.2)
+    const r3 = phase(time, 23.2, 24)
+    const foot = seq + h + dh + 4
+    const down = mix(foot, mix(rows[0] + u, mix(rows[1] + u, rows[2] + u * BI_MAX, r3), r2), r1)
+    if (r1 > 0) {
+      pen.setLineDash([4, 3])
+      for (const [a, b, r] of [[foot, rows[0] - 22, r1], [rows[0] - 2, rows[0] + u, r1], [rows[0] + u, rows[1] - 22, r2], [rows[1] - 2, rows[1] + u, r2], [rows[1] + u, rows[2] - 22, r3], [rows[2] - 2, rows[2] + u * BI_MAX, r3]]) if (r > 0) k0.path([[vx, a], [vx, Math.min(down, b)]], down > a ? C.VAR : 'rgba(0,0,0,0)', 1.2)
+      pen.setLineDash([])
+    }
+
+    // 서열과 염기마다의 걸음 크기
+    for (const [a, b, text] of [[0, 6, 'GATAAG'], [6, 14, L('반복', 'Repeat')], [14, 15, L('변이', 'Variant')], [15, 23, L('반복', 'Repeat')], [23, 29, 'TATAAA']]) {
+      // 모티프의 선 색은 아래 곡선의 색이다
+      const color = a === 0 ? GATA : b === N ? TATA : '#000'
+      if (b - a > 1) k0.path([[x + a * step + 1.5, seq - 2], [x + a * step + 1.5, seq - 7], [x + b * step - 1.5, seq - 7], [x + b * step - 1.5, seq - 2]], color, color === '#000' ? 1 : 2.6)
+      k0.say(text, x + ((a + b) / 2) * step, seq - 12, 1, { size: narrow ? 11 : 12, align: 'center', weight: b - a === 6 ? 600 : 400 })
+    }
+    for (let i = 0; i < N; i++) {
+      k0.tile(LOCUS[i], x + i * step, seq, step, h, { size })
+      if (i === idx) k0.faded(on, () => k0.tile(LOCUS[i], x + i * step, seq, step, h, { size, tint: 0 }))
+      if (i === idx) k0.faded(on, () => { k0.box(x + i * step, seq, step, h, 0, C.NOW, 0.7); k0.letter(LOCUS[i], x + (i + 0.5) * step, seq + h / 2, size, '#000', 400) })
+    }
+    k0.box(x + VAR_IDX * step, seq, step, h, 0, null, 2.2, C.VAR)
+    const floor = seq + h + dh + 4
+    for (let i = 0; i < N; i++) {
+      const tall = (DELTA[i] / 0.85) * dh
+      k0.box(x + i * step + 1.5, floor - tall, step - 3, tall, 0, i === idx ? k0.blend(C.MODEL, C.NOW, on) : C.MODEL, tall > 3 ? 0.7 : 0)
+    }
+    k0.path([[x, floor], [x + w, floor]], '#000', 1)
+    k0.say('Δ', x - 6, floor - 4, 1, { size: 13, align: 'right' })
+
+    // 두 방향으로 훑고 염기마다 더한다
+    const name = (text, note, y, a) => {
+      k0.say(text, narrow ? 10 : 14, y - 9, a, { size: 13, weight: 600 })
+      if (!narrow) k0.say(note, x + w, y - 9, a, { align: 'right' })
+    }
+    const atVar = (y, v, color, text, left, a, dx = 0, up = 8) => {
+      if (a <= 0) return
+      const py = y - v * u
+      k0.faded(a, () => k0.disc(vx + dx, py, 4.4, color))
+      k0.say(`${text} ${v.toFixed(2)}`, vx + (left ? -9 : 9), py - up, a, { size: narrow ? 11 : 12, weight: 600, align: left ? 'right' : 'left' })
+    }
+    if (r1 > 0) {
+      name(L('앞에서 뒤로 (5′ → 3′)', 'Forward scan (5′ to 3′)'), L('변이에는 상류 GATAAG만 닿는다', 'Only the upstream GATAAG reaches the variant'), rows[0], r1)
+      k0.faded(r1, () => track(rows[0], normFwd, false, phase(time, 8.2, 13), 1, time < 14 ? on : 0))
+      atVar(rows[0] + u, VAR_FWD_G, GATA, 'GATAAG', false, phase(time, 10.8, 11.4))
+    }
+    if (r2 > 0) {
+      name(L('뒤에서 앞으로 (3′ → 5′)', 'Reverse scan (3′ to 5′)'), L('변이에는 하류 TATAAA만 닿는다', 'Only the downstream TATAAA reaches the variant'), rows[1], r2)
+      k0.faded(r2, () => track(rows[1], normBwd, true, phase(time, 16.2, 21), 1, on))
+      atVar(rows[1] + u, VAR_BWD_T, TATA, 'TATAAA', true, phase(time, 18.8, 19.4))
+    }
+    if (r3 > 0) {
+      name(L('BiMamba: 두 상태의 합', 'BiMamba: sum of the two states'), L('변이에 양쪽 문맥이 모두 있다. 비용은 O(L)이다', 'Both flanks reach the variant, at O(L) cost'), rows[2], r3)
+      k0.faded(r3, () => track(rows[2], normBi, false, phase(time, 24, 26.8), BI_MAX, 0))
+      const both = phase(time, 25.6, 26.4)
+      const y = rows[2] + u * BI_MAX
+      const glow = phase(time, 25.8, 26.2) * (1 - phase(time, 27.6, 28.2))
+      if (glow > 0) k0.disc(vx, y - VAR_FWD_G * u, 11, k0.rgba(C.NOW, glow), 0)
+      atVar(y, VAR_BWD_T, TATA, 'TATAAA', true, both, -5, 24)
+      atVar(y, VAR_FWD_G, GATA, 'GATAAG', false, both, 5, 24)
+    }
+    k0.say(L('모의 상태값', 'Simulated state values'), narrow ? 10 : x + w, P.H - 5, r1, { size: 11, align: narrow ? 'left' : 'right' })
   }
 
   conceptAnimation({
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 696] : [722, 536]),
+    size: ({ narrow }) => (narrow ? [350, 630] : [722, 486]),
     setup,
     paint,
     caption(time, { L }) {

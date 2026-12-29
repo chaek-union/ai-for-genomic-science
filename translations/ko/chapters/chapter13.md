@@ -100,7 +100,7 @@ Genomic DNA는 중첩된 공간 척도에 걸쳐 조절 신호를 부호화합�
 >
 > 정답 *k*-mer `y = (y_1, …, y_k)`가 주어지면 학습은 모든 자리에 걸친 염기별 음의 로그 우도 합 `L_FNS = −∑_{j=1}^k log P(y_j)`을 최소화합니다. 추론 시 치환 `ref → alt`을 자리 `j`에서 점수화할 때도 같은 주변확률을 써서 단일 염기 확률을 나머지 *k* − 1개 이웃 자리와 분리합니다(`LLR_j = log P(alt_j) − log P(ref_j)`).
 
-<iframe src="../assets/animations/fns-marginal-decoding.html" title="6-mer 확률을 단일 염기 해상도로 주변화하는 염기 수준으로 분해된 지도학습(FNS)" loading="lazy" style="display:block;width:100%;height:591px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/fns-marginal-decoding.html?v=2" title="6-mer 확률을 단일 염기 해상도로 주변화하는 염기 수준으로 분해된 지도학습(FNS)" loading="lazy" style="display:block;width:100%;height:473px;margin:1.5em 0 1em;border:0">
 
 ![스플라이스 공여 6-mer의 비중첩 확률 분포를 단일 염기 확률과 로그 우도비로 주변화해 산출하는 염기 수준으로 분해된 지도학습 개념도](../assets/animations/fns-marginal-decoding.png)
 
@@ -114,7 +114,7 @@ Genomic DNA는 중첩된 공간 척도에 걸쳐 조절 신호를 부호화합�
 
 중첩 k-mer의 중복과 비중첩 k-mer의 경직된 stride-*k* 격자를 모두 피하기 위해 후속 인코더들은 11장에서 다룬 **바이트 쌍 인코딩**(byte-pair encoding, BPE)을 도입했습니다. 단일 뉴클레오타이드(`A`, `C`, `G`, `T`, `N`)에서 출발해 BPE는 유전체 데이터에서 인접한 토큰 쌍의 빈도를 세고 가장 자주 나오는 쌍을 새 어휘 기호로 병합하는 과정을 목표 어휘 크기에 이를 때까지 반복합니다. 자주 나타나는 올리고머와 반복 부분서열은 하나의 다염기 토큰으로 합쳐져 보통 DNA를 4×에서 6×(토큰당 약 5 bp) 압축하며 희귀 서열은 `[UNK]` 오류 없이 더 짧은 서브워드로 분해됩니다.
 
-<iframe src="../assets/animations/dna-tokens.html" title="같은 DNA 서열을 중첩 6-mer 19개와 BPE 토큰 10개로 분할한 비교" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/dna-tokens.html?v=2" title="같은 DNA 서열을 중첩 6-mer 19개와 BPE 토큰 10개로 분할한 비교" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
 
 ![같은 DNA 서열을 중첩 6-mer 19개와 BPE 토큰 10개로 분할한 비교](../assets/animations/dna-tokens.png)
 
@@ -146,7 +146,7 @@ Genomic DNA는 중첩된 공간 척도에 걸쳐 조절 신호를 부호화합�
 
 **그림 13-8. 영역마다 길이가 달라지는 학습한 토큰과 목록에서 온 motif 토큰.** (a) 가장 흔한 토큰 길이이며 모든 토큰이 이 길이인 것처럼 그렸습니다. BPE는 어디에서나 약 6염기입니다(호박색). MergeDNA는 스플라이스 부위, 프로모터, 인핸서에서 길이가 저마다 다릅니다(청록색). 염기의 색은 예시입니다. (b) DNAMotifTokenizer의 어휘입니다. 토큰 901개의 대부분은 알려진 결합 motif입니다. 자료: [Li et al. 2026b](https://doi.org/10.1609/aaai.v40i1.37032), [Zhou et al. 2025](https://doi.org/10.48550/arxiv.2512.17126) (preprint).
 
-<iframe src="../assets/animations/bpe-vs-learnable-chunking.html" title="스플라이스 경계를 가로질러 병합하는 정적 BPE와 학습 가능한 적응 청킹의 비교" loading="lazy" style="display:block;width:100%;height:636px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/bpe-vs-learnable-chunking.html?v=2" title="스플라이스 경계를 가로질러 병합하는 정적 BPE와 학습 가능한 적응 청킹의 비교" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
 
 ![스플라이스 접합부를 가로질러 염기를 합치는 정적 빈도 기반 BPE와 보존 motif에는 짧은 토큰을, 반복 구간에는 긴 청크를 배치하는 문맥 적응형 학습 토크나이저의 비교](../assets/animations/bpe-vs-learnable-chunking.png)
 

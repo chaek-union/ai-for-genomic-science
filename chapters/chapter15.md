@@ -52,7 +52,7 @@ In the ascending decoder arm, *S* symmetric **upsampling** stages—using transp
 
 The animation below traces this cycle on a simulated 64-base locus with a distal enhancer upstream of a `GT` splice donor localized at 1-bp resolution. Three stride-2 stages compress 64 bases into 8 bins while saving fine features on skip paths, cutting attention pairs 64× in this toy locus (mirroring the 16,384× reduction in 128-bp models). Plain upsampling blurs the junction across 8 bases, whereas adding skip features restores a 1-bp `GT` peak; all signals shown are simulated.
 
-<iframe src="../assets/animations/unet-multiscale-dna.html" title="One-dimensional genomic U-Net downsampling, bottleneck attention, and skip-connection restoration" loading="lazy" style="display:block;width:100%;height:652px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/unet-multiscale-dna.html?v=2" title="One-dimensional genomic U-Net downsampling, bottleneck attention, and skip-connection restoration" loading="lazy" style="display:block;width:100%;height:581px;margin:1.5em 0 1em;border:0">
 
 ![One-dimensional genomic U-Net compressing a 64-base toy locus to 8 bins for 64-fold fewer attention pairs versus 16,384-fold in 128-bp models and restoring 1-bp splice-donor precision via skip connections](../assets/animations/unet-multiscale-dna.png)
 
@@ -172,7 +172,7 @@ Third, [Karpinsky et al. 2026](https://doi.org/10.48550/arxiv.2606.30140)—whos
 
 The animation below contrasts both regimes. First, pairing 6-mer tokens with two stride-2 pooling stages forms a 24-nt grid where shifting an exon base across offsets 0 to 23 nt produces a synthetic 24-nt oscillation modeled on SegmentNT's 7.9%–31.0% intronic swing. Next, removing fixed k-mer grids in a single-nucleotide U-Net such as NTv3 lets pretrained multi-resolution weights adapt directly during post-training onto 15,889 functional tracks across 24 species at 1-bp precision.
 
-<iframe src="../assets/animations/unet-phase-and-posttraining.html" title="SegmentNT 24-nt phase oscillation contrasted with NTv3 two-stage single-nucleotide U-Net training" loading="lazy" style="display:block;width:100%;height:575px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/unet-phase-and-posttraining.html?v=2" title="SegmentNT 24-nt phase oscillation contrasted with NTv3 two-stage single-nucleotide U-Net training" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
 ![Comparison of the synthetic 24-nt phase oscillation from 6-mer plus 4-fold U-Net pooling in SegmentNT against NTv3 single-nucleotide pretraining and 24-species 15,889-track post-training](../assets/animations/unet-phase-and-posttraining.png)
 

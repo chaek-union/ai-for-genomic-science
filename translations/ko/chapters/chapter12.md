@@ -106,7 +106,7 @@ DNABERT-2(117M)부터 NT-2.5B와 GPT-3(175B)까지 백본을 비교해 보면 Lo
 
 아래 애니메이션은 전사인자 CTCF에 대해 이 검색을 실행합니다. 알려진 결합 부위 열 개를 가중치가 고정된 모델에 통과시키면 각각 하나의 벡터가 됩니다. 이어서 열 개 벡터의 평균을 genome 서열의 모든 19 bp 서열 구간과 비교해 가장 가까운 구간부터 나열합니다. 서열은 모의 생성된 것이며 벡터 역시 논문으로 발표된 실제 모델이 아니라 설명을 위한 소규모 예시 모델에서 얻은 것입니다. 낮은 순위에서도 실제 결합 부위가 아닌 구간이 꽤 높은 점수를 받을 수 있으며 이는 상위 계산 후보에도 실험 검증이 여전히 필요한 이유를 보여 줍니다.
 
-<iframe src="../assets/animations/ten-sites-search.html" title="알려진 결합 부위 열 개로부터 새로운 결합 부위 찾기" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/ten-sites-search.html?v=2" title="알려진 결합 부위 열 개로부터 새로운 결합 부위 찾기" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![알려진 결합 부위 열 개로부터 새로운 결합 부위 찾기](../assets/animations/ten-sites-search.png)
 

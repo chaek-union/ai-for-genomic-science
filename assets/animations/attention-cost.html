@@ -8,6 +8,7 @@
 <body>
 <noscript><img src="attention-cost.png" alt="A square of all base pairs beside a single line of state updates" style="width:100%"></noscript>
 <script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
 <script>
 /*
  * 14.1절. 어텐션의 계산량과 한 번 훑기의 계산량.
@@ -18,13 +19,8 @@
  */
 (() => {
   const { clamp, mix, phase } = motion
-  const INK = [38, 56, 58]
-  const TEAL = [45, 106, 106]
-  const MARK = [255, 205, 72]
-  const BASE = { A: [58, 142, 128], C: [92, 126, 178], G: [214, 150, 20], T: [214, 106, 84] }
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const blend = (a, b, t) => a.map((v, i) => Math.round(mix(v, b[i], t)))
-  const MONO = "ui-monospace, Menlo, Consolas, monospace"
+  const { C, TINT, blend } = aigsParts
+  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
   const SEQ = 'GATCCGATAAGTCAGTTGCACGTATCAGGCTA' // 32 염기
 
   const RUN = [
@@ -44,6 +40,7 @@
   for (const c of SEQ) STATES.push(STATES[STATES.length - 1].map((h, i) => 0.7 * h + ('ACGT'[i] === c ? 1 : 0)))
 
   let P
+  let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     P = narrow
       ? { W: 350, H: 572, S: 240, ax: 68, ay: 62, bx: 68, by: 426, an: 330, bn: 542 }
@@ -51,23 +48,10 @@
   }
 
   function chip(pen, c, x, y, w, h, alpha, lit) {
-    if (alpha <= 0) return
-    pen.globalAlpha = alpha
-    if (lit) {
-      pen.fillStyle = rgba(MARK)
-      pen.fillRect(x - 1, y - 2, w + 2, h + 4)
-    }
-    pen.fillStyle = rgba(BASE[c])
-    pen.beginPath()
-    pen.roundRect(x + 1, y + 1, w - 2, h - 2, 3)
-    pen.fill()
-    pen.fillStyle = '#fff'
-    pen.font = `700 ${Math.max(11, Math.min(14, w * 0.68))}px ${MONO}`
-    pen.textAlign = 'center'
-    pen.textBaseline = 'middle'
-    pen.fillText(c, x + w / 2, y + h / 2 + 0.5)
-    pen.textBaseline = 'alphabetic'
-    pen.globalAlpha = 1
+    k0.faded(alpha, () => {
+      k0.box(x, y, w, h, 0, lit ? C.NOW : TINT[c], 0.7)
+      k0.letter(c, x + w / 2, y + h / 2, Math.max(11, Math.min(14, w * 0.62)), '#000', 400)
+    })
   }
 
   /** 서열 한 줄. 칸이 좁아지면 글자 대신 띠로 그린다. */
@@ -80,14 +64,14 @@
     down ? pen.rect(x - 3, y, T + 6, S) : pen.rect(x, y - 3, S, T + 6)
     pen.clip()
     if (near < 1) {
-      pen.fillStyle = rgba(INK, 0.45 * (1 - near))
+      pen.fillStyle = rgba('#8A8A8A', 1 - near)
       down ? pen.fillRect(x + 7, y, 6, S) : pen.fillRect(x, y + 7, S, 6)
       if (cell > 4) {
-        pen.fillStyle = rgba([233, 238, 238], (1 - near) * clamp((cell - 4) / 3))
+        pen.fillStyle = rgba('#ffffff', (1 - near) * clamp((cell - 4) / 3))
         for (let k = 1; k * cell < S; k++) down ? pen.fillRect(x + 7, y + k * cell - 0.5, 6, 1) : pen.fillRect(x + k * cell - 0.5, y + 7, 1, 6)
       }
       if (lit >= 0 && cell > 4) {
-        pen.fillStyle = rgba(MARK, 1 - near)
+        pen.fillStyle = rgba(C.NOW, 1 - near)
         down ? pen.fillRect(x + 4, y + lit * cell, 12, cell) : pen.fillRect(x + lit * cell, y + 4, cell, 12)
       }
     }
@@ -97,18 +81,17 @@
     pen.restore()
   }
 
-  function label(pen, text, x, y, size, color, align = 'left', weight = 600) {
-    pen.font = `${weight} ${size}px ${P.font}`
-    pen.textAlign = align
-    pen.fillStyle = color
-    pen.fillText(text, x, y)
+  function label(pen, text, x, y, size, a = 1, align = 'left', weight = 400) {
+    k0.say(text, x, y, a, { size, align, weight })
   }
 
-  function paint(pen, time, { L }) {
+  function paint(pen, time, view) {
+    const { L } = view
     const { W, H, S, ax, ay, bx, by, an, bn } = P
     pen.globalAlpha = 1
-    pen.fillStyle = '#e9eeee'
-    pen.fillRect(0, 0, W, H)
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, 0, P.W, P.H)
+    k0 = aigsParts(pen, time, view)
 
     const e = exponent(time)
     const cell = S / 2 ** e
@@ -124,13 +107,6 @@
 
     // 왼쪽: 모든 쌍
     pen.save()
-    pen.shadowColor = 'rgba(28,52,56,0.2)'
-    pen.shadowBlur = 14
-    pen.shadowOffsetY = 3
-    pen.fillStyle = '#fff'
-    pen.fillRect(ax, ay, S, S)
-    pen.restore()
-    pen.save()
     pen.beginPath()
     pen.rect(ax, ay, S, S)
     pen.clip()
@@ -139,30 +115,30 @@
       for (let j = Math.ceil(e); j >= 5; j--) {
         const side = cell * 2 ** j
         if (side < 0.5) break
-        pen.fillStyle = rgba(blend(TEAL, [110, 160, 158], (j % 2) * 0.55))
+        pen.fillStyle = blend(C.MODEL, C.mid.MODEL, (j % 2) * 0.6)
         pen.fillRect(ax, ay, side, side)
       }
     } else {
       if (k > 0) {
         const side = cell * RUN[k - 1].n
-        pen.fillStyle = rgba(TEAL, 0.2)
+        pen.fillStyle = C.pale.MODEL
         pen.fillRect(ax, ay, side, side)
       }
-      pen.fillStyle = rgba(TEAL, 0.86)
+      pen.fillStyle = C.MODEL
       pen.fillRect(ax, ay, cell * n, cell * row)
       pen.fillRect(ax, ay + cell * row, cell * col, cell)
       if (busy) {
         if (n > 8) {
-          pen.fillStyle = rgba(MARK, 0.55)
+          pen.fillStyle = rgba(C.NOW, 0.45)
           pen.fillRect(ax, ay + cell * row, S, cell)
         }
-        pen.fillStyle = rgba(MARK)
+        pen.fillStyle = C.NOW
         pen.fillRect(ax + cell * col, ay + cell * row, cell, cell)
       }
     }
     const lines = clamp((cell - 3) / 5)
     if (lines > 0) {
-      pen.fillStyle = `rgba(233,238,238,${lines})`
+      pen.fillStyle = rgba('#ffffff', lines)
       for (let i = 1; i * cell < S; i++) {
         pen.fillRect(ax + i * cell - 0.6, ay, 1.2, S)
         pen.fillRect(ax, ay + i * cell - 0.6, S, 1.2)
@@ -170,18 +146,19 @@
     }
     if (!far && k > 0) {
       const side = cell * RUN[k - 1].n
-      pen.strokeStyle = rgba(INK, 0.75)
-      pen.lineWidth = 1.6
+      pen.strokeStyle = '#000'
+      pen.lineWidth = 1.4
       pen.strokeRect(ax, ay, side, side)
     }
     pen.restore()
+    k0.box(ax, ay, S, S, 0, null, 1)
     const close = phase(time, FAR[1], FAR[1] + 0.7)
     if (close > 0) {
       pen.strokeStyle = `rgba(255,255,255,${0.9 * close})`
       pen.lineWidth = 1.4
       pen.strokeRect(ax, ay, S / 2, S / 2)
-      label(pen, L('서열이 절반이면', 'Half the sequence:'), ax + S / 4 + 6, ay + S / 4 + 26, 13, `rgba(255,255,255,${close})`, 'center')
-      label(pen, L('비교는 4분의 1', 'a quarter of the work'), ax + S / 4 + 6, ay + S / 4 + 44, 13, `rgba(255,255,255,${close})`, 'center')
+      k0.say(L('서열이 절반이면', 'Half the sequence:'), ax + S / 4 + 6, ay + S / 4 + 26, close, { size: 13, align: 'center', color: '#ffffff' })
+      k0.say(L('비교는 4분의 1', 'a quarter of the work'), ax + S / 4 + 6, ay + S / 4 + 44, close, { size: 13, align: 'center', color: '#ffffff' })
     }
     sequence(pen, ax, ay - 25, cell, false, busy ? col : -1)
     sequence(pen, ax - 25, ay, cell, true, busy ? row : -1)
@@ -192,18 +169,19 @@
     const thick = Math.max(cell, 1.6)
     pen.fillStyle = '#fff'
     pen.fillRect(bx, by, S, thick)
-    pen.fillStyle = rgba(TEAL, 0.86)
+    pen.fillStyle = C.MODEL
     pen.fillRect(bx, by, Math.min(S, far ? S : cell * done), thick)
     if (going) {
-      pen.fillStyle = rgba(MARK)
+      pen.fillStyle = C.NOW
       pen.fillRect(bx + cell * done, by, cell, thick)
     }
     if (lines > 0) {
-      pen.fillStyle = `rgba(233,238,238,${lines})`
+      pen.fillStyle = rgba('#ffffff', lines)
       for (let i = 1; i * cell < S; i++) pen.fillRect(bx + i * cell - 0.6, by, 1.2, thick)
     }
     sequence(pen, bx, by - 25, cell, false, going ? done : -1)
 
+    k0.box(bx, by, S, thick, 0, null, 0.9)
     // 상태는 읽은 만큼 옆으로 간다. 크기는 서열 길이와 관계없이 같다.
     const Q = 15
     const at = far ? S : clamp((time - run.from) / ((run.to - run.from) / n)) * n * cell
@@ -212,33 +190,33 @@
     const sy = by + thick + 13
     const h = STATES[far ? 32 : done]
     const total = Math.max(1, ...h)
-    pen.fillStyle = rgba(INK, 0.6)
+    pen.fillStyle = '#000'
     pen.beginPath()
     pen.moveTo(sx + Q / 2, by + thick + 3)
     pen.lineTo(sx + Q / 2 + 5, sy - 2)
     pen.lineTo(sx + Q / 2 - 5, sy - 2)
     pen.fill()
     h.forEach((v, i) => {
-      pen.fillStyle = rgba(blend([255, 255, 255], TEAL, v / total))
+      pen.fillStyle = blend('#ffffff', C.MODEL, v / total)
       pen.fillRect(sx, sy + i * Q, Q, Q)
-      pen.strokeStyle = rgba(INK, 0.55)
-      pen.lineWidth = 1
+      pen.strokeStyle = '#000'
+      pen.lineWidth = 0.9
       pen.strokeRect(sx, sy + i * Q, Q, Q)
     })
     const side = sx - bx > S / 2
-    label(pen, L('상태', 'State'), side ? sx - 8 : sx + Q + 8, sy + 2 * Q + 5, 13, rgba(INK, 0.85), side ? 'right' : 'left')
+    label(pen, L('상태', 'State'), side ? sx - 8 : sx + Q + 8, sy + 2 * Q + 5, 12, 1, side ? 'right' : 'left')
 
     // 이름과 개수
     const bases = L(`염기 ${comma(size)}개`, `${comma(size)} bases`)
-    label(pen, L('어텐션: 모든 쌍', 'Attention: every pair'), ax, ay - 38, 14, rgba(INK), 'left', 700)
-    label(pen, L('상태: 한 번 훑기', 'State: one pass'), bx, by - 38, 14, rgba(INK), 'left', 700)
-    label(pen, bases, ax + S, ay - 38, 12.5, rgba(TEAL), 'right')
-    label(pen, bases, bx + S, by - 38, 12.5, rgba(TEAL), 'right')
+    label(pen, L('어텐션: 모든 쌍', 'Attention: every pair'), ax, ay - 38, 13, 1, 'left', 600)
+    label(pen, L('상태: 한 번 훑기', 'State: one pass'), bx, by - 38, 13, 1, 'left', 600)
+    label(pen, bases, ax + S, ay - 38, 12, 1, 'right')
+    label(pen, bases, bx + S, by - 38, 12, 1, 'right')
     const pairs = far ? size * size : ops
-    label(pen, comma(pairs), ax, an, 25, rgba(INK), 'left', 700)
-    label(pen, comma(done), bx, bn, 25, rgba(INK), 'left', 700)
-    label(pen, L('비교 횟수', 'comparisons'), ax, an + 20, 13, rgba(INK, 0.75))
-    label(pen, L('갱신 횟수', 'updates'), bx, bn + 20, 13, rgba(INK, 0.75))
+    label(pen, comma(pairs), ax, an, 24, 1, 'left', 600)
+    label(pen, comma(done), bx, bn, 24, 1, 'left', 600)
+    label(pen, L('비교 횟수', 'comparisons'), ax, an + 20, 12)
+    label(pen, L('갱신 횟수', 'updates'), bx, bn + 20, 12)
   }
 
   conceptAnimation({
@@ -246,13 +224,13 @@
     size: ({ narrow }) => (narrow ? [350, 572] : [722, 442]),
     setup(view) {
       setup(view)
-      P.font = view.font
+      P.font = aigsParts.FONT + view.font
     },
     paint,
     caption(time, { L }) {
       if (time < 5) return L('어텐션은 모든 염기를 모든 염기와 비교한다. 네모 하나가 비교 한 번이다. 상태를 쓰는 모델은 염기 하나에 한 번씩 상태를 고친다.', 'Attention compares every base with every base, and one square is one comparison. A model with a state updates that state once per base.')
-      if (time < 9) return L('두 쪽은 1초에 같은 횟수만큼 일한다. 염기 8개를 한 번 훑는 데는 갱신 8번, 모든 쌍에는 비교 64번이 든다.', 'Both sides take the same number of steps per second. Eight bases need 8 updates in one pass, but 64 comparisons for every pair.')
-      if (time < 14.8) return L('서열이 두 배가 되면 한 번 훑기도 두 배인 16번이다. 비교는 네 배인 256번으로 늘어난다.', 'Double the sequence and the single pass doubles to 16 updates. The comparisons grow fourfold, to 256.')
+      if (time < 10.1) return L('두 쪽은 1초에 같은 횟수만큼 일한다. 염기 8개를 한 번 훑는 데는 갱신 8번, 모든 쌍에는 비교 64번이 든다.', 'Both sides take the same number of steps per second. Eight bases need 8 updates in one pass, but 64 comparisons for every pair.')
+      if (time < 15.9) return L('서열이 두 배가 되면 한 번 훑기도 두 배인 16번이다. 비교는 네 배인 256번으로 늘어난다.', 'Double the sequence and the single pass doubles to 16 updates. The comparisons grow fourfold, to 256.')
       if (time < FAR[0]) return L('다시 두 배가 되면 갱신은 32번, 비교는 1,024번이다.', 'Double it again: 32 updates, and 1,024 comparisons.')
       return L('열다섯 번 더 두 배가 되면 서열은 약 100만 염기다. 어텐션은 약 1조 1천억 번 비교하고, 한 번 훑는 모델은 약 100만 번 갱신한다.', 'Fifteen more doublings reach about one million bases. Attention needs about 1.1 trillion comparisons, and the single pass about one million updates.')
     },

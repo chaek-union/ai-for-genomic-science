@@ -4,7 +4,7 @@ Suppose a model reads 1,000,000 bases as one token per base. Comparing each posi
 
 Dense self-attention compares all `L²` ordered pairs of positions per head and layer. Some regulatory interactions span almost the entire length of a megabase input. The *SHH* limb enhancer (ZRS) inside intron 5 of *LMBR1* regulates *SHH* across ~1 Mb in humans and ~848 kb in mice ([Lettice et al. 2003](https://doi.org/10.1093/hmg/ddg180), [Bower et al. 2025](https://doi.org/10.1038/s41586-025-09221-6)), while distal regulatory domains controlling *MYC* and *SOX9* span 0.2 to 1.8 Mb ([Zhou 2022](https://doi.org/10.1038/s41588-022-01065-4)). Careful locus biology also guards against overstating enhancer distances: the *IRF6* cleft-lip enhancer MCS9.7 lies 9.7 to 22 kb upstream of *IRF6*, with validated causal variants `rs11119348` at −10 kb and `rs661849` at −22 kb ([Kumari et al. 2025](https://doi.org/10.1038/s41467-025-61734-w)). Structural variants (kilobase-to-megabase deletions, duplications, and inversions), phased haplotypes, and long introns likewise require unbroken sequence continuity. Earlier transformer workarounds—sparse attention (Longformer and BigBird), sliding windows, or coarse bin pooling—either introduce arbitrary boundaries or blur base-level syntax before global mixing. Breaking the `O(L²)` wall at single-base resolution required **sub-quadratic sequence operators** scaling as `O(L log L)` or `O(L)`.
 
-<iframe src="../assets/animations/attention-cost.html" title="Comparisons for every pair of bases beside state updates in one pass" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/attention-cost.html?v=2" title="Comparisons for every pair of bases beside state updates in one pass" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
 
 ![Comparisons for every pair of bases beside state updates in one pass](../assets/animations/attention-cost.png)
 
@@ -79,7 +79,7 @@ Whereas HyenaDNA relies on static frequency-domain kernels, **state-space models
 
 **Figure 16-5. A selective state helps to tell five great apes apart.** Accuracy of the choice of the species from about 1 million bases of DNA, with the number of weights below each model. The dashed line marks a random choice among five species, 20.0%. The fifth species, the orangutan, is not drawn. Data from [Gu & Dao 2023](https://doi.org/10.48550/arxiv.2312.00752).
 
-<iframe src="../assets/animations/selective-state.html" title="What a fixed-size state keeps while reading a motif, a repeat and a TATA box" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/selective-state.html?v=2" title="What a fixed-size state keeps while reading a motif, a repeat and a TATA box" loading="lazy" style="display:block;width:100%;height:534px;margin:1.5em 0 1em;border:0">
 
 ![What a fixed-size state keeps while reading a motif, a repeat and a TATA box](../assets/animations/selective-state.png)
 
@@ -95,7 +95,7 @@ Unidirectional models scan DNA strictly 5′→3′ on one strand, omitting two 
 
 To capture bidirectional context in `O(L)` time, **BiMamba** runs selective Mamba scans forward (5′→3′) and reversed (3′→5′) with shared projections, summing both hidden states (`h_bi = h_fwd + h_bwd`) at every base ([Schiff et al. 2024](https://doi.org/10.48550/arxiv.2403.03234); **Figure 16-3a**) so upstream enhancers and downstream promoters meet directly at an intervening variant.
 
-<iframe src="../assets/animations/ssm-discretization-bimamba.html" title="Selective state-space discretization and bidirectional BiMamba state fusion across flanking motifs" loading="lazy" style="display:block;width:100%;height:636px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/ssm-discretization-bimamba.html?v=2" title="Selective state-space discretization and bidirectional BiMamba state fusion across flanking motifs" loading="lazy" style="display:block;width:100%;height:585px;margin:1.5em 0 1em;border:0">
 
 ![Selective state-space step size controlling memory retention and forward-plus-reverse BiMamba state fusion at a central variant](../assets/animations/ssm-discretization-bimamba.png)
 
@@ -109,7 +109,7 @@ In the illustrative state cell with fixed decay `A = −1.0`, step size `Δ(t)` 
 
 **Figure 16-6. Longer reach and both strands help most with regulatory DNA.** Accuracy of five small models, each with 0.26 to 0.47 million weights, on three tasks of the Genomic Benchmarks. The models also differ in their pretraining. The axis starts at 65%. Data from [Schiff et al. 2024](https://doi.org/10.48550/arxiv.2403.03234).
 
-<iframe src="../assets/animations/both-strands.html" title="One DNA molecule read on one strand and on both strands" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/both-strands.html?v=2" title="One DNA molecule read on one strand and on both strands" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
 
 ![One DNA molecule read on one strand and on both strands](../assets/animations/both-strands.png)
 
@@ -129,7 +129,7 @@ Built-in equivariance requires specialized pretraining, whereas widely used back
 
 Pure convolutions and fixed-size state-space recurrences deliver linear memory and high throughput, yet compressing hundreds of kilobases into a fixed-dimensional hidden vector gradually dilutes pinpoint key–value associative recall across long intervening stretches. Between 2024 and 2026, long-context DNA foundation models converged on **multi-hybrid architectures** that handle bulk megabase propagation with Hyena or Mamba layers while interleaving sparse attention layers for exact long-range lookup (**Figure 16-4**).
 
-<iframe src="../assets/animations/striped-hybrid-routing.html" title="Pure state-space memory decay beside periodic rotary attention lookup in a multi-hybrid backbone" loading="lazy" style="display:block;width:100%;height:634px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/striped-hybrid-routing.html?v=2" title="Pure state-space memory decay beside periodic rotary attention lookup in a multi-hybrid backbone" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![Pure fixed-size state-space recall decay across intervening blocks compared with direct long-range lookup through a periodic attention layer in a multi-hybrid stack](../assets/animations/striped-hybrid-routing.png)
 

@@ -65,7 +65,7 @@
 
 **그림 17-7. 관련된 종의 인핸서로 새 인핸서를 쓰는 EnhancAR.** (a) 모델은 여러 포유류에서 같은 인핸서를 읽고 motif(남색과 청록색)를 간직한 새 서열을 이어 씁니다. 모식도입니다. (b) 새 인핸서와 프롬프트로 준 근연종 인핸서 사이의 motif 구성 상관이며 왼쪽은 자기 프롬프트, 오른쪽은 다른 프롬프트입니다. (c) K562 세포의 인핸서와 더 짧은 설계를 실제 비율로 그리고 오른쪽에 예측 활성(log2)을 적었습니다. motif의 위치는 모식도입니다. 자료: [Duncan et al. 2026](https://doi.org/10.64898/2026.04.13.718170) (preprint).
 
-<iframe src="../assets/animations/guided-dna-generation.html" title="제약 없는 DNA 샘플링과 oracle 및 진화적 prompting 유도 HepG2 인핸서 설계 비교" loading="lazy" style="display:block;width:100%;height:636px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/guided-dna-generation.html?v=2" title="제약 없는 DNA 샘플링과 oracle 및 진화적 prompting 유도 HepG2 인핸서 설계 비교" loading="lazy" style="display:block;width:100%;height:526px;margin:1.5em 0 1em;border:0">
 
 ![제약 없는 DNA 샘플링에서는 반복과 motif 군집이 약화되는 반면 유도 생성은 K562 대비 HepG2 HNF4A 인핸서를 형성하는 장면](../assets/animations/guided-dna-generation.png)
 
@@ -125,7 +125,7 @@ Few-shot 선형 프로브로 두 패러다임을 나란히 평가한 **GUANinE v
 
 **그림 17-14. 위치만 쓰고도 언어 모델을 이길 수 있는 규칙.** (a) 자료에서 질환 변이가 스플라이스 부위 가까이에 모여 있으면 거리만으로 해롭지 않은 변이와 구별됩니다. 화살표는 스플라이스 부위에서 가장 가까운 해롭지 않은 변이까지의 거리입니다. 상자(청록색)는 엑손입니다. 유전자는 예시입니다. (b) 간단한 규칙(호박색)과 각 벤치마크에서 가장 좋은 언어 모델(남색)의 AUROC입니다. 위에서부터 질환 변이와 스플라이스 부위까지의 거리, 한 오페론의 유전자와 그 위치, 아홉 조직의 eQTL과 유전자까지의 거리(아홉 조직의 평균)입니다. 질환 변이에서 0.77은 이 벤치마크를 처음 소개한 논문의 최고 점수입니다. 나중에 평가된 모델의 점수는 0.98로 규칙과 같은 수준입니다. 축은 0.5에서 시작합니다. 자료: [Tomar 2026b](https://doi.org/10.5281/zenodo.23605240), [Cheng et al. 2025](https://doi.org/10.1038/s41467-025-65077-4), [Albors et al. 2025](https://doi.org/10.1007/978-3-031-90252-9_7).
 
-<iframe src="../assets/animations/benchmark-leakage-confounding.html" title="상동성 누출과 인위적 negative sample이 있는 무작위 분할 대 상동 군집 기반 유전체 분할 비교" loading="lazy" style="display:block;width:100%;height:652px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/benchmark-leakage-confounding.html?v=2" title="상동성 누출과 인위적 negative sample이 있는 무작위 분할 대 상동 군집 기반 유전체 분할 비교" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
 
 ![상동 군집 염색체 분할이 최근접 lookup 누출을 제거하고 실제 genome negative sample이 인위적 negative sample의 심각한 shortcut을 드러내는 장면](../assets/animations/benchmark-leakage-confounding.png)
 
