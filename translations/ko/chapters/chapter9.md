@@ -16,7 +16,7 @@
 
 유전자 조절은 각 위치에서 서로 다른 뉴클레오타이드를 일정 범위까지 허용하는 6–20 bp 길이의 degenerate motif에 결합하는 단백질인 전사인자가 DNA를 서열 특이적(sequence-specific)으로 인식하면서 시작됩니다. 예를 들어 구조적 인슐레이터 단백질 CTCF는 대략 `CCGCGNGGNGGCAG`에 해당하는 14-bp 핵심 consensus sequence(공통적으로 관찰되는 대표 서열)를 인식하며 여기서 `N`은 여러 뉴클레오타이드를 허용하고 인접 위치가 결합 친화도(binding affinity)를 미세 조정합니다. 4 × L 원-핫 인코딩(one-hot encoding) DNA 서열 위를 미끄러지며 이동하는 학습 가능한 가중치 행렬(weight matrix)인 1층 **합성곱 필터**(convolutional filter)는 전사인자의 motif 인식을 그대로 모사합니다. 높은 가중치의 뉴클레오타이드와 일치하는 위치에서는 큰 양의 활성값(activation)이 나오고 불일치하면 출력이 억제되어 가닥 위의 모든 위치에서 결합 부위의 서열 허용 폭을 연속적으로 포착합니다. 전사인자 결합은 motif의 종류뿐 아니라 국소 *cis*-조절 문법(*cis*-regulatory grammar)에도 의존하므로 조절 활성은 window 안에 어떤 전사 활성화 motif 또는 억제 motif가 존재하는지, 협동적으로 작용하는 전사인자가 유효한 간격 범위 안에 놓여 있는지, 인접 염기(flanking base)가 열린 염색질을 촉진하는지를 반영합니다. 주로 2–4 bp의 좁은 구간에 적용되는 최대 풀링(max pooling) 같은 풀링 층(pooling layer)은 국소 활성값을 요약하여 후속 신경망 층이 motif 위치의 작은 변동을 허용하면서도 서열 길이와 매개변수(parameter) 수를 줄이도록 합니다. 2층 필터는 풀링된 1층 특성 맵을 스캔하여 협동 전사인자 쌍, 유효한 motif 간격, 활성화 motif와 억제 motif의 조합 같은 조합 규칙을 학습합니다. 더 깊은 층은 더 넓은 서열 구간에 걸친 패턴을 통합해 서로 다른 세포 계통에서 활성인 인핸서를 구별하며 k-mer 서포트 벡터 머신(support vector machine, SVM)이 수백만 개의 명시적 부분 문자열 특성(substring feature)을 필요로 하는 자리에서 수천 개의 공유 필터 매개변수만을 사용합니다. JASPAR 같은 정적 데이터베이스에 대조해 motif를 독립적으로 평가하는 FIMO 같은 위치 가중치 행렬(position weight matrix, PWM) 스캐너와 달리 다층 CNN은 약한 결합 부위, 가변 간격(예: 50–200 bp 떨어진 두 motif), 조합 상호작용을 단 한 번의 순전파(forward pass) 안에서 통합합니다. 학습된 합성곱 필터를 시각화하면 이러한 생물학적 계층 구조가 직접 확인됩니다. 1층 가중치는 ChIP-seq 실험에서 도출한 위치 가중치 행렬과 매우 닮아 있으며 더 깊은 층의 활성값은 다중 인자 *cis*-조절 모듈(*cis*-regulatory module)에 선택적으로 반응합니다.
 
-<iframe src="../assets/animations/motif-pairs.html?v=2" title="두 번째 합성곱 층이 motif 쌍을 인식하는 과정을 보여 주는 애니메이션" loading="lazy" style="display:block;width:100%;height:573px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/motif-pairs.html?v=3" title="두 번째 합성곱 층이 motif 쌍을 인식하는 과정을 보여 주는 애니메이션" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![DNA 서열을 읽는 1층 필터 두 개, 최대 풀링, 2층 필터 하나의 작동 도식](../assets/animations/motif-pairs.png)
 
@@ -70,7 +70,7 @@ Basenji와 Basenji2는 131-kb 유전체 영역 전반에 걸쳐 128-bp bin 단�
 
 **그림 9-3. 창 안에 있어도 영향이 닿지 않는 인핸서.** 음영은 유전자 시작점의 출력을 바꿀 수 있는 서열 32 kb이며 양쪽으로 16 kb씩입니다. 인핸서 2의 변이(빨간색)는 유전자의 발현 예측값을 바꿀 수 있습니다. 인핸서 1의 서열도 모델이 읽지만 그 변이는 주변 신호만 바꿉니다. 아래 트랙은 예측한 신호입니다. locus는 예시이며 인핸서를 제외하고 비율에 맞췄습니다.
 
-<iframe src="../assets/animations/window-to-track.html?v=2" title="1 kb window당 단일 값 예측과 131 kb에 걸친 트랙 예측을 비교하는 애니메이션" loading="lazy" style="display:block;width:100%;height:575px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/window-to-track.html?v=3" title="1 kb window당 단일 값 예측과 131 kb에 걸친 트랙 예측을 비교하는 애니메이션" loading="lazy" style="display:block;width:100%;height:606px;margin:1.5em 0 1em;border:0">
 
 ![1 kb DeepSEA window와 예측 발현 트랙이 표시된 131 kb Basenji window의 비교](../assets/animations/window-to-track.png)
 
@@ -122,7 +122,7 @@ DeepSEA는 1,000-bp window 안의 모든 정보를 특성당 하나의 값으로
 
 합성곱 아키텍처를 더 긴 문맥과 더 세밀한 뉴클레오타이드 정밀도로 확장하는 데에는 세 가지 핵심 메커니즘이 바탕이 되었습니다. 표준 합성곱은 깊이에 따라 수용장이 선형으로만 넓어지므로 너비 3 커널(kernel)을 쌓아도 3 bp, 5 bp, 7 bp 순으로 커질 뿐이어서 인핸서와 프로모터를 연결하려면 수만 개 층이 필요합니다. 아트루스 합성곱(atrous convolution)으로도 불리는 **dilated convolution**(커널 요소 사이에 간격을 두어 수용장을 넓히는 확장 합성곱)은 필터 계수 사이에 균일한 간격을 삽입해 dilation rate 1에서 `[i, i+1, i+2]`, dilation rate 2에서 `[i, i+2, i+4]`, dilation rate 4에서 `[i, i+4, i+8]` 위치를 표본 추출합니다. 층마다 dilation rate를 기하급수적으로 늘리는 이 간격 설계 덕분에 매개변수 수를 늘리거나 해상도를 크게 낮추는 pooling으로 염기 수준 해상도를 버리지 않고도 깊이에 따라 수용장이 지수적으로 확장됩니다. 스킵 연결(skip connection)이라고도 하는 **잔차 연결**(residual connection)은 층의 입력을 변환된 출력에 직접 더합니다(`y = F(x) + x`). 직접 스킵 경로는 수십 개 층을 통과하는 기울기 흐름(gradient flow)을 보존해 더 깊은 신경망이 학습 중 점진적인 개선을 깔끔하게 학습하도록 돕습니다. 다중 규모(multi-scale) 병렬 분기는 좁은 필터(4–8 bp)와 넓은 필터(16–20 bp)를 동시에 적용하여 같은 단계 안에서 짧은 핵심 motif와 확장된 복합 결합 부위를 함께 포착합니다. 이러한 구성 요소를 결합하면서 CNN은 정확한 1-bp 해상도로 안쪽을 확대하는 방향과 메가염기 규모의 3차원 염색질 구조로 바깥쪽을 넓히는 두 반대 방향으로 동시에 발전했습니다.
 
-<iframe src="../assets/animations/dilated-convolution.html?v=2" title="dilated convolution이 수용장을 넓히는 과정을 보여 주는 애니메이션" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/dilated-convolution.html?v=3" title="dilated convolution이 수용장을 넓히는 과정을 보여 주는 애니메이션" loading="lazy" style="display:block;width:100%;height:560px;margin:1.5em 0 1em;border:0">
 
 ![동일한 DNA 서열에서 일반 합성곱 4개 층과 dilated convolution 4개 층의 수용장 비교](../assets/animations/dilated-convolution.png)
 

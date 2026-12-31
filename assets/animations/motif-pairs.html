@@ -8,320 +8,82 @@
 <body>
 <noscript><img src="motif-pairs.png" alt="Two first-layer filters, max pooling and one second-layer filter reading a DNA sequence" style="width:100%"></noscript>
 <script src="player.js"></script>
-<script src="aigs-art-molecules.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
- * 9.1절 What CNNs Learn.
+ * 9장 "DNA 서열에 대한 CNN의 적합성".
  *
  * 1층의 필터 두 개(AP-1, GATA)가 DNA를 훑어 자리마다 점수를 남기고, 맥스 풀링이 네 자리에서 가장 큰
  * 값만 남긴다. 2층의 필터는 DNA가 아니라 이 두 줄을 함께 읽는다. 모티프가 하나만 있거나 둘이 너무
- * 멀면 반응하지 않고, GATA 모티프를 가까이 옮기면 반응한다. 점수와 풀링, 2층의 값은 모두 화면에 보이는
- * 서열에서 계산한다(network). 필터의 가중치는 모티프 서열에 맞추어 정한 예시다.
+ * 멀면 반응하지 않고, GATA 모티프를 가까이 옮기면 반응한다. 필터의 가중치는 모티프 서열에 맞추어 정한 예시다.
+ * 점수와 풀링, 2층의 값은 C++ 프로그램(motif-pairs.wasm)이 화면에 보이는 서열에서 계산하고 입체 그림을 그린다.
+ * 이 파일은 글자를 얹는다. 원본 C++는 원고 저장소의 part3/chapter9/motif-pairs-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase } = motion
-  const { C, blend } = aigsParts
-  const INK = '#000000'
-  const MARK = C.NOW
-  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
-
-  /* ---- 신경망 ---- */
-
+  const { clamp, phase } = motion
   const GROUND = 'CCTGCGTCCAGGTTGCACCTGTCCGGTACGCCTGC' // 모티프가 없는 바탕 서열
   const N = GROUND.length
-  const FILTERS = [
-    { name: 'AP-1', motif: 'TGACTCA', color: C.ENH, pale: '#F9DFA6', ideal: 'TGACTCAT', weight: [1, 1, 1, 0.7, 1, 1, 1, 0.1] },
-    { name: 'GATA', motif: 'AGATAAG', color: '#8E7CC3', pale: '#D6CEEA', ideal: 'AGATAAGA', weight: [0.6, 1, 1, 1, 1, 0.8, 0.5, 0.1] },
-  ]
-  const WIDTH = 8
-  const POOL = 4
-  const SPOTS = N - WIDTH + 1
-  const POOLED = SPOTS / POOL
-  const PAIR = [[1, 1, 0, 0], [0, 0, 1, 1]] // 2층 필터. 앞쪽의 AP-1과 뒤쪽의 GATA를 함께 찾는다
-  const SPAN = PAIR[0].length
-  const OUTS = POOLED - SPAN + 1
-  const REACH = SPAN * POOL - 1 + WIDTH // 2층의 칸 하나가 보는 염기의 수
+  const MOTIFS = [['AP-1', 'TGACTCA'], ['GATA', 'AGATAAG']]
+  const LABELS = [['AP-1만', 'AP-1 only'], ['GATA만', 'GATA only'], ['둘이 멀리', 'Far apart'], ['둘이 가까이', 'Close together']]
+  const SCORED = [8.7, 12.7, 17.2, 23.4]
 
-  /** 원하는 염기에는 더하고 다른 염기에는 뺀다. */
-  const weightAt = (f, i, b) => (b === f.ideal[i] ? f.weight[i] : -0.6 * f.weight[i])
-  const relu = (v) => Math.max(0, v)
-  function network(seq) {
-    const maps = FILTERS.map((f) => {
-      const full = f.weight.reduce((a, b) => a + b, 0)
-      const bias = 0.3 * full
-      return Array.from({ length: SPOTS }, (_, s) => relu(f.weight.reduce((sum, _w, i) => sum + weightAt(f, i, seq[s + i]), 0) - bias) / (full - bias))
-    })
-    const pools = maps.map((m) => Array.from({ length: POOLED }, (_, k) => Math.max(...m.slice(POOL * k, POOL * (k + 1)))))
-    const out = Array.from({ length: OUTS }, (_, s) => relu(PAIR.reduce((sum, row, c) => sum + row.reduce((a, w, i) => a + w * pools[c][s + i], 0), 0) - 1.2) / 0.8)
-    return { maps, pools, out }
-  }
-  const memo = {}
-  function run(ap, g) {
-    const key = `${ap}/${g}`
-    if (!memo[key]) {
-      const seq = [...GROUND]
-      if (ap !== null) [...FILTERS[0].motif].forEach((b, i) => (seq[ap + i] = b))
-      if (g !== null) [...FILTERS[1].motif].forEach((b, i) => (seq[g + i] = b))
-      memo[key] = { seq, ...network(seq) }
-    }
-    return memo[key]
-  }
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const cell = (narrow ? 336 : 576) / N
+    const x0 = narrow ? 7 : 134
+    const size = narrow ? 11 : 13
+    const spots = [[at[1], 4], [at[2], at[3]]]
+    const cover = (i, from) => clamp(Math.min(i + 1, from + 7) - Math.max(i, from))
+    const name = { size: 12.5, weight: 600 }
 
-  /* ---- 시험하는 서열과 시각 ---- */
-
-  const AP = 4
-  const CASES = [
-    { ap: AP, g: null, at: 0, score: 8.7, label: ['AP-1만', 'AP-1 only'] },
-    { ap: null, g: 17, at: 9.8, score: 12.7, label: ['GATA만', 'GATA only'] },
-    { ap: AP, g: 26, at: 13.8, score: 17.2, label: ['둘이 멀리', 'Far apart'] },
-    { ap: AP, g: 17, at: 18.6, score: 23.4, label: ['둘이 가까이', 'Close together'] },
-  ]
-  const SCAN = [1.7, 5.3] // 1층 필터가 DNA를 훑는 때
-  const DROP = [5.4, 6.4] // 풀링
-  const SLIDES = [[6.7, 8.7], [11.2, 12.7], [15.6, 17.2]] // 2층 필터가 훑는 때
-  const HOP = [...Array.from({ length: 8 }, (_, i) => ({ at: 18.9 + 0.52 * i, to: 25 - i })), { at: 25, to: 17 }, { at: 25.9, to: 16 }, { at: 26.9, to: 17 }]
-  const END = 31.5
-
-  /** 그 시각의 GATA 모티프 자리. 옮기는 동안에는 두 자리 사이의 값이다. */
-  function gata(time) {
-    let g = 26
-    for (const h of HOP) g = mix(g, h.to, phase(time, h.at, h.at + 0.3))
-    return g
-  }
-  /** 지금 시험하는 서열 두 개와 그 사이의 섞임 */
-  function state(time) {
-    const c = CASES.findLastIndex((x) => time >= x.at)
-    if (c === 3) {
-      const g = gata(time)
-      const lo = Math.floor(g + 1e-6)
-      return { c, ap: 1, g, gOn: 1, a: run(AP, lo), b: run(AP, Math.min(26, lo + 1)), t: clamp(g - lo) }
-    }
-    const now = CASES[c]
-    const old = CASES[c - 1]
-    const t = old ? phase(time, now.at, now.at + 0.9) : 1
-    const on = (x) => (x === null ? 0 : 1)
-    return {
-      c,
-      ap: old ? mix(on(old.ap), on(now.ap), t) : 1,
-      gOn: old ? mix(on(old.g), on(now.g), t) : on(now.g),
-      g: old && old.g !== null ? mix(old.g, now.g, t) : now.g ?? 17,
-      a: old ? run(old.ap, old.g) : run(now.ap, now.g),
-      b: run(now.ap, now.g),
-      t,
-    }
-  }
-
-  /* ---- 배치 ---- */
-
-  let P
-  let k0 // 이번 장면의 부품
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 508, x0: 7, cell: 336 / N, dna: 42, map: [142, 230], bar: 36, logo: [[9, 67], [9, 155]], lc: 9.4, pool: [260, 279], ph: 17, out: 344, led: 404, row: 24, sx: 98, sw: 188, ox: 318 }
-      : { W: 722, H: 474, x0: 134, cell: 576 / N, dna: 44, map: [126, 202], bar: 44, logo: [[24, 83], [24, 159]], lc: 11, pool: [224, 245], ph: 19, out: 296, led: 362, row: 26, sx: 134, sw: 440, ox: 640 }
-    P.narrow = narrow
-  }
-  const X = (i) => P.x0 + i * P.cell
-  const spotX = (s) => X(s + WIDTH / 2) // 필터가 s에서 시작할 때 그 가운데
-  const poolX = (k) => spotX(k * POOL) - P.cell / 2
-  const poolW = () => POOL * P.cell
-
-  function label(pen, view, text, x, y, alpha = 1, bold = false, align = 'left', color = INK) {
-    pen.font = `${bold ? 600 : 400} 12.5px ${aigsParts.FONT}${view.font}`
-    pen.textAlign = align
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(text, x, y)
-  }
-  function box(pen, x, y, w, h, r, fill, stroke, width = 1) {
-    pen.beginPath()
-    pen.roundRect(x, y, w, h, r)
-    if (fill) {
-      pen.fillStyle = fill
-      pen.fill()
-    }
-    if (stroke) {
-      pen.strokeStyle = stroke
-      pen.lineWidth = width
-      pen.stroke()
-    }
-  }
-
-  function drawDna(pen, view, s) {
-    const h = 22
-    const size = P.narrow ? 11 : 12.5
-    k0.box(X(0) - 3, P.dna - h / 2, N * P.cell + 6, h, 0, C.DNA, 0.9)
-    const cover = (i, from, n) => clamp(Math.min(i + 1, from + n) - Math.max(i, from))
+    // DNA와 전사인자
     for (let i = 0; i < N; i++) {
-      const hide = Math.max(s.ap * cover(i, AP, 7), s.gOn * cover(i, s.g, 7))
-      k0.faded(1 - hide, () => k0.letter(GROUND[i], X(i + 0.5), P.dna, size, '#6B6B6B', 400))
+      const hide = Math.max(...spots.map(([on, from]) => on * cover(i, from)))
+      if (hide < 1) k.faded(1 - hide, () => k.letter(GROUND[i], x0 + (i + 0.5) * cell, at[21], size, '#6B6B6B', 400))
     }
-    for (const [f, at, on] of [[FILTERS[0], AP, s.ap], [FILTERS[1], s.g, s.gOn]]) {
-      if (on <= 0.01) continue
-      k0.faded(on, () => {
-        k0.box(X(at), P.dna - h / 2, 7 * P.cell, h, 0, f.pale, 1.2)
-        ;[...f.motif].forEach((b, i) => k0.letter(b, X(at + i + 0.5), P.dna, size, '#000', 600))
-        // 모티프에 붙는 전사인자
-        const w = P.narrow ? 24 : 28
-        k0.art('tf-dimer', X(at + 3.5), P.dna - h / 2 - w * 0.42, w, { map: { '#4a1442': f.color }, line: 0.25 })
-        k0.say(f.name, X(at + 3.5) + w / 2 + 5, P.dna - h / 2 - 8, 1, { size: 12.5, weight: 600 })
-      })
-    }
-  }
-
-  /** 필터의 가중치. 열은 자리, 행은 A, C, G, T다. */
-  function drawFilter(pen, view, f, [x, y]) {
-    const c = P.lc
-    ;[...'ACGT'].forEach((b, r) => {
-      for (let i = 0; i < WIDTH; i++) {
-        const w = weightAt(f, i, b)
-        k0.box(x + i * c, y + r * c, c, c, 0, blend('#ffffff', w > 0 ? C.MODEL : C.VAR, Math.min(1, Math.abs(w)) * (w > 0 ? 1 : 0.6)), 0.5)
-      }
-    })
-    if (!P.narrow) [...'ACGT'].forEach((b, r) => k0.letter(b, x - 7, y + (r + 0.5) * c, 11, '#000', 400))
-    const text = `${f.name} ${view.L('필터', 'filter')}`
-    if (P.narrow) label(pen, view, text, x + WIDTH * c + 10, y + 13, 1, true)
-    else label(pen, view, text, x - 1, y - 8, 1, true)
-  }
-
-  function paint(pen, time, view) {
-    const { L } = view
-    const s = state(time)
-    const first = s.c === 0
-    const sweep = clamp((time - SCAN[0]) / (SCAN[1] - SCAN[0])) * (SPOTS - 1) // 1층 필터의 자리
-    const scanning = first && time > SCAN[0] - 0.4 && time < SCAN[1] + 0.2
-    const look = scanning ? phase(time, SCAN[0] - 0.4, SCAN[0]) * (1 - phase(time, SCAN[1], SCAN[1] + 0.2)) : 0
-
-    drawDna(pen, view, s)
-    if (look > 0) {
-      pen.save()
-      pen.globalAlpha = look
-      box(pen, X(sweep), P.dna - 13, WIDTH * P.cell, 26, 0, null, MARK, 4)
-      pen.restore()
-    }
-
-    // 1층
-    FILTERS.forEach((f, c) => {
-      drawFilter(pen, view, f, P.logo[c])
-      const y = P.map[c]
-      pen.fillStyle = '#000'
-      pen.fillRect(spotX(0) - P.cell / 2, y, SPOTS * P.cell, 1)
-      for (let i = 0; i < SPOTS; i++) {
-        const v = mix(s.a.maps[c][i], s.b.maps[c][i], s.t) * (first ? clamp((sweep - i) * 1.4 + (time > SCAN[1] ? 1 : 0)) : 1)
-        if (v < 0.004) continue
-        const h = v * P.bar
-        const fresh = look > 0 ? clamp(1 - (sweep - i) / 3) : 0
-        k0.box(spotX(i) - P.cell * 0.4, y - h, P.cell * 0.8, h, 0, blend(f.color, MARK, fresh), 0.7)
-      }
+    MOTIFS.forEach(([factor, motif], f) => {
+      const [on, from] = spots[f]
+      if (on < 0.03) return
+      k.faded(on, () => [...motif].forEach((b, i) => k.letter(b, x0 + (from + i + 0.5) * cell, at[23], size, '#000', 600)))
+      k.say(factor, at[24 + 2 * f] + 6, at[25 + 2 * f] + 3, on, name)
     })
 
-    // 풀링
-    const drop = first ? phase(time, ...DROP) : 1
-    const got = first ? phase(time, DROP[1] - 0.35, DROP[1]) : 1
-    FILTERS.forEach((f, c) => {
-      for (let k = 0; k < POOLED; k++) {
-        const v = mix(s.a.pools[c][k], s.b.pools[c][k], s.t)
-        box(pen, poolX(k) + 1, P.pool[c], poolW() - 2, P.ph, 0, blend('#ffffff', f.color, v * got), '#000', 0.8)
-      }
-      // 네 자리 가운데 가장 큰 값이 내려온다.
-      if (first && drop > 0 && drop < 1) {
-        for (let k = 0; k < POOLED; k++) {
-          const v = s.b.pools[c][k]
-          if (v < 0.004) continue
-          const i = s.b.maps[c].indexOf(v, POOL * k)
-          const w = mix(P.cell * 0.8, poolW() - 2, drop)
-          const h = mix(v * P.bar, P.ph, drop)
-          box(pen, mix(spotX(i) - P.cell * 0.4, poolX(k) + 1, drop), mix(P.map[c] - v * P.bar, P.pool[c], drop), w, h, 0, blend('#ffffff', f.color, mix(1, v, drop)), '#000', 0.8)
-        }
-      }
+    // 1층 필터
+    MOTIFS.forEach(([factor], f) => {
+      const r = 30 + 8 * f
+      ;[...'ACGT'].forEach((b, i) => !narrow && k.letter(b, at[r + 2 * i], at[r + 2 * i + 1], 11, '#000', 400))
+      const text = `${factor} ${L('필터', 'filter')}`
+      if (narrow) k.say(text, 82, at[r + 1] + 10, 1, name)
+      else k.say(text, 25, at[r + 1] - 20, 1, name)
     })
-    const poolLabel = L('맥스 풀링', 'Max pooling')
-    if (P.narrow) label(pen, view, poolLabel, 7, P.pool[0] - 7)
-    else label(pen, view, poolLabel, 13, P.pool[0] + 24)
-
-    // 2층
-    const live = s.c === 3
-    const slide = SLIDES[s.c]
-    const go = slide ? clamp((time - slide[0]) / (slide[1] - slide[0])) : 1
-    const leg = go * (OUTS - 1)
-    const spot = live ? 1 : Math.min(OUTS - 1, Math.floor(leg) + phase(leg % 1, 0.45, 1)) // 한 칸씩 옮긴다
-    const see = live ? phase(time, CASES[3].at, CASES[3].at + 0.4) : phase(time, slide[0] - 0.4, slide[0]) * (1 - phase(time, slide[1] + 0.1, slide[1] + 0.5))
-    const outX = (k) => poolX(k + (SPAN - 1) / 2)
-    const oh = 22
-    for (let k = 0; k < OUTS; k++) {
-      const v = live ? mix(s.a.out[k], s.b.out[k], s.t) : s.b.out[k] * clamp((leg - k) * 3 + 1) * (go > 0 ? 1 : 0)
-      box(pen, outX(k) + 1, P.out, poolW() - 2, oh, 0, blend('#ffffff', C.MODEL, clamp(v)), '#000', 0.9)
-    }
-    if (see > 0) {
-      pen.save()
-      pen.globalAlpha = see
-      const x = poolX(spot)
-      const w = SPAN * poolW()
-      const top = P.pool[0] - 4
-      const bottom = P.pool[1] + P.ph + 4
-      const ox = outX(spot)
-      pen.fillStyle = rgba(MARK, 0.45)
-      pen.beginPath()
-      pen.moveTo(x, bottom)
-      pen.lineTo(x + w, bottom)
-      pen.lineTo(ox + poolW() - 1, P.out)
-      pen.lineTo(ox + 1, P.out)
-      pen.fill()
-      box(pen, x, top, w, bottom - top, 0, null, MARK, 3.4)
-      box(pen, ox + 1, P.out, poolW() - 2, oh, 0, null, MARK, 3.4)
-      pen.restore()
-    }
-    const lx = P.narrow ? 299 : 14
-    const ly = P.narrow ? P.out - 1 : P.out - 4
-    PAIR.forEach((row, c) =>
-      row.forEach((w, i) => {
-        const pc = P.narrow ? 11.2 : 13
-        box(pen, lx + i * pc, ly + c * pc, pc, pc, 0, w ? FILTERS[c].color : '#fff', '#000', 0.7)
-      })
-    )
-    if (P.narrow) label(pen, view, L('2층 필터', 'Layer 2 filter'), P.W - 7, P.out - 9, 1, true, 'right')
-    else label(pen, view, L('2층 필터', 'Layer 2 filter'), 13, P.out - 12, 1, true)
+    k.say(L('맥스 풀링', 'Max pooling'), narrow ? 7 : 13, narrow ? at[51] - 7 : (at[51] + at[53]) / 2 + 4, 1, { ...name, size: narrow ? 11.5 : 12.5 })
+    if (narrow) k.say(L('2층 필터', 'Layer 2 filter'), P.W - 6, at[55] - 8, 1, { ...name, align: 'right' })
+    else k.say(L('2층 필터', 'Layer 2 filter'), 25, at[55] - 9, 1, name)
 
     // 시험한 서열의 기록
+    const top = at[61]
     pen.fillStyle = '#D9D9D9'
-    pen.fillRect(P.narrow ? 7 : 14, P.led - 32, P.W - (P.narrow ? 14 : 28), 1)
-    label(pen, view, L('시험한 서열', 'Sequences tested'), P.narrow ? 7 : 13, P.led - 12, 1, true)
-    label(pen, view, L('2층의 반응', 'Layer 2 output'), P.narrow ? P.W - 7 : P.ox, P.led - 12, 1, true, P.narrow ? 'right' : 'center')
-    CASES.forEach((c, i) => {
-      const y = P.led + 10 + i * P.row
-      const on = phase(time, c.score, c.score + 0.6)
-      if (on <= 0) return
-      pen.save()
-      pen.globalAlpha = on
-      label(pen, view, L(...c.label), P.narrow ? 7 : 13, y + 4.5, 1)
-      const u = P.sw / N
-      k0.box(P.sx, y - 2.5, P.sw, 5, 0, C.DNA, 0.8)
-      for (const [f, at] of [[FILTERS[0], c.ap], [FILTERS[1], c.g]]) if (at !== null) box(pen, P.sx + at * u, y - 6, 7 * u, 12, 0, f.color, '#000', 0.9)
-      const v = Math.max(...run(c.ap, c.g).out)
-      box(pen, P.ox - 22, y - 8, 44, 16, 0, blend('#ffffff', C.MODEL, clamp(v)), '#000', 0.9)
-      pen.restore()
-    })
+    pen.fillRect(narrow ? 7 : 14, top - (narrow ? 41 : 36), P.W - (narrow ? 14 : 28), 1)
+    k.say(L('시험한 서열', 'Sequences tested'), narrow ? 7 : 13, top - 19, 1, name)
+    k.say(L('2층의 반응', 'Layer 2 output'), narrow ? P.W - 6 : 646, top - 19, 1, { ...name, align: narrow ? 'right' : 'center' })
+    LABELS.forEach((label, i) => k.say(L(...label), narrow ? 7 : 13, at[61 + 2 * i] + 4.5, phase(time, SCORED[i], SCORED[i] + 0.6), { size: narrow ? 11.5 : 12.5 }))
   }
 
-  conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 508] : [722, 474]),
-    setup,
-    paint(pen, time, view) {
-      pen.globalAlpha = 1
-      pen.globalCompositeOperation = 'source-over'
-      pen.fillStyle = '#fff'
-      pen.fillRect(0, 0, P.W, P.H)
-      k0 = aigsParts(pen, time, view)
-      paint(pen, time, view)
-    },
+  solidAnimation({
+    wasm: 'motif-pairs.wasm?v=1',
+    picture: 'motif-pairs.png',
+    describe: 'Two first-layer filters, max pooling and one second-layer filter reading a DNA sequence',
+    sizes: [[722, 500], [350, 526]],
+    seconds: 31.5,
+    words,
     caption(time, { L }) {
-      if (time < SCAN[0] - 0.3) return L('1층에는 모티프를 찾는 필터가 있다. 여기서는 AP-1 필터와 GATA 필터를 본다. 파란 칸은 양의 가중치, 붉은 칸은 음의 가중치다.', 'Layer 1 holds filters that find motifs. Two of them are shown here, one for AP-1 and one for GATA. Blue cells are positive weights and red cells are negative ones.')
-      if (time < DROP[0]) return L('두 필터가 DNA를 훑는다. 서열이 필터와 맞는 자리에서만 막대가 높아진다.', 'Both filters slide along the DNA. A bar rises only where the sequence matches the filter.')
-      if (time < SLIDES[0][0] - 0.3) return L('맥스 풀링은 네 자리마다 가장 큰 값 하나만 남긴다.', 'Max pooling keeps only the largest value from every four positions.')
-      if (time < CASES[1].at) return L('2층의 필터는 DNA가 아니라 두 필터의 결과를 함께 읽는다. AP-1만 있으면 반응하지 않는다.', 'The layer 2 filter reads the two layer 1 results together, not the DNA. AP-1 alone gives no response.')
-      if (time < CASES[2].at) return L('GATA만 있어도 반응하지 않는다.', 'GATA alone gives no response either.')
-      if (time < CASES[3].at) return L(`둘이 다 있어도 너무 멀면 2층 필터가 한 번에 보는 ${REACH} bp 안에 함께 들어오지 않는다.`, `With both motifs far apart, they never fall within the ${REACH} bp that the layer 2 filter sees at once.`)
+      if (time < 1.4) return L('1층에는 모티프를 찾는 필터가 있다. 여기서는 AP-1 필터와 GATA 필터를 본다. 솟은 칸은 양의 가중치, 붉은 바닥은 음의 가중치다.', 'Layer 1 holds filters that find motifs. Two of them are shown here, one for AP-1 and one for GATA. Raised cells are positive weights and the red floor is negative ones.')
+      if (time < 5.4) return L('두 필터가 DNA를 훑는다. 서열이 필터와 맞는 자리에서만 막대가 높아진다.', 'Both filters slide along the DNA. A bar rises only where the sequence matches the filter.')
+      if (time < 6.4) return L('맥스 풀링은 네 자리마다 가장 큰 값 하나만 남긴다.', 'Max pooling keeps only the largest value from every four positions.')
+      if (time < 9.8) return L('2층의 필터는 DNA가 아니라 풀링한 두 줄을 함께 읽는다. 주황 칸과 보라 칸에 같은 색 막대가 함께 서야 반응한다. AP-1만으로는 반응하지 않는다.', 'The layer 2 filter reads the two pooled rows together, not the DNA. It responds when bars of the same color stand in both its orange and purple cells. AP-1 alone gives no response.')
+      if (time < 13.8) return L('GATA만 있어도 반응하지 않는다.', 'GATA alone gives no response either.')
+      if (time < 18.6) return L(`둘이 다 있어도 너무 멀면 2층 필터가 한 번에 보는 23 bp 안에 함께 들어오지 않는다.`, `With both motifs far apart, they never fall within the 23 bp that the layer 2 filter sees at once.`)
       if (time < 24.6) return L('GATA 모티프를 AP-1 쪽으로 옮긴다. 둘이 한 범위에 들어오면 2층이 반응한다.', 'Now the GATA motif moves toward AP-1. Layer 2 responds once both fall within its range.')
       return L('가까이에서 한두 염기 움직여도 풀링한 값이 같아 반응이 유지된다. 1층은 모티프를, 2층은 모티프의 조합을 알아본다.', 'Shifting by a base or two leaves the pooled value unchanged, so the response holds. Layer 1 recognizes motifs, and layer 2 recognizes their combination.')
     },
