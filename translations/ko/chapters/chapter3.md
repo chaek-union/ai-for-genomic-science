@@ -112,7 +112,7 @@ z = (0.8 × conservation) + (−0.6 × frequency) + (0.5 × structural_impact) +
 
 입력과 출력 사이에 자리하여 내부 특성 표현(feature representation)을 학습하는 중간 **은닉층**이 진화적 보존도, 구조적 영향 및 두 값의 합을 각각 판별하는 서로 다른 선형 경계 세 개에 뉴런을 배치하면 다음 단계의 출력 뉴런은 이들의 ReLU 활성화 값을 조합해 다각형 형태의 결정 영역(decision region)을 구성하거나 여러 직선 구간으로 곡선 경계를 근사할 수 있습니다.
 
-<iframe src="../assets/animations/bending-boundary.html?v=2" title="직선 하나로는 병원성 유전변이를 분리할 수 없지만 은닉 뉴런 세 개는 경계를 휘어 감싸 분리합니다" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/bending-boundary.html?v=3" title="직선 하나로는 병원성 유전변이를 분리할 수 없지만 은닉 뉴런 세 개는 경계를 휘어 감싸 분리합니다" loading="lazy" style="display:block;width:100%;height:515px;margin:1.5em 0 1em;border:0">
 
 ![직선 하나로는 병원성 유전변이를 분리할 수 없지만 은닉 뉴런 세 개는 경계를 휘어 감싸 분리합니다](../assets/animations/bending-boundary.png)
 

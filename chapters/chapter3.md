@@ -112,7 +112,7 @@ On a linearly separable dataset, tuning `w₁`, `w₂`, and `b` aligns a single 
 
 When an intermediate **hidden layer**—a layer of neurons situated between inputs and outputs that learns internal feature representations—places three neurons along distinct linear boundaries testing conservation, structural impact, and their joint sum, a downstream output neuron can combine their ReLU activations to enclose a polygonal or curved decision region.
 
-<iframe src="../assets/animations/bending-boundary.html?v=2" title="A single line fails to separate the pathogenic variants; three hidden neurons bend the boundary around them" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/bending-boundary.html?v=3" title="A single line fails to separate the pathogenic variants; three hidden neurons bend the boundary around them" loading="lazy" style="display:block;width:100%;height:515px;margin:1.5em 0 1em;border:0">
 
 ![A single line fails to separate the pathogenic variants; three hidden neurons bend the boundary around them](../assets/animations/bending-boundary.png)
 
