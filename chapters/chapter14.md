@@ -139,7 +139,7 @@ Column-aligned WGA encoders remained trapped at 128 bp because alignments are ov
 
 **Figure 14-10. Removing gaps makes room for longer sequences.** (a) On average, 73 of 100 tokens in the alignment of 100 vertebrates are gaps. RAGenome drops them and keeps the original position of each base. (b) Length of the human sequence that each model reads, on one scale. (c) Scores of three models that use related species, on finding genes and on variants in ClinVar. Data from [Marin et al. 2026](https://doi.org/10.48550/arxiv.2610.11761) (preprint).
 
-<iframe src="../assets/animations/msa-retrieval-cross-attention.html?v=3" title="Cross-species attention over a gap-stripped vertebrate alignment sharpening a non-coding variant score" loading="lazy" style="display:block;width:100%;height:591px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/msa-retrieval-cross-attention.html?v=4" title="Cross-species attention over a gap-stripped vertebrate alignment sharpening a non-coding variant score" loading="lazy" style="display:block;width:100%;height:591px;margin:1.5em 0 1em;border:0">
 
 ![Cross-species attention over a gap-stripped vertebrate alignment sharpening a non-coding variant score](../assets/animations/msa-retrieval-cross-attention.png)
 

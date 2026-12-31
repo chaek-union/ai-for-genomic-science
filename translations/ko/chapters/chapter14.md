@@ -139,7 +139,7 @@ CTCF 결합 부위의 염기를 하나씩 바꾸어 이러한 가설을 시험�
 
 **그림 14-10. 갭을 없애면 늘어나는 서열의 길이.** (a) 척추동물 100종의 정렬에서는 토큰 100개 가운데 평균 73개가 갭입니다. RAGenome은 갭을 버리고 각 염기의 원래 위치를 남깁니다. (b) 각 모델이 읽는 인간 서열의 길이를 같은 눈금으로 그렸습니다. (c) 가까운 종을 이용하는 세 모델의 점수입니다. 왼쪽은 유전자 찾기, 오른쪽은 ClinVar 변이입니다. 자료: [Marin et al. 2026](https://doi.org/10.48550/arxiv.2610.11761) (preprint).
 
-<iframe src="../assets/animations/msa-retrieval-cross-attention.html?v=3" title="갭을 제거한 척추동물 정렬 위 종간 교차 어텐션으로 비코딩 변이 점수의 판별력을 높이는 과정" loading="lazy" style="display:block;width:100%;height:591px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/msa-retrieval-cross-attention.html?v=4" title="갭을 제거한 척추동물 정렬 위 종간 교차 어텐션으로 비코딩 변이 점수의 판별력을 높이는 과정" loading="lazy" style="display:block;width:100%;height:591px;margin:1.5em 0 1em;border:0">
 
 ![갭을 제거한 척추동물 정렬 위 종간 교차 어텐션으로 비코딩 변이 점수의 판별력을 높이는 과정](../assets/animations/msa-retrieval-cross-attention.png)
 

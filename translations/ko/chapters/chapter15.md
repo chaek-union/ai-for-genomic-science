@@ -52,7 +52,7 @@
 
 아래 애니메이션은 원거리 인핸서가 1-bp 해상도로 표시된 `GT` 스플라이스 공여 부위보다 상류에 놓인 모의 64염기 구간에서 이 순환 과정을 보여 줍니다. 세 번의 stride-2 단계가 64염기를 8개 bin으로 압축하는 동안 미세 특성은 skip connection 경로에 저장되며 병목 어텐션은 이 축소 예시 구간에서 어텐션 쌍을 64× 줄여 실제 128-bp 모델의 16,384× 절감 원리를 반영합니다. 단순 업샘플링만 적용하면 접합부가 8염기 블록으로 번지지만 skip connection 특성을 더하면 정확한 1-bp `GT` 피크가 복원되며 화면의 모든 신호는 설명용 모의 값입니다.
 
-<iframe src="../assets/animations/unet-multiscale-dna.html?v=3" title="1차원 유전체 U-Net의 다운샘플링, 병목 어텐션 및 skip connection 복원" loading="lazy" style="display:block;width:100%;height:626px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/unet-multiscale-dna.html?v=4" title="1차원 유전체 U-Net의 다운샘플링, 병목 어텐션 및 skip connection 복원" loading="lazy" style="display:block;width:100%;height:626px;margin:1.5em 0 1em;border:0">
 
 ![64염기 예시 구간을 8개 bin으로 압축해 어텐션 쌍을 64배 줄이고 실제 128-bp 모델의 16,384배 절감과 skip connection 기반 1-bp 스플라이스 공여 정밀도 복원을 보여 주는 1차원 유전체 U-Net](../assets/animations/unet-multiscale-dna.png)
 
