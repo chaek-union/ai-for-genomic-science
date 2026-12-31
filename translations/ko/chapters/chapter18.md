@@ -24,7 +24,7 @@
 
 모든 세포가 같은 양의 RNA를 제공한다고 가정합니다. 두 조건 모두에서 유전자 *X*의 mRNA는 A형 세포에 50개씩 있고 B형 세포에는 0개입니다. A형 세포의 비율이 80%에서 60%로 줄면 세포당 평균은 40개에서 30개로 25% 줄어듭니다. 각 유형 안에서 발현량이 그대로인데도 세포 유형의 비율이 달라져 평균이 변하는 현상을 **세포 구성 효과**(composition effect)라고 합니다.
 
-<iframe src="../assets/animations/composition-effect.html?v=2" title="세포별 발현량이 아니라 세포 비율이 변해 벌크 평균이 낮아지는 과정" loading="lazy" style="display:block;width:100%;height:544px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/composition-effect.html?v=3" title="세포별 발현량이 아니라 세포 비율이 변해 벌크 평균이 낮아지는 과정" loading="lazy" style="display:block;width:100%;height:558px;margin:1.5em 0 1em;border:0">
 
 ![세포별 발현량이 아니라 세포 비율이 변해 벌크 평균이 낮아지는 과정](../assets/animations/composition-effect.png)
 
@@ -195,13 +195,13 @@ L0 액적 artifact를 제어한 뒤에는 L1과 L2 층이 승법적(multiplicati
 
 초기 상태에서 각 세포는 housekeeping transcript와 표본추출 잡음이 지배하는 20,000차원 유전자 공간에 놓여 있으므로 후속 분석은 먼저 기술적 표본추출 잡음으로 예상되는 수준을 넘어서는 생물학적 변동을 보이는 2,000–5,000개의 HVG로 분석 대상을 좁힙니다. 이어서 PCA가 이들 HVG를 20–50개의 직교 축(orthogonal axis)으로 투영해 단일 유전자 잡음을 억제하면서 주요 세포 계통 구조를 포착합니다. 이웃 그래프, 배치 통합, 군집화는 모두 2D 도표가 아니라 이 20–50차원 PCA 공간이나 잠재 공간(latent space) 안에서 수행해야 합니다. 균일 다양체 근사 투영(Uniform Manifold Approximation and Projection, UMAP)과 t-SNE 같은 비선형 투영(nonlinear projection)은 국소 군집 위상(local cluster topology)을 시각적으로 점검하기 위해서만 잠재 좌표(latent coordinates)를 2D 산점도로 압축합니다. 2D 투영은 필연적으로 전역 군집 간 거리, 군집 면적, 궤적 길이를 왜곡하므로 분석가는 UMAP 평면에서 정량적인 생물학적 거리나 발달 순서를 직접 읽어서는 안 됩니다([Heumos et al. 2023](https://doi.org/10.1038/s41576-023-00586-w)). 이웃 거리 상관관계를 검정해 2D UMAP이나 t-SNE 임베딩(embedding)에서 원래의 이웃 관계가 제대로 보존되지 않은 세포를 식별하는 순열 기반 진단 도구(permutation-based diagnostic)인 **scDEED**는 임베딩을 직접 검증해 원칙적인 하이퍼파라미터(hyperparameter) 선택을 통해 *Hydra* 데이터셋의 임베딩에서 이웃 관계가 제대로 보존되지 않은 세포 비율을 4.77%에서 0.51%로, CAR-T 데이터셋에서는 1.81%에서 0.09%로 낮추었습니다([Xia et al. 2024](https://doi.org/10.1038/s41467-024-45891-y)).
 
-<iframe src="../assets/animations/cell-map.html?v=2" title="카운트 행렬의 열이 점이 되고 비슷한 세포의 점들이 지도 위에서 집단으로 모이는 과정" loading="lazy" style="display:block;width:100%;height:577px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cell-map.html?v=3" title="카운트 행렬의 열이 공이 되고 비슷한 세포의 공들이 지도 위에서 집단으로 모이는 과정" loading="lazy" style="display:block;width:100%;height:611px;margin:1.5em 0 1em;border:0">
 
-![카운트 행렬의 열이 점이 되고 비슷한 세포의 점들이 지도 위에서 집단으로 모이는 과정](../assets/animations/cell-map.png)
+![카운트 행렬의 열이 공이 되고 비슷한 세포의 공들이 지도 위에서 집단으로 모이는 과정](../assets/animations/cell-map.png)
 
 </iframe>
 
-이 애니메이션은 세포 90개와 유전자 60개로 이루어진 모의 자료(이 중 8개 유전자를 표시)에서 이러한 단계를 실행합니다. 점 하나가 세포 하나입니다. 각 세포는 PCA로 축소된 값을 이용해 가장 비슷한 이웃과 연결됩니다. 그다음 UMAP이 연결된 점들을 끌어당기고 나머지를 밀어내어 세 집단이 드러납니다. 마커 유전자(marker gene)는 각 집단이 어떤 세포 유형인지 알려 주며 같은 집단 분류에 따라 행렬의 열 순서가 재배열됩니다. 어떤 세포들이 서로 옆에 놓이는지는 유익한 정보이지만 지도의 방향이나 집단 사이의 거리를 과도하게 해석해서는 안 됩니다.
+이 애니메이션은 세포 90개와 유전자 60개로 이루어진 모의 자료(이 중 8개 유전자를 표시)에서 이러한 단계를 실행합니다. 공 하나가 세포 하나이고, 행렬에서는 기둥의 높이가 카운트입니다. 각 세포는 PCA로 축소된 값을 이용해 가장 비슷한 이웃과 연결됩니다. 그다음 UMAP이 연결된 공들을 끌어당기고 나머지를 밀어내어 세 집단이 드러납니다. 마커 유전자(marker gene)는 각 집단이 어떤 세포 유형인지 알려 주며 같은 집단 분류에 따라 행렬의 열 순서가 재배열됩니다. 어떤 세포들이 서로 옆에 놓이는지는 유익한 정보이지만 지도의 방향이나 집단 사이의 거리를 과도하게 해석해서는 안 됩니다.
 
 세포를 이산적인 집단으로 분할하기 위해 분석가는 PCA 공간이나 배치 통합 잠재 공간에서 k-최근접 이웃 그래프(k-nearest-neighbor graph, kNN graph; 각 세포를 약 15–30개의 최근접 이웃과 연결)를 구축하고 그래프 커뮤니티 검출(graph community detection)을 적용합니다. Louvain 알고리즘은 연결이 부실하거나 내부가 단절된 군집을 만들 수 있는 반면 **Leiden 군집화**(Leiden clustering)는 잘 연결된 커뮤니티를 보장하며 해상도 매개변수(resolution parameter)로 넓은 세포 계통을 잡을지 세밀한 세포 상태를 잡을지 조절하므로 현대 워크플로는 Louvain보다 Leiden을 선호합니다([Heumos et al. 2023](https://doi.org/10.1038/s41576-023-00586-w)). 군집에 생물학적 정체성을 부여할 때는 표준 세포 계통 마커(T세포의 *CD3D*와 *CD3E*, B세포의 *CD19*와 *MS4A1*, 대식세포와 단핵구의 *CD68*과 *CD14*, 신경세포의 *MAP2*와 *SYP* 등)와 SingleR이나 CellTypist 같은 자동 참조 기반 레이블 전이(reference transfer) 도구를 함께 사용합니다. 이 단계의 differential expression 검정에서는 두 가지 통계적 함정이 자주 결과를 왜곡합니다. 첫째, 군집을 만든 바로 그 발현 행렬에서 군집 마커 유전자를 검정하면 데이터의 이중 사용("double-dipping")으로 인해 선택 후 추론에서 p-value의 유효성이 훼손되어 통계적 유의성이 과장될 수 있으므로 마커 통계량은 기술통계적 순위 산정에 활용하고 새로운 집단은 독립 코호트나 분석으로 검증해야 합니다([Heumos et al. 2023](https://doi.org/10.1038/s41576-023-00586-w)). 둘째, 무엇을 독립적인 반복 표본으로 보는지가 중요합니다. 환자군과 대조군을 비교할 때 총 4명에게서 같은 유형의 세포를 한 사람당 1,000개씩 측정하면 세포는 4,000개여도 독립적인 참여자는 4명입니다. 세포를 모두 독립 표본으로 취급하면 의사반복(pseudoreplication)이 생깁니다. Squair와 동료들이 반복 표본의 표지(replicate label)를 뒤섞자 골수 단핵세포(bone marrow mononuclear cell) 자료 한 건에서는 유전자의 98.2%에서 발현량의 분산이 줄었고 분석한 46개 자료 모두에서 유전자별 분산의 평균이 줄었습니다([Squair et al. 2021](https://doi.org/10.1038/s41467-021-25960-2)). **pseudobulk** 분석에서는 사람마다 같은 유형의 세포에서 얻은 유전자별 관측값을 합산한 뒤 두 집단을 비교합니다(**그림18-12**). 같은 사람에게서 여러 번 측정했다면 dreamlet 분석 패키지에서처럼 관측값의 정밀도에 따라 가중치를 주는 linear mixed model(LMM)로 반복 측정값 사이의 상관관계를 반영할 수 있습니다([Hoffman et al. 2026](https://doi.org/10.1038/s41467-026-75680-8)).
 

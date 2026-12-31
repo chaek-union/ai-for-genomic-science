@@ -141,7 +141,7 @@ Stochastic transport relaxes gradient restrictions further. A **Schrödinger bri
 | Population and spatial OT | `Waddington-OT`, `moscot`, `STORIES` | Discrete or spatial FGW couplings `π`, Waddington potentials | Non-unique couplings under unknown birth/death; no direct OOS map in discrete OT | Proliferation concordance, clonal tracing, wet-lab KO (*NEUROD2* islets) |
 | Neural ODE/SDE, bridges, and flows | `scTour`, `Dynamo`, `PRESCIENT`, `ARTEMIS`, `CellFlow`, `scDFM` | Continuous fields `v_θ(x, t, c)`, stochastic paths, terminal clouds | Birth–death sensitivity (PRESCIENT); zero-donor unseen-condition ceiling (CellFlow) | Clonal fate-bias AUROC, dense time-series, held-out donor/cytokine screens |
 
-<iframe src="../assets/animations/snapshot-to-transport.html?v=2" title="The same three snapshots give different paths when cells divide and die at different rates" loading="lazy" style="display:block;width:100%;height:452px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/snapshot-to-transport.html?v=3" title="The same three snapshots give different paths when cells divide and die at different rates" loading="lazy" style="display:block;width:100%;height:501px;margin:1.5em 0 1em;border:0">
 
 ![Two reconstructions from the same three snapshots, one with equal growth and one where the upper cells double and half of the lower cells die](../assets/animations/snapshot-to-transport.png)
 

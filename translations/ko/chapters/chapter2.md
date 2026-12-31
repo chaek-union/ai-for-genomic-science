@@ -69,13 +69,13 @@ P(가설 | 데이터) ∝ P(데이터 | 가설) × P(가설)
 
 이러한 산포는 물리적인 분자 수준의 확률적 변동(molecular stochasticity)을 반영합니다. 전사인자(transcription factor)가 프로모터(promoter)에 무작위로 결합하고 떨어지며 RNA 중합효소(RNA polymerase)에 의한 전사는 간헐적으로 집중되어 일어나는 transcriptional bursting 양상을 보이고 각 mRNA 전사산물이 무작위 수명을 거쳐 분해되며 각 세포가 서로 다른 세포 주기(cell cycle) 단계와 국소 미세환경(local microenvironment)에 놓여 있기 때문입니다.
 
-<iframe src="../assets/animations/il2-in-every-cell.html?v=2" title="애니메이션: 마흔 개 T 세포의 무작위 전사가 모여 IL2 mRNA 분자 수 분포를 이루는 과정" loading="lazy" style="display:block;width:100%;height:542px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/il2-in-every-cell.html?v=3" title="애니메이션: 마흔 개 T 세포의 무작위 전사가 모여 IL2 mRNA 분자 수 분포를 이루는 과정" loading="lazy" style="display:block;width:100%;height:542px;margin:1.5em 0 1em;border:0">
 
 ![애니메이션: 마흔 개 T 세포의 무작위 전사가 모여 IL2 mRNA 분자 수 분포를 이루는 과정](../assets/animations/il2-in-every-cell.png)
 
 </iframe>
 
-단일 T 세포의 확률적 시뮬레이션(stochastic simulation)에서 *IL2* 유전자는 전사인자가 프로모터에 앉아 있는 동안에만 활성화되고 각 mRNA 분자는 저마다의 무작위 시점에 분해되므로 분자 수가 끊임없이 오르내립니다. 마흔 개의 세포는 서로 위상이 어긋난 채 같은 무작위 transcriptional bursting을 겪습니다. 세포들을 mRNA 개수 순서로 줄 세우면 개별 세포가 열 사이를 계속 옮겨 다니는데도 전체 분포의 모양은 안정적으로 유지됩니다.
+단일 T 세포의 확률적 시뮬레이션(stochastic simulation)에서 *IL2* 유전자는 전사인자가 프로모터에 앉아 있는 동안에만 활성화되고 각 mRNA 분자는 저마다의 무작위 시점에 분해되므로 분자 수가 끊임없이 오르내립니다. 마흔 개의 세포는 서로 위상이 어긋난 채 같은 무작위 transcriptional bursting을 겪습니다. 세포들을 mRNA 개수에 따라 나누어 쌓으면 개별 세포가 칸 사이를 계속 옮겨 다니는데도 전체 분포의 모양은 안정적으로 유지됩니다.
 
 같은 집단에서 수백 개나 수천 개의 세포를 측정하면 뚜렷한 zero-inflation(0값 과잉)을 지닌 매끄러운 오른쪽으로 치우친 확률분포(right-skewed probability distribution)가 드러납니다(**그림2-2b**).
 

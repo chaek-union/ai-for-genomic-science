@@ -69,13 +69,13 @@ Single-cell RNA sequencing of genetically identical T cells drawn from the same 
 
 This dispersion reflects physical molecular stochasticity: transcription factors bind and dissociate randomly at the promoter, RNA polymerase initiates in discrete bursts, mRNA transcripts decay at random lifetimes, and cells occupy distinct cell-cycle phases and local microenvironments.
 
-<iframe src="../assets/animations/il2-in-every-cell.html?v=2" title="Animation: random transcription in forty T cells adds up to a distribution of IL2 mRNA counts" loading="lazy" style="display:block;width:100%;height:542px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/il2-in-every-cell.html?v=3" title="Animation: random transcription in forty T cells adds up to a distribution of IL2 mRNA counts" loading="lazy" style="display:block;width:100%;height:542px;margin:1.5em 0 1em;border:0">
 
 ![Animation: random transcription in forty T cells adds up to a distribution of IL2 mRNA counts](../assets/animations/il2-in-every-cell.png)
 
 </iframe>
 
-In a stochastic simulation of a single T cell, the *IL2* gene is active only while a transcription factor sits on its promoter, and each mRNA breaks down at its own random time, so the molecule count rises and falls continuously. Forty cells undergo the same random bursting out of phase with one another; lined up by mRNA count, the cells themselves form a broad distribution whose shape remains steady even as individual cells move between columns.
+In a stochastic simulation of a single T cell, the *IL2* gene is active only while a transcription factor sits on its promoter, and each mRNA breaks down at its own random time, so the molecule count rises and falls continuously. Forty cells undergo the same random bursting out of phase with one another; stacked by mRNA count, the cells themselves form a broad distribution whose shape remains steady even as individual cells move between groups.
 
 Measuring hundreds or thousands of cells from that same population exposes a smooth, right-skewed probability distribution with substantial zero-inflation (**Figure 2-2b**).
 

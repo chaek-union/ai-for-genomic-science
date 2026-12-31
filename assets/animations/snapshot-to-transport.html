@@ -6,249 +6,78 @@
 <title>The same three snapshots give different paths when cells divide and die at different rates</title>
 </head>
 <body>
-<noscript><img src="snapshot-to-transport.png" alt="Two reconstructions from the same three snapshots, one with equal growth and one where the upper cells divide twice and half of the lower cells die" style="width:100%"></noscript>
+<noscript><img src="snapshot-to-transport.png" alt="Three snapshots stand as glass plates and tubes join their cells, once with equal growth and once where the upper cells double and half of the lower cells die" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 21장. 사진 세 장에서 경로를 되짚기.
  *
- * 세포는 측정할 때 부서지므로 세 날의 세포는 서로 다른 세포다. 최적 수송은 두 날의 세포를 드는 비용이 적게 짝짓는다.
- * 짝은 엔트로피를 더한 Sinkhorn 계산 15번으로 구한다(eps 0.15). 오른쪽은 위쪽 세포가 두 배로 늘고 아래쪽은
- * 절반이 죽는다고 두고, 양이 꼭 맞지 않아도 되는 방식으로 구한다(tau 1.0). 세포는 모의 데이터다.
+ * 세포는 측정할 때 부서지므로 세 날의 세포는 서로 다른 세포다. 날마다 찍은 사진을 비치는 판으로 세웠고 판의 간격이 이틀이다.
+ * 최적수송은 두 날의 세포를 드는 비용이 적게 짝짓는다. 관은 짝지은 세포를 무리끼리 묶은 것이고 지름이 세포의 몫이다.
+ * 두 번째 경우는 위쪽 세포가 두 배로 늘고 아래쪽은 절반이 죽는다고 두고 다시 짝짓는다. 세포는 모의 데이터다.
+ * 계산과 입체 그림은 C++ 프로그램(snapshot-to-transport.wasm)이 이 브라우저 안에서 하고, 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part5/chapter21/snapshot-to-transport-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
-  let P
-  let k0 // 이번 장면의 부품
+  const { phase } = motion
+  const { C } = aigsParts
+  const T = { day: 0.4, step: 1.4, link: 6.4, right: 12.4, grow: 14.2, link2: 16.4, end: 25 } // 시각(초). C++와 같은 값이다
 
-  const rand = seeded(1806)
-  const N = 18
-  const HALF = 9
-
-  function makeCloud(xBase, yUpper, yLower, spreadX, spreadY) {
-    const pts = []
-    for (let i = 0; i < N; i++) {
-      const upper = i < HALF
-      const idx = upper ? i : i - HALF
-      const row = Math.floor(idx / 3) - 1
-      const col = (idx % 3) - 1
-      const x = xBase + col * spreadX * 0.55 + (rand() - 0.5) * spreadX * 0.45
-      const y = (upper ? yUpper : yLower) + row * spreadY * 0.55 + (rand() - 0.5) * spreadY * 0.45
-      pts.push({ x, y, upper, id: i })
-    }
-    return pts
-  }
-
-  const T0 = makeCloud(-0.82, 0.16, -0.16, 0.13, 0.14)
-  const T1 = makeCloud(0.0, 0.36, -0.36, 0.14, 0.15)
-  const T2 = makeCloud(0.82, 0.62, -0.62, 0.14, 0.16)
-
-  const EPS = 0.15
-  const TAU = 1.0
-  const ITERS = 15
-
-  function sinkhorn(src, dst, aWeights, bWeights, unbalanced) {
-    const n = src.length
-    const m = dst.length
-    const K = Array.from({ length: n }, (_, i) =>
-      Array.from({ length: m }, (_, j) => {
-        const dx = 0.28 * (src[i].x - dst[j].x)
-        const dy = src[i].y - dst[j].y
-        return Math.exp(-(dx * dx + dy * dy) / EPS)
-      })
-    )
-    const rho = unbalanced ? TAU / (TAU + EPS) : 1.0
-    const u = new Array(n).fill(1)
-    const v = new Array(m).fill(1)
-    for (let iter = 0; iter < ITERS; iter++) {
-      for (let i = 0; i < n; i++) {
-        let s = 0
-        for (let j = 0; j < m; j++) s += K[i][j] * v[j]
-        u[i] = Math.pow(aWeights[i] / (s + 1e-12), rho)
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const both = at[0] > 0
+    for (let c = 0; c < (both ? 2 : 1); c++) {
+      const i = 20 * c
+      const t0 = c ? T.link2 : T.link
+      const open = c ? phase(time, T.right + (narrow ? 1 : 0.8), T.right + (narrow ? 1.5 : 1.3)) : 1
+      const [bx, by, bw, share] = [at[14 + i], at[15 + i], at[16 + i], at[17 + i]]
+      const top = narrow ? at[5 + i] - 32 : 18
+      const title = c ? L('위 세포는 두 배로 늘고 아래 세포는 절반이 죽는다면', 'If upper cells double and half the lower cells die') : L('모든 세포가 똑같이 늘고 죽는다면', 'If all cells divide and die equally')
+      k.say(title, bx, top, c ? open : phase(time, T.link - 0.6, T.link), { size: 13, weight: 600 })
+      const calm = narrow ? 1 : 1 - phase(time, T.right - 0.2, T.right) + phase(time, T.right + 0.7, T.right + 1) // 두 벌이 겹쳐 지나가는 동안 날짜를 감춘다
+      for (let d = 0; d < 3; d++) {
+        const born = T.day + T.step * d
+        k.say(L(`${2 * d}일째`, `Day ${2 * d}`), at[4 + i + 2 * d], at[5 + i + 2 * d] - 9, c ? open : phase(time, born + 0.35, born + 0.8) * calm, { align: 'center', halo: 4 })
       }
-      for (let j = 0; j < m; j++) {
-        let s = 0
-        for (let i = 0; i < n; i++) s += K[i][j] * u[i]
-        v[j] = Math.pow(bWeights[j] / (s + 1e-12), rho)
-      }
-    }
-    const pi = Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => u[i] * K[i][j] * v[j]))
-    return pi
-  }
-
-  function composeCoupling(pi01, pi12) {
-    const n = pi01.length
-    const mid = pi12.length
-    const m = pi12[0].length
-    const midMass = Array.from({ length: mid }, (_, k) => {
-      let s = 0
-      for (let i = 0; i < n; i++) s += pi01[i][k]
-      return s + 1e-12
-    })
-    return Array.from({ length: n }, (_, i) =>
-      Array.from({ length: m }, (_, j) => {
-        let s = 0
-        for (let k = 0; k < mid; k++) s += (pi01[i][k] / midMass[k]) * pi12[k][j]
-        return s
-      })
-    )
-  }
-
-  function originSplit(pi) {
-    let upperSum = 0
-    let lowerSum = 0
-    let crossUpperToLower = 0
-    for (let i = 0; i < pi.length; i++) {
-      for (let j = 0; j < pi[i].length; j++) {
-        if (i < HALF) {
-          upperSum += pi[i][j]
-          if (j >= HALF) crossUpperToLower += pi[i][j]
-        } else {
-          lowerSum += pi[i][j]
-        }
-      }
-    }
-    const tot = upperSum + lowerSum + 1e-12
-    const upperPct = Math.round((100 * upperSum) / tot)
-    const lowerPct = 100 - upperPct
-    const crossPct = Math.round((100 * crossUpperToLower) / tot)
-    return { upperPct, lowerPct, crossPct }
-  }
-
-  const UNIF = Array(N).fill(1 / N)
-  const GROWTH_A = Array.from({ length: N }, (_, i) => (i < HALF ? 2.0 : 0.5) / N)
-  const GROWTH_MID = Array.from({ length: N }, (_, i) => (i < HALF ? 1.8 : 0.55) / N)
-
-  const BAL_01 = sinkhorn(T0, T1, UNIF, UNIF, false)
-  const BAL_12 = sinkhorn(T1, T2, UNIF, UNIF, false)
-  const BAL_02 = composeCoupling(BAL_01, BAL_12)
-  const BAL_SPLIT = originSplit(BAL_02)
-
-  const UNBAL_01 = sinkhorn(T0, T1, GROWTH_A, UNIF, true)
-  const UNBAL_12 = sinkhorn(T1, T2, GROWTH_MID, UNIF, true)
-  const UNBAL_02 = composeCoupling(UNBAL_01, UNBAL_12)
-  const UNBAL_SPLIT = originSplit(UNBAL_02)
-
-  // 도착한 세포마다 짝을 둘씩, 계산한 무게에 비례해 고른다. 색은 0일째의 출신을 따른다
-  function pick(pi, from) {
-    const out = []
-    for (let j = 0; j < N; j++) {
-      const col = pi.map((row) => row[j])
-      const all = col.reduce((a, b) => a + b, 0)
-      for (let k = 0; k < 2; k++) {
-        let left = ((j * 0.618 + 0.5 * k + 0.25) % 1) * all
-        let i = 0
-        while (i < N - 1 && left > col[i]) left -= col[i++]
-        out.push({ i, j, up: from ? (out.length * 0.618) % 1 < from[i] : i < HALF })
-      }
-    }
-    return out
-  }
-  const upper = (pi) => Array.from({ length: N }, (_, j) => pi.slice(0, HALF).reduce((a, r) => a + r[j], 0) / pi.reduce((a, r) => a + r[j], 0))
-  const PLAN = [
-    { links: [pick(BAL_01), pick(BAL_12, upper(BAL_01))], share: BAL_SPLIT.upperPct },
-    { links: [pick(UNBAL_01), pick(UNBAL_12, upper(UNBAL_01))], share: UNBAL_SPLIT.upperPct },
-  ]
-  const DAYS = [T0, T1, T2]
-  const T = { day: 1, step: 1.4, link: 6.4, linked: 10, right: 12.4, grow: 14.2, link2: 16.4, linked2: 20, end: 25 }
-  const FROM = [T.link, T.link2]
-
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 668, box: [[10, 76, 330, 178], [10, 408, 330, 178]] }
-      : { W: 722, H: 356, box: [[14, 80, 330, 206], [380, 80, 330, 206]] }
-    P.narrow = narrow
-  }
-
-  function paper(pen, time, view) {
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-  }
-
-  function paint(pen, time, view) {
-    paper(pen, time, view)
-    const { L } = view
-    const { box, narrow } = P
-    box.forEach((b, k) => {
-      const [x, y, w, h] = b
-      const open = k ? phase(time, T.right, T.right + 0.7) : 1
-      if (open <= 0) return
-      const at = (p) => [x + w / 2 + (p.x * w * 0.41) / 0.95, y + h / 2 - (p.y * h * 0.5) / 0.86]
-      k0.say(k ? L('위 세포는 두 배로 늘고 아래 세포는 절반이 죽는다면', 'If upper cells double and half the lower cells die') : L('모든 세포가 똑같이 늘고 죽는다면', 'If all cells divide and die equally'), x, y - 46 - (narrow ? 10 : 14), open, { size: 13, weight: 600 })
-      DAYS.forEach((_, d) => k0.say(L(`${d * 2}일째`, `Day ${d * 2}`), at({ x: [-0.82, 0, 0.82][d], y: 0 })[0], y - 18, open * (k ? 1 : phase(time, T.day + T.step * d, T.day + T.step * d + 0.5)), { align: 'center' }))
-      // 되짚은 경로
-      const t0 = FROM[k]
-      PLAN[k].links.forEach((links, d) => {
-        links.forEach((e, i) => {
-          const go = phase(time, t0 + 1.7 * d + 0.02 * i, t0 + 1.7 * d + 1.5 + 0.02 * i)
-          if (go <= 0) return
-          const p = at(DAYS[d][e.i])
-          const q = at(DAYS[d + 1][e.j])
-          const hue = e.up ? C.CELL : C.MODEL
-          k0.faded(0.6, () => k0.path([p, [mix(p[0], q[0], go), mix(p[1], q[1], go)]], hue, 1.5))
-        })
-      })
-      // 경로를 따라가는 표시
-      const ride = clamp((time - t0 - 1.1) / 3.3)
-      if (ride > 0 && ride < 1)
-        PLAN[k].links[0].forEach((e, i) => {
-          if (i % 3) return
-          const next = PLAN[k].links[1].filter((f) => f.i === e.j)[0]
-          const u = clamp(ride * 1.35 - 0.012 * i) * 2
-          const [a, c, f] = u < 1 || !next ? [T0[e.i], T1[e.j], Math.min(u, 1)] : [T1[next.i], T2[next.j], u - 1]
-          const [p, q] = [at(a), at(c)]
-          k0.disc(mix(p[0], q[0], f), mix(p[1], q[1], f), 3.4, C.NOW, 0.7)
-        })
-      // 그날 잰 세포
-      DAYS.forEach((cells, d) => {
-        const seen = k ? open : phase(time, T.day + T.step * d, T.day + T.step * d + 0.6)
-        cells.forEach((c) => {
-          const [cx, cy] = at(c)
-          const hue = d ? '#D9D9D9' : c.upper ? C.CELL : C.MODEL
-          k0.faded(seen, () => k0.disc(cx, cy, (narrow ? 4.2 : 4.6) * mix(1.5, 1, seen), hue, 0.9))
-        })
-      })
-      if (k) {
+      if (c) {
         const g = phase(time, T.grow, T.grow + 0.6)
-        const gx = at({ x: -0.95, y: 0 })[0]
-        k0.say(L('2일에 두 배', '× 2 in 2 days'), gx - 4, at({ x: 0, y: 0.42 })[1], g, { weight: 600 })
-        k0.say(L('2일에 절반', '× ½ in 2 days'), gx - 4, at({ x: 0, y: -0.42 })[1] + 9, g, { weight: 600 })
+        k.say(L('2일에 두 배', '× 2 in 2 days'), at[10 + i], at[11 + i] + 4, g, { weight: 600, align: 'center', halo: 3 })
+        k.say(L('2일에 절반', '× ½ in 2 days'), at[12 + i], at[13 + i] + 4, g, { weight: 600, align: 'center', halo: 3 })
       }
       const say = phase(time, t0 + 3.6, t0 + 4.2)
-      k0.words([L(`4일째 세포 가운데 위쪽에서 온 비율: `, `Share of day 4 cells from the upper group: `)], x, y + h + 20, say, {})
-      const px = x + w - 2
-      const lit = say * (1 - phase(time, t0 + 6, t0 + 6.8))
-      if (lit > 0) k0.faded(lit, () => k0.box(px - 38, y + h + 5, 42, 21, 0, C.NOW, 0))
-      k0.say(`${PLAN[k].share}%`, px, y + h + 20, say, { size: 14, weight: 600, align: 'right' })
-    })
-    const fy = P.H - 14
-    const [fx] = box[0]
-    k0.disc(fx + 5, fy - 4, 4.4, C.CELL, 0.8)
-    k0.say(L('0일째 위쪽 세포', 'Upper cell on day 0'), fx + 14, fy, 1, { size: 11 })
-    k0.disc(fx + (narrow ? 121 : 137), fy - 4, 4.4, C.MODEL, 0.8)
-    k0.say(L('0일째 아래쪽 세포', 'Lower cell on day 0'), fx + (narrow ? 130 : 146), fy, 1, { size: 11 })
-    k0.say(L('모의 데이터', narrow ? 'Simulated' : 'Simulated data'), box[1][0] + box[1][2], fy, 1, { size: 11, align: 'right' })
+      k.say(L('4일째 세포 가운데 위쪽에서 온 비율', 'Share of day 4 cells from the upper group'), bx, by - 9, say)
+      k.say(`${Math.round(100 * share)}%`, bx + bw, by - 8, phase(time, t0 + 4.2, t0 + 4.6), { size: 15, weight: 600, align: 'right' })
+    }
+    const y = P.H - 8
+    const x = narrow ? 14 : 20
+    k.disc(x + 5, y - 4, 4.4, C.CELL, 0.8)
+    k.say(L('0일째 위쪽 세포', 'Upper cell, day 0'), x + 14, y, 1, { size: narrow ? 11 : 12 })
+    k.disc(x + (narrow ? 115 : 124), y - 4, 4.4, C.MODEL, 0.8)
+    k.say(L('0일째 아래쪽 세포', 'Lower cell, day 0'), x + (narrow ? 124 : 133), y, 1, { size: narrow ? 11 : 12 })
+    if (!narrow) k.say(L('관의 굵기는 이어진 세포의 몫', 'Tube width = share of cells'), x + 262, y, phase(time, T.link, T.link + 0.6), { size: narrow ? 11 : 12 })
+    k.say(L('모의 데이터', narrow ? 'Simulated' : 'Simulated data'), P.W - (narrow ? 14 : 17), y, 1, { size: narrow ? 11 : 12, align: 'right' })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'snapshot-to-transport.wasm?v=1',
+    picture: 'snapshot-to-transport.png',
+    describe: 'Three snapshots joined by tubes under two assumptions about cell division and death',
+    sizes: [[722, 404], [350, 722]],
     seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 668] : [722, 356]),
-    setup,
-    paint,
-    caption(time, { L }) {
-      if (time < T.link - 0.3) return L('RNA를 재면 세포는 부서진다. 세 날에 잰 세포는 모두 다른 세포이므로 누가 누구의 자손인지는 기록되지 않는다.', 'Measuring RNA destroys the cell. The cells of the three days are all different cells, and nothing records which came from which.')
-      if (time < T.right - 0.2) return L('최적 수송은 두 날의 세포를 가장 적게 움직이도록 짝짓는다. 모든 세포가 똑같이 늘고 죽는다고 두면 대체로 위는 위로, 아래는 아래로 이어진다.', 'Optimal transport pairs the cells of two days so that they move as little as possible. If all cells divide and die equally, most upper cells lead to upper cells and most lower cells to lower cells.')
+    words,
+    caption: (time, { L }) => {
+      if (time < T.link - 0.3) return L('RNA를 재면 세포는 부서진다. 세 날에 잰 세포는 모두 다른 세포이므로 누가 누구의 자손인지는 기록되지 않는다. 판에서 가까이 있는 세포일수록 발현이 비슷하다.', 'Measuring RNA destroys the cell. The cells of the three days are all different cells, and nothing records which came from which. Cells that lie close together on a plate have similar expression.')
+      if (time < T.right - 0.2) return L('최적수송은 두 날의 세포를 가장 적게 움직이도록 짝짓는다. 모든 세포가 똑같이 늘고 죽는다고 두면 대체로 위는 위로, 아래는 아래로 이어진다. 관이 굵을수록 많은 세포가 이어진다.', 'Optimal transport pairs the cells of two days so that they move as little as possible. If all cells divide and die equally, most upper cells lead to upper cells and most lower cells to lower cells. A thicker tube joins more cells.')
       if (time < T.link2 + 3.4) return L('이제 위쪽 세포는 두 배로 늘고 아래쪽 세포는 절반이 죽는다고 두고 같은 세포들을 다시 짝짓는다.', 'Now suppose that the upper cells double and half of the lower cells die, and pair the same cells again.')
-      return L('점은 하나도 움직이지 않았는데 경로가 달라진다. 되짚은 경로는 증식과 사멸을 어떻게 가정했는지에 달려 있다.', 'No dot has moved, yet the paths differ. A reconstructed path depends on what we assume about cell division and death.')
+      return L('세포는 하나도 움직이지 않았는데 경로가 달라진다. 되짚은 경로는 증식과 사멸을 어떻게 가정했는지에 달려 있다.', 'No cell has moved, yet the paths differ. A reconstructed path depends on what we assume about cell division and death.')
     },
+    // 50과 81은 C++가 계산한 값(at[17], at[37])과 같다
     alt: ({ L }) =>
       L(
-        `세 날에 잰 같은 세포들에서 되짚은 두 경로다. 모든 세포가 똑같이 늘고 죽는다고 두면 4일째 세포의 ${PLAN[0].share}%가 위쪽에서 온다. 위쪽이 두 배로 늘고 아래쪽 절반이 죽는다고 두면 ${PLAN[1].share}%가 위쪽에서 온다.`,
-        `Two sets of paths from the same cells measured on three days. If all cells divide and die equally, ${PLAN[0].share}% of the day 4 cells come from the upper group. If the upper cells double and half of the lower cells die, ${PLAN[1].share}% do.`
+        '세 날에 찍은 같은 사진 세 장을 판으로 세우고 세포를 관으로 이은 두 경우다. 모든 세포가 똑같이 늘고 죽는다고 두면 4일째 세포의 50%가 위쪽에서 온다. 위쪽이 두 배로 늘고 아래쪽 절반이 죽는다고 두면 81%가 위쪽에서 온다.',
+        'The same three snapshots stand as plates, and tubes join their cells in two ways. If all cells divide and die equally, 50% of the day 4 cells come from the upper group. If the upper cells double and half of the lower cells die, 81% do.'
       ),
   })
 })()

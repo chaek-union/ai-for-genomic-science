@@ -6,259 +6,50 @@
 <title>How random transcription in each T cell adds up to a distribution</title>
 </head>
 <body>
-<noscript><img src="il2-in-every-cell.png" alt="Forty T cells sorted by the number of IL2 mRNA molecules they hold" style="width:100%"></noscript>
+<noscript><img src="il2-in-every-cell.png" alt="Forty T cells stacked by the number of IL2 mRNA molecules they hold" style="width:100%"></noscript>
 <script src="player.js"></script>
-<script src="aigs-art.js"></script>
-<script src="aigs-art-molecules.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 2장. 유전자 발현은 값 하나가 아니라 분포이다.
  *
- * T세포 하나를 크게 본다. 전사인자가 IL2 프로모터에 붙어 있는 동안에만 RNA 중합효소가 전사를 시작하고,
+ * T 세포 하나를 크게 본다. 전사인자가 IL2 프로모터에 붙어 있는 동안에만 RNA 중합효소가 전사를 시작하고,
  * mRNA는 저마다 다른 때에 분해된다. 멀어지면 같은 유전자를 가진 세포 40개가 저마다 다른 때에 같은 일을
- * 하고 있다. 세포를 mRNA 수에 따라 세우면 세포가 곧 히스토그램이 된다. 세포는 칸을 옮겨 다녀도 전체 모양은
+ * 하고 있다. 세포를 mRNA 수에 따라 쌓으면 세포가 곧 히스토그램이 된다. 세포는 칸을 옮겨 다녀도 전체 모양은
  * 크게 달라지지 않는다. 값은 두 상태 전사 모형을 길레스피 방법으로 계산한 모의 자료다.
+ * 모의 계산과 세포의 입체 그림은 C++ 프로그램(il2-in-every-cell.wasm)이 이 브라우저 안에서 계산하고, 이 파일은
+ * 그래프와 글자를 얹는다. 원본 C++는 원고 저장소의 part1/chapter2/il2-in-every-cell-cpp/와 solid-cpp/에 있다.
+ * 시각과 선반의 자리는 두 파일이 같은 값을 쓴다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
+  const { clamp, phase } = motion
 
-  // 두 상태 전사 모형의 속도(초당)
-  const RATE = { on: 0.16, off: 0.2, make: 3.4, lose: 0.2 }
-  const TRAVEL = 0.9 // 중합효소가 유전자를 지나는 시간
   const COUNT = 40
-  const HERO = 18 // 처음에 크게 보는 세포의 자리
-  const SEED = 349
-  const HERO_SEED = 16698
-
-  // 시각(초)
   const OUT = [12, 14.6]
   const SORT = [18.6, 22.4]
   const END = 34
-  const RUN = SORT[1] + 0.3 // 다 세운 뒤 세포 안의 시간이 다시 흐르는 때
-  const SLOW = 0.28
-  /** 세포를 세우는 동안에는 세포 안의 시간을 멈추고, 그 뒤에는 늦춰 칸을 옮기는 세포를 눈으로 따라갈 수 있게 한다. 끝에서는 멈춘다. */
-  const inner = (time) => (time < SORT[0] ? time : SORT[0] + SLOW * Math.max(0, Math.min(time, END - 1.8) - RUN))
-  const LAST = inner(END)
+  const BINS = [0, 5, 10, 15, Infinity]
 
-  const BINS = [[0, 0], [1, 5], [6, 10], [11, 15], [16, 999]]
-  const binOf = (n) => BINS.findIndex(([a, b]) => n >= a && n <= b)
-
-  /** 세포 하나의 이력. 오래전부터 돌려 정상 상태에서 시작한다. */
-  function simulate(seed) {
-    const random = seeded(seed)
-    const spans = []
-    const strands = []
-    let t = -40
-    let open = null
-    while (t < LAST + 2) {
-      const wait = -Math.log(1 - random()) / (open === null ? RATE.on : RATE.off)
-      if (open !== null) {
-        const close = t + wait
-        spans.push([open, close])
-        for (let s = open - Math.log(1 - random()) / RATE.make; s < close; s -= Math.log(1 - random()) / RATE.make) {
-          const born = s + TRAVEL
-          strands.push({ start: s, born, gone: born - Math.log(1 - random()) / RATE.lose, turn: random() * 6.28, wave: random() * 6.28, tilt: random() * 3.14 })
-        }
-        open = null
-      } else open = t + wait
-      t += wait
-    }
-    const seen = strands.filter((m) => m.gone > -1 && m.start < LAST + 1)
-    // 세포질에서 서로 겹치지 않는 자리를 준다.
-    seen.forEach((m, i) => {
-      const mates = seen.slice(0, i).filter((o) => o.gone > m.born)
-      let best = -1
-      for (let c = 0; c < 30; c++) {
-        const angle = random() * 6.283
-        const far = 0.66 + 0.24 * random()
-        const spot = [far * Math.cos(angle), far * Math.sin(angle)]
-        const near = Math.min(9, ...mates.map((o) => Math.hypot(o.spot[0] - spot[0], o.spot[1] - spot[1])))
-        if (near > best) [best, m.spot] = [near, spot]
-      }
-    })
-    return { spans, strands: seen }
-  }
-  const countAt = (cell, t) => cell.strands.reduce((n, m) => n + (m.born <= t && m.gone > t), 0)
-  const cells = Array.from({ length: COUNT }, (_, i) => simulate(i === HERO ? HERO_SEED : SEED * 1000 + i))
-  window.il2 = { simulate, countAt, binOf, inner, OUT, SORT, END, HERO, COUNT }
-
-  let P
-
-  function setup(view) {
-    const { narrow } = view
-    const W = narrow ? 350 : 722
-    const H = narrow ? 560 : 444
-    const big = narrow ? { x: 175, y: 186, r: 158 } : { x: 236, y: 222, r: 194 }
-    const cols = narrow ? 5 : 8
-    const cw = narrow ? 68 : 88
-    const ch = narrow ? 66 : 83
-    const small = narrow ? 25 : 31
-    const seat = (i) => [W / 2 + cw * ((i % cols) - (cols - 1) / 2), (narrow ? 46 : 46) + ch * Math.floor(i / cols)]
-    // 히스토그램
-    const step = narrow ? 69 : 141
-    const per = narrow ? 2 : 3
-    const mini = narrow ? 14 : 19.5
-    const gap = narrow ? 29.8 : 41.5
-    const floor = narrow ? 408 : 348
-    const slot = (bin, k) => [W / 2 + step * (bin - 2) + gap * ((k % per) - (per - 1) / 2), floor - gap / 2 - 3 - gap * Math.floor(k / per)]
-
-    // 세포가 칸을 옮길 때마다 새 자리를 적어 둔다. 빈자리는 그 칸의 마지막 세포가 채운다.
-    const stacks = BINS.map(() => [])
-    const tracks = cells.map(() => [])
-    const t0 = SORT[0]
-    const where = cells.map((c) => binOf(countAt(c, inner(t0))))
-    // 왼쪽 칸부터 차례로 세운다.
-    where.map((b, i) => [b, i]).sort((p, q) => p[0] - q[0] || p[1] - q[1]).forEach(([b, i], n) => {
-      stacks[b].push(i)
-      tracks[i].push({ at: t0 + 0.065 * n, to: slot(b, stacks[b].length - 1), wait: 1.15 })
-    })
-    const moves = []
-    cells.forEach((c, i) => {
-      const times = c.strands.flatMap((m) => [m.born, m.gone]).filter((t) => t > inner(t0)).sort((a, b) => a - b)
-      let bin = where[i]
-      for (const t of times) {
-        const next = binOf(countAt(c, t + 1e-6))
-        if (t > LAST) break
-        if (next !== bin) moves.push({ at: RUN + (t - inner(t0)) / SLOW, i, from: bin, to: (bin = next) })
-      }
-    })
-    moves.sort((a, b) => a.at - b.at)
-    const counts = [{ at: 0, n: stacks.map((s) => s.length) }]
-    for (const { at, i, from, to } of moves) {
-      const k = stacks[from].indexOf(i)
-      const last = stacks[from].pop()
-      if (last !== i) {
-        stacks[from][k] = last
-        tracks[last].push({ at, to: slot(from, k), wait: 0.8 })
-      }
-      stacks[to].push(i)
-      tracks[i].push({ at, to: slot(to, stacks[to].length - 1), wait: 0.8, hop: true })
-      counts.push({ at, n: stacks.map((s) => s.length) })
-    }
-    tracks.forEach((track, i) => {
-      track.sort((a, b) => a.at - b.at)
-      track.forEach((leg, n) => (leg.from = n ? along(track, leg.at, n) : seat(i)))
-    })
-    P = { W, H, narrow, big, seat, small, mini, slot, step, floor, tracks, counts, gap, per }
-  }
-  /** track의 앞 n개 구간만 쓴 그 시각의 자리 */
-  function along(track, time, n = track.length) {
-    let leg = track[0]
-    for (let k = 1; k < n; k++) if (track[k].at <= time) leg = track[k]
-    const e = phase(time, leg.at, leg.at + leg.wait)
-    return [mix(leg.from[0], leg.to[0], e), mix(leg.from[1], leg.to[1], e)]
-  }
-
-  /* ---- 그리기 ---- */
-
-  const near = (spans, t, before, after) => Math.max(0, ...spans.map(([a, b]) => phase(t, a - before, a) * (1 - phase(t, b, b + after))))
-  const NUCLEUS = '#BFE6DD'
-
-  /** 핵 안의 IL2 유전자. 전사인자, 중합효소와 자라는 mRNA가 함께 있다. */
-  function gene(k, x, y, r, cell, t, view) {
-    const { pen, C } = k
-    const L = view.L
-    const left = x - 0.44 * r
-    const promoter = x - 0.24 * r // 프로모터의 오른쪽 끝, 전사 시작 자리
-    const right = x + 0.36 * r
-    const on = near(cell.spans, t, 0.3, 0.3)
-    const y0 = y + 0.08 * r
-    const amp = 0.042 * r
-    const edge = Math.sqrt(Math.max(0, 0.53 ** 2 - 0.08 ** 2)) * r - 1
-    if (on > 0) k.box(left - 3, y0 - amp - 7, right - left + 6, 2 * amp + 14, 7, k.rgba(C.NOW, 0.9 * on), 0)
-    pen.save()
-    pen.beginPath()
-    pen.rect(x - edge, y0 - r, 2 * edge, 2 * r)
-    pen.clip()
-    k.helix(x - edge - 4, x + edge + 4, y0, { amp, turn: 0.226 * r, wide: 0.021 * r, tone: (px) => (px < left || px > right ? C.DNA : px < promoter ? C.ENH : C.CELL) })
-    pen.restore()
-    k.say(L('프로모터', 'Promoter'), (left + promoter) / 2 + 1, y0 + 0.14 * r, 1, { size: 11.5, align: 'center' })
-    k.words(['/IL2', L(' 유전자', ' gene')], (promoter + right) / 2 + 6, y0 + 0.14 * r, 1, { size: 11.5, align: 'center' })
-    // 전사인자. 하나는 켜질 때 프로모터에 붙고 나머지는 핵 안을 떠다닌다.
-    const bound = near(cell.spans, t, 0.7, 0.8)
-    const seat = [(left + promoter) / 2, y0 - 0.05 * r]
-    const drift = (i) => [x + r * (0.3 * Math.sin(0.55 * t + 2.1 * i) + 0.06 * Math.sin(1.7 * t + i)), y - r * (0.245 + 0.05 * Math.sin(0.8 * t + 1.7 * i))]
-    for (const i of [2, 1, 0]) {
-      const d = drift(i)
-      const hold = i ? 0 : bound
-      k.art('tf-dimer', mix(d[0], seat[0], hold), mix(d[1], seat[1], hold), 0.125 * r, { turn: 0.5 * (1 - hold) * Math.sin(t + i), map: { '#4a1442': C.ENH }, line: 0.2 })
-    }
-    k.say(L('전사인자', 'Transcription factor'), x, y - 0.42 * r, 1, { size: 11.5, align: 'center' })
-    // RNA 중합효소
-    for (const m of cell.strands) {
-      const u = (t - m.start) / TRAVEL
-      if (u <= 0 || u >= 1) continue
-      const px = mix(promoter, right, u)
-      const show = Math.min(1, u * 8, (1 - u) * 12)
-      const grown = 0.2 * r * u
-      k.faded(show, () => {
-        const tail = Array.from({ length: 11 }, (_, i) => [px - 0.35 * grown * (i / 10) + 1.6 * Math.sin(i * 1.2 + m.wave), y0 - 0.06 * r - grown * (i / 10)])
-        k.tube(tail, C.VAR, 2.2, 0.7)
-        k.art('rna-polymerase', px, y0 - 0.005 * r, 0.14 * r, { line: 0.2 })
-      })
-    }
-  }
-
-  /** T세포 하나. close는 확대된 정도, detail은 핵 안의 유전자를 자세히 보이는 정도 */
-  function drawCell(k, x, y, r, cell, t, close, detail, view) {
-    const { pen, C } = k
-    // 막에 박힌 T세포 수용체
-    if (close > 0.02) for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * 6.2832 + 0.2
-      k.faded(close, () =>
-        k.placed(x + r * Math.cos(a), y + r * Math.sin(a), r / 194, () => {
-          for (const s of [-1, 1]) k.tube([[2.6 * s, 7], [2.6 * s, -4], [6.4 * s, -11]], C.mid.CELL, 2.8, 0.8)
-        }, a + Math.PI / 2)
-      )
-    }
-    k.disc(x, y, r, C.pale.CELL, 0.9 + 0.7 * close)
-    const on = near(cell.spans, t, 0.3, 0.3)
-    k.disc(x, y, 0.53 * r, detail < 1 ? k.blend(NUCLEUS, C.NOW, on * clamp(1 - 2 * detail)) : NUCLEUS, 0.7 + 0.4 * close)
-    if (detail < 0.5) k.faded(clamp(1 - 2 * detail), () => k.path(Array.from({ length: 21 }, (_, i) => [x + r * 0.32 * (i / 10 - 1), y + 0.07 * r * Math.sin(i * 0.95)]), '#000', Math.max(1, 0.05 * r)))
-    if (detail > 0.5) k.faded(2 * detail - 1, () => gene(k, x, y, r, cell, t, view))
-    const long = r * mix(0.25, 0.15, close)
-    const wide = Math.max(1.5, r * mix(0.07, 0.017, close))
-    const line = mix(0.35, 0.75, close)
-    pen.lineCap = 'round'
-    for (const m of cell.strands) {
-      if (t < m.born || t > m.gone + 0.5) continue
-      const out = phase(t, m.born, m.born + 0.9)
-      const dying = clamp((t - m.gone) / 0.5)
-      const sway = 0.012 * r
-      const px = x + r * mix(0.36, m.spot[0], out) + sway * Math.sin(1.3 * t + m.turn)
-      const py = y + r * mix(0, m.spot[1], out) + sway * Math.cos(1.1 * t + m.turn)
-      const tilt = m.tilt + 0.25 * Math.sin(0.7 * t + m.turn)
-      if (dying <= 0) k.mrna(px, py, tilt, 1, { long, wide, color: C.VAR, line })
-      // 분해될 때는 세 토막으로 벌어진다
-      else for (const s of [-1, 0, 1]) k.mrna(px + s * long * (0.33 + 0.3 * dying) * Math.cos(tilt), py + s * long * (0.33 + 0.3 * dying) * Math.sin(tilt), tilt + 0.6 * s * dying, 1 - dying, { long: 0.24 * long, wide, color: C.VAR, line })
-    }
-  }
-
-  /** 크게 본 세포의 mRNA 수. 시간에 따라 오르내린 자취를 함께 그린다. */
-  function readout(k, time, view) {
+  /** 크게 본 세포의 mRNA 수. at[200..500]은 0.04초마다의 수, at[510..]은 유전자가 켜진 동안이다 */
+  function readout(k, time, view, at, narrow) {
     const { C } = k
-    const { narrow } = P
-    const L = view.L
-    const cell = cells[HERO]
+    const { L } = view
     const [x, y, w, h] = narrow ? [28, 400, 296, 96] : [478, 156, 212, 122]
-    const n = countAt(cell, inner(time))
-    k.words(L([ '이 세포의 ', '/IL2', ' mRNA' ], [ '/IL2', ' mRNA in this cell' ]), x, y - 14, 1, { size: 13, weight: 600 })
-    k.say(String(n), x + w, y - 12, 1, { size: 24, weight: 600, align: 'right' })
     const px = (t) => x + (w * t) / OUT[0]
     const py = (v) => y + h - (h * v) / 20
-    for (const [a, b] of cell.spans) {
-      const from = Math.max(0, a)
-      const to = Math.min(time, b, OUT[0])
-      if (to > from) k.box(px(from), y, px(to) - px(from), h, 0, C.NOW, 0)
-    }
     const stop = Math.min(time, OUT[0])
-    let v = countAt(cell, 0)
-    const line = [[px(0), py(v)]]
-    for (let t = 0; t <= stop; t += 0.04) {
-      const c = countAt(cell, t)
-      if (c !== v) line.push([px(t), py(v)], [px(t), py((v = c))])
+    const now = Math.floor(stop / 0.04 + 1e-6)
+    k.words(L(['이 세포의 ', '/IL2', ' mRNA'], ['/IL2', ' mRNA in this cell']), x, y - 14, 1, { size: 13, weight: 600 })
+    k.say(String(at[200 + now]), x + w, y - 12, 1, { size: 24, weight: 600, align: 'right' })
+    for (let i = 0; i < at[510]; i++) {
+      const from = Math.max(0, at[511 + 2 * i])
+      const to = Math.min(stop, at[512 + 2 * i])
+      if (to > from) k.box(px(from), y, px(to) - px(from), h, 0, k.blend('#ffffff', C.NOW, 0.75), 0)
     }
+    let v = at[200]
+    const line = [[px(0), py(v)]]
+    for (let i = 1; i <= now; i++) if (at[200 + i] !== v) line.push([px(i * 0.04), py(v)], [px(i * 0.04), py((v = at[200 + i]))])
     line.push([px(stop), py(v)])
     k.pen.lineJoin = 'round'
     k.path(line, C.VAR, 1.9)
@@ -266,103 +57,108 @@
     k.axes(x, y, w, h)
     for (const q of [0, 10, 20]) {
       k.path([[x - 4, py(q)], [x, py(q)]], '#000', 1)
-      k.say(String(q), x - 7, py(q) + 4, 1, { size: 11, align: 'right' })
+      k.say(String(q), x - 7, py(q) + 4, 1, { size: narrow ? 11 : 12, align: 'right' })
     }
     k.say(L('시간', 'Time'), x + w, y + h + 18, 1, { size: 12, align: 'right' })
-    k.box(x, y + h + 8, 14, 11, 0, C.NOW, 0.7)
+    k.box(x, y + h + 8, 14, 11, 0, k.blend('#ffffff', C.NOW, 0.75), 0.7)
     k.say(L('유전자가 켜진 동안', 'Gene on'), x + 20, y + h + 18, 1, { size: 12 })
   }
 
-  const meanAt = (time) => cells.reduce((s, c) => s + countAt(c, inner(time)), 0) / COUNT
+  function words(pen, time, view, k, at, { W, H, narrow }) {
+    const { L } = view
+    const title = { size: 14, weight: 600 }
 
-  function paint(pen, time, view) {
-    const { W, H, narrow, big, seat, small, mini, step, floor, tracks, counts } = P
-    const L = view.L
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, W, H)
-    const k = aigsParts(pen, time, view)
-    const t = inner(time)
-    const away = phase(time, ...OUT)
-    const sorted = phase(time, SORT[0] + 0.2, SORT[0] + 1.2)
-    const mean = meanAt(time)
+    // 크게 본 세포
+    k.faded(1 - phase(time, OUT[0], OUT[0] + 0.7), () => {
+      k.say(L('T 세포 하나', 'One T cell'), narrow ? 8 : 24, narrow ? 20 : 34, 1, title)
+      readout(k, time, view, at, narrow)
+    })
+    // 핵 안의 이름은 세포가 작아지기 전에 사라진다
+    k.faded(1 - phase(time, OUT[0] - 0.1, OUT[0] + 0.25), () => {
+      const [x, y, r] = narrow ? [175, 186, 158] : [236, 222, 194]
+      const small = { size: 12, align: 'center' }
+      k.say(L('전사인자', 'Transcription factor'), x, y - (narrow ? 0.35 : 0.38) * r, 1, narrow ? { ...small, size: 11 } : small)
+      k.say(L('프로모터', 'Promoter'), x - (narrow ? 0.3 : 0.33) * r, y + 0.235 * r, 1, small)
+      k.words(['/IL2', L(' 유전자', ' gene')], x + 0.09 * r, y + 0.235 * r, 1, small)
+      k.say(L('핵', 'Nucleus'), x, y + 0.45 * r, 1, small)
+    })
 
-    // 히스토그램의 바닥과 칸
-    if (sorted > 0) {
-      const past = (t) => counts.filter((c) => c.at <= t).pop().n
-      const now = past(time)
-      BINS.forEach((_, b) => {
-        const x = W / 2 + step * (b - 2)
-        const rows = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].reduce((v, d) => v + Math.ceil(past(time - d)[b] / P.per) / 8, 0)
-        k.say([L('0개', '0'), '1–5', '6–10', '11–15', '16+'][b], x, floor + 18, sorted, { size: 13, align: 'center' })
-        k.say(L(`${now[b]}개`, String(now[b])), x, floor - 10 - P.gap * rows, phase(time, SORT[1] - 0.4, SORT[1] + 0.2), { size: 13, weight: 600, align: 'center' })
-      })
-      k.faded(sorted, () => k.path([[W / 2 - step * 2.46, floor], [W / 2 + step * 2.46, floor]], '#000', 1.1))
-      k.words(L(['세포 하나에 든 ', '/IL2', ' mRNA 수'], ['/IL2', ' mRNA molecules in a cell']), W / 2, floor + (narrow ? 60 : 62), sorted, { size: 13, align: 'center' })
-      k.say(L('T세포 40개', '40 T cells'), narrow ? 12 : 24, narrow ? 24 : 34, phase(time, SORT[1] - 0.6, SORT[1]), { size: 14, weight: 600 })
-      k.faded(phase(time, SORT[1] - 0.6, SORT[1]), () => k.disc(narrow ? 18 : 30, narrow ? 38 : 50, 6, k.C.NOW, 0.9))
-      k.say(L('유전자가 켜짐', 'Gene on'), narrow ? 30 : 42, narrow ? 42 : 54, phase(time, SORT[1] - 0.6, SORT[1]), { size: 12 })
-      // 평균의 자리
-      const m = phase(time, SORT[1] + 3.4, SORT[1] + 4.2)
-      if (m > 0) k.faded(m, () => {
-        const b = binOf(Math.round(mean))
-        const x = W / 2 + step * (b - 2)
-        pen.beginPath()
-        pen.moveTo(x, floor + 24)
-        pen.lineTo(x - 5.5, floor + 33)
-        pen.lineTo(x + 5.5, floor + 33)
-        pen.closePath()
-        k.fill('#000', 0)
-        k.say(`${L('평균', 'Average')} ${mean.toFixed(1)}`, x + 10, floor + 36, 1, { size: 12.5, weight: 600 })
-      })
+    // 세포마다 mRNA 수
+    const each = phase(time, OUT[1] - 0.6, OUT[1]) * (1 - phase(time, SORT[0] - 0.4, SORT[0]))
+    for (let i = 0; i < COUNT; i++) k.say(String(at[80 + i]), at[2 * i], at[2 * i + 1] + at[120] + 13.5, each, { size: 12, align: 'center' })
+
+    // 선반에 쌓인 세포
+    const sorted = narrow ? phase(time, SORT[1] - 0.6, SORT[1]) : phase(time, SORT[0] + 1.3, SORT[0] + 2) // 휴대폰에서는 세포가 모두 내려온 뒤에 적는다
+    const full = phase(time, SORT[1] - 0.4, SORT[1] + 0.2)
+    const m = phase(time, SORT[1] + 3.4, SORT[1] + 4.2)
+    const mean = at[121]
+    const here = BINS.findIndex((most) => Math.round(mean) <= most)
+    const names = ['0', '1–5', '6–10', '11–15', '16+']
+    const unit = (n) => L(`${n}개`, String(n))
+    const axis = L(['세포 하나에 든 ', '/IL2', ' mRNA 수'], ['/IL2', ' mRNA molecules in a cell'])
+    const key = [L('T 세포 40개', '40 T cells'), L('유전자가 켜짐', 'Gene on')]
+    /** 옮기는 세포가 숫자 위를 지나는 동안에는 숫자를 감춘다 */
+    const clear = (x, y) => {
+      let near = 1e9
+      for (let i = 0; i < COUNT; i++) near = Math.min(near, Math.hypot(at[2 * i] - x, at[2 * i + 1] - y))
+      return clamp((near - (narrow ? 18.6 : 21) - 4) / 8)
     }
-
-    // 멀어지면 처음 본 세포가 제자리로 줄어들고 다른 세포가 둘레에서 들어온다.
-    const home = seat(HERO)
-    const zoom = Math.exp(mix(Math.log(big.r / small), 0, away))
-    const focus = [mix(big.x, home[0], away), mix(big.y, home[1], away)]
-    const order = cells.map((_, i) => i).filter((i) => i !== HERO)
-    for (const i of [...order, HERO]) {
-      let p
-      let r = small * zoom
-      if (time < SORT[0]) {
-        const s = seat(i)
-        p = [focus[0] + (s[0] - home[0]) * zoom, focus[1] + (s[1] - home[1]) * zoom]
-      } else {
-        p = along(tracks[i], time)
-        r = mix(small, mini, phase(time, tracks[i][0].at, tracks[i][0].at + 1.15))
-      }
-      const show = i === HERO ? 1 : phase(away, 0.05, 0.5)
-      if (show <= 0 || p[0] < -r || p[0] > W + r || p[1] < -r || p[1] > H + r) continue
-      k.faded(show, () => drawCell(k, p[0], p[1], r, cells[i], t, 1 - away, i === HERO ? 1 - phase(away, 0, 0.3) : 0, view))
-      const label = phase(time, OUT[1] - 0.6, OUT[1]) * (1 - phase(time, SORT[0], SORT[0] + 0.4))
-      k.say(String(countAt(cells[i], t)), p[0], p[1] + r + 13.5, label, { size: 12, align: 'center' })
+    if (narrow) {
+      k.say(key[0], 8, 20, full, title)
+      k.faded(full, () => k.disc(W - 14 - k.wide(key[1], { size: 12 }) - 9, 16, 5.5, k.C.NOW, 0.9))
+      k.say(key[1], W - 8, 20, full, { size: 12, align: 'right' })
+      k.words(axis, 8, 56, sorted, { size: 12.5 })
+      names.forEach((name, b) => {
+        const y = 152 + 92 * b
+        const mark = b === here ? m : 0
+        k.say(name, 4, y - 33 - 16 * clamp(2 * mark), sorted, { size: 13 })
+        const n = unit(at[122 + b])
+        const x = 46 + 38 * at[127 + b] + 5
+        k.say(n, x, y - 33, full * clear(x + k.wide(n, { size: 12.5, weight: 600 }) / 2, y - 38), { size: 12.5, weight: 600 })
+        k.say(L('평균', 'Mean'), 4, y - 27, clamp(2 * mark - 1), { size: 12, weight: 600 })
+        k.say(mean.toFixed(1), 4, y - 12, clamp(2 * mark - 1), { size: 12, weight: 600 })
+      })
+      return
     }
-
-    const close = 1 - phase(time, OUT[0], OUT[0] + 0.7)
-    if (close > 0) k.faded(close, () => {
-      k.say(L('T세포 하나', 'One T cell'), narrow ? 12 : 24, narrow ? 24 : 34, 1, { size: 14, weight: 600 })
-      k.say(L('핵', 'Nucleus'), big.x, big.y + 0.455 * big.r, 1, { size: 11.5, align: 'center' })
-      readout(k, time, view)
+    k.say(key[0], 24, 34, full, title)
+    k.faded(full, () => k.disc(30, 50, 6, k.C.NOW, 0.9))
+    k.say(key[1], 42, 54, full, { size: 12 })
+    names.forEach((name, b) => {
+      const x = 361 + 141 * (b - 2)
+      k.say(name, x, 381, sorted, { size: 13, align: 'center' })
+      const y = 346 - 43 * at[127 + b]
+      k.say(unit(at[122 + b]), x, y, full * clear(x, y - 5), { size: 13, weight: 600, align: 'center' })
+    })
+    k.words(axis, W / 2, 429, sorted, { size: 13, align: 'center' })
+    k.faded(m, () => {
+      const x = 361 + 141 * (here - 2)
+      const str = `${L('평균', 'Mean')} ${mean.toFixed(1)}`
+      const left = x - (k.wide(str, { size: 12.5, weight: 600 }) + 16) / 2
+      pen.beginPath()
+      pen.moveTo(left + 5.5, 390)
+      pen.lineTo(left, 400)
+      pen.lineTo(left + 11, 400)
+      pen.closePath()
+      k.fill('#000', 0)
+      k.say(str, left + 16, 401, 1, { size: 12.5, weight: 600 })
     })
   }
 
-  function caption(time, view) {
-    const L = view.L
-    if (time < 4.6) return L('IL2 유전자는 전사인자가 프로모터에 붙어 있는 동안에만 켜진다. 언제 붙고 언제 떨어질지는 우연이다.', 'The IL2 gene is on only while a transcription factor sits on its promoter. When the factor binds and when it leaves is a matter of chance.')
-    if (time < OUT[0]) return L('켜진 동안 RNA 중합효소가 mRNA를 만들고, mRNA는 저마다 다른 때에 분해된다. 그래서 이 세포의 mRNA 수는 계속 오르내린다.', 'While the gene is on, RNA polymerases make mRNA, and each mRNA breaks down at its own random time. So the count in this cell keeps rising and falling.')
-    if (time < SORT[0]) return L('같은 유전자를 가진 T세포 40개를 함께 보면 켜지는 때가 저마다 다르다. 어느 한순간을 보아도 mRNA 수가 세포마다 제각각이다.', 'Forty T cells carry the same gene, but each one turns it on at a different time. At any one moment their mRNA counts differ.')
-    if (time < SORT[1] + 3.4) return L('세포를 mRNA 수에 따라 세우면 세포들이 그대로 분포가 된다. 원 하나가 세포 하나이다.', 'Line the cells up by their mRNA count, and the cells themselves form the distribution. One circle is one cell.')
-    return L('세포는 계속 칸을 옮겨 다니지만 넓게 퍼진 모양은 남는다. 평균 하나로는 이 모양을 알 수 없다. (모의 자료)', 'Cells keep moving between columns, but the broad spread remains. The average alone cannot show it. (Simulated data)')
-  }
-
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'il2-in-every-cell.wasm?v=1',
+    picture: 'il2-in-every-cell.png',
+    describe: 'Forty T cells stacked by the number of IL2 mRNA molecules they hold',
+    sizes: [[722, 444], [350, 560]],
     seconds: END,
-    size: (view) => (view.narrow ? [350, 560] : [722, 444]),
-    setup,
-    paint,
-    caption,
-    alt: (view) => view.L('T세포 하나에서 IL2 유전자가 우연히 켜지고 꺼지며 mRNA 수가 오르내리고, 이런 세포 40개를 mRNA 수에 따라 세워 분포를 만드는 애니메이션', 'Animation: the IL2 gene turns on and off at random in one T cell, so its mRNA count rises and falls; forty such cells are then lined up by mRNA count to form a distribution'),
+    words,
+    caption(time, { L }) {
+      if (time < 4.6) return L('IL2 유전자는 전사인자가 프로모터에 붙어 있는 동안에만 켜진다. 언제 붙고 언제 떨어질지는 우연이다.', 'The IL2 gene is on only while a transcription factor sits on its promoter. When the factor binds and when it leaves is a matter of chance.')
+      if (time < OUT[0]) return L('켜진 동안 회색 RNA 중합효소가 빨간 mRNA를 만들고, mRNA는 저마다 다른 때에 분해된다. 그래서 이 세포의 mRNA 수는 계속 오르내린다.', 'While the gene is on, RNA polymerases (gray) make mRNA (red), and each mRNA breaks down at its own random time. So the count in this cell keeps rising and falling.')
+      if (time < SORT[0]) return L('같은 유전자를 가진 T 세포 40개를 함께 보면 켜지는 때가 저마다 다르다. 어느 한순간을 보아도 mRNA 수가 세포마다 제각각이다.', 'Forty T cells carry the same gene, but each one turns it on at a different time. At any one moment their mRNA counts differ.')
+      if (time < SORT[1] + 3.4) return L('세포를 mRNA 수에 따라 나누어 쌓으면 세포들이 그대로 분포가 된다.', 'Stack the cells by their mRNA count, and the cells themselves form the distribution.')
+      return L('세포는 계속 칸을 옮겨 다니지만 넓게 퍼진 모양은 남는다. 평균 하나로는 이 모양을 알 수 없다. (모의 자료)', 'Cells keep moving between groups, but the broad spread remains. The mean alone cannot show it. (Simulated data)')
+    },
+    alt: ({ L }) => L('T 세포 하나에서 IL2 유전자가 우연히 켜지고 꺼지며 mRNA 수가 오르내리고, 이런 세포 40개를 mRNA 수에 따라 쌓아 분포를 만드는 애니메이션', 'Animation: the IL2 gene turns on and off at random in one T cell, so its mRNA count rises and falls; forty such cells are then stacked by mRNA count to form a distribution'),
   })
 })()
 </script>

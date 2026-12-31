@@ -141,7 +141,7 @@
 | 집단 및 공간 최적수송 | `Waddington-OT`, `moscot`, `STORIES` | 이산 또는 공간 FGW coupling `π`, Waddington 퍼텐셜 | 미지 증식과 사멸 아래 coupling의 비유일성, 이산 최적수송의 학습 외 표본 직접 적용 불가 | 증식 마커 일치도, 클론 추적(clonal tracing), wet lab knockout(*NEUROD2* 췌도) |
 | 신경 ODE/SDE, 브리지 및 플로우 | `scTour`, `Dynamo`, `PRESCIENT`, `ARTEMIS`, `CellFlow`, `scDFM` | 연속 속도장 `v_θ(x, t, c)`, 확률 경로, 말단 분포 | 증식과 사멸 가정에 대한 민감성(PRESCIENT), zero-donor ceiling(CellFlow) | 클론 운명 편향 AUROC, 조밀 시계열, 학습에서 제외한 공여자 및 사이토카인 스크린 |
 
-<iframe src="../assets/animations/snapshot-to-transport.html?v=2" title="세포가 늘고 죽는 비율에 따라 같은 스냅샷 세 장에서 다른 경로가 나오는 과정" loading="lazy" style="display:block;width:100%;height:452px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/snapshot-to-transport.html?v=3" title="세포가 늘고 죽는 비율에 따라 같은 스냅샷 세 장에서 다른 경로가 나오는 과정" loading="lazy" style="display:block;width:100%;height:501px;margin:1.5em 0 1em;border:0">
 
 ![같은 스냅샷 세 장에서 되짚은 두 경로. 하나는 모든 세포가 같은 비율로 남고, 하나는 위쪽 세포가 두 배로 늘고 아래쪽 세포의 절반이 죽는 그림](../assets/animations/snapshot-to-transport.png)
 

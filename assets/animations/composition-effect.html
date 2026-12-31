@@ -9,310 +9,135 @@
 <noscript><img src="composition-effect.png" alt="Two tissues with different cell proportions, and the bulk average of each" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 15.1.2절. 평균이 세포 구성의 변화를 발현의 변화처럼 보이게 하는 과정.
  *
- * 본문의 예를 그대로 쓴다. Type A 세포는 유전자 X의 mRNA가 50개, Type B 세포는 0개다. 정상 조직은
+ * 본문의 예를 그대로 쓴다. A형 세포는 유전자 X의 mRNA가 50개, B형 세포는 0개다. 정상 조직은
  * 8 대 2, 환자 조직은 6 대 4다. 벌크에서는 세포를 모두 녹여 한 관에 섞고, 그 mRNA를 세포 수로
- * 고르게 나눈다. 마지막에 가닥이 원래 세포로 돌아가면 세포마다 50개와 0개가 그대로다.
- * 가닥 하나는 mRNA 10개다. 평균은 그린 가닥의 수에서 계산한다.
+ * 고르게 나눈다. 가닥 하나는 mRNA 10개이고, 관의 한 층은 세포 열 개에 한 가닥씩 준 것이다. 그래서
+ * 쌓인 높이가 세포 하나당 평균이다. 마지막에 가닥이 원래 세포로 돌아가면 세포마다 50개와 0개가 그대로다.
+ * 세포, 가닥, 관의 입체 그림은 C++ 프로그램(composition-effect.wasm)이 이 브라우저 안에서 계산하고, 이 파일은
+ * 글자를 얹는다. 평균과 비율은 C++가 그린 가닥과 세포의 수(at[30..33])에서 계산한다. 원본 C++는 원고 저장소의
+ * part5/chapter18/composition-effect-cpp/와 solid-cpp/에 있다. 시각과 자리는 두 파일이 같은 값을 쓴다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C } = aigsParts
-  const KIND = { A: C.CELL, B: '#8E7CC3' }
-  const { rgba } = aigsParts
-  const TAU = Math.PI * 2
-
-  const PER = 5 // Type A 세포 하나의 가닥 수
+  const { phase } = motion
+  const { C, rgba, light } = aigsParts
+  const CELLS = 10
   const UNIT = 10 // 가닥 하나가 나타내는 mRNA의 수
-  const BEFORE = [...'AABAAAAABA']
-  const AFTER = [...'ABBAAAABBA']
-  const MOTHER = { 1: 2, 7: 8 } // 죽은 A의 자리를 채우는 B는 옆의 B에서 갈라진다
-  const TISSUE = [BEFORE, AFTER].map((kinds, side) => {
-    const strands = []
-    kinds.forEach((k, c) => {
-      if (k === 'A') for (let n = 0; n < PER; n++) strands.push({ c, n })
-    })
-    const random = seeded(11 + side)
-    const order = strands.map((_, i) => [random(), i]).sort((a, b) => a[0] - b[0])
-    order.forEach(([, i], rank) => {
-      strands[i].rank = rank
-      strands[i].u = random()
-      strands[i].v = random()
-      strands[i].w = random()
-    })
-    const share = (k) => (100 * kinds.filter((q) => q === k).length) / kinds.length
-    return { kinds, strands, share, mean: (strands.length * UNIT) / kinds.length }
-  })
+  const PER = 5 // A형 세포 하나의 가닥 수
+  const TYPE = { A: light(C.CELL, -0.25), B: '#6F5BA8' }
 
   // 시각(초). 두 조직이 같은 과정을 차례로 거친다.
   const OPEN = [4.0, 17.0] // 세포를 녹인다
   const SHARE = [7.2, 19.6] // 세포 수로 나눈다
-  const T = { second: 11.6, die: 12.9, divide: 14.0, less: 22.4, back: 24.6, sum: 27.2, end: 31.5 }
+  const T = { second: 11.6, less: 22.4, back: 24.6, sum: 27.2, end: 32 }
 
-  let P
-  let k0 // 이번 장면의 부품
-  function setup({ narrow }) {
-    const W = narrow ? 350 : 722
-    const H = narrow ? 552 : 446
-    const sides = (narrow ? [7, 180] : [18, 374]).map((x) => {
-      const cells = narrow
-        ? [[0.5, 0], [1.5, 0], [2.5, 0], [0, 1], [1, 1], [2, 1], [3, 1], [0.5, 2], [1.5, 2], [2.5, 2]].map(([a, b]) => [x + 22 + 39.5 * a, 66 + 37 * b])
-        : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => [x + 37 + 63.5 * (i % 5), 78 + 62 * Math.floor(i / 5)])
-      return narrow
-        ? { x, w: 163, cells, sheet: [x, 38, 163, 131], tube: [x + 81.5, 212, 62, 118], base: 418, col: (i) => x + 9.5 + 16 * i, num: [x + 81.5, 452] }
-        : { x, w: 330, cells, sheet: [x, 40, 330, 138], tube: [x + 52, 220, 76, 176], base: 372, col: (i) => x + 124 + 21.5 * i, num: [x + 206, 262] }
-    })
-    P = { W, H, sides, narrow, r: narrow ? 17.5 : 28, k: narrow ? 0.6 : 0.86, step: narrow ? 9 : 14, sumY: narrow ? 190 : 200, key: narrow ? 505 : 424 }
+  const PLAN = {
+    wide: { x: [18, 374], w: 330, tube: 100, r: 29.5, sum: 183, key: 440, size: 13 },
+    narrow: { x: [7, 180], w: 163, tube: 81.5, r: 18.6, sum: 181, key: 504, size: 12 },
   }
+  /** C++의 spot()과 같은 자리 */
+  const SPOT = [[0.5, 0], [1.5, 0], [2.5, 0], [0, 1], [1, 1], [2, 1], [3, 1], [0.5, 2], [1.5, 2], [2.5, 2]]
+  const spot = (S, x, i, narrow) => (narrow ? [x + 22 + 39.6 * SPOT[i][0], 61 + 37.5 * SPOT[i][1]] : [x + 37 + 63.5 * (i % 5), 70 + 62 * Math.floor(i / 5)])
+  const KIND = ['AABAAAAABA', 'ABBAAAABBA']
 
-  /* ---- 작은 그림들 ---- */
-
-  /** mRNA 한 가닥 */
-  function strand(pen, x, y, a, s, alpha, warm = 0) {
-    if (warm > 0) k0.mrna(x, y, a, alpha * warm, { long: 25 * s, wide: 7 * s, color: C.NOW, line: 0 })
-    k0.mrna(x, y, a, alpha, { long: 23 * s, wide: 2.6 * s, color: C.VAR, line: 0.55 })
-  }
-
-  function text(pen, s, x, y, { size = 12, weight = 400, color = '#000', align = 'left', alpha = 1 } = {}) {
-    k0.say(s, x, y, alpha, { size: Math.max(11, size), weight, color, align })
-  }
-
-  /** 세포 하나. open이 1이면 녹아서 자리만 남는다. */
-  function cell(pen, x, y, r, kind, open, alpha = 1, stretch = 1) {
-    const hue = KIND[kind]
-    k0.faded(alpha, () => {
-      pen.save()
-      pen.translate(x, y)
-      pen.scale(stretch, 1 / Math.sqrt(stretch))
-      if (open > 0) pen.setLineDash([4, 5 * open])
-      k0.disc(0, 0, r, k0.blend(k0.light(hue, 0.72), '#ffffff', open), 0.9, k0.blend('#000000', '#8a8a8a', open))
-      pen.setLineDash([])
-      k0.faded(1 - open, () => k0.disc(0, 0, r * 0.27, k0.light(hue, 0.2), 0.8))
-      pen.restore()
-    })
-  }
-
-  /** 세포 안에서 가닥이 놓이는 자리 */
-  const seat = ({ n }) => {
-    const a = (TAU * n) / PER + 0.35
-    return [0.64 * Math.cos(a), 0.64 * Math.sin(a), a + Math.PI / 2]
-  }
-
-  function tube(pen, [x, y, w, h], alpha) {
-    const l = x - w / 2
-    const body = (inset, top) => {
-      pen.beginPath()
-      pen.moveTo(l + inset, top)
-      pen.lineTo(l + inset, y + h * 0.6)
-      pen.quadraticCurveTo(l + w * 0.2, y + h * 0.9, x - 7, y + h - inset)
-      pen.quadraticCurveTo(x, y + h + 4 - inset, x + 7, y + h - inset)
-      pen.quadraticCurveTo(l + w * 0.8, y + h * 0.9, l + w - inset, y + h * 0.6)
-      pen.lineTo(l + w - inset, top)
-      pen.closePath()
-    }
-    k0.faded(alpha, () => {
-      body(0, y)
-      k0.fill('#fff', 0)
-      body(0, y + h * 0.16)
-      k0.fill('#E4F0F8', 0.6)
-      body(0, y)
-      k0.fill(null, 1)
-      k0.box(l - 5, y - 5, w + 10, 8, 2.5, '#fff', 1)
-    })
-  }
-
-  /* ---- 조직 하나 ---- */
-
-  function drawSide(pen, side, time, view) {
+  function words(pen, time, view, k, at, { narrow }) {
     const { L } = view
-    const S = P.sides[side]
-    const data = TISSUE[side]
-    const come = side ? phase(time, T.second, T.second + 0.9) : phase(time, 0, 0.7)
-    if (come <= 0) return
-    const slide = side ? -60 * (1 - come) : 0
-    const { r } = P
-    const back = phase(time, T.back + 0.9, T.back + 2)
-    const open = phase(time, OPEN[side], OPEN[side] + 0.9) * (1 - back)
+    const S = narrow ? PLAN.narrow : PLAN.wide
+    const say = (s, x, y, a, o = {}) => k.say(s, x, y, a, { size: S.size, ...o })
+    const mean = [0, 1].map((s) => (at[30 + s] * UNIT) / CELLS)
+    const less = phase(time, T.less, T.less + 0.6)
 
-    pen.save()
-    pen.globalAlpha = come
-    pen.translate(slide, 0)
-    text(pen, side ? L('환자 조직', 'Affected tissue') : L('정상 조직', 'Unaffected tissue'), S.x + 2, 26, { size: 13, weight: 600 })
-    const die = side ? phase(time, T.die, T.die + 1.3) : 0
-    const grow = side ? phase(time, T.divide, T.divide + 1.6) : 1
-    data.kinds.forEach((kind, i) => {
-      const [x, y] = S.cells[i]
-      const born = side && i in MOTHER
-      if (!born) {
-        const parent = side && Object.values(MOTHER).includes(i)
-        cell(pen, x, y, r, kind, open, 1, parent ? 1 + 0.16 * Math.sin(Math.PI * clamp((time - T.divide) / 1.1)) : 1)
-        return
-      }
-      // 죽는 Type A 세포가 쪼그라들며 조각난다.
-      if (die < 1) {
-        cell(pen, x, y, r * (1 - 0.45 * die), 'A', 0, 1 - phase(die, 0.35, 1))
-        for (let b = 0; b < 6; b++) {
-          const a = (TAU * b) / 6 + i
-          k0.faded(Math.sin(Math.PI * die), () => k0.disc(x + r * (0.4 + 0.75 * die) * Math.cos(a), y + r * (0.4 + 0.75 * die) * Math.sin(a), r * 0.15, k0.light(KIND.A, 0.5), 0.7))
-        }
-      }
-      if (grow > 0) {
-        const [mx, my] = S.cells[MOTHER[i]]
-        cell(pen, mix(mx, x, grow), mix(my, y, grow), r * mix(0.8, 1, grow), 'B', open, phase(grow, 0, 0.12), 1 + 0.14 * Math.sin(Math.PI * grow))
-      }
-    })
-    // 죽은 세포의 가닥도 함께 없어진다.
-    if (side) for (const i of Object.keys(MOTHER)) for (let n = 0; n < PER; n++) {
-      const [u, v, a] = seat({ n })
-      const [x, y] = S.cells[i]
-      strand(pen, x + u * r * (1 - 0.4 * die), y + v * r * (1 - 0.4 * die), a, P.k * 0.62, 1 - phase(die, 0.1, 0.6))
+    // 정상 조직의 높이를 환자 조직의 관까지 잇는다
+    if (less > 0) {
+      const from = narrow ? at[10] : S.x[0] + S.tube + 162
+      k.faded(less, () => {
+        pen.setLineDash([5, 4])
+        k.path([[from + 3, at[11]], [from + 3 + (at[24] - from - 6) * less, at[11]]], '#000', 1.2)
+        pen.setLineDash([])
+      })
     }
 
-    // 관과 고르게 나눈 결과
-    const use = phase(time, OPEN[side] + 0.1, OPEN[side] + 0.8)
-    tube(pen, S.tube, use)
-    const [tx, ty, tw, th] = S.tube
-    // 좁은 화면의 오른쪽 조직에는 이름표를 둘 자리가 없다. 왼쪽 조직의 것과 같은 관이다.
-    if (P.narrow) text(pen, L('한 관', 'One tube'), tx + tw / 2 + 11, ty + 26, { alpha: side ? 0 : use, size: 12 })
-    else text(pen, L('한 관에 섞기', 'Mixed in one tube'), tx + tw / 2 + 16, ty + 10, { alpha: use * (1 - phase(time, SHARE[side] + 0.6, SHARE[side] + 1.1)), size: 13 })
-    const slots = phase(time, SHARE[side] - 0.2, SHARE[side] + 0.4)
-    if (slots > 0) {
-      pen.save()
-      pen.globalAlpha *= slots
-      for (let i = 0; i < data.kinds.length; i++) {
-        k0.disc(S.col(i), S.base + (P.narrow ? 8 : 10), P.narrow ? 5 : 7, '#fff', 0.9)
+    for (const s of [0, 1]) {
+      if (s && time < T.second) continue
+      const x = S.x[s] + at[s]
+      say(s ? L('환자 조직', 'Affected tissue') : L('정상 조직', 'Unaffected tissue'), x + 2, 24, 1, { size: 14, weight: 600 })
+
+      // 세포마다 센 값
+      const each = phase(time, T.back + 2, T.back + 2.6)
+      for (let i = 0; i < CELLS && each > 0; i++) {
+        const [cx, cy] = spot(S, x, i, narrow)
+        say(KIND[s][i] === 'A' ? `${PER * UNIT}` : '0', cx, cy + (narrow ? 4 : 4.5), each, { size: narrow ? 11 : 13, weight: 600, align: 'center' })
       }
-      if (!P.narrow) k0.say(L('원 하나에 세포 하나의 몫', 'One circle = the share of one cell'), (S.col(0) + S.col(9)) / 2, S.base + 31, 1, { size: 11, align: 'center' })
-      pen.restore()
-    }
 
-    const thaw = phase(time, OPEN[side], OPEN[side] + 0.6)
-    data.strands.forEach((s) => {
-      const [u, v, a] = seat(s)
-      const [cx, cy] = S.cells[s.c]
-      const home = [cx + u * r, cy + v * r, a]
-      const depth = 0.25 + 0.62 * s.v
-      const wide = (depth < 0.6 ? 0.66 : mix(0.66, 0.18, (depth - 0.6) / 0.3)) * tw
-      const pool = [tx + (s.u - 0.5) * wide, ty + depth * th, (s.w - 0.5) * 3]
-      const n = data.kinds.length
-      const col = [S.col(s.rank % n), S.base - 6 - P.step * Math.floor(s.rank / n) - (P.narrow ? 0 : 3), 0]
-      const d1 = OPEN[side] + 0.5 + 1.0 * s.w
-      const d2 = SHARE[side] + 0.3 + 0.03 * s.rank
-      const d3 = T.back + 0.25 + 0.6 * s.u
-      const e1 = phase(time, d1, d1 + 1.0)
-      const e2 = phase(time, d2, d2 + 0.8)
-      const e3 = phase(time, d3, d3 + 1.3)
-      const pose = [0, 1, 2].map((j) => mix(mix(mix(home[j], pool[j], e1), col[j], e2), home[j], e3))
-      pose[1] -= 18 * Math.sin(Math.PI * e2)
-      const small = P.k * 0.62
-      const k = mix(mix(small, P.k * 0.8, Math.max(e1, e2)), small, e3)
-      if (e3 > 0) strand(pen, ...col, P.k * 0.8, 0.3)
-      strand(pen, ...pose, k, 1, thaw * (1 - e1) * 0.9)
-    })
+      // 구성과 평균
+      const share = (100 * at[32 + s]) / CELLS
+      const parts = [[`${share}%`, TYPE.A], [` × ${PER * UNIT} + `], [`${100 - share}%`, TYPE.B], [` × 0 = ${mean[s]}`]]
+      const size = narrow ? 12 : 15
+      const wide = parts.map(([q]) => k.wide(q, { size, weight: 600 }))
+      let at0 = x + (S.w - wide.reduce((a, b) => a + b)) / 2
+      parts.forEach(([q, color = '#000'], i) => {
+        say(q, at0, S.sum, phase(time, T.sum, T.sum + 0.7), { size, weight: 600, color })
+        at0 += wide[i]
+      })
 
-    // 벌크가 알려 주는 값
-    const say = phase(time, SHARE[side] + 1.9, SHARE[side] + 2.5)
-    const [nx, ny] = S.num
-    const head = P.narrow ? L('세포당 벌크 평균', 'Bulk average per cell') : L('벌크 평균', 'Bulk average')
-    if (P.narrow) {
-      text(pen, head, nx, ny, { alpha: say, align: 'center', size: 12 })
-      text(pen, `${data.mean}`, nx, ny + 28, { alpha: say, align: 'center', size: 24, weight: 600 })
-    } else {
-      text(pen, head, nx - 6, ny - 6, { alpha: say, align: 'right', size: 13, weight: 600 })
-      text(pen, L('세포 하나당 mRNA 수', 'copies per cell'), nx - 6, ny + 12, { alpha: say, align: 'right', size: 12, weight: 400 })
-      text(pen, `${data.mean}`, nx + 6, ny + 10, { alpha: say, size: 30, weight: 600 })
-    }
-    if (side) {
-      const less = phase(time, T.less, T.less + 0.5)
-      const drop = Math.round(100 * (1 - TISSUE[1].mean / TISSUE[0].mean))
-      const word = L(`${drop}% 낮음`, `${drop}% lower`)
-      const [x, y] = P.narrow ? [nx + 23, ny + 26] : [nx + 54, ny + 8]
-      pen.font = `600 ${P.narrow ? 11.5 : 13}px ${P.font}`
-      const w = pen.measureText(word).width
-      pen.fillStyle = rgba(C.NOW, less)
-      pen.fillRect(x - 3, y - 12, w + 6, 16)
-      text(pen, word, x, y, { alpha: less, size: P.narrow ? 11.5 : 13, weight: 600 })
-    }
-
-    // 세포별로 본 값과 구성
-    const sum = phase(time, T.sum, T.sum + 0.7)
-    if (sum > 0) {
-      const size = P.narrow ? 12 : 14
-      const parts = [
-        [`${data.share('A')}%`, KIND.A],
-        [` × ${PER * UNIT} + `, '#000000'],
-        [`${data.share('B')}%`, KIND.B],
-        [` × 0 = ${data.mean}`, '#000000'],
-      ]
-      pen.font = `600 ${size}px ${P.font}`
-      const full = parts.reduce((s, [q]) => s + pen.measureText(q).width, 0)
-      let x = S.x + (P.narrow ? (S.w - full) / 2 : 4)
-      for (const [q, c] of parts) {
-        text(pen, q, x, P.sumY, { size, alpha: sum, weight: 600, color: k0.light(c, -0.2) })
-        pen.font = `600 ${size}px ${P.font}`
-        x += pen.measureText(q).width
+      // 벌크가 알려 주는 값. 넓은 화면에서는 쌓인 높이의 옆에 둔다
+      const show = phase(time, SHARE[s] + 1.9, SHARE[s] + 2.5)
+      const word = L(`${Math.round(100 * (1 - mean[1] / mean[0]))}% 낮음`, `${Math.round(100 * (1 - mean[1] / mean[0]))}% lower`)
+      const chip = (cx, cy) => {
+        const size = narrow ? 11.5 : 13
+        const w = k.wide(word, { size, weight: 600 })
+        pen.fillStyle = rgba(C.NOW, less)
+        pen.fillRect(cx - 4, cy - 13, w + 8, 18)
+        say(word, cx, cy, less, { size, weight: 600 })
+      }
+      if (narrow) {
+        const cx = x + S.tube
+        say(L('세포당 벌크 평균', 'Bulk average per cell'), cx, 442, show, { align: 'center' })
+        say(`${mean[s]}`, cx, 471, show, { size: 26, weight: 600, align: 'center' })
+        if (s) chip(cx + 21, 467)
+      } else {
+        const cx = at[10 + 4 * s] + 14
+        const y = at[11 + 4 * s]
+        k.faded(show, () => k.path([[at[10 + 4 * s] + 3, y], [cx - 3, y]], '#000', 1.2))
+        say(`${mean[s]}`, cx + 3, y + 11, show, { size: 32, weight: 600 })
+        say(L('벌크 평균', 'Bulk average'), cx + 3, y + 33, show, { weight: 600 })
+        say(L('세포 하나당 mRNA 수', 'mRNA copies per cell'), cx + 3, y + 51, show, { size: 12 })
+        if (s) chip(cx + 52, y + 6)
       }
     }
-    pen.restore()
+
+    // 범례. 그림은 C++가 그린다
+    const y = S.key + 4.5
+    const key = [L('A형 세포: 50개', 'Type A cell: 50 copies'), L('B형 세포: 0개', 'Type B cell: 0 copies'), L('유전자 X의 mRNA 10개', '10 copies of gene X mRNA')]
+    if (narrow) [[34, y], [204, y], [42, y + 26]].forEach(([x, y], i) => say(key[i], x, y, 1))
+    else [[48, y], [242, y], [442, y]].forEach(([x, y], i) => say(key[i], x, y, 1))
   }
 
-  function drawKey(pen, time, { L }) {
-    const alpha = phase(time, 0.5, 1.2)
-    const y = P.key
-    const items = [
-      ['A', L('Type A 세포: 50개', 'Type A cell: 50 copies')],
-      ['B', L('Type B 세포: 0개', 'Type B cell: 0 copies')],
-      [null, L('유전자 X의 mRNA 10개', '10 copies of gene X mRNA')],
-    ]
-    pen.save()
-    pen.globalAlpha = alpha
-    let x = P.narrow ? 14 : 24
-    items.forEach(([kind, word], i) => {
-      const yy = P.narrow && i === 2 ? y + 24 : y
-      if (P.narrow && i === 2) x = 14
-      if (kind) cell(pen, x + 7, yy, 7.5, kind, 0)
-      else strand(pen, x + 11, yy, 0, 0.9, 1)
-      const lead = kind ? 20 : 28
-      text(pen, word, x + lead, yy + 4.5, { size: P.narrow ? 12 : 13, weight: 400 })
-      pen.font = `400 ${P.narrow ? 12 : 13}px ${P.font}`
-      x += lead + pen.measureText(word).width + (P.narrow ? 16 : 26)
-    })
-    pen.restore()
-  }
-
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'composition-effect.wasm?v=1',
+    picture: 'composition-effect.png',
+    describe: 'Two tissues with different cell proportions, and the bulk average of each',
+    sizes: [[722, 460], [350, 556]],
     seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 552] : [722, 446]),
-    setup(view) {
-      setup(view)
-      P.font = aigsParts.FONT + view.font
-    },
-    paint(pen, time, view) {
-      pen.globalAlpha = 1
-      pen.fillStyle = '#fff'
-      pen.fillRect(0, 0, P.W, P.H)
-      k0 = aigsParts(pen, time, view)
-      drawKey(pen, time, view)
-      drawSide(pen, 1, time, view)
-      drawSide(pen, 0, time, view)
-    },
+    words,
     caption(time, { L }) {
-      if (time < OPEN[0]) return L('본문의 예에 나온 조직이다. Type A 세포에는 유전자 X의 mRNA가 50개씩 있고 Type B 세포에는 없다.', 'This is the tissue from the example in the text. Each Type A cell has 50 copies of gene X mRNA, and Type B cells have none.')
+      if (time < OPEN[0]) return L('본문의 예에 나온 조직이다. A형 세포에는 유전자 X의 mRNA가 50개씩 있고 B형 세포에는 없다.', 'This is the tissue from the example in the text. Each type A cell has 50 copies of gene X mRNA, and type B cells have none.')
       if (time < SHARE[0]) return L('벌크 RNA-seq은 세포를 모두 녹여 RNA를 한 관에 섞는다. 어느 가닥이 어느 세포에서 왔는지 알 수 없게 된다.', 'Bulk RNA-seq breaks all cells open and mixes the RNA in one tube. It is no longer known which strand came from which cell.')
-      if (time < T.second) return L('벌크 값은 섞인 mRNA를 모든 세포에 똑같이 나눈 것과 같다. 40개인 세포는 실제로 하나도 없다.', 'The bulk value is what you get by sharing the mRNA equally among all cells. No real cell has 40 copies.')
-      if (time < OPEN[1]) return L('환자 조직에서는 Type A 세포 일부가 죽고 Type B 세포가 늘었다. 살아 있는 Type A 세포의 mRNA는 그대로 50개다.', 'In the affected tissue, some Type A cells died and Type B cells multiplied. Each surviving Type A cell still has 50 copies.')
-      if (time < T.less) return L('같은 방법으로 섞어 나누면 이번에는 세포 하나당 30개가 된다.', 'Mixed and shared in the same way, this tissue gives 30 copies per cell.')
+      if (time < T.second) return L('mRNA를 세포 10개에 똑같이 나눈다. 한 층은 세포마다 한 가닥씩이고 네 층은 평균 40개다. 실제로 40개인 세포는 없다.', 'The mRNA is shared equally among the 10 cells, one strand per cell in each layer. Four layers give an average of 40. No real cell has 40 copies.')
+      if (time < OPEN[1]) return L('환자 조직에서는 A형 세포 일부가 죽고 B형 세포가 늘었다. 살아 있는 A형 세포의 mRNA는 그대로 50개다.', 'In the affected tissue, some type A cells died and type B cells multiplied. Each surviving type A cell still has 50 copies.')
+      if (time < T.less) return L('같은 방법으로 섞어 나누면 이번에는 세 층, 곧 세포 하나당 30개가 된다.', 'Mixed and shared in the same way, this tissue gives three layers, or 30 copies per cell.')
       if (time < T.back) return L('벌크만 보면 유전자 X의 발현이 25% 줄어든 것처럼 보인다.', 'From bulk data alone, the expression of gene X seems to have fallen by 25%.')
-      if (time < T.sum) return L('단일세포 RNA-seq처럼 가닥을 원래 세포별로 세면 Type A는 두 조직에서 모두 50개다.', 'Counted cell by cell, as in single-cell RNA-seq, every Type A cell has 50 copies in both tissues.')
-      return L('바뀐 것은 세포의 비율이다. 이렇게 구성의 변화가 발현의 변화처럼 보이는 것을 구성 효과라고 한다.', 'Only the proportions of the cell types changed. When this looks like a change in expression, it is called a composition effect.')
+      if (time < T.sum) return L('단일세포 RNA-seq처럼 가닥을 원래 세포별로 세면 A형 세포는 두 조직에서 모두 50개다.', 'Counted cell by cell, as in single-cell RNA-seq, every type A cell has 50 copies in both tissues.')
+      return L('바뀐 것은 세포의 비율이다. 이렇게 세포 유형의 비율이 달라져 평균이 변하는 현상을 세포 구성 효과라고 한다.', 'Only the proportions of the cell types changed. A change in the average that arises this way is called a composition effect.')
     },
     alt: ({ L }) =>
       L(
-        'Type A 세포 8개와 Type B 세포 2개로 된 정상 조직의 mRNA를 한 관에 섞어 나누면 세포당 40개다. Type A가 6개, Type B가 4개인 환자 조직에서는 30개다. 세포별로 보면 Type A 세포의 mRNA는 두 조직에서 모두 50개다.',
-        'The mRNA of an unaffected tissue with 8 Type A cells and 2 Type B cells is mixed in one tube and shared out, giving 40 copies per cell. An affected tissue with 6 Type A cells and 4 Type B cells gives 30. Counted per cell, Type A cells have 50 copies in both tissues.'
+        'A형 세포 8개와 B형 세포 2개로 된 정상 조직의 mRNA를 한 관에 섞어 나누면 네 층이 쌓여 세포당 40개다. A형이 6개, B형이 4개인 환자 조직에서는 세 층이 쌓여 30개다. 세포별로 보면 A형 세포의 mRNA는 두 조직에서 모두 50개다.',
+        'The mRNA of an unaffected tissue with 8 type A cells and 2 type B cells is mixed in one tube and shared out, making four layers, or 40 copies per cell. An affected tissue with 6 type A cells and 4 type B cells gives three layers, or 30. Counted per cell, type A cells have 50 copies in both tissues.'
       ),
   })
 })()
