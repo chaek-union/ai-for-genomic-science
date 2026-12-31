@@ -152,7 +152,7 @@ Nuclear DNA wraps around histone octamers to form nucleosomes and higher-order c
 
 A transcription factor can bind different places in two cell types. ChIP-seq (chromatin immunoprecipitation sequencing) measures enrichment of DNA associated with a selected protein, such as a transcription factor or a histone with a particular modification. The ENCODE–Roadmap collection in phase III covered 503 cell or tissue types ([ENCODE Project Consortium 2020](https://doi.org/10.1038/s41586-020-2493-4)). With ENCODE4 the registry of candidate *cis*-regulatory elements covered 1,679 biosamples across 42 human organs and tissues ([Moore et al. 2026](https://doi.org/10.1038/s41586-025-09909-9)). Types and biosamples are different units. ATAC-seq (assay for transposase-accessible chromatin using sequencing) and DNase-seq measure chromatin accessibility. Accessibility alone cannot identify which protein binds a site. A brain tissue sample contains several types of cells. Single-cell ATAC-seq lets us ask which cell types contribute to an accessibility signal in such a sample ([Adameyko et al. 2024](https://doi.org/10.1038/s41593-024-01827-9)). A model prediction should be interpreted according to the measurement used as the label.
 
-<iframe src="../assets/animations/atac-peak.html?v=2" title="How open chromatin becomes an ATAC-seq peak" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/atac-peak.html?v=3" title="How open chromatin becomes an ATAC-seq peak" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
 
 ![How open chromatin becomes an ATAC-seq peak](../assets/animations/atac-peak.png)
 

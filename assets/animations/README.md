@@ -10,6 +10,8 @@
 | `aigs-art-molecules.js`, `aigs-art-animals.js`, `aigs-art-organs.js`, `aigs-art-devices.js`, `aigs-art-primates.js`, `aigs-art-cells.js` | 벡터 소재를 주제별로 나눈 묶음. 장면은 쓰는 묶음만 불러온다. 원고 저장소의 `scripts/build_animation_art.py`가 만들며 손으로 고치지 않는다 |
 | `<장면>.html` | 장면 하나의 그림과 설명 문구 |
 | `bending-boundary.wasm` | 3장 `bending-boundary`의 신경망 학습과 입체 그림을 맡는 C++ 프로그램. 원고 저장소의 `part1/chapter3/bending-boundary-cpp/`에서 만들며, 다시 만들면 장면 HTML에 있는 주소의 `?v=`를 올린다 |
+| `solid.js` | C++ 장면이 함께 쓰는 코드. 장면의 wasm을 불러와 `player.js`에 잇고, 느린 기기에서는 해상도를 낮추며, 불러오지 못하면 완성 그림을 보인다 |
+| `overfitting-boundary.wasm`, `atac-peak.wasm`, `droplet-barcoding.wasm`, `devo-delay-vs-redirection.wasm`, `tumor-spheroid.wasm` | 3, 5, 18, 24, 25장 장면의 입체 그림을 맡는 C++ 프로그램. 원고 저장소의 공용 엔진 `solid-cpp/`와 장별 `<장면>-cpp/`에서 만들며, 다시 만들면 장면 HTML에 있는 주소의 `?v=`를 올린다 |
 | `<장면>.png` | 장면의 완성 그림. PDF와 자바스크립트가 없는 화면에 쓴다 |
 
 ## 장면을 더하는 방법

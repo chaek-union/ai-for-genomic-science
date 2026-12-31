@@ -59,7 +59,7 @@ Sequencing transcripts from thousands of individual cells in a single pooled lan
 
 **Figure 18-2. A droplet catches one cell and reads part of its RNA.** (a) Cells are loaded so thinly that most droplets hold only a bead (gray) and few hold two cells. The numbers of droplets are schematic. (b) About 10–30% of the mRNA of a captured cell is read. Of 100 molecules, 20 are dark here. (c) A cell expresses 10,000–15,000 genes, and a droplet library typically detects 2,000–5,000 of them.
 
-<iframe src="../assets/animations/droplet-barcoding.html?v=2" title="A droplet gives every RNA of one cell the same barcode, and the barcode sorts the reads by cell" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/droplet-barcoding.html?v=3" title="A droplet gives every RNA of one cell the same barcode, and the barcode sorts the reads by cell" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
 ![A droplet gives every RNA of one cell the same barcode, and the barcode sorts the reads by cell](../assets/animations/droplet-barcoding.png)
 

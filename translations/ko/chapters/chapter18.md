@@ -59,7 +59,7 @@
 
 **그림 18-2. 세포 하나를 가두고 그 RNA의 일부를 읽는 액적.** (a) 세포를 아주 묽게 넣으므로 액적 대부분에는 비드(회색)만 들어 있고 세포가 둘 든 액적은 드뭅니다. 액적의 수는 모식적으로 나타냈습니다. (b) 액적에 갇힌 세포의 mRNA 가운데 약 10–30%를 읽습니다. 여기서는 100개 가운데 20개를 진하게 그렸습니다. (c) 세포 하나는 유전자 10,000–15,000개를 발현하며(위) 액적 라이브러리는 보통 그 가운데 2,000–5,000개를 검출합니다(아래).
 
-<iframe src="../assets/animations/droplet-barcoding.html?v=2" title="액적이 한 세포의 모든 RNA에 같은 바코드를 부여하고 바코드가 read를 세포별로 분류하는 과정" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/droplet-barcoding.html?v=3" title="액적이 한 세포의 모든 RNA에 같은 바코드를 부여하고 바코드가 read를 세포별로 분류하는 과정" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
 ![액적이 한 세포의 모든 RNA에 같은 바코드를 부여하고 바코드가 read를 세포별로 분류하는 과정](../assets/animations/droplet-barcoding.png)
 

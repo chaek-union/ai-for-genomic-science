@@ -279,13 +279,13 @@ Interpretability also uncovers hidden experimental shortcuts and nonlinear *cis*
 
 **Overfitting** occurs when a network with excessive capacity relative to training sample size memorizes individual training variants and label noise while degrading held-out generalization, yielding near-perfect training accuracy (for example, 99.5%) alongside weak held-out test accuracy (62.3%). An overfitted model memorizes specific locus quirks while missing generalizable biological criteria such as rarity and evolutionary constraint.
 
-<iframe src="../assets/animations/overfitting-boundary.html?v=2" title="The boundary memorizes the training variants while the loss on new variants rises" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/overfitting-boundary.html?v=3" title="The boundary memorizes the training variants while the loss on new variants rises" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
 
 ![The boundary memorizes the training variants while the loss on new variants rises](../assets/animations/overfitting-boundary.png)
 
 </iframe>
 
-The animation shows memorization as it happens. A network with 337 parameters trains on 40 simulated variants, a few of which do not follow the general rule. On the left are the training variants, and on the right the same boundary is drawn over 40 new variants. Early in training the boundary is smooth and works for both sets. Later it wraps around the exceptions one by one. The training loss falls to almost zero, while the loss on the new variants rises. Early stopping keeps the network from the moment when the loss on unseen variants was lowest.
+The animation shows memorization as it happens. A network with 337 parameters trains on 40 simulated variants, a few of which do not follow the general rule. On the left are the training variants, and on the right the same boundary is drawn over 40 new variants. The height of the surface is the predicted probability that a variant is pathogenic, and the boundary is the line at 0.5. Early in training the boundary is smooth and works for both sets. Later it wraps around the exceptions one by one. The training loss falls to almost zero, while the loss on the new variants rises. Early stopping keeps the network from the moment when the loss on unseen variants was lowest.
 
 Varying hidden-layer width illustrates the transition from underfitting (2–4 neurons) through optimal generalization (8–16 neurons) into overfitting (32–64 neurons), alongside the stabilizing effect of L2 weight decay and **dropout** (stochastic regularization that randomly zeroes hidden activations during training).
 

@@ -100,13 +100,13 @@ Well-mixed single-cell models omit physical geometry, yet cellular phenotypes in
 
 **Figure 25-8. Three ways to connect a slow or large process with a fast or small one.** (a) The tissue sets a limit for each cell. A cell with less oxygen (paler) gets a lower limit. (b) Metabolism in the cell settles soon after each change of the oxygen outside. (c) The model calculates every step of the narrow path (coral) and uses an average for the rest. All values are an example.
 
-<iframe src="../assets/animations/tumor-spheroid.html?v=2" title="Animation: a tumor spheroid grows from one cell and forms three zones" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/tumor-spheroid.html?v=3" title="Animation: a tumor spheroid grows from one cell and forms three zones" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![Cross-section of a simulated tumor spheroid with a proliferating rim, a quiescent zone and a necrotic core, next to the oxygen profile across it](../assets/animations/tumor-spheroid.png)
 
 </iframe>
 
-Each circle is one cell, and each cell checks only the oxygen at its own position. Oxygen enters from outside and is used up on the way in, so the rim keeps dividing, the next layer rests, and the center dies. No rule describes the three zones. The cells and the oxygen curve are simulated.
+Each ball is one cell, and each cell checks only the oxygen at its own position. The cluster is cut through the middle to show the inside. Oxygen enters from outside and is used up on the way in, so the rim keeps dividing, the next layer rests, and the center dies. No rule describes the three zones. The cells and the oxygen curve are simulated.
 
 > **[Optional: The Math] — Flux Balance Analysis**
 >

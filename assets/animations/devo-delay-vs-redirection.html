@@ -9,160 +9,100 @@
 <noscript><img src="devo-delay-vs-redirection.png" alt="Paths of normal, delayed, redirected and off-path cells over 48 hours, with nearly equal distances from normal cells at 24 hours" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 24장. 늦은 것, 길을 바꾼 것, 길을 벗어난 것.
  *
- * 모의 세포 네 무리가 같은 전구세포에서 출발한다. 하나는 정상이고, 하나는 같은 길을 늦게 가고, 하나는 다른 정상
- * 운명으로 가고, 하나는 정상 세포가 가지 않는 곳으로 간다. 24시간에 잰 정상 세포와의 거리는 세 무리가 거의 같다.
- * 거리는 무리의 중심에서 바로 계산한다.
+ * 모의 세포 네 무리가 같은 전구세포에서 출발해 골짜기를 굴러 내려간다. 하나는 정상이고, 하나는 같은 길을 늦게 가고,
+ * 하나는 다른 정상 운명으로 가고, 하나는 정상 세포가 가지 않는 곳으로 간다. 24시간에 잰 정상 세포와의 거리는 세 무리가
+ * 거의 같다. 거리는 위에서 본 평면에서 무리의 중심 사이를 잰 값이고 지형의 높이는 넣지 않는다.
+ * 입체 그림은 C++ 프로그램(devo-delay-vs-redirection.wasm)이 이 브라우저 안에서 계산하고, 이 파일은 글자와 막대를 얹는다.
+ * 원본 C++는 원고 저장소의 part5/chapter24/devo-delay-vs-redirection-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
-  let P
-  let k0 // 이번 장면의 부품
-
-  const NODE = [0, 0]
-  const FORK = [0.95, 0.12]
-  const FATE = [[3, 1.25], [3, -1.35]]
-  function road(k, u) {
-    // 갈림길까지 함께 가고 그 뒤에 나뉘는 길
-    if (u < 0.32) return NODE.map((v, i) => mix(v, FORK[i], u / 0.32))
-    const s = (u - 0.32) / 0.68
-    const mid = [1.9, k ? -0.62 : 0.85]
-    return [0, 1].map((i) => (1 - s) ** 2 * FORK[i] + 2 * s * (1 - s) * mid[i] + s * s * FATE[k][i])
-  }
-  const OFF = [[1.12, 0.95], [1.35, 1.72], [1.75, 2.15]]
-  const bend = (t) => {
-    if (t < 0.24) return road(0, t)
-    const a = road(0, 0.24)
-    const s = (t - 0.24) / 0.76
-    return [0, 1].map((i) => (1 - s) ** 3 * a[i] + 3 * s * (1 - s) ** 2 * OFF[0][i] + 3 * s * s * (1 - s) * OFF[1][i] + s ** 3 * OFF[2][i])
-  }
+  const { phase } = motion
+  const { C } = aigsParts
   const GROUPS = [
-    { ko: '정상', en: 'Normal', hue: '#8A8A8A', path: (t) => road(0, t), day1: 0.62, day2: 1 },
-    { ko: '늦음', en: 'Late', hue: C.ENH, path: (t) => road(0, t), day1: 0.33, day2: 0.62 },
-    { ko: '다른 운명', en: 'Other fate', hue: '#8E7CC3', path: (t) => road(1, t), day1: 0.48, day2: 1 },
-    { ko: '벗어남', en: 'Off the path', hue: C.VAR, path: bend, day1: 0.74, day2: 1 },
+    { ko: '정상', en: 'Normal', hue: '#8A8A8A' },
+    { ko: '늦음', en: 'Late', hue: C.ENH },
+    { ko: '다른 운명', en: 'Other fate', hue: '#8E7CC3' },
+    { ko: '벗어남', en: 'Off the path', hue: C.VAR },
   ]
-  // 시간(시) → 길에서의 자리. 24시간에는 day1, 48시간에는 day2에 있다
-  const place = (g, h) => (h <= 24 ? (g.day1 * h) / 24 : mix(g.day1, g.day2, (h - 24) / 24))
-  const AT24 = GROUPS.map((g) => g.path(place(g, 24)))
-  const DIST = AT24.map((p) => Math.hypot(p[0] - AT24[0][0], p[1] - AT24[0][1]))
-  const JIT = (() => {
-    const rng = seeded(77)
-    return GROUPS.map(() => Array.from({ length: 15 }, () => {
-      const a = rng() * Math.PI * 2
-      const r = 0.17 * Math.sqrt(rng())
-      return [r * Math.cos(a), r * Math.sin(a)]
-    }))
-  })()
+  const T = { go: 1.4, day: 7, bars: 8, more: 12.6, end1: 17.4, name: 18, end: 22.5 } // 시각(초). C++와 같은 값이다
 
-  const T = { go: 1.4, day: 7, bars: 8, more: 12.6, end1: 17.4, name: 18, end: 22.5 }
-  const hour = (t) => 24 * phase(t, T.go, T.day) + 24 * phase(t, T.more, T.end1)
-
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 590, o: [34, 246], k: 92, box: [10, 40, 330, 340], bars: [108, 474], bw: 150 }
-      : { W: 722, H: 384, o: [46, 226], k: 118, box: [14, 40, 430, 316], bars: [572, 108], bw: 96 }
-    P.narrow = narrow
-  }
-  function paper(pen, time, view) {
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-  }
-  function paint(pen, time, view) {
-    paper(pen, time, view)
-    const { L } = view
-    const { o, k, box, bars, bw, narrow } = P
-    const at = ([x, y]) => [o[0] + k * x, o[1] - k * y * (narrow ? 0.9 : 0.68)]
-    const h = hour(time)
-
-    k0.say(L('발생하는 세포의 상태', 'States of developing cells'), box[0], 18, 1, { size: 13, weight: 600 })
-    k0.say(L(`${Math.round(h)}시간`, `${Math.round(h)} hours`), box[0] + box[2], 18, 1, { size: 13, weight: 600, align: 'right' })
-    // 정상 세포가 지나는 길
-    for (const f of [1, 0]) k0.path(Array.from({ length: 41 }, (_, i) => at(road(f, i / 40))), '#EFEFEF', narrow ? 38 : 46)
-    k0.say(L('정상 세포가 가는 길', 'Paths of normal cells'), ...((p) => [p[0] - (narrow ? 26 : 30), p[1] + (narrow ? 40 : 46)])(at(NODE)), 1, { size: 11 })
-    // 24시간까지 남긴 자취
-    GROUPS.forEach((g) => {
-      const pts = Array.from({ length: 49 }, (_, n) => n).filter((n) => n <= h).map((n) => at(g.path(place(g, n))))
-      if (pts.length > 1) k0.faded(0.85, () => k0.path(pts, g.hue, 2))
-    })
-    // 갈라지기 전까지는 네 무리가 같은 길을 간다
-    const shared = Math.min(0.24, Math.max(...GROUPS.map((g) => place(g, h))))
-    if (shared > 0) k0.path(Array.from({ length: 13 }, (_, n) => at(road(0, (shared * n) / 12))), '#8A8A8A', 2.4)
-    const now = phase(time, T.day, T.day + 0.5) * (1 - phase(time, T.more - 0.8, T.more - 0.2))
-    // 정상 세포와의 거리
-    if (now > 0)
-      AT24.slice(1).forEach((p) => k0.faded(now, () => {
-        k0.path([at(AT24[0]), at(p)], C.NOW, 5)
-        k0.path([at(AT24[0]), at(p)], '#000', 1.1)
-      }))
-    // 24시간의 자리는 빈 점으로 남긴다
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const now = (g) => [at[4 * g], at[4 * g + 1]]
+    const day = (g) => [at[4 * g + 2], at[4 * g + 3]]
+    const h = Math.round(at[20])
+    k.say(L('발생하는 세포의 상태', 'States of developing cells'), 10, 18, 1, { size: 13, weight: 600 })
+    k.say(L(`${h}시간`, `${h} hours`), P.right, 18, 1, { size: 13, weight: 600, align: 'right' })
+    k.say(L('정상 세포가 가는 길', 'Path of normal cells'), day(0)[0], day(0)[1], 1 - phase(time, T.go + 2.4, T.go + 3.2), { size: 12, align: 'center', halo: 4 })
     const kept = phase(time, T.more, T.more + 0.6)
-    if (kept > 0) AT24.forEach((p, i) => k0.faded(kept, () => k0.disc(...at(p), 5, '#fff', 1.6, GROUPS[i].hue)))
-    ;[0, 2, 1, 3].forEach((i) => {
-      const c = GROUPS[i].path(place(GROUPS[i], h))
-      JIT[i].forEach(([dx, dy]) => k0.disc(...at([c[0] + dx, c[1] + dy]), narrow ? 3.6 : 4.2, GROUPS[i].hue, 0.7))
+    // 정상 세포와의 거리
+    const near = phase(time, T.day, T.day + 0.5) * (1 - phase(time, T.more - 0.8, T.more - 0.2))
+    if (near > 0) for (const g of [1, 2, 3]) k.faded(near, () => {
+      k.path([day(0), day(g)], C.NOW, 6)
+      k.path([day(0), day(g)], '#000', 1.3)
     })
-    const tag = phase(time, T.name - 0.6, T.name)
-    const lab = (i, dx, dy, align) => {
-      const p = at(GROUPS[i].path(GROUPS[i].day2))
-      k0.say(L(GROUPS[i].ko, GROUPS[i].en), p[0] + dx, p[1] + dy, tag, { weight: 600, align })
-    }
-    lab(0, narrow ? 10 : 12, narrow ? -28 : -32, 'center')
-    lab(1, 0, narrow ? 38 : 42, 'center')
-    lab(2, narrow ? -6 : 4, narrow ? 34 : 38, 'center')
-    lab(3, narrow ? 26 : 32, 5, 'left')
+    const done = phase(time, T.name - 0.6, T.name)
+    const tag = Math.max(near, done)
+    const lab = (g, dx, dy, align) => k.say(L(GROUPS[g].ko, GROUPS[g].en), now(g)[0] + dx, now(g)[1] + dy, tag, { size: 13, weight: 600, align, halo: 4.5 })
+    const s = narrow ? 0.78 : 1
+    lab(0, 30 * s, 6, 'left')
+    lab(1, -28 * s, near > 0 ? -12 : 8, 'right')
+    near > 0 ? lab(2, -30 * s, 6, 'right') : lab(2, 0, -26 * s, 'center')
+    near > 0 ? lab(3, 0, narrow ? -28 : -33, 'center') : lab(3, narrow ? -10 : 0, 36 * s, 'center')
 
     /* 24시간에 잰 거리 */
-    const [bx, by] = bars
+    const [bx, by] = P.bars
     const show = phase(time, T.bars - 0.4, T.bars)
-    k0.say(L('24시간에 정상 세포와의 거리', narrow ? 'Distance from normal cells at 24 hours' : 'Distance from normal'), narrow ? 10 : 478, by - (narrow ? 26 : 90), show, { size: 13, weight: 600 })
-    if (!narrow) k0.say(L('', 'cells at 24 hours'), 478, by - 74, show, { size: 13, weight: 600 })
+    k.say(L('24시간에 정상 세포와의 거리', narrow ? 'Distance from normal cells at 24 hours' : 'Distance from normal'), narrow ? 10 : 478, by - (narrow ? 26 : 90), show, { size: 13, weight: 600 })
+    if (!narrow) k.say(L('', 'cells at 24 hours'), 478, by - 74, show, { size: 13, weight: 600 })
     GROUPS.slice(1).forEach((g, i) => {
       const y = by + i * (narrow ? 26 : 32) - (narrow ? 0 : 38)
       const e = phase(time, T.bars + 0.3 * i, T.bars + 0.9 + 0.3 * i)
-      k0.say(L(g.ko, g.en), bx - 8, y + 12, show, { align: 'right' })
-      k0.faded(show, () => k0.box(bx, y, (bw * DIST[i + 1] * e) / 1.05, 16, 0, g.hue, 0.8))
-      k0.say(DIST[i + 1].toFixed(2), bx + bw + 8, y + 13, e, { weight: 600 })
+      k.say(L(g.ko, g.en), bx - 8, y + 12, show, { align: 'right' })
+      k.faded(show, () => k.box(bx, y, (P.bw * at[21 + i] * e) / 1.05, 16, 0, g.hue, 0.8))
+      k.say(at[21 + i].toFixed(2), bx + P.bw + 8, y + 13, e, { weight: 600 })
     })
-    k0.faded(show, () => k0.path([[bx, by - (narrow ? 5 : 43)], [bx, by + (narrow ? 73 : 48)]], '#000', 0.9))
+    k.faded(show, () => k.path([[bx, by - (narrow ? 5 : 43)], [bx, by + (narrow ? 73 : 48)]], '#000', 0.9))
     // 색의 뜻
     const kx = narrow ? 10 : 478
     const ky = narrow ? 414 : 216
-    k0.say(L('점 하나가 세포 하나, 모의 데이터', narrow ? 'One dot = one cell, simulated data' : 'One dot = one cell, simulated'), kx, narrow ? P.H - 12 : P.H - 18, 1, { size: 11 })
+    k.say(L('공 하나가 세포 하나, 모의 데이터', narrow ? 'One ball = one cell, simulated data' : 'One ball = one cell, simulated'), kx, narrow ? P.H - 12 : P.H - 18, 1, { size: 11 })
     const ly = P.H - (narrow ? 28 : 36)
-    k0.faded(kept, () => k0.disc(kx + 5, ly - 4, 4.6, '#fff', 1.6, '#000'))
-    k0.say(L('빈 점은 24시간의 자리', 'Open dot = place at 24 hours'), kx + 16, ly, kept, { size: 11 })
+    k.faded(kept, () => k.disc(kx + 5, ly - 4, 4.4, null, 2.2, '#8A8A8A'))
+    k.say(L('고리는 24시간의 자리', 'Ring = place at 24 hours'), kx + 16, ly, kept, { size: 11 })
     if (!narrow) {
       const rows = [[1, L('같은 길을 늦게 간다', 'Same path, but later')], [2, L('다른 정상 운명으로 간다', 'To another normal fate')], [3, L('정상 세포가 없는 곳으로 간다', 'Where no normal cell goes')]]
-      k0.say(L('48시간에 드러나는 차이', 'What 48 hours shows'), kx, ky, tag, { size: 13, weight: 600 })
+      k.say(L('48시간에 드러나는 차이', 'What 48 hours shows'), kx, ky, done, { size: 13, weight: 600 })
       rows.forEach(([g, s], i) => {
-        k0.faded(tag, () => k0.disc(kx + 5, ky + 20 + 24 * i, 4.6, GROUPS[g].hue, 0.8))
-        k0.say(s, kx + 16, ky + 24 + 24 * i, tag, {})
+        k.faded(done, () => k.disc(kx + 5, ky + 20 + 24 * i, 4.6, GROUPS[g].hue, 0.8))
+        k.say(s, kx + 16, ky + 24 + 24 * i, done, {})
       })
     }
-  }
+    }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'devo-delay-vs-redirection.wasm?v=1',
+    picture: 'devo-delay-vs-redirection.png',
+    describe: 'Late, redirected and off-path cells on a landscape of valleys',
+    sizes: [[722, 400], [350, 590]],
+    setup: ({ narrow }) => (narrow ? { bars: [108, 474], bw: 150, right: 340 } : { bars: [572, 116], bw: 96, right: 452 }),
     seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 590] : [722, 384]),
-    setup,
-    paint,
-    caption(time, { L }) {
-      if (time < T.day - 0.2) return L('네 무리의 세포가 같은 상태에서 출발한다. 회색은 정상 세포이고, 나머지 셋은 서로 다른 perturbation을 받았다.', 'Four groups of cells start from the same state. Gray cells are normal, and the other three each had a different perturbation.')
+    words,
+    caption: (time, { L }) => {
+      if (time < T.day - 0.2) return L('네 무리의 세포가 같은 상태에서 출발해 골짜기를 굴러 내려간다. 골짜기는 정상 세포가 가는 길이다. 회색은 정상 세포이고, 나머지 셋은 서로 다른 perturbation을 받았다.', 'Four groups of cells start from the same state and roll downhill. The valleys are the paths of normal cells. Gray cells are normal, and the other three each had a different perturbation.')
       if (time < T.more - 0.2) return L('24시간에 재면 세 무리가 정상 세포에서 거의 같은 거리만큼 떨어져 있다. 이 거리만으로는 무엇이 잘못되었는지 알 수 없다.', 'At 24 hours, all three groups are almost equally far from the normal cells. The distance alone does not tell what went wrong.')
-      if (time < T.name - 0.4) return L('더 기다려서 다시 잰다. 빈 점은 24시간에 있던 자리다.', 'Wait longer and measure again. Open dots mark the places at 24 hours.')
+      if (time < T.name - 0.4) return L('더 기다려서 다시 본다. 고리는 24시간에 있던 자리다.', 'Wait longer and look again. Rings mark the places at 24 hours.')
       return L('한 무리는 같은 길을 하루 늦게 가고 있었고, 한 무리는 다른 정상 운명으로 갔고, 한 무리는 정상 세포가 가지 않는 곳에 있다.', 'One group was only a day late on the same path, one went to another normal fate, and one is where no normal cell goes.')
     },
     alt: ({ L }) =>
       L(
-        '정상 세포의 갈라지는 길 위에 네 무리의 자취가 있다. 24시간에는 세 무리가 정상 세포에서 거의 같은 거리에 있지만, 48시간에는 하나는 같은 길에서 늦고, 하나는 다른 운명에 이르고, 하나는 길 바깥에 있다.',
-        'Tracks of four groups on the forked path of normal cells. At 24 hours, three groups are almost equally far from the normal cells. At 48 hours, one is late on the same path, one has reached the other fate, and one is off the path.'
+        '갈라지는 골짜기 지형을 네 무리의 세포가 굴러 내려간다. 골짜기는 정상 세포의 길이다. 24시간에는 세 무리가 정상 세포에서 거의 같은 거리에 있지만, 48시간에는 하나는 같은 길에서 늦고, 하나는 다른 운명에 이르고, 하나는 길 바깥에 있다.',
+        'Four groups of cells roll down a landscape with a forked valley, the path of normal cells. At 24 hours, three groups are almost equally far from the normal cells. At 48 hours, one is late on the same path, one has reached the other fate, and one is off the path.'
       ),
   })
 })()

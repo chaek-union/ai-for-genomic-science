@@ -152,7 +152,7 @@ Illumina, Element, PacBio HiFi, Oxford Nanopore 장비 전반에서 플랫폼 �
 
 전사인자는 두 세포 유형에서 서로 다른 위치에 결합할 수 있습니다. 염색질 면역침강 시퀀싱(chromatin immunoprecipitation sequencing, ChIP-seq)은 전사인자나 특정 변형을 가진 히스톤처럼 선택한 단백질과 결합한 DNA가 대조군에 비해 얼마나 더 많이 검출되는지(enrichment)를 측정합니다. ENCODE 3단계에서 ENCODE와 Roadmap을 합친 자료는 세포 또는 조직 유형 503개를 다루었습니다([ENCODE Project Consortium 2020](https://doi.org/10.1038/s41586-020-2493-4)). ENCODE4에서 후보 *cis* 조절 요소(candidate *cis*-regulatory element) 목록에 사람의 장기와 조직 42곳에 걸친 생체 시료 1,679개가 포함됐습니다([Moore et al. 2026](https://doi.org/10.1038/s41586-025-09909-9)). 유형과 생체 시료는 서로 다른 단위입니다. ATAC-seq(assay for transposase-accessible chromatin using sequencing)와 DNase-seq는 chromatin accessibility를 측정합니다. 접근성만으로는 어떤 단백질이 그 위치에 결합하는지 알 수 없습니다. 뇌 조직 시료에는 여러 종류의 세포가 들어 있습니다. 단일세포 ATAC-seq(single-cell ATAC-seq)를 쓰면 이런 시료의 접근성 신호에 어떤 세포 유형이 기여하는지 물을 수 있습니다([Adameyko et al. 2024](https://doi.org/10.1038/s41593-024-01827-9)). 모델의 예측값을 해석하려면 어떤 측정값을 정답으로 삼아 학습했는지 알아야 합니다.
 
-<iframe src="../assets/animations/atac-peak.html?v=2" title="열린 염색질이 ATAC-seq 피크를 형성하는 과정" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/atac-peak.html?v=3" title="열린 염색질이 ATAC-seq 피크를 형성하는 과정" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
 
 ![열린 염색질이 ATAC-seq 피크를 형성하는 과정](../assets/animations/atac-peak.png)
 

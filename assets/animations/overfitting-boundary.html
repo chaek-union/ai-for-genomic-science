@@ -9,335 +9,130 @@
 <noscript><img src="overfitting-boundary.png" alt="Training loss falls while the loss on new variants rises" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
- * 3장. 과적합. 같은 신경망의 결정 경계를 학습에 쓴 변이와 처음 보는 변이 위에 나란히 그린다.
+ * 3장. 과적합. 신경망의 출력(병원성일 확률)을 높이로 그리고, 학습에 쓴 변이와 처음 보는 변이를 같은 지형 위에 놓는다.
  *
- * 2-16-16-1 신경망(tanh, 매개변수 337개)을 모의 변이 40개로 이 자리에서 실제로 학습시키고,
- * 20단계마다 경계와 두 손실을 저장해 그대로 재생한다. 학습용 변이의 10%, 새 변이의 5%는 규칙과 다른 이름표를 가진다.
- * 새 변이는 학습에 쓰지 않는다. 끝에서는 새 변이의 손실이 가장 낮았던 때로 되돌아간다.
+ * 2-16-16-1 신경망(tanh, 매개변수 337개)의 학습과 입체 그림은 C++ 프로그램(overfitting-boundary.wasm)이 이 브라우저 안에서
+ * 계산한다. 20단계마다 저장한 신경망을 그대로 재생하고, 끝에서는 새 변이의 손실이 가장 낮았던 때로 되돌아간다.
+ * 학습용 변이의 10%, 새 변이의 5%는 규칙과 다른 이름표를 가진다. 이 파일은 글자와 손실 곡선만 얹는다.
+ * 원본 C++는 원고 저장소의 part1/chapter3/overfitting-boundary-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const INK = [0, 0, 0]
-  const TEAL = [60, 84, 136] // 학습에 쓴 변이의 손실
-  const MARK = [255, 216, 77]
-  const PATH = [230, 75, 53]
-  const BEN = [0, 160, 135]
-  const NEW = [230, 159, 0] // 새 변이의 손실
-  const WHITE = [255, 255, 255]
-  const rgba = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`
-  const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t))
-  const sigmoid = (z) => 1 / (1 + Math.exp(-z))
-
-  /* ---- 모의 변이 ---- */
-
-  /** x는 보존 점수, y는 인구 빈도. 드물고 보존된 변이가 병원성이다. odd는 규칙과 다른 변이의 비율. */
-  function variants(seed, n, odd) {
-    const random = seeded(seed)
-    const list = []
-    let tries = 0
-    while (list.length < n) {
-      const x = 0.04 + 0.92 * random()
-      const y = 0.04 + 0.92 * random()
-      if (list.some((q) => Math.hypot(q.x - x, q.y - y) < 0.075) && tries++ < 4000) continue
-      let p = y < 1.15 * x - 0.23 + 0.12 * Math.sin(5 * x) ? 1 : 0
-      if (random() < odd) p = 1 - p
-      list.push({ x, y, p })
-    }
-    return list
-  }
-  const known = variants(12, 40, 0.1)
-  const fresh = variants(112, 40, 0.05)
-
-  /* ---- 학습 ---- */
-
-  const H = 16
+  const { clamp, mix, phase } = motion
+  const { C, rgba } = aigsParts
+  const N = 40
   const LAST = 1000 // 학습 단계
   const EACH = 20
-  const N = 48 // 경계를 저장하는 격자
-  const Q = 3 * H
-  const R = Q + H * (H + 1)
-  const a = new Float64Array(H)
-  const b = new Float64Array(H)
-  function forward(w, px, py) {
-    const x = 4 * px - 2
-    const y = 4 * py - 2
-    for (let j = 0; j < H; j++) a[j] = Math.tanh(w[3 * j] * x + w[3 * j + 1] * y + w[3 * j + 2])
-    for (let k = 0; k < H; k++) {
-      const q = Q + k * (H + 1)
-      let z = w[q + H]
-      for (let j = 0; j < H; j++) z += w[q + j] * a[j]
-      b[k] = Math.tanh(z)
-    }
-    let z = w[R + H]
-    for (let k = 0; k < H; k++) z += w[R + k] * b[k]
-    return z
-  }
-  const log = (() => {
-    const random = seeded(5)
-    const normal = () => Math.sqrt(-2 * Math.log(random() + 1e-12)) * Math.cos(2 * Math.PI * random())
-    const w = []
-    for (let j = 0; j < H; j++) w.push(normal() * 2, normal() * 2, normal())
-    for (let i = 0; i < H * (H + 1); i++) w.push((normal() * 1.2) / Math.sqrt(H))
-    for (let i = 0; i <= H; i++) w.push(normal() / Math.sqrt(H))
-    const n = w.length
-    const [m, s, g] = [0, 1, 2].map(() => new Float64Array(n))
-    const back = new Float64Array(H)
-    const measure = (set) => {
-      let loss = 0
-      let wrong = 0
-      const z = []
-      for (const v of set) {
-        const out = forward(w, v.x, v.y)
-        z.push(out)
-        loss += Math.log(1 + Math.exp(v.p ? -out : out))
-        if ((out > 0 ? 1 : 0) !== v.p) wrong++
-      }
-      return { loss: loss / set.length, wrong, z }
-    }
-    const shots = []
-    for (let step = 0; step <= LAST; step++) {
-      if (step % EACH === 0) {
-        const grid = new Float32Array((N + 1) * (N + 1))
-        for (let r = 0; r <= N; r++) for (let c = 0; c <= N; c++) grid[r * (N + 1) + c] = forward(w, c / N, 1 - r / N)
-        shots.push({ step, grid, known: measure(known), fresh: measure(fresh) })
-      }
-      g.fill(0)
-      for (const v of known) {
-        const d = (sigmoid(forward(w, v.x, v.y)) - v.p) / known.length
-        back.fill(0)
-        g[R + H] += d
-        for (let k = 0; k < H; k++) {
-          g[R + k] += d * b[k]
-          const e = d * w[R + k] * (1 - b[k] * b[k])
-          const q = Q + k * (H + 1)
-          for (let j = 0; j < H; j++) {
-            g[q + j] += e * a[j]
-            back[j] += e * w[q + j]
-          }
-          g[q + H] += e
-        }
-        for (let j = 0; j < H; j++) {
-          const e = back[j] * (1 - a[j] * a[j])
-          g[3 * j] += e * (4 * v.x - 2)
-          g[3 * j + 1] += e * (4 * v.y - 2)
-          g[3 * j + 2] += e
-        }
-      }
-      for (let i = 0; i < n; i++) {
-        m[i] = 0.9 * m[i] + 0.1 * g[i]
-        s[i] = 0.999 * s[i] + 0.001 * g[i] * g[i]
-        w[i] -= (0.004 * (m[i] / (1 - 0.9 ** (step + 1)))) / (Math.sqrt(s[i] / (1 - 0.999 ** (step + 1))) + 1e-8)
-      }
-    }
-    return shots
-  })()
-  const low = log.reduce((p, q) => (q.fresh.loss < p.fresh.loss ? q : p)) // 새 변이의 손실이 가장 낮은 때
-  const end = log[log.length - 1]
-  const highest = 1.1 * Math.max(...log.map((l) => l.fresh.loss))
-
-  /* ---- 시각(초) ---- */
-
-  const LEARN = [2.6, 9.6]
+  const LEARN = [2.6, 9.6] // 시각(초). C++와 같은 값이다
   const MEMO = [12, 21.5]
   const BACK = [25, 27.4]
-  const SECONDS = 31
-  const reach = (time) => (time < MEMO[0] ? low.step * phase(time, ...LEARN) : mix(low.step, LAST, clamp((time - MEMO[0]) / (MEMO[1] - MEMO[0])) ** 1.4))
-  const stepAt = (time) => mix(reach(time), low.step, phase(time, ...BACK))
-  const between = (step) => {
-    const i = Math.min(log.length - 2, Math.floor(step / EACH))
-    return [log[i], log[i + 1], step / EACH - i]
-  }
+  const wrong = (at, shot, set) => at[12 + 4 * shot + set]
 
-  let P
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 398, s: 148, y: 62, xs: [22, 194], curve: { x: 26, y: 254, w: 312, h: 106 }, r: 3.6, narrow }
-      : { W: 722, H: 468, s: 270, y: 44, xs: [54, 398], curve: { x: 54, y: 356, w: 614, h: 78 }, r: 5, narrow }
-  }
-
-  /* ---- 그리기 ---- */
-
-  const tile = Object.assign(document.createElement('canvas'), { width: N + 1, height: N + 1 })
-  const tilePen = tile.getContext('2d')
-  const image = tilePen.createImageData(N + 1, N + 1)
-  const low1 = blend(WHITE, BEN, 0.17)
-  const high1 = blend(WHITE, PATH, 0.2)
-
-  let k0 // 이번 장면의 부품
-  function text(pen, words, x, y, size, align = 'left', weight = 400) {
-    k0.say(words, x, y, 1, { size, align, weight })
-  }
-  /** 변이 하나. 빨강이 병원성, 초록이 양성이다 */
-  function variant(x, y, r, p, wrong = false) {
-    k0.disc(x, y, r, p ? k0.C.VAR : k0.C.mid.CELL, 0.9)
-    if (!wrong) return
-    const d = r + 2.2
-    for (const s of [-1, 1]) k0.path([[x - d * s, y - d], [x + d * s, y + d]], '#000', 1.5)
-  }
-  /** 출력이 0인 선을 격자에서 찾아 긋는다. */
-  function contour(pen, x, y, s, v) {
-    const cut = (p, q) => p / (p - q)
-    pen.beginPath()
-    for (let r = 0; r < N; r++) {
-      for (let c = 0; c < N; c++) {
-        const k = r * (N + 1) + c
-        const [p, q, t, u] = [v[k], v[k + 1], v[k + N + 2], v[k + N + 1]]
-        const hit = []
-        if (p > 0 !== q > 0) hit.push([c + cut(p, q), r])
-        if (q > 0 !== t > 0) hit.push([c + 1, r + cut(q, t)])
-        if (u > 0 !== t > 0) hit.push([c + cut(u, t), r + 1])
-        if (p > 0 !== u > 0) hit.push([c, r + cut(p, u)])
-        for (let i = 0; i + 1 < hit.length; i += 2) {
-          pen.moveTo(x + (hit[i][0] * s) / N, y + (hit[i][1] * s) / N)
-          pen.lineTo(x + (hit[i + 1][0] * s) / N, y + (hit[i + 1][1] * s) / N)
-        }
-      }
-    }
-    pen.stroke()
-  }
-  function plane(pen, x, list, out, grid, ghost, title, color, view) {
-    const { y, s, r, narrow } = P
-    pen.save()
-    pen.beginPath()
-    pen.rect(x, y, s, s)
-    pen.clip()
-    const cell = s / N
-    pen.imageSmoothingQuality = 'high'
-    pen.drawImage(tile, x - cell / 2, y - cell / 2, s + cell, s + cell)
-    if (ghost > 0) {
-      pen.setLineDash([])
-      pen.strokeStyle = rgba(INK, 0.5 * ghost)
-      pen.lineWidth = 0.9
-      contour(pen, x, y, s, end.grid)
-    }
-    pen.lineCap = 'round'
-    pen.strokeStyle = rgba(INK)
-    pen.lineWidth = narrow ? 1.8 : 2.4
-    contour(pen, x, y, s, grid)
-    pen.restore()
-    let wrong = 0
-    for (const [i, v] of list.entries()) {
-      const [vx, vy] = [x + v.x * s, y + (1 - v.y) * s]
-      const miss = (out[i] > 0 ? 1 : 0) !== v.p
-      variant(vx, vy, r, v.p, miss)
-      if (miss) wrong++
-    }
-    k0.box(x, y, s, s, 0, null, 1)
-    const tally = view.L(`틀림 ${wrong}/${list.length}`, `Wrong: ${wrong} of ${list.length}`)
-    if (narrow) {
-      text(pen, title, x, y - 22, 12, 'left', 600)
-      text(pen, tally, x, y - 7, 12)
-    } else {
-      text(pen, title, x, y - 10, 14, 'left', 600)
-      text(pen, tally, x + s, y - 10, 13, 'right')
-    }
-    text(pen, view.L('보존 점수', 'Conservation'), x + s, y + s + 14, narrow ? 11 : 12, 'right')
-    pen.save()
-    pen.translate(x - 7, y + s)
-    pen.rotate(-Math.PI / 2)
-    text(pen, view.L('인구 빈도', 'Population frequency'), narrow ? s : s, 0, narrow ? 11 : 12, 'right')
-    pen.restore()
-  }
-
-  function curves(pen, time, view) {
+  function curves(pen, time, view, k, at, P) {
     const { x, y, w, h } = P.curve
-    const at = (step, loss) => [x + (w * step) / LAST, y + h - (h * loss) / highest]
-    const seen = time < MEMO[0] ? reach(time) : Math.max(reach(time), low.step)
-    const now = stepAt(time)
+    const { L, narrow } = view
+    const loss = (shot, set) => at[10 + 4 * shot + set]
+    const lossAt = (step, set) => {
+      const i = Math.min(LAST / EACH - 1, Math.floor(step / EACH))
+      return mix(loss(i, set), loss(i + 1, set), step / EACH - i)
+    }
+    const low = at[0]
+    let highest = 0
+    for (let i = 0; i <= LAST / EACH; i++) highest = Math.max(highest, 1.1 * loss(i, 1))
+    const place = (step, value) => [x + (w * step) / LAST, y + h - (h * value) / highest]
+    const now = (at[1] + at[2]) * EACH // 지금 보는 단계
+    const seen = time < MEMO[0] ? now : time < MEMO[1] ? now : LAST
+    const size = narrow ? 11.5 : 12.5
+    k.box(place(now, 0)[0] - 4, y - 4, 8, h + 4, 0, C.NOW, 0)
+    for (const [set, color] of [[1, C.ENH], [0, C.MODEL]]) {
+      const points = []
+      for (let i = 0; i * EACH <= seen; i++) points.push(place(i * EACH, loss(i, set)))
+      points.push(place(seen, lossAt(seen, set)))
+      pen.lineJoin = 'round'
+      if (points.length > 1) k.path(points, color, 2.4)
+      k.disc(...place(now, lossAt(now, set)), 4.2, color, 0.9)
+    }
+    k.axes(x, y - 4, w, h + 4)
     pen.save()
     pen.translate(x - 8, y + h)
     pen.rotate(-Math.PI / 2)
-    text(pen, view.L('손실', 'Loss'), h, 0, P.narrow ? 11 : 12, 'right')
+    k.say(L('손실', 'Loss'), h, 0, 1, { size: 11.5, align: 'right' })
     pen.restore()
-    text(pen, view.L('학습 단계', 'Training steps'), x + w, y + h + 16, P.narrow ? 11 : 12, 'right')
-    // 지금 보는 단계
-    const [nx] = at(now, 0)
-    pen.fillStyle = rgba(MARK)
-    pen.fillRect(nx - 4, y - 4, 8, h + 4)
-    for (const [key, color] of [['fresh', NEW], ['known', TEAL]]) {
-      pen.beginPath()
-      for (const l of log) {
-        if (l.step > seen) break
-        pen.lineTo(...at(l.step, l[key].loss))
-      }
-      const [p, q, t] = between(seen)
-      pen.lineTo(...at(seen, mix(p[key].loss, q[key].loss, t)))
-      pen.lineWidth = 2.4
-      pen.lineJoin = 'round'
-      pen.strokeStyle = rgba(color)
-      pen.stroke()
-      const [p2, q2, t2] = between(now)
-      const [cx, cy] = at(now, mix(p2[key].loss, q2[key].loss, t2))
-      k0.disc(cx, cy, 4.2, k0.blend('#ffffff', color === NEW ? k0.C.ENH : k0.C.MODEL, 1), 0.9)
-    }
-    k0.axes(x, y - 4, w, h + 4)
-    const named = phase(time, MEMO[0] + 5.5, MEMO[0] + 6.5)
-    const place = (step, key) => at(step, log[step / EACH][key].loss)
-    const size = P.narrow ? 11.5 : 12.5
-    if (named > 0) {
-      const spot = 560
-      pen.globalAlpha = named
-      const [ax, ay] = place(spot, 'fresh')
-      text(pen, view.L('새 변이', 'New variants'), ax - 6, ay - 8, size, 'right')
-      const [bx, by] = place(spot, 'known')
-      text(pen, view.L('학습에 쓴 변이', 'Training variants'), bx, by - 7, size)
-    }
-    pen.globalAlpha = 1
-    const stop = phase(time, BACK[0] + 1.6, BACK[1])
-    if (stop > 0) {
-      pen.globalAlpha = stop
-      text(pen, view.L('여기서 멈춘다', 'Stop here'), x + (w * low.step) / LAST + 7, y + 6, size, 'left', 600)
-      text(pen, view.L('외운 뒤', 'Memorized'), x + w, at(LAST, log[LAST / EACH].fresh.loss)[1] + 16, size, 'right')
-      pen.globalAlpha = 1
-    }
+    k.say(L('학습 단계', 'Training steps'), x + w, y + h + 16, 1, { size: 11.5, align: 'right' })
+    const named = phase(time, MEMO[0] + 7, MEMO[0] + 8) * (1 - phase(time, BACK[0], BACK[0] + 0.3) * (1 - phase(time, BACK[1] - 0.2, BACK[1] + 0.3))) // 막대가 지나가는 동안 비켜 둔다
+    const [ax, ay] = place(560, loss(28, 1))
+    k.say(L('새 변이', 'New variants'), ax - 6, ay - 8, named, { size, align: 'right' })
+    const [bx, by] = place(560, loss(28, 0))
+    k.say(L('학습에 쓴 변이', 'Training variants'), bx, by - 7, named, { size })
+    const stop = phase(time, BACK[1], BACK[1] + 0.5)
+    k.say(L('여기서 멈춘다', 'Stop here'), x + (w * low) / LAST + 8, y + 7, stop, { size, weight: 600 })
+    k.say(L('외운 뒤', 'Memorized'), x + w, place(LAST, loss(50, 1))[1] + 17, stop, { size, align: 'right' })
   }
 
-  function paint(pen, time, view) {
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-    const [p, q, t] = between(stepAt(time))
-    const grid = p.grid.map((v, i) => mix(v, q.grid[i], t))
-    for (let i = 0; i < grid.length; i++) {
-      const rgb = blend(low1, high1, clamp(0.5 + grid[i] * 0.8))
-      image.data[4 * i] = rgb[0]
-      image.data[4 * i + 1] = rgb[1]
-      image.data[4 * i + 2] = rgb[2]
-      image.data[4 * i + 3] = 255
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    // 틀린 변이
+    const d = narrow ? 4.6 : 5.4
+    pen.lineCap = 'round'
+    const count = [0, 0]
+    for (let i = 0; i < 2 * N; i++) {
+      const [x, y, bad, hidden] = at.subarray(300 + 4 * i, 304 + 4 * i)
+      // 언덕 뒤에 가려진 변이는 비쳐 보이는 원으로 그린다
+      if (hidden) k.faded(0.55, () => k.disc(x, y, narrow ? 5 : 5.6, at[800 + i] ? '#e63e2c' : '#14a58c', 0.9))
+      if (!bad) continue
+      count[i < N ? 0 : 1]++
+      for (const [color, width] of [['rgba(255,255,255,.85)', 4], ['#000', 1.7]]) for (const s of [-1, 1]) k.path([[x - d * s, y - d], [x + d * s, y + d]], color, width)
     }
-    tilePen.putImageData(image, 0, 0)
-    const outputs = (key) => p[key].z.map((v, i) => mix(v, q[key].z[i], t)) // 변이마다 신경망이 낸 출력
-    const ghost = phase(time, BACK[0] + 0.8, BACK[1])
-    plane(pen, P.xs[0], known, outputs('known'), grid, ghost, view.L('학습에 쓴 변이', 'Training variants'), TEAL, view)
-    plane(pen, P.xs[1], fresh, outputs('fresh'), grid, ghost, view.L('새 변이', 'New variants'), NEW, view)
-    // 범례
-    let x = P.xs[0]
-    const y = P.narrow ? 16 : P.y + P.s + 14
-    for (const [kind, words] of [[1, view.L('병원성', 'Pathogenic')], [0, view.L('양성', 'Benign')]]) {
-      variant(x + 5, y - 4, 4.6, kind)
-      text(pen, words, x + 14, y, P.narrow ? 11 : 12)
-      x += k0.wide(words, { size: 12 }) + 30
+    pen.lineCap = 'butt'
+    // 축 이름. 판의 앞 모서리와 오른쪽 모서리를 따라 쓴다
+    const along = (a, b, str) => {
+      pen.save()
+      pen.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+      pen.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]))
+      k.say(str, 0, 14, 1, { size: narrow ? 11 : 12, align: 'center' })
+      pen.restore()
     }
-    curves(pen, time, view)
+    for (const s of [0, 1]) {
+      const c = [0, 1, 2, 3].map((i) => [at[700 + 8 * s + 2 * i], at[701 + 8 * s + 2 * i]])
+      along(c[0], c[1], L('보존 점수 →', 'Conservation →'))
+      along(c[1], c[2], L('낮은 인구 빈도 →', narrow ? 'Lower frequency →' : 'Lower population frequency →'))
+      const [x, y, w] = P.titles[s]
+      k.say(s ? L('새 변이', 'New variants') : L('학습에 쓴 변이', 'Training variants'), x, y, 1, { size: narrow ? 13 : 14, weight: 600 })
+      k.say(L(`틀림 ${count[s]}/${N}`, `Wrong: ${count[s]} of ${N}`), x + w, y, 1, { size: 13, align: 'right' })
+    }
+    // 색과 높이의 뜻
+    let x = P.legend[0]
+    for (const [color, name] of [['#e63e2c', L('병원성', 'Pathogenic')], ['#14a58c', L('양성', 'Benign')]]) {
+      k.disc(x + 5, P.legend[1] - 4, 5, color, 0.9)
+      k.say(name, x + 14, P.legend[1], 1, { size: 12 })
+      x += k.wide(name, { size: 12 }) + 30
+    }
+    k.say(L('높이 = 병원성일 확률, 굵은 선 = 0.5', narrow ? 'Height = P(pathogenic), line = 0.5' : 'Height = predicted probability of being pathogenic, thick line = 0.5'), x, P.legend[1], 1, { size: narrow ? 11 : 12 })
+    curves(pen, time, view, k, at, P)
   }
 
-  function caption(time, { L }) {
-    if (time < LEARN[0]) return L('점 하나가 유전 변이 하나다. 왼쪽 변이로만 신경망을 학습시키고, 오른쪽에는 같은 경계를 처음 보는 변이 위에 그린다. 모의 데이터다.', 'Each point is one variant. The network trains only on the left set, and the right panel lays the same boundary over variants it has never seen. Simulated data.')
+  function caption(time, { L, narrow }, at) {
+    if (time < LEARN[0]) return L(`공 하나가 유전변이 하나다. ${narrow ? '위' : '왼쪽'} 변이로만 신경망을 학습시키고 ${narrow ? '아래' : '오른쪽'}에는 같은 지형 위에 처음 보는 변이를 놓는다. 모의 데이터다.`, `Each ball is one variant. The network trains only on the ${narrow ? 'top' : 'left'} set. The ${narrow ? 'bottom' : 'right'} panel puts variants it has never seen on the same surface. Simulated data.`)
     if (time < MEMO[0]) return L('처음에는 경계가 일반적인 규칙(드물고 보존된 변이는 병원성)을 따라간다. 두 손실이 함께 줄어든다.', 'At first the boundary follows the general rule that rare, conserved variants are pathogenic. Both losses fall.')
-    if (time < MEMO[1]) return L('학습을 계속하면 경계가 규칙에서 벗어난 학습용 변이 하나하나를 감싸며 뒤틀린다. 새 변이의 손실은 올라간다.', 'With more training, the boundary twists around individual exceptions in the training set. The loss on new variants climbs.')
-    if (time < BACK[0]) return L(`이제 학습에 쓴 변이는 ${end.known.wrong}개를 틀리지만 새 변이는 ${end.fresh.wrong}개를 틀린다. 신경망이 규칙을 배우는 대신 답을 외웠다.`, `The network now gets ${end.known.wrong} training variants wrong but ${end.fresh.wrong} new ones. It has memorized answers instead of learning the rule.`)
-    return L(`새 변이의 손실이 가장 낮을 때 멈추면 매끄러운 경계가 남고 새 변이 ${fresh.length}개 가운데 ${low.fresh.wrong}개만 틀린다. 가는 선은 외운 뒤의 경계다.`, `Stopping where the loss on new variants is lowest keeps the smooth boundary, with only ${low.fresh.wrong} of ${fresh.length} new variants wrong. The thin line is the memorized boundary.`)
+    if (time < MEMO[1]) return L('학습을 계속하면 규칙에서 벗어난 학습용 변이마다 언덕과 구덩이가 생기고 경계가 하나하나를 감싼다. 새 변이의 손실은 이때부터 올라간다. 옅은 공은 언덕에 가려진 변이다.', 'With more training, a hill or a pit forms at each exception in the training set, and the boundary wraps around them one by one. From here the loss on new variants climbs. Pale balls are variants hidden behind a hill.')
+    if (time < BACK[0]) return L(`이제 학습에 쓴 변이는 ${wrong(at, 50, 0)}개를 틀리지만 새 변이는 ${wrong(at, 50, 1)}개를 틀린다. 신경망이 규칙을 배우는 대신 답을 외웠다. 옅은 공은 언덕에 가려진 변이다.`, `The network now gets ${wrong(at, 50, 0)} training variants wrong but ${wrong(at, 50, 1)} new ones. It has memorized answers instead of learning the rule. Pale balls are variants hidden behind a hill.`)
+    return L(`새 변이의 손실이 가장 낮을 때 멈추면 매끄러운 경계가 남고 새 변이 ${N}개 가운데 ${wrong(at, at[0] / EACH, 1)}개만 틀린다. 가는 선은 외운 뒤의 경계다.`, `Stopping where the loss on new variants is lowest keeps the smooth boundary, with only ${wrong(at, at[0] / EACH, 1)} of ${N} new variants wrong. The thin line is the memorized boundary.`)
   }
 
-  conceptAnimation({
-    seconds: SECONDS,
-    size: ({ narrow }) => (narrow ? [350, 398] : [722, 468]),
-    setup,
-    paint,
+  solidAnimation({
+    wasm: 'overfitting-boundary.wasm?v=1',
+    picture: 'overfitting-boundary.png',
+    describe: 'A smooth and a memorized decision surface over training and new variants',
+    sizes: [[722, 468], [350, 692]],
+    setup: ({ narrow }) => narrow
+      ? { curve: { x: 26, y: 576, w: 312, h: 86 }, titles: [[12, 46, 326], [12, 290, 326]], legend: [12, 18] }
+      : { curve: { x: 40, y: 362, w: 660, h: 78 }, titles: [[34, 45, 300], [392, 45, 300]], legend: [34, 18] },
+    seconds: 31,
+    words,
     caption,
-    alt: ({ L }) => L('학습이 길어지면서 결정 경계가 학습용 변이를 외우고, 처음 보는 변이의 손실은 올라가는 애니메이션', 'Animation: with longer training, the decision boundary memorizes the training variants while the loss on new variants rises'),
+    alt: ({ L }) => L('학습이 길어지면서 신경망의 출력 지형이 학습용 변이를 하나씩 감싸는 언덕과 구덩이로 바뀌고 처음 보는 변이의 손실은 올라가는 애니메이션', 'Animation: with longer training, the output surface grows hills and pits around single training variants while the loss on new variants rises'),
   })
 })()
 </script>

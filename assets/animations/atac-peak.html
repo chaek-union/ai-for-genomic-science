@@ -11,17 +11,20 @@
 <script src="aigs-art-organs.js"></script>
 <script src="aigs-art-molecules.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
- * 5장. 열린 염색질이 ATAC-seq 봉우리가 되는 과정.
+ * 5장. 열린 염색질이 ATAC-seq 피크가 되는 과정.
  *
- * 신경세포의 염색질 한 구간에는 뉴클레오솜이 없는 자리가 있다. Tn5는 드러난 DNA에만 닿아서 자르고
+ * 뉴런의 염색질 한 구간에는 뉴클레오솜이 없는 자리가 있다. Tn5는 드러난 DNA에만 닿아서 자르고
  * 그 자리에 시퀀싱 어댑터를 붙인다. 두 번 잘린 사이의 조각이 읽히고, 많은 세포의 조각이 참조 유전체에
- * 쌓이면 열린 자리가 봉우리가 된다. 같은 DNA가 간세포에서는 감겨 있어 봉우리가 생기지 않는다.
+ * 쌓이면 열린 자리가 피크가 된다. 같은 DNA가 간세포에서는 감겨 있어 피크가 생기지 않는다.
  * 자르는 자리는 난수로 정하고(열린 자리에 많고 연결 DNA에 드물다) 조각과 높이는 거기서 계산한다.
+ * 염색질과 Tn5의 입체 그림은 C++ 프로그램(atac-peak.wasm)이 이 브라우저 안에서 계산하고, 이 파일은 조각이 쌓인 높이와
+ * 글자를 얹는다. 원본 C++는 원고 저장소의 part2/chapter5/atac-peak-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, flash, seeded } = motion
+  const { clamp, mix, phase, seeded } = motion
 
   const REPEAT = 200 // 뉴클레오솜 간격(염기)
   const WRAP = 147 // 뉴클레오솜에 감긴 DNA(염기)
@@ -43,7 +46,7 @@
     const W = narrow ? 350 : 722
     const H = narrow ? 520 : 494
     const slots = narrow ? 8 : 12
-    const gap = narrow ? [3, 4] : [5, 6] // 신경세포에서 비어 있는 자리
+    const gap = narrow ? [3, 4] : [5, 6] // 뉴런에서 비어 있는 자리
     const x0 = narrow ? 12 : 24
     const k = (W - 2 * x0) / (slots * REPEAT)
     const mid = (i) => (i + 0.5) * REPEAT
@@ -85,7 +88,11 @@
     }
     const cells = 36
     const neuron = collect(11, true, cells)
-    const liver = collect(29, false, cells)
+    let seed = 29
+    let liver // 드물게 나오는 조각이 비교할 자리에 놓이지 않은 예를 쓴다
+    const here = mid(gap[0]) + 30
+    do liver = collect(seed++, false, cells)
+    while (liver.length < 2 || liver.some((f) => f.a < here + 260 && f.b > here - 260))
     neuron.forEach((f, i) => (f.t = i < 2 ? DROP + 0.35 * i : mix(MANY[0], MANY[1] - 1, (i - 2) / (neuron.length - 3))))
     liver.forEach((f, i) => (f.t = LIVER + 3.4 + (2.2 * i) / Math.max(1, liver.length)))
     // 자리마다 덮은 조각의 수
@@ -102,65 +109,19 @@
         { list: neuron, curve: height(neuron), y: narrow ? 74 : 72, floor: panel - 18, empty: true },
         { list: liver, curve: height(liver), y: panel + (narrow ? 80 : 74), floor: H - (narrow ? 24 : 22), empty: false },
       ],
-      spot: mid(gap[0]) + 30, // 간세포에서는 뉴클레오솜에 감긴 자리
+      spot: here, // 간세포에서는 뉴클레오솜에 감긴 자리
     }
     P.tall = Math.max(...P.sets[0].curve.map((c) => c[1]))
     P.rowsMax = Math.max(...neuron.map((f) => f.row)) + 1
     P.pitch = Math.min(3.6, (narrow ? 92 : 90) / P.rowsMax)
   }
 
-  const X = (p) => P.x0 + p * P.k
+  // 화면의 가로 자리. C++가 열린 자리로 다가가면 함께 커진다
+  let view_ = [1, 0, 0]
+  const X = (p) => view_[1] + (P.x0 + p * P.k - view_[2]) * view_[0]
   let k0 // 이번 장면의 부품
   function text(pen, x, y, str, alpha, { halo = false, ...opts } = {}) {
     k0.say(str, x, y, alpha, { ...opts, halo: halo ? 4 : 0 })
-  }
-
-  /** DNA 이중 가닥 한 도막. 잘린 끝에는 어댑터가 붙는다 */
-  function helix(pen, xa, xb, y, alpha, ends = [false, false]) {
-    if (xb - xa < 1) return
-    const [amp, turn] = P.narrow ? [3.4, 17] : [4.6, 24]
-    k0.faded(alpha, () => {
-      k0.helix(xa, xb, y, { amp, turn, wide: P.narrow ? 1.7 : 2.2, start: (6.2832 * xa) / turn })
-      const w = P.narrow ? 6 : 8
-      if (ends[0]) k0.box(xa - 1, y - 5, w, 10, 1.5, k0.C.VAR, 0.8)
-      if (ends[1]) k0.box(xb + 1 - w, y - 5, w, 10, 1.5, k0.C.VAR, 0.8)
-    })
-  }
-  function nucleosome(pen, x, y, r, alpha) {
-    k0.faded(alpha, () => k0.nucleosome(x, y, r * 1.06))
-  }
-  /** Tn5 전이효소. 두 덩이가 붙은 효소가 어댑터 두 개를 들고 있다 */
-  function tn5(pen, x, y, r, alpha, loaded, tilt) {
-    k0.faded(alpha, () =>
-      k0.placed(x, y, r / 10, () => {
-        if (loaded) for (const s of [-1, 1]) k0.box(s * 5.4 - 2.4, 6, 4.8, 10, 1.4, k0.C.VAR, 0.8)
-        k0.art('tn5', 0, 0, 30, { map: { '#bfe7e1': k0.C.mid.CELL }, line: 0.2 })
-      }, tilt)
-    )
-  }
-
-  /** 세포 하나의 염색질. 잘린 자리와 빠져나간 조각을 비운다 */
-  function fiber(pen, set, time, alpha) {
-    const { slots, gap, mid, first, r } = P
-    const y = set.y
-    const end = slots * REPEAT
-    const cuts = set.empty ? first.filter((_, i) => time > CUT[i] + 0.3) : []
-    const gone = set.empty ? phase(time, DROP, DROP + 0.5) : 0
-    const back = set.empty ? phase(time, MANY[0] - 0.9, MANY[0] - 0.2) : 0 // 다음 세포의 온전한 염색질
-    if (cuts.length && back < 1) {
-      const points = [0, ...cuts, end]
-      for (let i = 0; i + 1 < points.length; i++) {
-        const inner = i > 0 && i + 2 < points.length
-        const split = 2.2
-        helix(pen, X(points[i]) + (i ? split : 0), X(points[i + 1]) - (i + 2 < points.length ? split : 0), y, alpha * (inner ? 1 - (time > DROP + 0.35 * (i - 1) ? 1 : 0) : 1) * (1 - back), [i > 0, i + 2 < points.length])
-      }
-    }
-    if (!cuts.length || back > 0) helix(pen, X(0), X(end), y, alpha * (cuts.length ? back : 1))
-    for (let i = 0; i < slots; i++) {
-      if (set.empty && gap.includes(i)) continue
-      nucleosome(pen, X(mid(i)), y + 1.2 * Math.sin(1.3 * time + 1.7 * i), r, alpha)
-    }
-    return gone
   }
 
   function pile(pen, set, time, fade) {
@@ -171,10 +132,7 @@
       const e = clamp((time - f.t) / (i < 2 && set.empty ? 1.5 : 0.9))
       const s = e * e * (3 - 2 * e)
       const y = mix(set.y, set.floor - 5 - pitch * (f.row + 0.5), s)
-      if (s < 1 && (i < 2 && set.empty)) {
-        helix(pen, X(f.a) + 2, X(f.b) - 2, y, 1 - phase(e, 0.8, 1), [true, true])
-        if (e < 0.8) return
-      }
+      if (i < 2 && set.empty && e < 0.8) return // 내려오는 두 조각은 C++가 그린다
       const a = (i < 2 && set.empty ? phase(e, 0.8, 1) : Math.min(1, 3 * e)) * (1 - 0.75 * fade)
       pen.globalAlpha = a
       pen.fillStyle = k0.C.mid.MODEL
@@ -186,7 +144,7 @@
       pen.globalAlpha = 1
     })
     // 참조 유전체
-    k0.box(X(0), set.floor - 4, P.slots * REPEAT * k, 7, 0, k0.C.DNA, 0.9)
+    k0.faded(phase(view_[0], 1.03, 1), () => k0.box(X(0), set.floor - 4, P.slots * REPEAT * k, 7, 0, k0.C.DNA, 0.9))
   }
   /** 덮은 조각의 수를 이은 윤곽 */
   function outline(pen, set, alpha) {
@@ -201,18 +159,16 @@
     k0.faded(alpha, () => k0.fill(k0.C.mid.MODEL, 1))
   }
 
-  function paint(pen, time, view) {
-    const { W, H, sets, open, first, mid, gap, r, spot, narrow } = P
+  function words(pen, time, view, k, at) {
+    const { sets, open, first, mid, gap, r, spot, narrow } = P
     const { L } = view
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, W, H)
-    k0 = aigsParts(pen, time, view)
+    k0 = k
+    view_ = at
     const { C } = k0
     const liver = sets[1]
-    // 신경세포만 보일 때는 화면을 넓게 쓰고, 간세포가 나오기 전에 위로 올라간다.
+    // 뉴런만 보일 때는 화면을 넓게 쓰고, 간세포가 나오기 전에 위로 올라간다.
     const wide = 1 - phase(time, LIVER - 1.9, LIVER - 0.5)
-    const neuron = { ...sets[0], y: sets[0].y + 52 * wide, floor: sets[0].floor + 168 * wide }
+    const neuron = { ...sets[0], y: at[3], floor: sets[0].floor + 168 * wide }
     const two = phase(time, LIVER - 0.6, LIVER + 0.2)
     const mark = phase(time, SPOT, SPOT + 0.7)
     const title = { size: narrow ? 13 : 14, weight: 600 }
@@ -222,78 +178,31 @@
     if (mark > 0) {
       k0.faded(mark, () => k0.path([[X(spot), neuron.y - 26], [X(spot), liver.floor - 4]], C.VAR, 1.8))
     }
-    // 열린 자리
-    const lit = phase(time, 1.2, 2) * (1 - phase(time, COME, COME + 1))
-    if (lit > 0) {
-      pen.fillStyle = k0.rgba(C.NOW, lit)
-      pen.beginPath()
-      pen.roundRect(X(open[0]), neuron.y - 11, X(open[1]) - X(open[0]), 22, 5)
-      pen.fill()
-    }
-
-    fiber(pen, neuron, time, 1)
+    const near = at[0] // 확대한 배율
     pile(pen, neuron, time, phase(time, PEAK, PEAK + 0.9))
     outline(pen, neuron, phase(time, PEAK, PEAK + 0.9))
-    text(pen, X(0), neuron.floor + 15, L('참조 유전체', 'Reference genome'), wide, small)
-    text(pen, X(0), narrow ? 24 : 24, L('신경세포', 'Neuron'), 1, title)
-    k0.art('neuron', X(0) + (narrow ? 88 : 98), 20, narrow ? 58 : 72, { line: 0.1 })
-    text(pen, X((open[0] + open[1]) / 2), neuron.y - r - 13, L('열린 염색질', 'Open chromatin'), phase(time, 1.2, 2) * (1 - phase(time, COME - 0.3, COME + 0.2)), { ...small, align: 'center' })
-    text(pen, X(mid(1)), neuron.y + r + 18, L('뉴클레오솜', 'Nucleosome'), phase(time, 0.4, 1.1) * (1 - phase(time, COME + 5, COME + 6)), { ...small, align: 'center' })
+    text(pen, X(0), neuron.floor + 15, L('참조 유전체', 'Reference genome'), wide * phase(near, 1.03, 1), small)
+    text(pen, P.x0, 24, L('뉴런', 'Neuron'), 1, title)
+    k0.art('neuron', P.x0 + (narrow ? 88 : 98), 20, narrow ? 58 : 72, { line: 0.1 })
+    text(pen, X((open[0] + open[1]) / 2), neuron.y - 16 * near - 8, L('열린 염색질', 'Open chromatin'), phase(time, 1.2, 2) * (1 - phase(time, COME - 0.3, COME + 0.2)), { ...small, align: 'center' })
+    text(pen, X(mid(gap[0] - 1)), neuron.y + (r * 1.62) * near + 15, L('뉴클레오솜', 'Nucleosome'), phase(time, 0.4, 1.1) * (1 - phase(time, CUT[0] - 0.5, CUT[0] + 0.1)), { ...small, align: 'center' })
 
-    // Tn5. 셋은 드러난 DNA를 자르고, 둘은 뉴클레오솜에 막혀 떠난다.
-    const size = narrow ? 8 : 10
-    const drift = (i) => [3.4 * Math.sin(1.7 * time + 2.1 * i), 2.6 * Math.cos(1.4 * time + 1.3 * i)]
-    const goal = first.map((p) => [X(p), neuron.y - size * 0.7])
-    first.forEach((p, i) => {
-      const born = phase(time, COME + 0.25 * i, COME + 0.25 * i + 0.6)
-      const reach = phase(time, CUT[i] - 1.7, CUT[i])
-      const leave = phase(time, CUT[i] + 0.7, CUT[i] + 1.5)
-      const [dx, dy] = drift(i)
-      const sx = X(p) + (narrow ? 26 : 60) * (i - 0.6)
-      const x = mix(sx + dx, goal[i][0], reach)
-      const y = mix(neuron.y - 50 + dy, goal[i][1], reach) - 34 * leave
-      const hit = flash(time, CUT[i], 0.9)
-      if (hit > 0) {
-        pen.fillStyle = k0.rgba(C.NOW, hit)
-        pen.beginPath()
-        pen.arc(X(p), neuron.y, 15, 0, 7)
-        pen.fill()
-      }
-      tn5(pen, x, y, size, born * (1 - leave), time < CUT[i] + 0.3, 0.25 * Math.sin(1.1 * time + i) * (1 - reach))
-    })
-    const block = (set, i, slot, t0) => {
-      const born = phase(time, t0, t0 + 0.6)
-      const out = phase(time, t0 + 4, t0 + 5)
-      if (born <= 0 || out >= 1) return
-      // 뉴클레오솜에 두 번 부딪히고 떠난다.
-      const u = time - t0
-      const bump = Math.max(0, Math.sin(clamp((u - 0.8) / 1.5) * Math.PI)) + Math.max(0, Math.sin(clamp((u - 2.4) / 1.5) * Math.PI))
-      const x = X(mid(slot)) + mix(0, 10, clamp(u / 4)) + drift(i)[0] * 0.5
-      const y = mix(set.y - r - size * 3, set.y - r - size * 0.9, bump) - 14 * out
-      tn5(pen, x, y, size, born * (1 - out), true, 0.3 * Math.sin(1.2 * time + i))
-    }
-    const far = P.slots - 2
-    block(neuron, 4, far - (narrow ? 0 : 1), COME + 0.4)
-    text(pen, X(first[0]) - (narrow ? 26 : 56), neuron.y - 44, 'Tn5', phase(time, COME + 0.4, COME + 1) * (1 - phase(time, CUT[0] - 1.6, CUT[0] - 1)), { ...small, align: 'right' })
-    text(pen, X(first[1]), neuron.y + r + 18, L('자르고 어댑터를 붙인다', 'Cut + adapters'), phase(time, CUT[0] + 0.3, CUT[0] + 0.9) * (1 - phase(time, DROP, DROP + 0.4)), { ...small, align: 'center' })
+    text(pen, at[4] - 17 * near, at[5] + 4, 'Tn5', phase(time, COME + 0.4, COME + 1) * (1 - phase(time, CUT[0] - 1.6, CUT[0] - 1)), { ...small, align: 'right' })
+    text(pen, X(first[1]), neuron.y + 14 * near + 14, L('자르고 어댑터를 붙인다', 'Cut + adapters'), phase(time, CUT[0] + 0.3, CUT[0] + 0.9) * (1 - phase(time, DROP, DROP + 0.4)), { ...small, align: 'center' })
 
     const many = phase(time, MANY[0], MANY[0] + 0.8)
     text(pen, X(0), neuron.floor - (narrow ? 92 : 62), L('많은 세포의', narrow ? 'Fragments' : 'Fragments from'), many, small)
     text(pen, X(0), neuron.floor - (narrow ? 77 : 47), L('DNA 조각', narrow ? 'from many cells' : 'many cells'), many, small)
-    text(pen, X(open[1]) + (narrow ? 4 : 14), neuron.floor - P.tall * P.pitch * 0.72, L('봉우리', 'Peak'), phase(time, PEAK, PEAK + 0.8), title)
+    text(pen, X(open[1]) + (narrow ? 4 : 14), neuron.floor - P.tall * P.pitch * 0.72, L('피크', 'Peak'), phase(time, PEAK, PEAK + 0.8), title)
 
     // 간세포
     if (two > 0) {
-      fiber(pen, liver, time, two)
       if (time > LIVER) pile(pen, liver, time, phase(time, LIVER + 6, LIVER + 6.8))
       outline(pen, liver, phase(time, LIVER + 6, LIVER + 6.8))
       text(pen, X(0), liver.y - (narrow ? 44 : 46), L('간세포', 'Liver cell'), two, title)
       k0.faded(two, () => k0.art('hepatocyte', X(0) + (view.lang === 'en' ? 84 : 58), liver.y - (narrow ? 48 : 50), narrow ? 24 : 28, { line: 0.1 }))
       text(pen, X(0) + (narrow ? 0 : view.lang === 'en' ? 106 : 80), liver.y - (narrow ? 28 : 46), L('같은 DNA', 'Same DNA'), two * (narrow ? 0 : 1), { size: 12 })
-      block(liver, 1, gap[0], LIVER + 0.4)
-      block(liver, 2, gap[1] + 1, LIVER + 1)
-      block(liver, 3, far, LIVER + 1.5)
-      text(pen, X(spot) - 12, liver.floor - 26, L('봉우리 없음', 'No peak'), phase(time, LIVER + 6, LIVER + 6.8), { ...title, align: 'right', halo: true })
+      text(pen, X(spot) - 12, liver.floor - 26, L('피크 없음', 'No peak'), phase(time, LIVER + 6, LIVER + 6.8), { ...title, align: 'right', halo: true })
     }
     k0.faded(mark, () => {
       k0.disc(X(spot), neuron.y - 26, 5, C.VAR, 0.9)
@@ -302,22 +211,29 @@
     text(pen, X(spot) + 10, neuron.y - 22, L('변이', 'Variant'), mark, { ...title, halo: true })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'atac-peak.wasm?v=1',
+    picture: 'atac-peak.png',
+    describe: 'How open chromatin becomes an ATAC-seq peak',
+    sizes: [[722, 494], [350, 520]],
+    needs: () => ({ 40: P.pitch, 41: P.sets[0].list[0].row, 42: P.sets[0].list[1].row }),
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 520] : [722, 494]),
-    setup,
-    paint,
-    caption(time, { L }) {
-      if (time < COME) return L('DNA는 대부분 뉴클레오솜에 감겨 있다. 이 신경세포에는 뉴클레오솜이 없어 DNA가 드러난 자리가 하나 있다.', 'Most DNA is wrapped around nucleosomes. In this neuron, one stretch has none, and its DNA is exposed.')
-      if (time < DROP - 0.1) return L('ATAC-seq에서는 전이효소 Tn5를 넣는다. Tn5는 드러난 DNA를 자르고 잘린 끝에 시퀀싱 어댑터를 붙인다. 감긴 DNA에는 거의 닿지 못한다.', 'ATAC-seq adds the enzyme Tn5. It cuts exposed DNA and attaches sequencing adapters to the ends. Wrapped DNA is mostly out of its reach.')
+    setup(view) {
+      setup(view)
+      return {}
+    },
+    words,
+    caption: (time, { L }) => {
+      if (time < COME) return L('DNA는 대부분 뉴클레오솜에 감겨 있다. 이 뉴런에는 뉴클레오솜이 없어 DNA가 드러난 자리가 하나 있다.', 'Most DNA is wrapped around nucleosomes. In this neuron, one stretch has none, and its DNA is exposed.')
+      if (time < DROP - 0.1) return L('ATAC-seq에서는 transposase인 Tn5를 넣는다. Tn5는 드러난 DNA를 자르고 잘린 끝에 시퀀싱 어댑터를 붙인다. 감긴 DNA에는 거의 닿지 못한다.', 'ATAC-seq adds the enzyme Tn5. It cuts exposed DNA and attaches sequencing adapters to the ends. Wrapped DNA is mostly out of its reach.')
       if (time < MANY[0] - 0.2) return L('두 번 잘린 사이의 조각이 떨어져 나온다. 이 조각을 읽어 참조 유전체의 제자리에 놓는다.', 'The pieces between two cuts come free. They are sequenced and placed where they match the reference genome.')
-      if (time < LIVER - 0.6) return L('많은 세포의 조각을 모으면 열린 자리에 높이 쌓인다. 이것이 ATAC-seq 봉우리이다.', 'Collected from many cells, the fragments pile up over the open stretch. This is an ATAC-seq peak.')
+      if (time < LIVER - 0.6) return L('많은 세포의 조각을 모으면 열린 자리에 높이 쌓인다. 이것이 ATAC-seq 피크다.', 'Collected from many cells, the fragments pile up over the open stretch. This is an ATAC-seq peak.')
       if (time < SPOT) return L('간세포에서는 같은 DNA가 뉴클레오솜에 감겨 있다. Tn5가 들어가지 못해 조각이 거의 나오지 않는다.', 'In a liver cell the same DNA is wrapped. Tn5 is kept out, and few fragments are released.')
-      return L('그래서 같은 변이라도 신경세포에서는 열린 DNA에, 간세포에서는 감긴 DNA에 놓인다. 영향을 줄 가능성은 신경세포에서 더 크다. 모의 데이터.', 'So the same variant lies in open DNA in the neuron and in wrapped DNA in the liver cell. It is more likely to matter in the neuron. Simulated data.')
+      return L('그래서 같은 변이라도 뉴런에서는 열린 DNA에, 간세포에서는 감긴 DNA에 놓인다. 영향을 줄 가능성은 뉴런에서 더 크다. 모의 데이터.', 'So the same variant lies in open DNA in the neuron and in wrapped DNA in the liver cell. It is more likely to matter in the neuron. Simulated data.')
     },
     alt: ({ L }) =>
       L(
-        '신경세포의 염색질에는 뉴클레오솜이 없는 자리가 있어 Tn5가 DNA를 자르고, 나온 조각이 그 자리에 쌓여 봉우리가 된다. 간세포에서는 같은 자리가 뉴클레오솜에 감겨 있어 봉우리가 없다. 같은 변이가 한쪽에서는 열린 DNA에, 다른 쪽에서는 감긴 DNA에 있다.',
+        '뉴런의 염색질에는 뉴클레오솜이 없는 자리가 있어 Tn5가 DNA를 자르고, 나온 조각이 그 자리에 쌓여 피크가 된다. 간세포에서는 같은 자리가 뉴클레오솜에 감겨 있어 피크가 없다. 같은 변이가 한쪽에서는 열린 DNA에, 다른 쪽에서는 감긴 DNA에 있다.',
         'In a neuron, one stretch of chromatin has no nucleosomes, so Tn5 cuts it and the released fragments pile up into a peak. In a liver cell the same stretch is wrapped around nucleosomes and gives no peak. The same variant lies in open DNA in one cell type and in wrapped DNA in the other.'
       ),
   })
