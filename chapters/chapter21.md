@@ -56,7 +56,7 @@ Denoising diffusion models learn to remove noise a step at a time (**Figure 21-5
 
 Recent diffusion models extend toward trajectories, causality, and transformer post-training. **Squidiff** ([He et al. 2026a](https://doi.org/10.1038/s41592-025-02877-y)) applies semantic latent diffusion across continuous trajectories and drug-response interpolations, while **CausCell** ([Gao et al. 2025](https://doi.org/10.1038/s41467-025-62008-1)) embeds structural causal graphs over latent concepts to support targeted edits. Testing diffusion post-training on pretrained transformers, **scDifformer** ([Xiao et al. 2026](https://doi.org/10.1093/nar/gkag706)) pretrained a 24-layer rank-encoded transformer on 34.2 million human cells (119 h, 64 A100 GPUs) followed by discrete absorbing-state diffusion post-training with a spindle noise schedule (65.6 h, 72 A100 GPUs). Inter-study annotation accuracy improved only modestly from 0.8743 to 0.8788 (versus 0.8633 for 12-layer Geneformer), dipping slightly in PBMC, liver, and heart—confirming modest, tissue-variable gains.
 
-<iframe src="../assets/animations/static-to-predictive-gap.html?v=2" title="A model that makes realistic cells still returns to familiar states when the drug is new" loading="lazy" style="display:block;width:100%;height:418px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/static-to-predictive-gap.html?v=3" title="A model that makes realistic cells still returns to familiar states when the drug is new" loading="lazy" style="display:block;width:100%;height:469px;margin:1.5em 0 1em;border:0">
 
 ![Generated cells lie on the training states, but for a new drug the predicted cells stay on the training states while the real cells are elsewhere](../assets/animations/static-to-predictive-gap.png)
 
@@ -223,7 +223,7 @@ This modality- and time-matched design drove strong out-of-distribution generali
 | In-context & JEPA world models | `Stack` (preprint), `CellOS` (preprint), `VCWM` | Module × multi-cell ICL windows, Expression–Perception JEPA, or `(E, F, D)` blueprint | Few-shot perturbation classification (Stack) and cross-line State transfer (CellOS); VCWM conceptual only | Stack +98.7–194.1% pert classification (1×H100); CellOS 12B MoE `r_edist = 0.619` vs `0.373` next-best |
 | Perturbation proteomics ODE | `ProteinTalks` | 0/6/24/48 h DIA-MS + RK4 Neural ODE + dual-drug SMILES + SWAG | Unseen lines, unseen drug pairs, non-breast cancers, zero-shot PDX at ~1,000× smaller footprint | PTNC 173 pairs AUPRC `0.94` / AUROC `0.89` / Acc `0.85` vs RNA FMs (`0.70–0.72` / `0.50–0.53`); 4 synergies & 3 PDOs validated |
 
-<iframe src="../assets/animations/perturbation-transport-shift.html?v=2" title="A shift that matches the mean can still miss where the cells are" loading="lazy" style="display:block;width:100%;height:479px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/perturbation-transport-shift.html?v=3" title="A shift that matches the mean can still miss where the cells are" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
 
 ![The same shift for every cell matches the target mean but misses the two groups, while a shift that depends on the starting state lands on them](../assets/animations/perturbation-transport-shift.png)
 

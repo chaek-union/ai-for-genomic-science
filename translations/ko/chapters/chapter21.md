@@ -56,7 +56,7 @@
 
 최근 확산 모델은 궤적, 인과성, 트랜스포머 사후 학습으로 영역을 넓히고 있습니다. **Squidiff**([He et al. 2026a](https://doi.org/10.1038/s41592-025-02877-y))는 연속 궤적과 약물 반응 보간에 의미론적 잠재 확산을 적용하며 **CausCell**([Gao et al. 2025](https://doi.org/10.1038/s41467-025-62008-1))은 표적 개념 편집을 위해 잠재 개념 위의 구조적 인과 그래프(structural causal graph)를 내장합니다. 사전학습 트랜스포머에 확산 사후 학습을 결합하는 효과를 검증한 **scDifformer**([Xiao et al. 2026](https://doi.org/10.1093/nar/gkag706))는 3,420만 개 인간 세포로 24층 순위 인코딩 트랜스포머를 사전학습한 뒤(64대 A100 GPU 119시간) 방추형 잡음 스케줄의 이산 흡수 상태 확산(absorbing-state diffusion) 사후 학습을 수행했습니다(72대 A100 GPU 65.6시간). 연구 간 주석 정확도는 0.8743에서 0.8788로 소폭 상승하는 데 그쳤으며(12층 Geneformer 0.8633) PBMC, 간, 심장에서는 소폭 하락해 확산 사후 학습의 이득이 제한적이고 조직에 따라 달라짐을 보여 주었습니다.
 
-<iframe src="../assets/animations/static-to-predictive-gap.html?v=2" title="그럴듯한 세포를 만드는 모델이 새 약의 결과는 예측하지 못하는 과정" loading="lazy" style="display:block;width:100%;height:418px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/static-to-predictive-gap.html?v=3" title="그럴듯한 세포를 만드는 모델이 새 약의 결과는 예측하지 못하는 과정" loading="lazy" style="display:block;width:100%;height:469px;margin:1.5em 0 1em;border:0">
 
 ![만들어 낸 세포는 학습한 상태 위에 놓이지만, 새 약에서는 예측한 세포가 학습한 상태에 머물고 실제 세포는 다른 곳에 있는 그림](../assets/animations/static-to-predictive-gap.png)
 
@@ -223,7 +223,7 @@
 | 인컨텍스트 및 JEPA world model | `Stack`(preprint), `CellOS`(preprint), `VCWM` | 모듈 × 다세포 ICL 창, Expression–Perception JEPA, `(E, F, D)` 청사진 | Few-shot perturbation 분류(Stack) 및 State 교차 세포주 전이(CellOS), VCWM은 개념 단계 | Stack +98.7–194.1% perturbation 분류(1×H100), CellOS 12B MoE `r_edist = 0.619` 대 차순위 `0.373` |
 | Perturbation 단백질체 ODE | `ProteinTalks` | 0/6/24/48시간 DIA-MS + RK4 신경 ODE + 이중 약물 SMILES + SWAG | 약 1,000배 작은 규모로 미학습 세포주, 미학습 약물 쌍, 비유방암, 제로샷 PDX 일반화 | PTNC 173쌍 AUPRC `0.94` / AUROC `0.89` / 정확도 `0.85` 대 RNA FM(`0.70–0.72` / `0.50–0.53`), 시너지 4종 및 PDO 3종 검증 |
 
-<iframe src="../assets/animations/perturbation-transport-shift.html?v=2" title="평균을 맞춘 이동이 실제 세포의 자리는 놓치는 과정" loading="lazy" style="display:block;width:100%;height:479px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/perturbation-transport-shift.html?v=3" title="평균을 맞춘 이동이 실제 세포의 자리는 놓치는 과정" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
 
 ![모든 세포를 똑같이 옮기면 목표의 평균은 맞지만 두 집단을 놓치고, 처음 상태에 따라 다르게 옮기면 두 집단과 겹치는 그림](../assets/animations/perturbation-transport-shift.png)
 

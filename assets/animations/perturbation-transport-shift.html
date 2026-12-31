@@ -9,185 +9,67 @@
 <noscript><img src="perturbation-transport-shift.png" alt="The same shift for every cell matches the target mean but misses the two groups, while a shift that depends on the starting state lands on them" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 21장. 평균은 맞아도 분포는 다를 수 있다.
  *
  * 모의 암세포 48개다. 32개는 약이 듣고 16개는 버틴다. 왼쪽은 모든 세포를 같은 만큼 옮기고, 오른쪽은 처음 상태에
  * 따라 다르게 옮긴다. 오른쪽의 이동은 목표에 맞추어 정한 것이고 모델을 학습한 결과가 아니다.
- * MMD²는 RBF 커널(폭 0.45)로 점에서 바로 계산한다.
+ * MMD²는 RBF 커널(폭 0.45)로 세포의 자리에서 바로 계산한다. 언덕의 높이는 약을 받은 실제 세포의 밀도다.
+ * 지형, 세포와 셈은 C++ 프로그램(perturbation-transport-shift.wasm)이 이 브라우저 안에서 맡고 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part5/chapter21/perturbation-transport-shift-cpp/와 solid-cpp/에 있다. 시각(초)은 두 파일이 같은 값을 쓴다.
+ * at의 뜻: 0, 1과 4, 5 평균의 차이와 MMD², 9 언덕이 솟은 정도, 10~21 언덕과 핀의 자리.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
-  let P
-  let k0 // 이번 장면의 부품
+  const { phase } = motion
+  const T = { left: 4.4, left1: 8, right: 11, right1: 14.6, end: 20 }
+  const UNTIL = [T.left1, T.right1]
 
-  const rand = seeded(1807)
-  const gauss = () => {
-    const u = Math.max(1e-6, rand())
-    const v = rand()
-    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
-  }
-
-  const N_SENS = 32
-  const N_TOL = 16
-  const N = N_SENS + N_TOL
-
-  const CTRL = []
-  const TARGET = []
-  const OT_PRED = []
-
-  for (let i = 0; i < N; i++) {
-    const sens = i < N_SENS
-    const cx = (sens ? -0.62 : -0.46) + gauss() * 0.11
-    const cy = (sens ? -0.18 : 0.22) + gauss() * 0.11
-    CTRL.push({ x: cx, y: cy, sens })
-
-    const clampRad = (dx, dy, rx, ry) => {
-      const d = Math.hypot(dx / rx, dy / ry)
-      return d > 1 ? [dx / d, dy / d] : [dx, dy]
-    }
-    const [tdx, tdy] = clampRad(gauss() * 0.11, gauss() * 0.11, sens ? 0.24 : 0.20, sens ? 0.20 : 0.18)
-    const tx = (sens ? 0.64 : -0.14) + tdx
-    const ty = (sens ? -0.50 : 0.60) + tdy
-    TARGET.push({ x: tx, y: ty, sens })
-
-    const [odx, ody] = clampRad(tdx + gauss() * 0.06, tdy + gauss() * 0.06, sens ? 0.25 : 0.21, sens ? 0.21 : 0.19)
-    OT_PRED.push({ x: (sens ? 0.64 : -0.14) + odx, y: (sens ? -0.50 : 0.60) + ody, sens })
-  }
-
-  function centroid(pts) {
-    let sx = 0, sy = 0
-    for (const p of pts) {
-      sx += p.x
-      sy += p.y
-    }
-    return { x: sx / pts.length, y: sy / pts.length }
-  }
-
-  const MU_CTRL = centroid(CTRL)
-  const MU_TRUE = centroid(TARGET)
-  const DELTA = { x: MU_TRUE.x - MU_CTRL.x, y: MU_TRUE.y - MU_CTRL.y }
-  const SHIFT_PRED = CTRL.map((p) => ({ x: p.x + DELTA.x, y: p.y + DELTA.y, sens: p.sens }))
-
-  const SIGMA = 0.45
-  const TWO_SIG2 = 2 * SIGMA * SIGMA
-  function rbfGramMean(A, B) {
-    let sum = 0
-    for (let i = 0; i < A.length; i++) {
-      for (let j = 0; j < B.length; j++) {
-        const dx = A[i].x - B[j].x
-        const dy = A[i].y - B[j].y
-        sum += Math.exp(-(dx * dx + dy * dy) / TWO_SIG2)
-      }
-    }
-    return sum / (A.length * B.length)
-  }
-  const K_TT = rbfGramMean(TARGET, TARGET)
-  function mmd2ToTarget(Q) {
-    const kpp = rbfGramMean(Q, Q)
-    const kpt = rbfGramMean(Q, TARGET)
-    return Math.max(0, kpp + K_TT - 2 * kpt)
-  }
-
-  const T = { goal: 1.6, left: 4.4, left1: 8, right: 11, right1: 14.6, end: 20 }
-  const PLAN = [
-    { to: SHIFT_PRED, from: T.left, until: T.left1 },
-    { to: OT_PRED, from: T.right, until: T.right1 },
-  ]
-  const HUES = (sens) => (sens ? C.CELL : '#8E7CC3')
-
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 726, box: [[24, 44, 304, 214], [24, 372, 304, 214]], k: [124, 100] }
-      : { W: 722, H: 382, box: [[22, 46, 322, 232], [386, 46, 322, 232]], k: [130, 108] }
-    P.narrow = narrow
-  }
-
-  function paper(pen, time, view) {
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-  }
-
-  function paint(pen, time, view) {
-    paper(pen, time, view)
-    const { L } = view
-    const { box, k, narrow } = P
-    box.forEach((b, i) => {
-      const [x, y, w, h] = b
-      const { to, from, until } = PLAN[i]
-      const at = (p) => [x + w * 0.51 + k[0] * p.x, y + h * 0.53 - k[1] * p.y]
-      k0.say(i ? L('처음 상태에 따라 다르게 옮기기', 'A shift that depends on the starting state') : L('모든 세포를 똑같이 옮기기', 'The same shift for every cell'), x - 8, y - 22, 1, { size: 13, weight: 600 })
-      k0.axes(...b)
-      // 실제로 약을 받은 세포
-      const goal = phase(time, T.goal, T.goal + 0.8)
-      TARGET.forEach((p) => k0.faded(goal, () => k0.disc(...at(p), 4.4, '#fff', 1, '#8a8a8a')))
-      const moving = phase(time, from, from + 0.3) * (1 - phase(time, until + 0.2, until + 0.8))
-      const now = CTRL.map((c, n) => {
-        const e = phase(time, from + 0.02 * n, until - 0.9 + 0.02 * n)
-        return { x: mix(c.x, to[n].x, e), y: mix(c.y, to[n].y, e), sens: c.sens }
-      })
-      const done = phase(time, until, until + 0.5)
-      const trail = Math.max(moving * 0.5, done * 0.3)
-      now.forEach((p, n) => {
-        if (trail > 0 && n % 3 === 0) k0.faded(trail, () => k0.path([at(CTRL[n]), at(p)], '#8a8a8a', 0.9))
-      })
-      CTRL.forEach((p) => k0.faded(phase(time, from, from + 0.6), () => k0.disc(...at(p), 2.6, '#E2E2E2', 0.5, '#8a8a8a')))
-      now.forEach((p) => k0.disc(...at(p), 4, HUES(p.sens), 0.7))
-      // 두 평균
-      const mean = (p, hue, a, d = 7) => {
-        const [mx, my] = at(p)
-        k0.faded(a, () => {
-          for (const [c, t] of [['#fff', 5.5], [hue, 2.4]]) {
-            k0.path([[mx - d, my], [mx + d, my]], c, t)
-            k0.path([[mx, my - d], [mx, my + d]], c, t)
-          }
-        })
-      }
-      mean(MU_TRUE, '#8a8a8a', goal, 11)
-      mean(centroid(now), '#000', goal)
-      // 얼마나 맞는가
-      const c = centroid(now)
-      const score = [Math.hypot(c.x - MU_TRUE.x, c.y - MU_TRUE.y), mmd2ToTarget(now)]
-      const sy = y + h + 22
-      const lit = phase(time, until, until + 0.3) * (1 - phase(time, until + 1.8, until + 2.4))
-      ;[L('평균의 차이', 'Difference in mean'), L('분포의 차이 (MMD²)', 'Difference in distribution (MMD²)')].forEach((str, r) => {
-        const vx = x + (narrow ? 236 : 246)
-        if (lit > 0 && i === 0 && r === 1) k0.faded(lit, () => k0.box(vx - 34, sy + 5, 40, 19, 0, C.NOW, 0))
-        k0.say(str, x, sy + 19 * r, goal, {})
-        k0.say(score[r].toFixed(2), vx, sy + 19 * r, goal, { size: 13, weight: 600, align: 'right' })
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const { C } = k
+    const small = narrow ? 11 : 12
+    const goal = at[9]
+    ;[L('모든 세포를 똑같이 옮기기', 'The same shift for every cell'), L('처음 상태에 따라 다르게 옮기기', 'A shift that depends on the starting state')].forEach((title, i) => {
+      const [x, y, sy] = P.at[i]
+      k.say(title, x, y, 1, { size: 13, weight: 600 })
+      const lit = phase(time, UNTIL[i], UNTIL[i] + 0.3) * (1 - phase(time, UNTIL[i] + 1.8, UNTIL[i] + 2.4))
+      ;[L('평균의 차이', 'Difference in mean'), L('분포의 차이 (MMD²)', 'Difference in distribution (MMD²)')].forEach((text, r) => {
+        const vx = x + 250
+        if (lit > 0 && i === 0 && r === 1) k.faded(lit, () => k.box(vx - 34, sy + 5, 40, 19, 0, C.NOW, 0))
+        k.say(text, x, sy + 19 * r, goal, { size: 12 })
+        k.say(at[4 * i + r].toFixed(2), vx, sy + 19 * r, goal, { size: 13, weight: 600, align: 'right' })
       })
     })
     // 표시의 뜻
-    const fy = P.H - (narrow ? 52 : 14)
-    const keys = [
-      [C.CELL, '#000', L('약이 듣는 세포', 'Drug-sensitive cell'), 0, 0],
-      ['#8E7CC3', '#000', L('버티는 세포', 'Drug-tolerant cell'), narrow ? 126 : 138, 0],
-      ['#fff', '#8a8a8a', L('약을 받은 실제 세포', 'Real cell after the drug'), narrow ? 0 : 272, narrow ? 20 : 0],
-    ]
-    const fx = box[0][0]
-    for (const [hue, line, str, dx, dy] of keys) {
-      k0.disc(fx + 5 + dx, fy - 4 + dy, 4.2, hue, 0.9, line)
-      k0.say(str, fx + 14 + dx, fy + dy, 1, { size: 11 })
-    }
-    const cx = fx + (narrow ? 5 : 432)
-    const cy = fy - 4 + (narrow ? 40 : 0)
-    ;[['#000', L('옮긴 세포의 평균', 'Shifted mean'), 0], ['#8a8a8a', L('실제 평균', 'Real mean'), narrow ? 112 : 96]].forEach(([hue, str, dx]) => {
-      k0.path([[cx + dx - 5, cy], [cx + dx + 5, cy]], hue, 2.2)
-      k0.path([[cx + dx, cy - 5], [cx + dx, cy + 5]], hue, 2.2)
-      k0.say(str, cx + dx + 10, cy + 4, 1, { size: 11 })
+    const row = (i, dx) => [P.keys[i][0] + dx, P.keys[i][1]]
+    ;[['#10A98D', '#000', L('약이 듣는 세포', 'Drug-sensitive cell')], ['#8B74CF', '#000', L('버티는 세포', 'Drug-tolerant cell')], ['#fff', '#8a8a8a', L('약을 받은 실제 세포(많은 곳이 언덕)', 'Real cell after the drug (hills = many)')]].forEach(([hue, line, text], i) => {
+      const [x, y] = row(i, 5)
+      k.disc(x, y - 4, 4.4, hue, 0.9, line)
+      k.say(text, x + 10, y, 1, { size: small })
     })
-    k0.say(L('모의 데이터', 'Simulated data'), box[1][0] + box[1][2], cy + 4, 1, { size: 11, align: 'right' })
+    let [x, y] = row(3, 5)
+    k.path([[x, y - 7], [x, y + 2]], '#2a2a2e', 1.8)
+    k.disc(x, y - 8, 3.4, '#2a2a2e', 0.5)
+    k.say(L('옮긴 세포의 평균', 'Shifted mean'), x + 10, y, 1, { size: small })
+    ;[x, y] = row(4, 5)
+    k.disc(x, y - 4, 4.6, '#fff', 2.4, '#9a9da6')
+    k.say(L('실제 평균', 'Real mean'), x + 11, y, 1, { size: small })
+    k.say(L('모의 데이터', 'Simulated data'), P.W - 10, P.keys[4][1], 1, { size: 11, align: 'right' })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'perturbation-transport-shift.wasm?v=1',
+    picture: 'perturbation-transport-shift.png',
+    describe: 'Simulated cells flying across a landscape whose hills are the real treated cells, equally on the left and by starting state on the right',
+    sizes: [[722, 396], [350, 720]],
     seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 726] : [722, 382]),
-    setup,
-    paint,
+    setup: ({ narrow }) =>
+      narrow
+        ? { at: [[10, 18, 284], [10, 344, 610]], keys: [[10, 660], [150, 660], [10, 682], [10, 704], [136, 704]] }
+        : { at: [[14, 20, 318], [376, 20, 318]], keys: [[14, 364], [150, 364], [286, 364], [14, 386], [150, 386]] },
+    words,
     caption(time, { L }) {
       if (time < T.left - 0.3) return L('약을 받으면 약이 듣는 세포와 버티는 세포가 서로 멀어진다. 빈 점이 약을 받은 실제 세포의 자리다.', 'After the drug, sensitive and tolerant cells move apart. The open dots show where the real treated cells are.')
       if (time < T.right - 0.3) return L('모든 세포를 똑같이 옮기면 평균은 정확히 맞는다. 하지만 두 집단 사이의 거리는 처음 그대로여서 실제 세포의 자리를 놓친다.', 'Shifting every cell by the same amount matches the mean exactly. But the two groups stay as close as before and miss the real cells.')

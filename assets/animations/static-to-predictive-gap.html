@@ -9,181 +9,53 @@
 <noscript><img src="static-to-predictive-gap.png" alt="Generated cells lie on the training states, but for a new drug the predicted cells stay on the training states while the real cells are elsewhere" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 21장. 그럴듯한 세포를 만드는 일과 새 약의 결과를 예측하는 일.
  *
- * 학습에 쓴 세포의 상태는 굽은 띠를 이룬다. 잡음에서 시작한 세포는 이 띠 위의 가장 가까운 자리로 옮겨 간다.
- * 새 약을 받은 실제 세포는 띠를 벗어나지만, 띠만 배운 모델의 예측은 띠에서 그 상태에 가장 가까운 자리에 머문다.
+ * 학습에 쓴 세포가 모인 상태를 굽은 골짜기로 그린다. 잡음에서 시작한 세포는 골짜기로 굴러 내려간다.
+ * 새 약을 받은 실제 세포는 골짜기를 벗어나지만, 골짜기만 배운 모델의 예측은 골짜기에서 그 상태에 가장 가까운 자리에 머문다.
  * 가장 가까운 자리는 직접 계산한다. 세포는 모의 데이터다.
+ * 지형과 세포는 C++ 프로그램(static-to-predictive-gap.wasm)이 이 브라우저 안에서 계산하고 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part5/chapter21/static-to-predictive-gap-cpp/와 solid-cpp/에 있다. 시각(초)은 두 파일이 같은 값을 쓴다.
+ * at의 뜻: 4, 5 오차의 자리, 6 오차가 나타난 정도, 7 오른쪽 지형이 나타난 정도, 8, 9 골짜기, 10, 11 고원.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
-  let P
-  let k0 // 이번 장면의 부품
+  const { phase } = motion
+  const T = { noise: 2.4, right: 9.6, said: 16, gap: 19.6, end: 24 }
 
-  const S_MIN = -0.3 * Math.PI
-  const S_MAX = 0.75 * Math.PI
-  const manifoldPt = (s) => [Math.cos(s), 0.7 * Math.sin(s)]
-  const manifoldNormal = (s) => {
-    const dx = -Math.sin(s)
-    const dy = 0.7 * Math.cos(s)
-    const len = Math.hypot(dx, dy)
-    return [-dy / len, dx / len]
-  }
-
-  function nearestOnManifold(qx, qy) {
-    const dist2 = (s) => {
-      const [x, y] = manifoldPt(s)
-      const dx = x - qx
-      const dy = y - qy
-      return dx * dx + dy * dy
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const { C } = k
+    const small = narrow ? 11 : 12
+    const [A, B] = P.at
+    const open = at[7]
+    k.say(L('학습한 상태의 세포 만들기', 'Making cells like the training cells'), A[0], A[1], 1, { size: 13, weight: 600 })
+    k.say(L('새 약을 받은 세포 예측하기', 'Predicting cells after a new drug'), B[0], B[1], open, { size: 13, weight: 600 })
+    const key = (i, col, color, text, a) => {
+      const [x, , y] = P.at[i]
+      k.faded(a, () => k.disc(x + 5 + col, y - 4, 4.5, color, 0.8))
+      k.say(text, x + 15 + col, y, a, { size: small })
     }
-    const N = 360
-    let bestS = S_MIN
-    let bestD = Infinity
-    for (let i = 0; i <= N; i++) {
-      const s = mix(S_MIN, S_MAX, i / N)
-      const d = dist2(s)
-      if (d < bestD) {
-        bestD = d
-        bestS = s
-      }
-    }
-    const step = (S_MAX - S_MIN) / N
-    let lo = Math.max(S_MIN, bestS - step)
-    let hi = Math.min(S_MAX, bestS + step)
-    const gold = (Math.sqrt(5) - 1) / 2
-    for (let k = 0; k < 28; k++) {
-      const c = hi - gold * (hi - lo)
-      const d = lo + gold * (hi - lo)
-      if (dist2(c) < dist2(d)) hi = d
-      else lo = c
-    }
-    const sStar = 0.5 * (lo + hi)
-    const [px, py] = manifoldPt(sStar)
-    return { s: sStar, x: px, y: py, dist: Math.hypot(px - qx, py - qy) }
-  }
-
-  const rand = seeded(1805)
-  const gauss = () => Math.sqrt(-2 * Math.log(Math.max(1e-6, rand()))) * Math.cos(2 * Math.PI * rand())
-  const off = (s, d) => {
-    const [x, y] = manifoldPt(s)
-    const [a, b] = manifoldNormal(s)
-    return [x + a * d, y + b * d]
-  }
-  const TRAIN = Array.from({ length: 110 }, (_, i) => off(mix(S_MIN, S_MAX, (i + rand()) / 110), clamp(0.5 + gauss() * 0.16) * 0.26 - 0.13))
-  const MADE = Array.from({ length: 22 }, (_, i) => {
-    const s = mix(S_MIN + 0.1, S_MAX - 0.1, (i + 0.5) / 22)
-    const from = off(s, (i % 2 ? 1 : -1) * (0.2 + 0.22 * rand()))
-    const near = nearestOnManifold(...from)
-    return { from, to: off(near.s, (rand() - 0.5) * 0.14), late: 0.1 * (i % 7) }
-  })
-  const NEW = [-0.66, -0.6] // 새 약을 받은 세포가 실제로 가는 자리
-  const START = 0.56 * Math.PI
-  const HOME = nearestOnManifold(...NEW)
-  const TREATED = Array.from({ length: 14 }, (_, i) => {
-    const a = i * 2.4
-    const r = 0.17 * Math.sqrt((i + 0.6) / 14)
-    return {
-      from: off(START + (rand() - 0.5) * 0.36, (rand() - 0.5) * 0.18),
-      real: [NEW[0] + r * Math.cos(a), NEW[1] + r * Math.sin(a)],
-      said: off(HOME.s - 0.26 * rand(), (rand() - 0.5) * 0.17),
-      late: 0.07 * (i % 6),
-    }
-  })
-
-  const T = { noise: 2.4, clean: 4, cleaned: 7, right: 9.6, drug: 11.4, drugged: 14, said: 16, landed: 18.4, gap: 19.6, end: 24 }
-
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 628, box: [[26, 46, 300, 224], [26, 356, 300, 224]], k: 98 }
-      : { W: 722, H: 322, box: [[22, 46, 322, 236], [386, 46, 322, 236]], k: 110 }
-    P.narrow = narrow
-  }
-
-  function paper(pen, time, view) {
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-  }
-
-  function paint(pen, time, view) {
-    paper(pen, time, view)
-    const { L } = view
-    const { box, k, narrow } = P
-    const at = (b, [x, y]) => [b[0] + b[2] * 0.53 + k * x, b[1] + b[3] * 0.52 - k * y]
-    const band = (b, a) =>
-      k0.faded(a, () => {
-        k0.axes(...b)
-        const pts = Array.from({ length: 61 }, (_, i) => at(b, manifoldPt(mix(S_MIN, S_MAX, i / 60))))
-        k0.path(pts, '#EFEFEF', 0.34 * k)
-        for (const c of TRAIN) k0.disc(...at(b, c), 2.8, '#CFCFCF', 0.5, '#8a8a8a')
-      })
-    const key = (i, col, hue, str, a) => {
-      const [x, , w] = box[i]
-      const y = box[i][1] + box[i][3] + 20
-      k0.faded(a, () => k0.disc(x + 6 + col, y - 4, 4, hue, 0.7, hue === '#CFCFCF' ? '#8a8a8a' : '#000'))
-      k0.say(str, x + 15 + col, y, a, { size: 11 })
-    }
-
-    /* 학습한 상태 안에서 만들기 */
-    const [A, B] = box
-    k0.say(L('학습한 상태의 세포 만들기', 'Making cells like the training cells'), A[0] - 8, 20, 1, { size: 13, weight: 600 })
-    band(A, 1)
-    const now = phase(time, T.clean, T.clean + 0.3) * (1 - phase(time, T.cleaned, T.cleaned + 0.5))
-    for (const c of MADE) {
-      const e = phase(time, T.clean + c.late, T.cleaned - 0.7 + c.late)
-      const p = at(A, [mix(c.from[0], c.to[0], e), mix(c.from[1], c.to[1], e)])
-      const o = at(A, c.from)
-      k0.faded(now * 0.8 * (1 - phase(e, 0.7, 1)), () => k0.path([o, p], '#8a8a8a', 0.8))
-      k0.faded(phase(time, T.noise + c.late, T.noise + 0.5 + c.late), () => k0.disc(...p, 4.2, C.MODEL, 0.8))
-    }
-    key(0, 0, '#CFCFCF', L('학습에 쓴 세포', 'Training cell'), 1)
-    key(0, narrow ? 104 : 112, C.MODEL, L('모델이 만든 세포', 'Cell made by the model'), phase(time, T.noise, T.noise + 0.5))
-
-    /* 새 약의 결과 예측하기 */
-    const open = phase(time, T.right, T.right + 0.7)
-    k0.say(L('새 약을 받은 세포 예측하기', 'Predicting cells after a new drug'), B[0] - 8, B[1] - 26, open, { size: 13, weight: 600 })
-    band(B, open)
-    const gap = phase(time, T.gap, T.gap + 0.8)
-    const [nx, ny] = at(B, NEW)
-    if (gap > 0) {
-      const y1 = ny - 0.17 * k - 6
-      const y2 = at(B, manifoldPt(HOME.s))[1] + 0.12 * k + 4
-      k0.path([[nx, y1], [nx, mix(y1, y2, gap)]], C.VAR, 1.8)
-      for (const y of [y1, y2]) k0.path([[nx - 5, y], [nx + 5, y]], C.VAR, 1.8)
-      k0.say(L('오차', 'Error'), nx + 10, (y1 + y2) / 2 + 4, gap, { weight: 600, color: C.VAR })
-    }
-    for (const c of TREATED) {
-      const [sx, sy] = at(B, c.from)
-      const show = phase(time, T.right + 0.6, T.right + 1.1)
-      const e = phase(time, T.drug + c.late, T.drugged - 0.5 + c.late)
-      const g = phase(time, T.said + c.late, T.landed - 0.5 + c.late)
-      if (g > 0) {
-        const [px, py] = at(B, c.said)
-        // 모델의 예측은 학습한 띠를 따라간다
-        const s = mix(START, HOME.s - 0.1, g)
-        const on = at(B, manifoldPt(s))
-        const fin = phase(g, 0.75, 1)
-        const beg = phase(g, 0, 0.2)
-        k0.disc(mix(mix(sx, on[0], beg), px, fin), mix(mix(sy, on[1], beg), py, fin), 4.2, C.MODEL, 0.8)
-      }
-      const [rx, ry] = at(B, c.real)
-      k0.faded(show, () => k0.disc(mix(sx, rx, e), mix(sy, ry, e), 4.2, C.CELL, 0.8))
-    }
+    key(0, 0, '#D3D6DB', L('학습에 쓴 세포', 'Training cell'), 1)
+    key(0, P.col[0], C.MODEL, L('모델이 만든 세포', 'Cell made by the model'), phase(time, T.noise, T.noise + 0.5))
     key(1, 0, C.CELL, L('새 약을 받은 실제 세포', 'Real cell after the drug'), open)
-    key(1, narrow ? 146 : 160, C.MODEL, L('모델이 예측한 세포', 'Cell predicted by the model'), phase(time, T.said, T.said + 0.5))
-    k0.say(L('모의 데이터', 'Simulated data'), A[0] + A[2], narrow ? 20 : 20, 1, { size: 11, align: 'right' })
+    key(1, P.col[1], C.MODEL, L('모델이 예측한 세포', 'Cell predicted by the model'), phase(time, T.said, T.said + 0.5))
+    k.say(L('골짜기: 학습한 상태', 'Valley: learned states'), at[10], at[11], 1, { size: small, weight: 600, align: 'center' })
+    k.say(L('고원: 본 적 없는 상태', 'Plateau: unseen states'), at[10], at[11] + 16, 1, { size: small, align: 'center' })
+    k.say(L('오차', 'Error'), at[4] + 12, at[5] + 4, at[6], { size: 13, weight: 700, color: '#C23A26', halo: 3 })
+    k.say(L('모의 데이터', 'Simulated data'), P.W - 10, P.H - 5, 1, { size: 11, align: 'right' })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'static-to-predictive-gap.wasm?v=1',
+    picture: 'static-to-predictive-gap.png',
+    describe: 'A curved valley of learned cell states, with generated cells rolling into it and real drug-treated cells climbing out of it',
+    sizes: [[722, 372], [350, 640]],
     seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 628] : [722, 322]),
-    setup,
-    paint,
+    setup: ({ narrow }) => (narrow ? { at: [[10, 18, 306], [10, 338, 622]], col: [104, 150] } : { at: [[14, 20, 344], [376, 20, 344]], col: [116, 166] }),
+    words,
     caption(time, { L }) {
       if (time < T.right - 0.3) return L('생성 모델은 학습한 세포들이 이루는 띠를 배운다. 잡음에서 시작해도 그 띠 위의 그럴듯한 세포를 만든다.', 'A generative model learns the band of states that its training cells form. Starting from noise, it makes realistic cells on that band.')
       if (time < T.said - 0.3) return L('학습에 없던 약을 주면 실제 세포는 이 띠를 벗어날 수 있다.', 'A drug that was not in the training data can move real cells off this band.')

@@ -8,37 +8,28 @@
 <body>
 <noscript><img src="whole-cell-step.png" alt="A simulated Mycoplasma genitalium cell ringed by 28 submodels. With the amino acid importer deleted, the shared pool is empty and the ribosome stops." style="width:100%"></noscript>
 <script src="player.js"></script>
-<script src="aigs-art.js"></script>
-<script src="aigs-art-molecules.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
- * 17.1절. Karr 모델이 1초를 계산하는 방법.
+ * 25장. Karr 모델이 1초를 계산하는 방법.
  *
- * 가운데의 세포가 모든 하위 모델이 함께 쓰는 세포 상태다. 둘레의 원 28개가 하위 모델이고, 넷은 크게
+ * 가운데의 세포가 모든 하위 모델이 함께 쓰는 세포 상태다. 둘레의 원판 28개가 하위 모델이고, 넷은 크게
  * 그려 안에서 하는 일을 보인다. 1초마다 28개가 같은 상태를 읽고, 저마다 1초치를 계산하고, 바뀐 양을
  * 한꺼번에 적는다. 두 번째 실행에서는 아미노산을 들여오는 단백질의 유전자를 지운다. 번역 모델은 그대로인데
  * 함께 쓰는 아미노산이 줄어 번역이 멈춘다. 개수는 아래 규칙으로 계산한 모의 값이다.
+ * 세포와 하위 모델은 C++ 프로그램(whole-cell-step.wasm)이 이 브라우저 안에서 그리고 이 파일은 글자와 그래프를 얹는다.
+ * 원본 C++는 원고 저장소의 part5/chapter25/whole-cell-step-cpp/와 solid-cpp/에 있다. 규칙과 시각(초), 자리는 두 파일이 같은 값을 쓴다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
+  const { mix, phase } = motion
   const INK = [0, 0, 0]
   const MARK = [255, 216, 77]
-  const DNA = [60, 84, 136]
-  const RNA = [0, 160, 135]
   const PROT = [142, 124, 195]
   const AMINO = [230, 159, 0]
-  const LINE = 0.7
   const RED = [230, 75, 53]
   const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`
-
-  // 크게 그린 넷(물질대사, 전사, 번역, 복제) 말고 나머지 24개. Karr et al. 2012의 하위 모델이 다루는 분자로 나눈다.
-  const REST = [
-    ...Array(6).fill(DNA), // 염색체 응축, 분리, 초나선, DNA 손상, 수선, 복제 개시
-    ...Array(5).fill(RNA), // RNA 가공, 변형, 분해, tRNA 아미노아실화, 전사 조절
-    ...Array(10).fill(PROT), // 단백질 가공 I과 II, 이동, 접힘, 변형, 복합체, 리보솜 조립, 말단 기관 조립, 활성화, 분해
-    ...Array(3).fill(INK), // FtsZ 중합, 세포질 분열, 숙주 상호작용
-  ]
+  let k0 // 이번 장면의 부품
 
   /* ---- 모의 계산 ---- */
   const STEPS = 8
@@ -62,84 +53,8 @@
   const CLOCK = [plan(6.4, [6, 2.8, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75]), plan(22.6, [2.8, 1.5, 1.2, 1.2, 3, 0.6, 0.6, 0.6])]
   const CUT = [19.7, 21.6] // 유전자를 지우고 처음부터 다시 하는 때
   const END = 35
-  const READ = [0, 0.3]
   const WORK = [0.28, 0.7]
   const WRITE = [0.7, 1]
-
-  let P
-  let k0 // 이번 장면의 부품
-
-  function setup(view) {
-    const { narrow } = view
-    const random = seeded(5)
-    const W = narrow ? 350 : 722
-    const H = narrow ? 658 : 498
-    const c = narrow ? { x: 175, y: 280 } : { x: 361, y: 216 }
-    const body = narrow ? { x: 168, y: 280, rx: 82, ry: 60, tip: 24 } : { x: 349, y: 216, rx: 120, ry: 84, tip: 36 }
-    const ring = narrow ? { rx: 126, ry: 101, r: 9 } : { rx: 188, ry: 137, r: 10.5 }
-    const R = narrow ? 45 : 60
-    const at = narrow
-      ? { meta: [56, 141], trans: [294, 141], repl: [56, 422], tl: [294, 422] }
-      : { meta: [84, 128], trans: [638, 128], repl: [84, 312], tl: [638, 312] }
-    const small = REST.map((hue, i) => {
-      const a = -Math.PI / 2 + (Math.PI * 2 * (i + 0.5)) / 24
-      return { hue, x: c.x + ring.rx * Math.cos(a), y: c.y + ring.ry * Math.sin(a), a }
-    })
-
-    // 세포 안의 자리. 염색체 고리를 피해 서로 멀리 놓는다.
-    const loop = { x: body.x - body.rx * 0.36, y: body.y, r: body.ry * 0.5 }
-    const seats = []
-    const seat = (gap) => {
-      let best = -1
-      let spot
-      for (let k = 0; k < 90; k++) {
-        const a = random() * 6.283
-        const d = Math.sqrt(random()) * 0.84
-        const p = { x: body.x + body.rx * d * Math.cos(a), y: body.y + body.ry * d * Math.sin(a) }
-        const off = Math.abs(Math.hypot(p.x - loop.x, p.y - loop.y) - loop.r)
-        if (off < gap) continue
-        const near = Math.min(...seats.map((q) => Math.hypot(p.x - q.x, p.y - q.y)), 60)
-        if (near > best) [best, spot] = [near, p]
-      }
-      spot.turn = random() * 6.283
-      seats.push(spot)
-      return spot
-    }
-    const mrna = Array.from({ length: 4 }, () => seat(narrow ? 10 : 15))
-    const amino = Array.from({ length: 12 }, () => seat(narrow ? 6 : 8))
-    const prot = Array.from({ length: 13 }, () => seat(narrow ? 7 : 10))
-    const charts = narrow
-      ? [{ x: 14, y: 541, w: 154, h: 102 }, { x: 182, y: 541, w: 154, h: 102 }]
-      : [{ x: 24, y: 414, w: 330, h: 72 }, { x: 368, y: 414, w: 330, h: 72 }]
-    P = { W, H, c, body, rim: rimOf(body), ring, R, at, small, loop, mrna, amino, prot, charts, narrow, u: narrow ? 0.78 : 1 }
-  }
-
-  /** 세포 테두리의 점들. 아래 outline()과 같은 곡선이다 */
-  function rimOf({ x, y, rx: a, ry: b, tip }) {
-    const curves = [
-      [[-a, 0], [-a, -1.18 * b], [0.25 * a, -1.2 * b], [0.78 * a, -0.46 * b]],
-      [[0.78 * a, -0.46 * b], [0.92 * a, -0.24 * b], [a, -0.2 * b], [a + tip, -0.17 * b]],
-      [[a + tip, -0.17 * b], [a + tip + 11, -0.14 * b], [a + tip + 11, 0.14 * b], [a + tip, 0.17 * b]],
-    ]
-    const top = curves.flatMap((q) =>
-      Array.from({ length: 24 }, (_, k) => {
-        const t = k / 24
-        const w = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3]
-        return [0, 1].map((i) => q.reduce((sum, p, j) => sum + w[j] * p[i], 0))
-      })
-    )
-    return [...top, ...top.map(([u, v]) => [u, -v])].map(([u, v]) => [x + u, y + v])
-  }
-  /** 가운데에서 a 방향으로 세포 테두리까지의 거리 */
-  function edge(a) {
-    let best = 9
-    let far = 0
-    for (const [x, y] of P.rim) {
-      const off = Math.abs(Math.atan2(Math.sin(Math.atan2(y - P.c.y, x - P.c.x) - a), Math.cos(Math.atan2(y - P.c.y, x - P.c.x) - a)))
-      if (off < best) [best, far] = [off, Math.hypot(x - P.c.x, y - P.c.y)]
-    }
-    return far
-  }
 
   /** 지금 몇 번째 실행의 몇 초째이고, 그 1초가 얼마나 지났는가 */
   function where(time) {
@@ -150,321 +65,41 @@
     return { r, n: STEPS, u: 0, idle: true, over: true }
   }
 
-  /* ---- 그리는 도구 ---- */
   function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'center', color = null, halo = false } = {}) {
     k0.say(str, x, y, alpha, { size: Math.max(11, Math.min(size, 15)), weight, align, color: color ? rgba(color, 1) : '#000', halo: halo ? 5 : 0 })
   }
   function dot(pen, x, y, r, fill, alpha = 1, edge = null) {
-    k0.faded(alpha, () => k0.disc(x, y, Math.max(0, r), rgba(fill, 1), edge ? LINE : 0))
+    k0.faded(alpha, () => k0.disc(x, y, Math.max(0, r), rgba(fill, 1), edge ? 0.7 : 0))
   }
-  const amino = (pen, x, y, r, alpha = 1) => dot(pen, x, y, r, AMINO, alpha, '#000')
-  function protein(pen, x, y, r, alpha = 1, turn = 0) {
-    k0.protein(x, y, r * 1.1, rgba(PROT, 1), alpha, turn)
-  }
-  function helix(pen, x0, x1, y, amp, wave, shift, alpha = 1, lw = 1.8) {
-    k0.faded(alpha, () => k0.helix(x0, x1, y, { amp, turn: wave, wide: lw * 1.3, tone: () => '#B9C4DB', start: ((x0 + shift) / wave) * 6.2832 }))
-  }
-  function wave(pen, x, y, len, amp, turn, alpha, lw = 1.8, hue = RNA) {
-    k0.faded(alpha, () => k0.placed(x, y, 1, () => k0.tube(Array.from({ length: 25 }, (_, k) => [len * (k / 24 - 0.5), amp * Math.sin((k / 24) * 12.566)]), rgba(hue, 1), lw, 0.6), turn))
-  }
-  /** 돋보기 원. 안을 그리는 함수를 넘긴다 */
-  function lens(pen, [x, y], alpha, lit, inside) {
-    if (alpha <= 0) return
-    const { R } = P
-    pen.save()
-    pen.globalAlpha = alpha
-    if (lit > 0) dot(pen, x, y, R + 5, MARK, lit)
-    pen.save()
-    dot(pen, x, y, R, [255, 255, 255])
-    pen.restore()
-    pen.save()
-    pen.beginPath()
-    pen.arc(x, y, R, 0, 6.2832)
-    pen.clip()
-    pen.translate(x, y)
-    pen.scale(R / 60, R / 60)
-    inside()
-    pen.restore()
-    pen.strokeStyle = '#000'
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.arc(x, y, R, 0, 6.2832)
-    pen.stroke()
-    pen.restore()
-  }
-
-  /* ---- 네 하위 모델의 안. 반지름 60 좌표 ---- */
-  /** 물질대사: 막에 박힌 운반 단백질이 바깥의 아미노산을 들여온다 */
-  function metabolism(pen, u, time, gone, sent) {
-    pen.fillStyle = '#EEF2F8'
-    pen.fillRect(-60, -60, 120, 46)
-    for (let x = -58; x < 60; x += 6.6) {
-      if (Math.abs(x) < 13 - 13 * gone * 0.999 && gone < 0.5) continue
-      for (const s of [-1, 1]) {
-        pen.strokeStyle = 'rgba(38,56,58,0.35)'
-        pen.lineWidth = 1
-        pen.beginPath()
-        pen.moveTo(x, -6 + 5 * s)
-        pen.lineTo(x, -6 + 0.8 * s)
-        pen.stroke()
-        dot(pen, x, -6 + 7.4 * s, 2.7, [226, 226, 226], 1, '#8a8a8a')
-      }
-    }
-    const here = 1 - gone
-    if (here > 0) {
-      pen.globalAlpha *= here
-      for (const s of [-1, 1]) {
-        k0.box(s < 0 ? -13 : 4.5, -20, 8.5, 28, 4, rgba(PROT, 1), 0.9)
-      }
-      pen.globalAlpha /= here
-    } else {
-      pen.strokeStyle = rgba(RED, 0.9)
-      pen.lineWidth = 1.3
+  /** 있어야 할 것이 없는 자리 */
+  function missing(pen, alpha, draw) {
+    k0.faded(alpha, () => {
+      pen.strokeStyle = rgba(RED, 0.95)
+      pen.lineWidth = 1.5
       pen.setLineDash([3, 3])
       pen.beginPath()
-      pen.roundRect(-13, -21, 26, 30, 4)
+      draw()
       pen.stroke()
       pen.setLineDash([])
-    }
-    // 바깥에 남아 있는 아미노산
-    for (const [i, [x, y]] of [[-38, -36], [36, -33], [-20, -45], [22, -47], [47, -22], [-48, -22]].entries()) amino(pen, x + 1.6 * Math.sin(1.3 * time + i), y + 1.6 * Math.cos(1.1 * time + 2 * i), 4.4)
-    if (gone > 0.5) {
-      for (const i of [0, 1, 2]) amino(pen, 9 * (i - 1) + 1.5 * Math.sin(2 * time + i), -32 - 5 * (i % 2) + 2 * Math.sin(3 * time + 2 * i), 4.4)
-      return
-    }
-    // 이번 1초에 들어오는 셋
-    for (const i of [0, 1, 2]) {
-      const e = phase(u, WORK[0] + 0.1 * i, WORK[0] + 0.1 * i + 0.22)
-      const x = mix([-10, 2, 11][i], [-22, 0, 22][i], clamp(2 * e - 1)) * Math.abs(2 * e - 1)
-      const y = mix(-37, 30 + 5 * (i % 2), e)
-      amino(pen, x, y, 4.4, 1 - sent)
-    }
-  }
-  /** 전사: RNA 중합효소가 DNA를 따라가며 mRNA를 만든다 */
-  function transcription(pen, u, time, sent) {
-    const e = phase(u, ...WORK)
-    helix(pen, -62, 62, -14, 9, 40, 0)
-    const x = mix(-34, 30, e)
-    k0.art('rna-polymerase', x, -14, 46, { line: 0.3 })
-    if (e > 0.02 && sent < 1) {
-      const pts = Array.from({ length: 31 }, (_, k) => (k / 30) * 58 * e).map((s) => [x - 0.75 * s, 2 + 0.42 * s + 4 * Math.sin(s / 4.4)])
-      k0.faded(1 - sent, () => k0.tube(pts, rgba(RNA, 1), 2.6, 0.8))
-    }
-  }
-  /** 번역: 리보솜이 아미노산 셋을 읽은 만큼 사슬에 잇는다 */
-  function translation(pen, u, time, used, sent, stall) {
-    k0.tube(Array.from({ length: 63 }, (_, i) => [2 * i - 62, 21 + 2.4 * Math.sin((2 * i - 62) / 5)]), rgba(RNA, 1), 2.6, 0.8)
-    const e = used ? phase(u, ...WORK) : 0
-    const x = mix(-14, 12, e)
-    // 사슬은 셋에서 시작해 1초에 셋씩 길어진다
-    const beads = 3 + 3 * e
-    for (let i = 0; i < 6; i++) {
-      const on = clamp(beads - i)
-      if (!on) continue
-      const k = beads - i
-      amino(pen, x + 6 * Math.sin(k * 1.1), -14 - 6.6 * k, 4.6 * on, on * (i < 3 && !sent ? 1 : 1 - (i < 3 ? 0 : sent)))
-    }
-    k0.art('ribosome', x, 9, 52, { line: 0.3 })
-    if (stall > 0) {
-      pen.strokeStyle = rgba(RED, stall)
-      pen.lineWidth = 1.4
-      pen.setLineDash([2.5, 2.5])
-      for (const i of [0, 1, 2]) {
-        pen.beginPath()
-        pen.arc(30 + 9 * i - 2, -14 + 10 * i - 16, 4.6, 0, 6.2832)
-        pen.stroke()
-      }
-      pen.setLineDash([])
-    }
-  }
-  /** 복제: 갈라진 자리가 나아가며 두 벌이 된다 */
-  function replication(pen, go) {
-    const f = 6
-    helix(pen, f + 8, 62, 0, 8, 34, 26 * go)
-    for (const s of [-1, 1]) {
-      pen.save()
-      pen.beginPath()
-      pen.rect(-62, -62, 62 + f, 124)
-      pen.clip()
-      pen.translate(f, 0)
-      pen.rotate(s * -0.42)
-      helix(pen, -74, -10, 0, 6.5, 30, 26 * go)
-      pen.restore()
-    }
-    dot(pen, f + 1, 0, 11, [148, 161, 190], 0.95, '#000')
+    })
   }
 
-  /** 작은 하위 모델 안의 그림. 다루는 분자를 그린다 */
-  function glyph(pen, { hue, x, y }, r) {
-    if (hue === DNA) {
-      pen.save()
-      pen.translate(x, y)
-      helix(pen, -0.72 * r, 0.72 * r, 0, 0.32 * r, 0.95 * r, 0, 0.95, 1.2)
-      pen.restore()
-    } else if (hue === RNA) wave(pen, x, y, 1.3 * r, 0.24 * r, 0, 1, 1.5)
-    else if (hue === PROT) protein(pen, x, y, 0.48 * r, 1, x)
-    else {
-      pen.strokeStyle = rgba(INK, 0.7)
-      pen.lineWidth = 1.2
-      pen.beginPath()
-      pen.arc(x - 0.27 * r, y, 0.34 * r, 0.6, 5.68)
-      pen.arc(x + 0.27 * r, y, 0.34 * r, 3.74, 8.82)
-      pen.closePath()
-      pen.stroke()
-    }
-  }
-
-  function outline(pen, grow = 0) {
-    const { x, y, rx, ry, tip } = P.body
-    const [a, b] = [rx + grow, ry + grow]
-    pen.beginPath()
-    pen.moveTo(x - a, y)
-    pen.bezierCurveTo(x - a, y - 1.18 * b, x + 0.25 * a, y - 1.2 * b, x + 0.78 * a, y - 0.46 * b)
-    pen.bezierCurveTo(x + 0.92 * a, y - 0.24 * b, x + a, y - 0.2 * b, x + a + tip, y - 0.17 * b)
-    pen.bezierCurveTo(x + a + tip + 11, y - 0.14 * b, x + a + tip + 11, y + 0.14 * b, x + a + tip, y + 0.17 * b)
-    pen.bezierCurveTo(x + a, y + 0.2 * b, x + 0.92 * a, y + 0.24 * b, x + 0.78 * a, y + 0.46 * b)
-    pen.bezierCurveTo(x + 0.25 * a, y + 1.2 * b, x - a, y + 1.18 * b, x - a, y)
-    pen.closePath()
-  }
-
-  function paint(pen, time, view) {
-    const { W, H, c, body, R, at, small, loop, charts, narrow, u: unit } = P
+  function words(pen, time, view, k, at_, P) {
+    const { W, H, c, body, R, at, charts, narrow } = P
     const { L } = view
-    const { r, n, u, d, idle, over } = where(time)
+    k0 = k
+    const { r, n, u, idle, over } = where(time)
     const now = RUNS[r][n]
-    const next = RUNS[r][Math.min(STEPS, n + 1)]
     const gone = phase(time, CUT[0] + 0.2, CUT[0] + 1.1)
-    const reset = r ? 1 - phase(time, mix(...CUT, 0.5), CUT[1]) : phase(time, CUT[0], mix(...CUT, 0.5))
-    const calm = 1 - reset // 다시 시작할 때 세포 안이 잠깐 비었다가 처음 값으로 돌아온다
-    const read = idle ? 0 : phase(u, READ[0], 0.08) * (1 - phase(u, 0.24, 0.36))
+    const calm = 1 - (r ? 1 - phase(time, mix(...CUT, 0.5), CUT[1]) : phase(time, CUT[0], mix(...CUT, 0.5)))
+    const read = idle ? 0 : phase(u, 0, 0.08) * (1 - phase(u, 0.24, 0.36))
     const write = idle ? 0 : phase(u, 0.68, 0.74) * (1 - phase(u, 0.94, 1))
-    const sent = idle ? 0 : phase(u, WRITE[0], WRITE[0] + 0.06)
-    const go = idle ? 0 : phase(u, WRITE[0], 0.97)
-    const come = (i) => phase(time, IN + 0.05 * i, IN + 0.05 * i + 0.5)
-
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-
-    /* 세포와 하위 모델을 잇는 줄. 읽을 때 바깥으로, 적을 때 안으로 빛이 지나간다 */
-    const big = Object.values(at)
-    const spokes = [...small.map((s, i) => ({ ...s, r: P.ring.r, on: come(i + 4) })), ...big.map(([x, y], i) => ({ x, y, r: R, on: come(i * 2) }))]
-    for (const s of spokes) {
-      if (s.on <= 0) continue
-      const a = Math.atan2(s.y - c.y, s.x - c.x)
-      const far = Math.hypot(s.x - c.x, s.y - c.y) - s.r
-      const near = edge(a) + 4
-      const p = (k) => [c.x + Math.cos(a) * mix(near, far, k), c.y + Math.sin(a) * mix(near, far, k)]
-      const seg = (k0, k1, color, w) => {
-        pen.strokeStyle = color
-        pen.lineWidth = w
-        pen.lineCap = 'round'
-        pen.beginPath()
-        pen.moveTo(...p(clamp(k0)))
-        pen.lineTo(...p(clamp(k1)))
-        pen.stroke()
-      }
-      seg(0, 1, `rgba(170,170,170,${s.on})`, 0.9)
-      if (read > 0) seg(1.5 * (u / 0.3) - 0.5, 1.5 * (u / 0.3), rgba(MARK, read), 3.4)
-      if (write > 0) {
-        const k = 1.5 * ((u - WRITE[0]) / 0.28)
-        seg(1 - k, 1.5 - k, rgba(MARK, write), 3.4)
-      }
-    }
-
-    /* 세포 */
-    if (read > 0) {
-      outline(pen, 6)
-      pen.fillStyle = rgba(MARK, read)
-      pen.fill()
-    }
-    pen.save()
-    outline(pen)
-    pen.fillStyle = '#fff'
-    pen.fill()
-    pen.restore()
-    outline(pen)
-    pen.strokeStyle = '#000'
-    pen.lineWidth = 4.2
-    pen.stroke()
-    pen.strokeStyle = '#E2E2E2'
-    pen.lineWidth = 2.4
-    pen.stroke()
-
-    // 고리 모양 염색체. 복제된 부분은 두 겹이다
-    const ringPath = (off, a0, a1) => {
-      pen.beginPath()
-      for (let k = 0; k <= 90; k++) {
-        const a = mix(a0, a1, k / 90)
-        const rr = loop.r * (1 + 0.045 * Math.sin(8 * a) + 0.03 * Math.sin(3 * a)) + off
-        pen[k ? 'lineTo' : 'moveTo'](loop.x + rr * Math.cos(a), loop.y + rr * Math.sin(a))
-      }
-      pen.stroke()
-    }
-    pen.lineCap = 'round'
-    pen.strokeStyle = rgba(DNA, 1)
-    pen.lineWidth = 2.6 * unit
-    ringPath(0, 0, 6.2832)
-    const copied = calm * (0.5 + 0.17 * (n + go)) + reset * 0.5
-    pen.strokeStyle = '#94A1BE'
-    ringPath(-5 * unit, -Math.PI / 2 - copied, -Math.PI / 2 + copied)
-
-    const drift = (s) => [s.x + 1.5 * Math.sin(0.9 * time + s.turn), s.y + 1.5 * Math.cos(0.8 * time + 1.7 * s.turn)]
-    P.mrna.forEach((s, i) => {
-      const [x, y] = drift(s)
-      const swap = !idle && i === n % 4 // 새 mRNA가 들어오고 오래된 것이 분해된다
-      const [fx, fy] = at.trans
-      if (swap) wave(pen, x, y, 26 * unit, 3 * unit, s.turn, 1 - go, 2.2 * unit)
-      if (swap && sent > 0) wave(pen, mix(fx - 0.3 * R, x, go), mix(fy + 0.3 * R, y, go), 26 * unit, 3 * unit, s.turn, sent, 2.2 * unit)
-      if (!swap) wave(pen, x, y, 26 * unit, 3 * unit, s.turn, 1, 2.2 * unit)
-    })
-    // 단백질
-    const made = next.prot > now.prot && !idle
-    P.prot.forEach((s, i) => {
-      const [x, y] = drift(s)
-      if (i < now.prot) protein(pen, x, y, 6.6 * unit, i < 5 ? 1 : calm, s.turn)
-      else if (made && i === now.prot && sent > 0) protein(pen, mix(at.tl[0] - 0.4 * R, x, go), mix(at.tl[1] - 0.4 * R, y, go), 6.6 * unit, sent, s.turn)
-    })
-    // 아미노산. 쓴 자리는 비고 들어온 것이 그 자리를 채운다
-    const used = now.used || 0
-    const came = now.came || 0
-    P.amino.forEach((s, i) => {
-      const [x, y] = drift(s)
-      const rr = 4.3 * unit
-      const slot = (i + 12 - ((USE * n) % 12)) % 12 // 쓰는 순서를 돌려 가며 고른다
-      if (r === 0) {
-        const leaving = !idle && slot < used
-        if (!leaving) return amino(pen, x, y, rr)
-        amino(pen, x, y, rr * (1 - go), 1 - go)
-        if (sent > 0 && slot < came) amino(pen, mix(at.meta[0] + (slot - 1) * 0.36 * R, x, go), mix(at.meta[1] + 0.52 * R, y, go), rr, sent)
-        return
-      }
-      const left = i >= USE * Math.min(n, 4)
-      if (!left) return
-      const leaving = !idle && i < USE * n + used
-      amino(pen, x, y, rr * (leaving ? 1 - go : 1), leaving ? 1 - go : 1)
-    })
-
-    /* 하위 모델 */
     const active = idle ? 0 : phase(u, WORK[0], WORK[0] + 0.05) * (1 - phase(u, WORK[1] - 0.02, WORK[1] + 0.04))
-    small.forEach((s, i) => {
-      const on = come(i + 4)
-      if (on <= 0) return
-      const rr = P.ring.r * (1 + 0.12 * active * Math.sin(9 * time + i)) * on
-      if (active > 0) dot(pen, s.x, s.y, rr + 3, MARK, active)
-      dot(pen, s.x, s.y, rr, [255, 255, 255], on, '#000')
-      pen.save()
-      pen.globalAlpha = on
-      glyph(pen, s, rr)
-      pen.restore()
-    })
+    const come = (i) => phase(time, IN + 0.05 * i, IN + 0.05 * i + 0.5)
     const stalled = r === 1 && (over || now.aa === 0) ? 1 : 0
-    const w = idle ? 0 : u
-    lens(pen, at.meta, come(0), active * (r ? 0 : 1), () => metabolism(pen, w, time, gone, sent))
-    lens(pen, at.trans, come(2), active, () => transcription(pen, w, time, sent))
-    lens(pen, at.repl, come(4), active, () => replication(pen, n + (idle ? 0 : phase(u, ...WORK))))
-    lens(pen, at.tl, come(6), active * (stalled ? 0 : 1), () => translation(pen, w, time, used, sent, stalled))
+    const s = R / 60
+    missing(pen, phase(gone, 0.8, 1), () => pen.roundRect(at.meta[0] - 14 * s, at.meta[1] - 25 * s, 28 * s, 38 * s, 4))
+    for (const i of [0, 1, 2]) missing(pen, stalled, () => pen.arc(at.tl[0] + (30 + 8 * i) * s, at.tl[1] + (-32 + 10 * i) * s, 4.8 * s, 0, 6.2832))
 
     /* 이름표 */
     const label = (key, ko, en, i, below) => {
@@ -507,24 +142,15 @@
     text(pen, tx[0], tx[1], title[r], show * calm, { size: 12.5, weight: 600, align: tx[2], color: INK })
 
     // 세포 안 물체의 이름
-    const key = narrow
-      ? [[16, 526], [110, 526], [183, 526], [250, 526]]
-      : [[176, 402], [290, 402], [376, 402], [452, 402]]
-    const names = [L('아미노산', 'Amino acids'), L('단백질', 'Protein'), 'mRNA', L('염색체', 'Chromosome')]
-    const ka = phase(time, 0.8, 1.6)
-    if (ka > 0) {
-      pen.globalAlpha = ka
-      amino(pen, key[0][0], key[0][1] - 4, 4)
-      protein(pen, key[1][0], key[1][1] - 4, 5.6)
-      wave(pen, key[2][0] - 2, key[2][1] - 4, 18, 2.4, 0, 1, 2)
-      pen.strokeStyle = rgba(DNA, 1)
-      pen.lineWidth = 2.2
-      pen.beginPath()
-      pen.arc(key[3][0], key[3][1] - 4, 5, 0, 6.2832)
-      pen.stroke()
-      pen.globalAlpha = 1
-      names.forEach((str, i) => text(pen, key[i][0] + 12, key[i][1], str, ka, { size: 11, align: 'left' }))
-    }
+    const key = narrow ? [16, 110, 183, 250] : [176, 290, 376, 452]
+    const ky = narrow ? 526 : 402
+    k.faded(phase(time, 0.8, 1.6), () => {
+      k.disc(key[0], ky - 4, 4.2, '#F0A11F', 0.8)
+      for (const [x, y] of [[-2.4, -5.6], [2.6, -5.2], [0, -1.8]]) k.disc(key[1] + x, ky + y, 3.4, '#9A86D6', 0)
+      k.tube(Array.from({ length: 19 }, (_, i) => [key[2] - 11 + i, ky - 4 + 2.4 * Math.sin(i * 0.7)]), '#14A88E', 2.4, 0.5)
+      k.disc(key[3], ky - 4, 4.6, '#fff', 2.4, '#4A66A8')
+      ;[L('아미노산', 'Amino acids'), L('단백질', 'Protein'), 'mRNA', L('염색체', 'Chromosome')].forEach((str, i) => text(pen, key[i] + 12, ky, str, 1, { size: 11, align: 'left' }))
+    })
 
     /* 1초마다 적힌 값 */
     const ca = phase(time, IN + 1.6, IN + 2.4)
@@ -565,14 +191,17 @@
       })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'whole-cell-step.wasm?v=1',
+    picture: 'whole-cell-step.png',
+    describe: 'An opened simulated cell ringed by 28 submodels that read it and write to it every second',
+    sizes: [[722, 498], [350, 658]],
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 658] : [722, 498]),
-    setup(view) {
-      setup(view)
-      P.font = aigsParts.FONT + view.font
-    },
-    paint,
+    setup: ({ narrow }) =>
+      narrow
+        ? { c: { x: 175, y: 280 }, body: { ry: 60 }, ring: { ry: 101 }, R: 45, at: { meta: [56, 141], trans: [294, 141], repl: [56, 422], tl: [294, 422] }, charts: [{ x: 14, y: 541, w: 154, h: 102 }, { x: 182, y: 541, w: 154, h: 102 }] }
+        : { c: { x: 361, y: 216 }, body: { ry: 84 }, ring: { ry: 137 }, R: 60, at: { meta: [84, 128], trans: [638, 128], repl: [84, 312], tl: [638, 312] }, charts: [{ x: 24, y: 414, w: 330, h: 72 }, { x: 368, y: 414, w: 330, h: 72 }] },
+    words,
     caption(time, { L }) {
       const [a, b] = CLOCK
       if (time < IN) return L('모의 M. genitalium 세포다. 모델은 세포 안의 모든 분자를 하나의 목록으로 기억한다. 이것이 세포 상태다.', 'A simulated M. genitalium cell. The model keeps one record of the molecules inside it: the cell state.')

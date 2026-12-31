@@ -9,113 +9,81 @@
 <noscript><img src="drug-conditioning-film.png" alt="Six hepatocyte genes before and after two similar drugs, each gene scaled by its own gain and shifted by its own amount" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 23장. 약에 따라 유전자마다 배율을 바꾸기(FiLM).
  *
  * 세포에 약을 주기 전의 값 h에 약마다 다른 배율 γ를 곱하고 이동량 β를 더한다. 구조가 비슷한 엔잘루타마이드와
  * 닐루타마이드(MACCS Tanimoto 0.63, Olubamiwa et al. 2025)도 배율이 다르면 세포의 반응이 갈라진다.
- * 여섯 유전자의 값, 배율과 이동량은 모의 데이터이고 막대는 식으로 바로 계산한다.
+ * 분자는 두 약의 구조식대로 원자와 결합을 이어 평면에 편 모형이고 수소는 뺐다.
+ * 여섯 유전자의 값, 배율과 이동량, 약의 벡터는 모의 데이터이고 막대는 식으로 바로 계산한다.
+ * 분자와 막대는 C++ 프로그램(drug-conditioning-film.wasm)이 이 브라우저 안에서 그리고 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part5/chapter23/drug-conditioning-film-cpp/와 solid-cpp/에 있다. 시각(초)은 두 파일이 같은 값을 쓴다.
+ * at의 뜻: 0~7 두 판의 0과 1의 자리, 30~41 배율이 나타난 정도, 50~61 지금 정하는 유전자.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
-  let P
-  let k0 // 이번 장면의 부품
-
+  const { phase } = motion
   const GENES = [
-    ['CYP3A4', 0.48, [1.46, 0.04], [1.12, 0.02]], ['CYP2B6', 0.44, [1.34, 0.03], [1.07, 0.01]], ['GDF15', 0.36, [1.05, 0.02], [2.18, 0.05]],
-    ['UGT1A1', 0.56, [1.18, 0.02], [0.88, -0.03]], ['ABCB11', 0.68, [0.96, -0.01], [0.34, -0.05]], ['SLC10A1', 0.64, [0.94, -0.02], [0.38, -0.04]],
+    ['CYP3A4', [1.46, 0.04], [1.12, 0.02]], ['CYP2B6', [1.34, 0.03], [1.07, 0.01]], ['GDF15', [1.05, 0.02], [2.18, 0.05]],
+    ['UGT1A1', [1.18, 0.02], [0.88, -0.03]], ['ABCB11', [0.96, -0.01], [0.34, -0.05]], ['SLC10A1', [0.94, -0.02], [0.38, -0.04]],
   ]
-  const DRUGS = [
-    { ko: '엔잘루타마이드', en: 'Enzalutamide', hue: C.CELL, vec: [0.78, 0.32, 0.86, 0.54, 0.24, 0.66, 0.8, 0.42] },
-    { ko: '닐루타마이드', en: 'Nilutamide', hue: C.VAR, vec: [0.76, 0.35, 0.82, 0.22, 0.84, 0.18, 0.44, 0.88] },
-  ]
+  const DRUGS = [['엔잘루타마이드', 'Enzalutamide', '#35B79F'], ['닐루타마이드', 'Nilutamide', '#EE7665']]
   const plus = (v) => `${v < 0 ? '\u2212' : '+'} ${Math.abs(v).toFixed(2)}`
+  const T = { drug: [2.6, 10], gain: 1.4, last: 18.4, end: 22 }
 
-  const T = { drug: [2.6, 10], gain: 1.4, each: 0.75, last: 18.4, end: 22 }
-
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 640, x0: 60, w: 70, y: [136, 420], cx: 150, bar: 240, bw: 98, row: 27 }
-      : { W: 722, H: 340, x0: 72, w: 104, y: [128, 128], cx: [210, 474], bar: [324, 588], bw: 122, row: 32 }
-    P.narrow = narrow
-  }
-  function paper(pen, time, view) {
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-  }
-  function paint(pen, time, view) {
-    paper(pen, time, view)
-    const { L } = view
-    const { x0, w, y, row, narrow } = P
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const { C } = k
+    const small = narrow ? 11 : 12
     const left = narrow ? 10 : 14
-
-    const before = (y0) => {
-      k0.say(L('약을 주기 전', 'Before'), x0, y0 - 14, 1, {})
-      GENES.forEach(([g, h], i) => {
-        const cy = y0 + row * i
-        k0.say(g, x0 - 6, cy + 11, 1, { align: 'right', style: 'italic', size: 11 })
-        k0.box(x0, cy, w * h, 14, 0, '#BDBDBD', 0.8)
+    k.say(L('간세포의 유전자 여섯 개', 'Six genes of a hepatocyte'), left, 18, 1, { size: 13, weight: 600 })
+    k.say(L('뒤의 값 = 배율 × 전의 값 + 이동', 'After = gain × before + shift'), narrow ? left : 708, narrow ? 35 : 18, 1, { size: small, align: narrow ? 'left' : 'right' })
+    DRUGS.forEach(([ko, en, hue], d) => {
+      const [x, y] = [P.x[d], P.y[d]]
+      k.say(L(ko, en), x + left, y + 12, 1, { size: 13, weight: 600 })
+      k.say(L('약의 벡터', 'Drug vector'), x + P.vx, y + P.vy - 40, 1, { size: small })
+      const [zx, zy, oy] = [at[4 * d] - 8, at[4 * d + 1], at[4 * d + 3]]
+      k.path([[zx, zy], [zx, oy]], '#000', 1)
+      for (const [v, h] of [[0, zy], [1, oy]]) {
+        k.path([[zx - 4, h], [zx, h]], '#000', 1)
+        k.say(v, zx - 7, h + 4, 1, { size: 11, align: 'right' })
+      }
+      // 막대의 뜻
+      const ky = y + P.vy + (narrow ? 48 : 58)
+      ;[['#C4C7CF', L('약을 주기 전', 'Before')], [hue, L('약을 준 뒤', 'After')]].forEach(([c, text], i) => {
+        const kx = x + left + i * P.key
+        k.box(kx, ky - 9, 10, 10, 0, c, 0.8)
+        k.say(text, kx + 14, ky, 1, { size: 11 })
       })
-      k0.path([[x0, y0 - 6], [x0, y0 + row * 6 - 8]], '#000', 0.9)
-    }
-    k0.say(L('간세포의 유전자 여섯 개', 'Six genes of a hepatocyte'), left, 18, 1, { size: 13, weight: 600 })
-    k0.say(L('뒤의 값 = 배율 × 전의 값 + 이동', 'After = gain × before + shift'), narrow ? left : P.cx[0], narrow ? 35 : 18, 1, { size: narrow ? 11 : 12 })
-    if (!narrow) before(y[0])
-
-    DRUGS.forEach((d, k) => {
-      const t0 = T.drug[k]
-      const open = phase(time, t0 - 0.8, t0)
-      const y0 = y[k]
-      const cx = narrow ? P.cx : P.cx[k]
-      const bx = narrow ? P.bar : P.bar[k]
-      if (narrow) before(y0)
-      k0.faded(open, () => {
-        const hx = narrow ? left : cx
-        const top = narrow ? y0 - 92 : 40
-        k0.say(L(d.ko, d.en), hx, top + 14, 1, { size: 13, weight: 600 })
-        // 약의 벡터
-        const vx = narrow ? 150 : cx + 112
-        const lit = phase(time, t0, t0 + 0.4) * (1 - phase(time, t0 + 1.6, t0 + 2.2))
-        d.vec.forEach((v, i) => k0.box(vx + 14 * i, top + 2, 14, 16, 0, blend('#ffffff', C.MODEL, 0.06 + 0.9 * v), 0.7))
-        if (lit > 0) k0.faded(lit, () => k0.box(vx - 2, top, 116, 20, 0, null, 2.4, C.NOW))
-        k0.say(narrow ? L('약의 벡터(진할수록 큰 값)', 'Drug vector, darker = larger') : L('약의 벡터', 'Drug vector'), vx, top + 32, 1, { size: 11 })
-        k0.say(L('배율과 이동', 'Gain and shift'), cx, y0 - 14, 1, {})
-        k0.say(L('약을 준 뒤', 'After'), bx, y0 - 14, 1, {})
-        k0.path([[bx, y0 - 6], [bx, y0 + row * 6 - 8]], '#000', 0.9)
-      })
-      GENES.forEach(([, h, ...both], i) => {
-        const [gain, shift] = both[k]
-        const cy = y0 + row * i
-        const t = t0 + T.gain + T.each * i
-        const say = phase(time, t, t + 0.3)
-        const now = say * (1 - phase(time, t + 0.55, t + 0.8))
-        if (now > 0) k0.faded(now, () => k0.box(cx - 3, cy - 1, 43, 17, 0, C.NOW, 0))
-        k0.say(`× ${gain.toFixed(2)}`, cx, cy + 11, say, { weight: 600 })
-        k0.say(plus(shift), cx + 45, cy + 11, say, { size: 11 })
-        const e = phase(time, t + 0.3, t + 1.1)
-        const after = gain * h + shift
-        if (say > 0) {
-          k0.faded(say, () => k0.box(bx, cy, w * mix(h, after, e), 14, 0, d.hue, 0.8))
-          k0.faded(say, () => k0.path([[bx + w * h, cy - 3], [bx + w * h, cy + 17]], '#000', 1.4))
-        }
+      GENES.forEach(([g, ...both], i) => {
+        const cx = at[4 * d] + (i + 0.5) * P.gap
+        const [gain, shift] = both[d]
+        const [say, now] = [at[30 + 6 * d + i], at[50 + 6 * d + i]]
+        k.say(g, cx, zy + 19, 1, { size: 11, style: 'italic', align: 'center' })
+        if (now > 0) k.faded(now, () => k.box(cx - 22, zy + 24, 44, 17, 0, C.NOW, 0))
+        k.say(`× ${gain.toFixed(2)}`, cx, zy + 37, say, { size: small, weight: 600, align: 'center' })
+        k.say(plus(shift), cx, zy + 53, say, { size: 11, align: 'center' })
       })
     })
-    const fy = P.H - 14
-    k0.path([[left + 3, fy - 10], [left + 3, fy + 2]], '#000', 1.4)
-    k0.say(L('약을 주기 전의 값', 'Value before the drug'), left + 11, fy, 1, { size: 11 })
-    if (!narrow) k0.say(L('약의 벡터: 진할수록 큰 값', 'Drug vector: darker = larger'), P.cx[0], fy, 1, { size: 11 })
-    k0.say(L('모의 데이터', 'Simulated data'), P.W - left, fy, 1, { size: 11, align: 'right' })
+    // 원자의 색
+    let ax = left + 5
+    for (const [c, text] of [['#9AA0AB', L('탄소', 'C')], ['#4F7FE0', L('질소', 'N')], ['#E8574A', L('산소', 'O')], ['#F0B92E', L('황', 'S')], ['#8ED08A', L('불소', 'F')]]) {
+      k.disc(ax, P.H - 11, 4, c, 0.7)
+      k.say(text, ax + 7, P.H - 7, 1, { size: 11 })
+      ax += L(text.length > 1 ? 42 : 32, 28)
+    }
+    k.say(L('모의 데이터', 'Simulated data'), P.W - left, P.H - 7, 1, { size: 11, align: 'right' })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'drug-conditioning-film.wasm?v=1',
+    picture: 'drug-conditioning-film.png',
+    describe: 'Two similar drug molecules above bars of six genes that grow or shrink by a gain and a shift set from the drug vector',
+    sizes: [[722, 424], [350, 742]],
     seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 640] : [722, 340]),
-    setup,
-    paint,
+    setup: ({ narrow }) => (narrow ? { x: [0, 0], y: [56, 400], vx: 212, vy: 78, gap: 52, key: 84 } : { x: [0, 364], y: [42, 42], vx: 232, vy: 80, gap: 53, key: 90 }),
+    words,
     caption(time, { L }) {
       if (time < T.drug[0] + T.gain - 0.2) return L('엔잘루타마이드와 닐루타마이드는 구조가 비슷한 약이다. 모델은 약의 벡터에서 유전자마다 배율과 이동량을 하나씩 정한다.', 'Enzalutamide and nilutamide have similar structures. From the vector of a drug, the model sets one gain and one shift for each gene.')
       if (time < T.drug[1] - 0.3) return L('약을 준 뒤의 값은 배율 × 원래 값 + 이동량이다. 엔잘루타마이드는 CYP3A4와 CYP2B6를 올린다.', 'The value after the drug is gain × value before + shift. Enzalutamide raises CYP3A4 and CYP2B6.')

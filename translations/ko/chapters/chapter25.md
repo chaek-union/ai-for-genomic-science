@@ -24,7 +24,7 @@ DNA 복제, 전사, 번역, 대사, 세포 분열을 시간에 따라 갱신되�
 
 **그림 25-2. 분자 수가 적을 때 똑같은 세포도 달라지게 하는 우연.** 색 하나가 같은 속도로 모의한 세포 세 개 가운데 하나입니다. (a) 분자가 수천 개이면 매끈한 곡선 하나로 세 세포를 모두 나타낼 수 있습니다. (b) 분자가 세 개쯤이면 세포마다 다른 길을 가므로 모델은 이런 사건을 무작위로 뽑습니다. 개수는 예시입니다.
 
-<iframe src="../assets/animations/whole-cell-step.html?v=2" title="애니메이션: 28개 하위 모델이 시뮬레이션의 매 1초마다 하나의 공유 세포 상태를 읽고 쓰는 과정" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/whole-cell-step.html?v=3" title="애니메이션: 28개 하위 모델이 시뮬레이션의 매 1초마다 하나의 공유 세포 상태를 읽고 쓰는 과정" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
 
 ![28개 하위 모델로 둘러싸인 모의 세포에서 아미노산 유입 수송체 유전자가 결실되어 아미노산 pool이 비고 번역이 멈춘 모습](../assets/animations/whole-cell-step.png)
 
@@ -70,7 +70,7 @@ Karr 연구진은 모델을 맞추는 과정에서 모의 발현값과 실측값
 | 단백질체학(proteomics) | 단백질 존재량 및 변형 | 수만 종의 proteoform | 수 분에서 수 일(느린 단백질 교체, protein turnover) |
 | 대사체학(metabolomics) | 저분자 물질의 농도 및 플럭스 | 수천 종의 대사물질 및 효소 반응 | 밀리초에서 수 초 |
 
-<iframe src="../assets/animations/cell-timescales.html?v=2" title="애니메이션: 네 가지 세포 층이 각각 시간, 분, 분, 초 단위로 갱신되는 과정" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cell-timescales.html?v=3" title="애니메이션: 네 가지 세포 층이 각각 시간, 분, 분, 초 단위로 갱신되는 과정" loading="lazy" style="display:block;width:100%;height:579px;margin:1.5em 0 1em;border:0">
 
 ![시뮬레이션 3시간 동안 염색질이 열리고 닫히면 mRNA가 뒤따르고 효소가 지연 반응하며 대사물질이 효소를 추적하는 네 가지 층](../assets/animations/cell-timescales.png)
 

@@ -151,7 +151,7 @@ Four conditioning operators account for most continuous latent and gene-space pe
 
 **Figure 23-19. A gate that starts at zero lets training begin from an unchanged signal.** (a) At the start, the gate is closed, and the input passes unchanged (navy). During training, the gate opens and lets in the output of the block (coral). (b) Distance between real images and the images of diffusion models (FID) for four ways to add a condition. Lower is better. No test of this kind exists yet for single cells. Data from [Peebles & Xie 2023](https://doi.org/10.1109/iccv51070.2023.00387).
 
-<iframe src="../assets/animations/drug-conditioning-film.html?v=2" title="One model gives two similar drugs different effects by scaling each gene" loading="lazy" style="display:block;width:100%;height:436px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/drug-conditioning-film.html?v=3" title="One model gives two similar drugs different effects by scaling each gene" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
 
 ![Six hepatocyte genes before and after two similar drugs, each gene scaled by its own gain and shifted by its own amount](../assets/animations/drug-conditioning-film.png)
 

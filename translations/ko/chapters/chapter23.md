@@ -151,7 +151,7 @@
 
 **그림 23-19. 0에서 시작해 신호를 그대로 둔 채 학습을 시작하게 하는 문.** (a) 처음에는 문이 닫혀 있어 입력이 그대로 지나갑니다(남색). 학습하는 동안 문이 열려 블록의 출력이 더해집니다(산호색). (b) 조건을 넣는 방법 네 가지로 확산 모델이 만든 이미지와 진짜 이미지 사이의 거리(FID)입니다. 낮을수록 좋습니다. 단일세포에서는 아직 이런 비교가 없습니다. 자료: [Peebles & Xie 2023](https://doi.org/10.1109/iccv51070.2023.00387).
 
-<iframe src="../assets/animations/drug-conditioning-film.html?v=2" title="모델 하나가 유전자마다 배율을 바꾸어 비슷한 두 약의 효과를 가르는 과정" loading="lazy" style="display:block;width:100%;height:436px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/drug-conditioning-film.html?v=3" title="모델 하나가 유전자마다 배율을 바꾸어 비슷한 두 약의 효과를 가르는 과정" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
 
 ![비슷한 두 약을 주기 전과 후의 간세포 유전자 여섯 개. 유전자마다 다른 배율을 곱하고 이동량을 더한 그림](../assets/animations/drug-conditioning-film.png)
 

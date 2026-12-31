@@ -24,7 +24,7 @@ Constructing the first **whole-cell model**—a multi-algorithmic simulation int
 
 **Figure 25-2. With only a few molecules, chance makes equal cells different.** Each color is one of three simulated cells with the same rates. (a) With thousands of copies, one smooth curve describes all three cells. (b) With about three copies, each cell follows its own path, so the model draws these events at random. The counts are an example.
 
-<iframe src="../assets/animations/whole-cell-step.html?v=2" title="Animation: 28 submodels read and write one shared cell state every simulated second" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/whole-cell-step.html?v=3" title="Animation: 28 submodels read and write one shared cell state every simulated second" loading="lazy" style="display:block;width:100%;height:597px;margin:1.5em 0 1em;border:0">
 
 ![A simulated cell ringed by 28 submodels. With the amino acid importer deleted, the amino acid pool is empty and translation has stopped](../assets/animations/whole-cell-step.png)
 
@@ -70,7 +70,7 @@ Connecting molecular measurements into one cellular state requires reconciling h
 | Proteomics | Protein abundance and modifications | Tens of thousands of proteoforms | Minutes to days (slow turnover) |
 | Metabolomics | Small-molecule concentrations and fluxes | Thousands of metabolites and enzymatic reactions | Milliseconds to seconds |
 
-<iframe src="../assets/animations/cell-timescales.html?v=2" title="Animation: four cell layers updated every hour, minute, minute and second" loading="lazy" style="display:block;width:100%;height:540px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cell-timescales.html?v=3" title="Animation: four cell layers updated every hour, minute, minute and second" loading="lazy" style="display:block;width:100%;height:579px;margin:1.5em 0 1em;border:0">
 
 ![Four layers over three simulated hours. Chromatin opens and closes, mRNA follows, enzyme lags behind, and the metabolite tracks the enzyme](../assets/animations/cell-timescales.png)
 
