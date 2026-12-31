@@ -66,7 +66,7 @@ Systematic probing benchmarks reveal an essential biological distinction between
 
 **Figure 12-5. A frozen model is enough for promoters but not for splice sites.** (a) Score of a probe on a frozen model as a share of the score after fine-tuning. The axis starts at 50%. (b) Scores of DNABERT-2 with frozen weights and with LoRA on the tasks Promoter All and Splice All. Data from [Datta et al. 2026](https://doi.org/10.48550/arxiv.2608.05329) (preprint).
 
-<iframe src="../assets/animations/finetuning-moves-embeddings.html" title="Fine-tuning moves the embeddings, while a frozen model only gets a new boundary" loading="lazy" style="display:block;width:100%;height:481px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/finetuning-moves-embeddings.html?v=2" title="Fine-tuning moves the embeddings, while a frozen model only gets a new boundary" loading="lazy" style="display:block;width:100%;height:481px;margin:1.5em 0 1em;border:0">
 
 ![Embeddings of enhancer, promoter and random sequences that overlap while the encoder is frozen and separate after fine-tuning](../assets/animations/finetuning-moves-embeddings.png)
 

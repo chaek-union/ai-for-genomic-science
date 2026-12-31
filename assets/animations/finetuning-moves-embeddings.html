@@ -9,6 +9,7 @@
 <noscript><img src="finetuning-moves-embeddings.png" alt="Embeddings of enhancer, promoter and random sequences that overlap while the encoder is frozen and separate after fine-tuning" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 12장. 고정한 모델과 파인튜닝한 모델에서 임베딩이 어떻게 다른가.
@@ -16,149 +17,59 @@
  * 작은 모형을 실제로 학습한 결과다. 서열 하나는 특성 12개이고 인코더 W(2 x 12)가 2차원 임베딩으로 바꾼다.
  * 사전학습한 W는 종류와 거의 무관한 특성을 본다. 앞 단계는 머리(분류기)만, 뒤 단계는 W까지 경사하강법으로 학습한다.
  * 화면의 점 90개는 학습에 쓰지 않은 서열이고, 정확도도 이 서열로 잰다.
+ *
+ * 학습과 입체 그림은 C++ 프로그램(finetuning-moves-embeddings.wasm)이 맡고 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part4/chapter12/finetuning-moves-embeddings-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
+  const { phase } = motion
   let P
-  let k0 // 이번 장면의 부품
 
-  const HUES = [C.ENH, '#8E7CC3', '#BDBDBD']
   const NAMES = [['인핸서', 'Enhancer'], ['프로모터', 'Promoter'], ['무작위', 'Random']]
-  const D = 12
   const HEAD = 160
   const ALL = 260
-  const RUN = (() => {
-    const rng = seeded(5)
-    const gauss = () => Math.sqrt(-2 * Math.log(rng() + 1e-12)) * Math.cos(2 * Math.PI * rng())
-    const center = [0, 1, 2].map((c) => Array.from({ length: D }, (_, j) => (j < 6 ? 1.15 * (j % 3 === c ? 1 : -0.5) : 0)))
-    const make = (n) => Array.from({ length: n }, (_, i) => ({ y: i % 3, x: center[i % 3].map((m) => m + 0.95 * gauss()) }))
-    const train = make(240)
-    const test = make(90)
-    // 사전학습한 인코더: 과제와 무관한 특성에 큰 가중치가 있다
-    const W = [0, 1].map((r) => Array.from({ length: D }, (_, j) => (j < 6 ? 0.2 * Math.cos((2 * Math.PI * (j % 3)) / 3 - (r * Math.PI) / 2) : 0.62 * gauss())))
-    const V = [0, 1, 2].map(() => [0.02 * gauss(), 0.02 * gauss()])
-    const b = [0, 0, 0]
-    const embed = (x) => W.map((w) => w.reduce((s, v, j) => s + v * x[j], 0))
-    const probs = (h) => {
-      const z = V.map((v, c) => v[0] * h[0] + v[1] * h[1] + b[c])
-      const top = Math.max(...z)
-      const e = z.map((q) => Math.exp(q - top))
-      const s = e[0] + e[1] + e[2]
-      return e.map((q) => q / s)
-    }
-    const log = []
-    for (let step = 0; step <= HEAD + ALL; step++) {
-      const pts = test.map((t) => embed(t.x))
-      const right = pts.filter((h, i) => { const p = probs(h); return p.indexOf(Math.max(...p)) === test[i].y }).length
-      log.push({ pts, right: right / test.length, V: V.map((v) => [...v]), b: [...b] })
-      const gV = [[0, 0], [0, 0], [0, 0]]
-      const gb = [0, 0, 0]
-      const gW = [Array(D).fill(0), Array(D).fill(0)]
-      for (const t of train) {
-        const h = embed(t.x)
-        const p = probs(h)
-        const d = p.map((q, c) => (q - (c === t.y ? 1 : 0)) / train.length)
-        const back = [0, 1].map((r) => d[0] * V[0][r] + d[1] * V[1][r] + d[2] * V[2][r])
-        d.forEach((q, c) => { gV[c][0] += q * h[0]; gV[c][1] += q * h[1]; gb[c] += q })
-        back.forEach((q, r) => t.x.forEach((v, j) => (gW[r][j] += q * v)))
-      }
-      V.forEach((v, c) => { v[0] -= 0.12 * gV[c][0]; v[1] -= 0.12 * gV[c][1]; b[c] -= 0.12 * gb[c] })
-      if (step >= HEAD) W.forEach((w, r) => w.forEach((v, j) => (w[j] = v - 0.12 * (gW[r][j] + 0.03 * v))))
-    }
-    return { log, y: test.map((t) => t.y) }
-  })()
-  const REACH = Math.max(...RUN.log.flatMap((s) => s.pts.flat().map(Math.abs))) * 1.04
-  const pctOf = (i) => `${Math.round(100 * RUN.log[i].right)}%`
   const T = { head: 2.2, head1: 6.6, all: 8.6, all1: 15.6, end: 19.5 }
-  const stepAt = (t) => (t < T.head1 + 0.01 ? HEAD * clamp((t - T.head) / (T.head1 - T.head)) : HEAD + ALL * Math.pow(clamp((t - T.all) / (T.all1 - T.all)), 1.3))
-
-  function setup({ narrow }) {
+  function setup({ narrow, lang }) {
     P = narrow
       ? { W: 350, H: 640, net: [14, 34], map: [27, 176, 296], acc: [52, 536, 270, 66] }
       : { W: 722, H: 384, net: [18, 74], map: [206, 58, 292], acc: [558, 90, 146, 196] }
     P.narrow = narrow
+    // 종류 이름의 폭을 재어 구슬의 자리를 정한다
+    const pen = document.createElement('canvas').getContext('2d')
+    pen.font = `13px ${aigsParts.FONT}${getComputedStyle(document.body).fontFamily}`
+    let x = P.map[0]
+    P.keys = NAMES.map((name) => {
+      const here = x
+      x += pen.measureText(name[lang === 'en' ? 1 : 0]).width + 36
+      return here
+    })
+    return {}
   }
-  function paper(pen, time, view) {
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-  }
-  function paint(pen, time, view) {
-    paper(pen, time, view)
+  function words(pen, time, view, k0, at) {
     const { L } = view
     const { narrow } = P
-    const s = stepAt(time)
-    const i0 = Math.floor(s)
-    const now = RUN.log[i0]
-    const next = RUN.log[Math.min(RUN.log.length - 1, i0 + 1)]
     const mode = phase(time, T.all - 1.1, T.all - 0.5)
-    const busy = (time > T.head && time < T.head1) || (time > T.all && time < T.all1)
 
     /* 모델 */
     const [nx, ny] = P.net
-    const teal = blend(C.pale.MODEL, C.CELL, mode)
     k0.say(L('사전학습한 모델', 'Pretrained model'), narrow ? 10 : 14, 18, 1, { size: 13, weight: 600 })
     if (narrow) {
-      for (let i = 0; i < 6; i++) k0.box(nx + 26 * i, ny + 12, 20, 62, 0, teal, 0.9)
-      k0.box(nx + 26 * 6 + 8, ny + 26, 30, 34, 0, C.CELL, 0.9)
-      k0.say(L('인코더', 'Encoder'), nx, ny + 7, 1, { size: 11 })
-      k0.say(L('분류기', 'Classifier'), nx + 26 * 6 + 8, ny + 7, 1, { size: 11 })
-      k0.box(nx + 232, ny + 24, 11, 11, 0, C.CELL, 0.8)
+      k0.say(L('인코더', 'Encoder'), nx, ny + 5, 1, { size: 11 })
+      k0.say(L('분류기', 'Classifier'), nx + 26 * 6 + 8, ny + 5, 1, { size: 11 })
       k0.say(L('학습함', 'Trained'), nx + 248, ny + 34, 1, { size: 11 })
-      k0.box(nx + 232, ny + 44, 11, 11, 0, C.pale.MODEL, 0.8)
       k0.say(L('고정', 'Frozen'), nx + 248, ny + 54, 1, { size: 11 })
     } else {
-      k0.box(nx + 24, ny - 2, 96, 28, 0, C.CELL, 0.9)
       k0.say(L('분류기', 'Classifier'), nx + 72, ny + 16, 1, { align: 'center', color: '#fff', weight: 600 })
-      k0.arrow(nx + 72, ny + 50, nx + 72, ny + 30)
-      for (let i = 0; i < 6; i++) k0.box(nx, ny + 54 + 22 * i, 144, 17, 0, teal, 0.9)
       k0.say(L('인코더', 'Encoder'), nx + 72, ny + 111, 1, { align: 'center', weight: 600, color: mode > 0.5 ? '#fff' : '#000' })
-      k0.arrow(nx + 72, ny + 210, nx + 72, ny + 190)
-      'GATAAGCA'.split('').forEach((q, i) => k0.tile(q, nx + 18 * i, ny + 214, 18, 20))
-      k0.box(nx, ny + 256, 11, 11, 0, C.CELL, 0.8)
+      'GATAAGCA'.split('').forEach((q, i) => k0.say(q, nx + 18 * i + 9, ny + 229.5, 1, { size: 14, align: 'center' }))
       k0.say(L('학습함', 'Trained'), nx + 16, ny + 266, 1, { size: 11 })
-      k0.box(nx + 74, ny + 256, 11, 11, 0, C.pale.MODEL, 0.8)
       k0.say(L('고정', 'Frozen'), nx + 90, ny + 266, 1, { size: 11 })
     }
 
     /* 임베딩 */
-    const [mx, my, m] = P.map
+    const [mx, my] = P.map
     k0.say(L('서열 90개의 임베딩', 'Embeddings of 90 sequences'), narrow ? 10 : mx, narrow ? my - 34 : 18, 1, { size: 13, weight: 600 })
-    const X = (v) => mx + (m * (v + REACH)) / (2 * REACH)
-    const Y = (v) => my + (m * (REACH - v)) / (2 * REACH)
-    // 분류기가 나눈 구역
-    const seen = phase(time, T.head, T.head + 0.8)
-    const cut = 48
-    const c = m / cut
-    for (let r = 0; r < cut; r++) {
-      for (let q = 0, from = 0, was = -1; q <= cut; q++) {
-        let top = -2
-        if (q < cut) {
-          const h = [((q + 0.5) / cut) * 2 * REACH - REACH, REACH - ((r + 0.5) / cut) * 2 * REACH]
-          const z = now.V.map((v, k) => v[0] * h[0] + v[1] * h[1] + now.b[k])
-          top = z.indexOf(Math.max(...z))
-        }
-        if (top !== was) {
-          if (was >= 0) k0.faded(seen, () => { pen.fillStyle = [C.pale.ENH, '#E9E5F4', '#F1F1F1'][was]; pen.fillRect(mx + c * from, my + c * r, c * (q - from) + 0.4, c + 0.4) })
-          was = top
-          from = q
-        }
-      }
-    }
-    k0.box(mx, my, m, m, 0, null, 0.9)
-    now.pts.forEach((h, i) => {
-      const u = s - i0
-      k0.disc(X(mix(h[0], next.pts[i][0], u)), Y(mix(h[1], next.pts[i][1], u)), narrow ? 4 : 4.4, HUES[RUN.y[i]], 0.8)
-    })
-    let kx = mx
-    NAMES.forEach((name, i) => {
-      const str = L(...name)
-      k0.disc(kx + 5, my - (narrow ? 14 : 16), 4.4, HUES[i], 0.8)
-      k0.say(str, kx + 14, my - (narrow ? 10 : 12), 1, {})
-      kx += k0.wide(str) + 34
-    })
+    NAMES.forEach((name, i) => k0.say(L(...name), P.keys[i] + 14, my - (narrow ? 10 : 12), 1, {}))
 
     /* 정확도 */
     const [ax, ay, aw, ah] = P.acc
@@ -177,20 +88,21 @@
     pen.restore()
     k0.say(L('고정', 'Frozen'), U(HEAD / 2), ay + ah + 17, 1, { size: 11, align: 'center' })
     k0.say(L('파인튜닝', 'Fine-tuning'), U(HEAD + ALL / 2), ay + ah + 17, 1, { size: 11, align: 'center' })
-    k0.path(RUN.log.slice(0, i0 + 1).map((e, i) => [U(i), Q(e.right)]), C.CELL, 2)
-    if (busy) k0.disc(U(s), Q(now.right), 7, C.NOW, 0)
-    k0.disc(U(s), Q(now.right), 4.2, C.CELL, 0.9)
-    const pct = (e) => `${Math.round(100 * e.right)}%`
-    k0.say(pct(RUN.log[HEAD]), U(HEAD) - 6, Q(RUN.log[HEAD].right) - 9, phase(time, T.head1, T.head1 + 0.4), { weight: 600, align: 'right' })
-    k0.say(pct(RUN.log[HEAD + ALL]), U(HEAD + ALL), Q(RUN.log[HEAD + ALL].right) - 9 + (narrow ? 0 : 0), phase(time, T.all1, T.all1 + 0.4), { weight: 600, align: 'right' })
+    const pct = (v) => `${Math.round(100 * v)}%`
+    k0.say(pct(at[0]), U(HEAD) - 6, Q(at[0]) - 9, phase(time, T.head1, T.head1 + 0.4), { weight: 600, align: 'right' })
+    k0.say(pct(at[1]), U(HEAD + ALL), Q(at[1]) - 9, phase(time, T.all1, T.all1 + 0.4), { weight: 600, align: 'right' })
     k0.say(L('작은 모형으로 계산', 'Computed with a small model'), P.W - (narrow ? 14 : 16), P.H - 6, 1, { size: 11, align: 'right' })
   }
 
-  conceptAnimation({
-    seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 640] : [722, 384]),
+  solidAnimation({
+    wasm: 'finetuning-moves-embeddings.wasm?v=1',
+    picture: 'finetuning-moves-embeddings.png',
+    describe: 'Embeddings of enhancer, promoter and random sequences that overlap while the encoder is frozen and separate after fine-tuning',
+    sizes: [[722, 384], [350, 640]],
     setup,
-    paint,
+    needs: () => Object.fromEntries(P.keys.map((x, i) => [500 + i, x + 5])),
+    seconds: T.end,
+    words,
     caption(time, { L }) {
       if (time < T.head) return L('사전학습한 모델이 서열마다 임베딩을 만든다. 인핸서와 프로모터가 섞여 있다.', 'A pretrained model gives each sequence an embedding. Enhancers and promoters are mixed.')
       if (time < T.all - 1.1) return L('모델을 고정하고 분류기만 학습한다. 경계는 움직이지만 점은 그대로라 섞인 서열을 나누지 못한다.', 'With the model frozen, only the classifier learns. The boundary moves but the dots stay, so mixed sequences cannot be separated.')
@@ -199,8 +111,8 @@
     },
     alt: ({ L }) =>
       L(
-        `인핸서, 프로모터, 무작위 서열의 임베딩이 파인튜닝 뒤 세 무리로 갈라진 그림이다. 맞힌 비율은 모델을 고정했을 때 ${pctOf(HEAD)}, 파인튜닝한 뒤 ${pctOf(HEAD + ALL)}다.`,
-        `Embeddings of enhancer, promoter and random sequences that form three groups after fine-tuning. The share correct is ${pctOf(HEAD)} with the model frozen and ${pctOf(HEAD + ALL)} after fine-tuning.`
+        `인핸서, 프로모터, 무작위 서열의 임베딩이 파인튜닝 뒤 세 무리로 갈라진 그림이다. 맞힌 비율은 모델을 고정했을 때 61%, 파인튜닝한 뒤 90%다.`,
+        `Embeddings of enhancer, promoter and random sequences that form three groups after fine-tuning. The share correct is 61% with the model frozen and 90% after fine-tuning.`
       ),
   })
 })()

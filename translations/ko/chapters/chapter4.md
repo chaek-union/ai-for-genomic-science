@@ -169,7 +169,7 @@ pre-mRNA 전사산물(transcript)에 대응하는 DNA 서열을 스캔해 100번
 
 셀 상태가 덧셈 방식(`f(t) ⊙ C(t − 1) + ...`)으로 갱신되므로 `f(t)`가 1에 가깝게 유지될 때 역전파되는 오차 신호의 기울기 흐름(gradient flow)은 0으로 쪼그라들지 않고 거의 막힘없는 통로를 따라 530번 위치에서 100번 위치까지 거슬러 올라갑니다.
 
-<iframe src="../assets/animations/memory-gates.html?v=2" title="RNN은 GT 공여 부위를 잊어버리지만 LSTM은 이를 기억하는 과정" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/memory-gates.html?v=3" title="RNN은 GT 공여 부위를 잊어버리지만 LSTM은 이를 기억하는 과정" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![RNN은 GT 공여 부위를 잊어버리지만 LSTM은 이를 기억하는 과정](../assets/animations/memory-gates.png)
 

@@ -169,7 +169,7 @@ Analogous gated retention applies to longitudinal differentiation and immune-act
 
 Because the cell state updates additively (`f(t) ⊙ C(t − 1) + ...`), when `f(t)` stays close to 1, backpropagated error signals travel backward from position 530 to position 100 along a nearly unimpeded path without shrinking to zero.
 
-<iframe src="../assets/animations/memory-gates.html?v=2" title="An RNN forgets the GT donor and an LSTM keeps it" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/memory-gates.html?v=3" title="An RNN forgets the GT donor and an LSTM keeps it" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![An RNN forgets the GT donor and an LSTM keeps it](../assets/animations/memory-gates.png)
 

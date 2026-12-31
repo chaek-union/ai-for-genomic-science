@@ -66,7 +66,7 @@ DNABERT-2(117M)부터 NT-2.5B와 GPT-3(175B)까지 백본을 비교해 보면 Lo
 
 **그림 12-5. 프로모터에는 충분하지만 스플라이스 부위에는 부족한 고정 모델.** (a) 모델을 고정하고 학습한 probe의 점수를 파인튜닝한 점수에 대한 비율로 나타냈습니다. 산호색은 스플라이스 부위, 남색은 프로모터입니다. 축은 50%에서 시작합니다. (b) Promoter All과 Splice All 과제에서 가중치를 고정한 DNABERT-2와 LoRA로 조정한 DNABERT-2의 점수입니다. 자료: [Datta et al. 2026](https://doi.org/10.48550/arxiv.2608.05329) (preprint).
 
-<iframe src="../assets/animations/finetuning-moves-embeddings.html" title="고정한 모델에서는 경계만 바뀌고 파인튜닝에서는 임베딩이 움직이는 과정" loading="lazy" style="display:block;width:100%;height:481px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/finetuning-moves-embeddings.html?v=2" title="고정한 모델에서는 경계만 바뀌고 파인튜닝에서는 임베딩이 움직이는 과정" loading="lazy" style="display:block;width:100%;height:481px;margin:1.5em 0 1em;border:0">
 
 ![인코더를 고정했을 때 겹쳐 있던 인핸서, 프로모터, 무작위 서열의 임베딩이 파인튜닝 뒤 갈라진 그림](../assets/animations/finetuning-moves-embeddings.png)
 

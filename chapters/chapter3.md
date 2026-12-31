@@ -237,7 +237,7 @@ For each epoch and mini-batch:
   Weight update:   w_new = w_old − learning_rate × (∂Loss / ∂w)
 ```
 
-<iframe src="../assets/animations/forward-backward.html?v=2" title="A variant passes forward through a 3-3-1 network, and the error passes backward to its weights" loading="lazy" style="display:block;width:100%;height:550px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/forward-backward.html?v=3" title="A variant passes forward through a 3-3-1 network, and the error passes backward to its weights" loading="lazy" style="display:block;width:100%;height:550px;margin:1.5em 0 1em;border:0">
 
 ![A variant passes forward through a 3-3-1 network, and the error passes backward to its weights](../assets/animations/forward-backward.png)
 

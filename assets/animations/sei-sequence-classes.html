@@ -9,6 +9,7 @@
 <noscript><img src="sei-sequence-classes.png" alt="Changes in 21,907 predicted chromatin profiles and the shifts of 40 sequence classes for four variants" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 10장. 예측 21,907개를 읽을 수 있는 40개로 줄이는 Sei.
@@ -16,15 +17,15 @@
  * 칸 하나가 프로파일 10개다(전사인자 9,471, 히스톤 10,064, 접근성 2,372). 서열 클래스마다 대표 패턴이 있고,
  * 변이가 만든 변화의 벡터를 그 패턴에 투영한 값이 막대다. 패턴과 변화는 모의 데이터이고,
  * 네 변이가 어느 클래스를 올리고 내리는지는 Chen et al. 2022를 따른다.
+ *
+ * 패턴과 투영은 C++ 프로그램(sei-sequence-classes.wasm)이 계산해 입체로 그리고 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part3/chapter10/sei-sequence-classes-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
+  const { clamp, phase } = motion
   let P
-  let k0 // 이번 장면의 부품
 
   const KIND = [{ n: 947, ko: '전사인자 결합 9,471', en: '9,471 TF binding' }, { n: 1006, ko: '히스톤 변형 10,064', en: '10,064 histone marks' }, { n: 237, ko: '염색질 접근성 2,372', en: '2,372 accessibility' }]
-  const M = 2190
   // 0 프로모터, 1~12 인핸서, 13 CTCF, 14~39 나머지
   const VARIANTS = [
     { gene: 'SHH', ko: ' 인핸서: E1 감소', en: ' enhancer: E1 falls', cls: 1, sign: -1 },
@@ -32,26 +33,6 @@
     { gene: 'TERT', ko: ' 프로모터: P 증가', en: ' promoter: P rises', cls: 0, sign: 1 },
     { gene: 'HBM', ko: ' 근처: E12 증가', en: ' region: E12 rises', cls: 12, sign: 1 },
   ]
-  const rng = seeded(31)
-  const gauss = () => Math.sqrt(-2 * Math.log(rng() + 1e-12)) * Math.cos(2 * Math.PI * rng())
-  const PATTERN = Array.from({ length: 40 }, () => Array.from({ length: M }, () => (rng() < 0.16 ? 0.5 + 0.5 * rng() : 0)))
-  const BASEV = Array.from({ length: M }, () => Math.pow(rng(), 3))
-  VARIANTS.forEach((v) => {
-    const side = PATTERN.map(() => 0.07 * gauss())
-    side[v.cls] = v.sign
-    v.delta = Array.from({ length: M }, (_, i) => side.reduce((s, w, q) => s + w * PATTERN[q][i], 0) + 0.06 * gauss())
-    const mean = v.delta.reduce((a, b) => a + b) / M
-    v.bar = PATTERN.map((p) => {
-      const m = p.reduce((a, b) => a + b) / M
-      let top = 0
-      let low = 0
-      for (let i = 0; i < M; i++) {
-        top += (p[i] - m) * (v.delta[i] - mean)
-        low += (p[i] - m) ** 2
-      }
-      return top / low
-    })
-  })
   const T = { base: 1, v: 4.4, each: 3.6, scan: 1.7, end: 21.4 }
 
   function setup({ narrow }) {
@@ -59,15 +40,9 @@
       ? { W: 350, H: 652, cols: 65, c: 5, f: [12, 62], bars: [15, 364, 8, 66] }
       : { W: 722, H: 416, cols: 42, c: 5.4, f: [16, 68], bars: [286, 84, 10.5, 74] }
     P.narrow = narrow
+    return {}
   }
-  function paper(pen, time, view) {
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-  }
-  function paint(pen, time, view) {
-    paper(pen, time, view)
+  function words(pen, time, view, k0) {
     const { L } = view
     const { cols, c, narrow } = P
     const which = Math.max(-1, Math.min(3, Math.floor((time - T.v) / T.each)))
@@ -78,39 +53,24 @@
     k0.say(L('Sei가 예측하는 프로파일 21,907개', '21,907 profiles predicted by Sei'), narrow ? 10 : 14, 18, 1, { size: 13, weight: 600 })
     const show = which < 0 ? 0 : phase(local, 0.1, 0.7)
     let y = fy
-    let at = 0
     const open = clamp((time - 0.3) / 1.6)
     KIND.forEach((kind) => {
-      k0.say(L(kind.ko, kind.en), fx, y - 5, 1, { size: 11 })
+      k0.say(L(kind.ko, kind.en), fx, y - 6.5, 1, { size: 11 })
       const rows = Math.ceil(kind.n / cols)
-      for (let i = 0; i < kind.n; i++) {
-        const m = at + i
-        if (i / kind.n > open) break
-        const x0 = fx + c * (i % cols)
-        const y0 = y + c * Math.floor(i / cols)
-        const d = which < 0 ? 0 : VARIANTS[which].delta[m] * show
-        const gray = blend('#ffffff', '#6E6E6E', BASEV[m] * (which < 0 ? 1 : 1 - show))
-        pen.fillStyle = Math.abs(d) > 0.02 ? blend(gray, d > 0 ? C.MODEL : C.VAR, clamp(Math.abs(d) * 1.05)) : gray
-        pen.fillRect(x0, y0, c - 0.6, c - 0.6)
-      }
-      k0.box(fx - 1, y - 1, cols * c + 1.4, rows * c + 1.4, 0, null, 0.8)
       y += rows * c + 20
-      at += kind.n
     })
     const ky = y - 2
     if (which >= 0) {
-      k0.box(fx, ky - 9, 11, 11, 0, C.MODEL, 0.8)
       k0.say(L('변이 뒤 증가', 'Rises with variant'), fx + 16, ky, show, { size: 11 })
-      k0.box(fx + 118, ky - 9, 11, 11, 0, C.VAR, 0.8)
       k0.say(L('감소', 'Falls'), fx + 134, ky, show, { size: 11 })
     } else k0.say(L('진할수록 신호가 강하다', 'Darker means a stronger signal'), fx, ky, open, { size: 11 })
-    k0.say(L('칸 하나 = 10개', '1 square = 10'), narrow ? fx + cols * c : fx + cols * c, narrow ? 18 : fy - 5, 1, { size: 11, align: 'right' })
+    k0.say(L('칸 하나 = 10개', '1 square = 10'), narrow ? fx + cols * c : fx + cols * c, narrow ? 18 : fy - 6.5, 1, { size: 11, align: 'right' })
 
     /* 서열 클래스 40개 */
     const [bx, by, b, row] = P.bars
     const head = by - 14
     k0.say(L('서열 클래스 40개의 변화', 'Change in 40 sequence classes'), narrow ? 10 : bx - 4, narrow ? by - 46 : 18, 1, { size: 13, weight: 600 })
-    const groups = [[0, 1, 'P'], [1, 13, L('인핸서 E1~E12', 'Enhancers E1 to E12')], [13, 14, 'CTCF'], [14, 40, L('나머지 26개', '26 others')]]
+    const groups = [[0, 1, 'P'], [1, 13, L('인핸서 E1~E12', narrow ? 'Enhancers E1-12' : 'Enhancers E1 to E12')], [13, 14, 'CTCF'], [14, 40, L('나머지 26개', '26 others')]]
     groups.forEach(([p, q, str], i) => {
       const mid = bx + (b * (p + q)) / 2
       k0.path([[bx + b * p + 1.5, head + 4], [bx + b * q - 1.5, head + 4]], '#000', 1.4)
@@ -120,27 +80,19 @@
       const y0 = by + row * k
       const mid = y0 + row * 0.5
       const t = time - T.v - k * T.each
-      const on = phase(t, 0, 0.4)
-      k0.faded(0.35 + 0.65 * on, () => k0.path([[bx, mid], [bx + 40 * b, mid]], '#000', 0.8))
-      const seen = 40 * clamp((t - 0.8) / T.scan)
-      v.bar.forEach((d, i) => {
-        const grow = clamp(seen - i)
-        if (grow <= 0) return
-        const h = (narrow ? 27 : 31) * d * grow
-        const key = i === v.cls
-        k0.box(bx + b * i + 1, Math.min(mid, mid - h), b - 2, Math.max(0.6, Math.abs(h)), 0, d > 0 ? (key ? C.MODEL : C.mid.MODEL) : key ? C.VAR : C.mid.VAR, 0.6)
-      })
-      if (seen > 0 && seen < 40) k0.box(bx + b * Math.floor(seen), mid - 28, b, 56, 0, null, 2, C.NOW)
       k0.words([`/${v.gene}`, L(v.ko, v.en)], bx + 40 * b, v.sign > 0 || v.cls < 14 ? mid - 12 : mid - 12, phase(t, 0.8 + T.scan, 1.2 + T.scan), { align: 'right', weight: 600 })
     })
     k0.say(L('변화의 방향: Chen et al. 2022. 크기: 모의 데이터', 'Directions: Chen et al. 2022. Sizes: simulated'), P.W - (narrow ? 14 : 16), P.H - 6, 1, { size: 11, align: 'right' })
   }
 
-  conceptAnimation({
-    seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 652] : [722, 416]),
+  solidAnimation({
+    wasm: 'sei-sequence-classes.wasm?v=1',
+    picture: 'sei-sequence-classes.png',
+    describe: 'Changes in 21,907 predicted chromatin profiles and the shifts of 40 sequence classes for four variants',
+    sizes: [[722, 416], [350, 652]],
     setup,
-    paint,
+    seconds: T.end,
+    words,
     caption(time, { L }) {
       if (time < T.v) return L('Sei는 DNA 4,096 bp에서 염색질 프로파일 21,907개를 한꺼번에 예측한다. 이 많은 값을 하나씩 읽을 수는 없다.', 'Sei predicts 21,907 chromatin profiles at once from 4,096 bp of DNA. No one can read that many values one by one.')
       if (time < T.v + T.each) return L('변이를 넣고 예측이 달라진 만큼을 40개 서열 클래스의 대표 패턴과 하나씩 견준다. SHH 인핸서 변이는 E1만 크게 낮춘다.', 'The changes caused by a variant are compared with the typical pattern of each of 40 sequence classes. The SHH enhancer variant strongly lowers only E1.')

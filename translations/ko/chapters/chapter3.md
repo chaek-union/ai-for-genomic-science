@@ -237,7 +237,7 @@ Loss = −[y · ln(ŷ) + (1 − y) · ln(1 − ŷ)]
   가중치 갱신:  w_new = w_old − learning_rate × (∂Loss / ∂w)
 ```
 
-<iframe src="../assets/animations/forward-backward.html?v=2" title="유전변이가 3-3-1 신경망을 순방향으로 통과하고 오차가 각 가중치로 역방향 전달되는 과정" loading="lazy" style="display:block;width:100%;height:550px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/forward-backward.html?v=3" title="유전변이가 3-3-1 신경망을 순방향으로 통과하고 오차가 각 가중치로 역방향 전달되는 과정" loading="lazy" style="display:block;width:100%;height:550px;margin:1.5em 0 1em;border:0">
 
 ![유전변이가 3-3-1 신경망을 순방향으로 통과하고 오차가 각 가중치로 역방향 전달되는 과정](../assets/animations/forward-backward.png)
 

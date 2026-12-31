@@ -149,7 +149,7 @@ Represent every hypothesis as a bag containing exactly *four marbles* (blue = wa
 
 Keeping bag size fixed at four marbles across every hypothesis is essential; shrinking the `p = 0.50` bag to two marbles would compare 2⁹ = 512 sequences against 4⁹ = 262,144 sequences and falsely collapse `p = 0.50` to a single path. Across all five four-marble bags, `0 + 27 + 512 + 729 + 0 = 1,268` paths match the observed sequence `W L W W W L W L W`.
 
-<iframe src="../assets/animations/counting-paths.html?v=2" title="Animation: nine globe tosses and the matching paths through three bags of marbles" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/counting-paths.html?v=3" title="Animation: nine globe tosses and the matching paths through three bags of marbles" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
 
 ![Animation: nine globe tosses and the matching paths through three bags of marbles](../assets/animations/counting-paths.png)
 

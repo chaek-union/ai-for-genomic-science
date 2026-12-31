@@ -9,6 +9,7 @@
 <noscript><img src="memory-gates.png" alt="Memory of a GT donor site across an intron: gone within about 20 bases in an RNN, still present at the AG acceptor in an LSTM" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 4.3절. 스플라이스 공여자 GT를 430염기 뒤의 수용자 AG까지 기억하는 일.
@@ -18,6 +19,9 @@
  * 기억 칸의 글자 높이는 그 염기가 지금 기억에 남은 몫(0.8^k, 0.999^k)이고 코드에서 계산한다.
  * 역전파의 오차 신호도 같은 비율을 곱하며 돌아가므로 마지막에 같은 식으로 그린다.
  * 노란색은 지금 읽는 염기다.
+ *
+ * 입체 그림은 C++ 프로그램(memory-gates.wasm)이 그리고 이 파일은 서열을 넘기고 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part1/chapter4/memory-gates-cpp/와 solid-cpp/에 있다.
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
@@ -79,6 +83,7 @@
       ? { narrow, W: 350, H: 560, c: 21, at: 236, left: 10, right: 252, rnn: 38, strip: 132, lstm: 214, ch: 62, sh: 28, size: 19, mx: 14, mw: 322, gene: 356, tr: 398, tl: 474, th: 46 }
       : { narrow, W: 722, H: 500, c: 27, at: 452, left: 40, right: 474, rnn: 38, strip: 134, lstm: 218, ch: 66, sh: 30, size: 23, mx: 40, mw: 642, gene: 338, tr: 374, tl: 434, th: 40 }
     P.map = (pos) => P.mx + ((pos - FROM) / (TO - FROM)) * P.mw
+    return {}
   }
 
   function word(str, x, y, a = 1, opts = {}) {
@@ -90,50 +95,23 @@
     k0.faded(a, () => k0.logo(b, x - size * 0.33, y, size * 0.66, size * 0.73 * tall))
   }
 
-  /** 관에 달린 밸브. open이 1이면 초록 막대가 흐름을 따라 눕고, 0이면 빨간 막대가 흐름을 막는다 */
-  function valve(x, y, long, open, upright) {
-    const { C, pen } = k0
-    const r = P.narrow ? 9.5 : 11
-    k0.placed(x, y, 1, () => {
-      k0.box(-long / 2, -8, long, 16, 0, k0.blend('#FFFFFF', C.mid.MODEL, open), 0)
-      for (const s of [-8, 8]) k0.path([[-long / 2, s], [long / 2, s]], '#000', 1)
-      k0.disc(0, 0, r, '#fff', 1)
-      pen.rotate((1 - open) * (Math.PI / 2))
-      pen.lineCap = 'round'
-      k0.path([[-r * 0.62, 0], [r * 0.62, 0]], k0.blend(C.VAR, C.CELL, open), 3.4)
-      pen.lineCap = 'butt'
-    }, upright ? 0 : Math.PI / 2)
-  }
-
-  /** 위와 아래의 기억 칸에 함께 들어가는 서열 */
+  /** 위와 아래의 기억 칸에 함께 들어가는 서열의 글자 */
   function strip(time, p, a) {
     const { c, at, strip: y, sh, W } = P
     const blur = fast(time)
-    k0.faded(a, () => {
-      const near = Math.round(p)
-      const cells = []
-      for (let n = near - 20; n <= near + 13; n++) {
-        const x = at + (n - p) * c
-        if (seq[n] && x > -c && x < W + c) cells.push([n, x])
-      }
-      for (const [n, x] of cells) k0.tile(seq[n], x - c / 2, y, c, sh, { tint: mix(n > p + 0.5 ? 0.45 : 1, 0.35, blur), ink: k0.rgba('#000000', mix(1, 0.35, blur)), size: 16, line: mix(0.7, 0.25, blur) })
-      const spots = [GT, AG]
-      for (const s of spots) if (blur < 0.6) k0.box(at + (s - p) * c - c / 2, y, 2 * c, sh, 0, null, 2.2)
-      k0.box(at - c / 2 - 1.5, y - 1.5, c + 3, sh + 3, 0, null, 4.5, k0.C.NOW)
-      k0.box(at - c / 2 - 3.6, y - 3.6, c + 7.2, sh + 7.2, 0, null, 0.8)
-    })
+    for (let n = Math.round(p) - 20; n <= Math.round(p) + 13; n++) {
+      const x = at + (n - p) * c
+      if (seq[n] && x > -c && x < W + c) word(seq[n], x, y + sh / 2 + 6.5, a * mix(n > p + 0.5 ? 0.6 : 1, 0.3, blur), { size: 16, align: 'center' })
+    }
   }
 
   /** RNN의 기억. 모든 염기가 들어오고 모든 글자가 함께 줄어든다. */
   function rnn(time, p, a, L) {
-    const { c, at, left, right, rnn: y, ch, strip: sy, size } = P
+    const { c, at, left, right, rnn: y, ch, size } = P
     const { pen } = k0
     k0.faded(a, () => {
       word('RNN', left, y - 9, 1, { size: 14, weight: 600 })
       word(L('읽을 때마다 기억 전체 × 0.8', 'every step: whole memory × 0.8'), left + 42, y - 9, 1, { size: 12.5 })
-      // 읽은 염기가 그대로 올라간다.
-      k0.box(at - 8, y + ch - 2, 16, sy - y - ch + 2, 0, k0.C.mid.MODEL, 1)
-      k0.box(left, y, right - left, ch, 0, k0.C.pale.MODEL, 1)
       pen.save()
       pen.beginPath()
       pen.rect(left, y, right - left, ch)
@@ -142,23 +120,18 @@
       const blur = fast(time)
       for (let n = Math.floor(p); n > p - 22 && n >= 80; n--) trace(seq[n], at + (n - p) * c, foot, size * 1.6, keep(RNN, n, p), mix(1, 0.45, blur))
       pen.restore()
-      k0.path([[left + 8, foot + 2], [right - 8, foot + 2]], '#000', 0.7)
     })
   }
 
   const input = (time, p) => Math.max(phase(p, GT - 0.7, GT - 0.3) * (1 - phase(p, GT + 1.3, GT + 1.8)), phase(p, AG - 0.7, AG - 0.3))
-  const output = (time) => phase(time, ANSWER, ANSWER + 0.5)
 
   /** LSTM의 셀 상태. 입력 게이트가 열린 때 읽은 염기만 남는다. */
   function lstm(time, p, a, L) {
-    const { c, at, left, right, lstm: y, ch, strip: sy, sh, size, narrow } = P
+    const { c, at, left, lstm: y, ch, strip: sy, sh, size, narrow } = P
     const foot = y + ch - 12
     k0.faded(a, () => {
       const open = input(time, p)
       const gy = (sy + sh + y) / 2
-      valve(at, gy, y - sy - sh, open, false)
-      k0.box(left, y, right - left, ch, 0, k0.C.pale.MODEL, 1)
-      k0.path([[left + 8, foot + 2], [right - 8, foot + 2]], '#000', 0.7)
       word('LSTM', left, y + ch + 19, 1, { size: 14, weight: 600 })
       word(L('망각 게이트 0.999: 적은 것을 지킨다', narrow ? 'forget gate 0.999: keeps it' : 'forget gate 0.999: keeps what is stored'), left + 50, y + ch + 19, 1, { size: 12.5 })
 
@@ -185,7 +158,6 @@
     const { right, rnn: ry, lstm: ly, ch, narrow } = P
     const seen = phase(time, ANSWER + 0.3, ANSWER + 0.9)
     k0.faded(phase(time, 0.4, 1.2), () => {
-      valve(right + (narrow ? 12 : 17), ly + ch / 2, narrow ? 24 : 34, output(time), true)
       if (!narrow) word(L('출력 게이트', 'Output gate'), right + 2, ly + ch + 19, 1, { size: 12.5 })
     })
     const x = right + (narrow ? 29 : 46)
@@ -197,77 +169,37 @@
   /** 아래의 전체 지도. 유전자 구조와 GT의 기억이 남은 정도 */
   function overview(time, p, L) {
     const { map, mx, mw, gene, tr, tl, th, narrow } = P
-    const { C, pen } = k0
     k0.faded(phase(time, 0.2, 1), () => {
-      // 엑손과 인트론
-      k0.path([[map(GT), gene], [map(AG + 2), gene]], '#000', 1.4)
       for (const [a, b] of [[mx, map(GT)], [map(AG + 2), mx + mw]]) {
-        k0.box(a, gene - 9, b - a, 18, 0, C.mid.CELL, 1)
         word(L('엑손', 'Exon'), (a + b) / 2, gene + 4.5, 1, { size: narrow ? 11 : 12, align: 'center' })
       }
       word(L('인트론', 'Intron'), (map(GT) + map(AG)) / 2, gene - 7, 1, { size: 12, align: 'center' })
       word(narrow ? 'GT 100' : `GT ${L('100번', 'position 100')}`, map(GT) + 5, gene - 7, 1, { size: 12, weight: 600 })
       word(narrow ? 'AG 530' : `AG ${L('530번', 'position 530')}`, map(AG) - 6, gene - 7, 1, { size: 12, weight: 600, align: 'right' })
 
-      // GT의 기억. 높이는 위의 글자 높이와 같은 값이다.
-      const lanes = [[tr, RNN, 'RNN'], [tl, LSTM, 'LSTM']]
-      const back = phase(time, ...BACK)
-      lanes.forEach(([y, rate, label]) => {
-        word(label, narrow ? mx : mx + 6, narrow ? y - 6 : y + 16, 1, { size: 12.5, weight: 600 })
-        const now = Math.min(p, AG)
-        if (now > GT) {
-          const top = []
-          for (let q = GT; q < now; q += 0.5) top.push([map(q), y + th - (th - 4) * keep(rate, GT, q)])
-          top.push([map(now), y + th - (th - 4) * keep(rate, GT, now)])
-          pen.beginPath()
-          pen.moveTo(map(GT), y + th)
-          top.forEach((q) => pen.lineTo(...q))
-          pen.lineTo(map(now), y + th)
-          k0.fill(C.pale.MODEL, 0)
-          pen.lineJoin = 'round'
-          k0.path([[map(GT), y + th], ...top], C.MODEL, 1.8)
-        }
-        // 학습 때 AG에서 GT로 돌아가는 오차 신호
-        if (time > BACK[0]) {
-          const fade = AG - Math.log(0.03) / Math.log(rate) // 신호가 3%만 남는 자리
-          const end = Math.max(AG - (AG - GT) * back, fade)
-          const level = (q) => y + th - 1.3 - (th - 5) * keep(rate, q, AG)
-          const line = []
-          for (let q = AG; q > end; q -= 0.5) line.push([map(q), level(q)])
-          line.push([map(end), level(end)])
-          k0.path(line, C.VAR, 2.4)
-          if (keep(rate, end, AG) > 0.1) {
-            pen.beginPath()
-            pen.moveTo(map(end) - 7, level(end))
-            pen.lineTo(map(end) + 2, level(end) - 4.5)
-            pen.lineTo(map(end) + 2, level(end) + 4.5)
-            pen.closePath()
-            k0.fill(C.VAR, 0)
-          }
-        }
-        k0.path([[mx, y + th], [mx + mw, y + th]], '#000', 1)
-      })
+      for (const [y, label] of [[tr, 'RNN'], [tl, 'LSTM']]) word(label, narrow ? mx : mx + 6, narrow ? y - 6 : y + 16, 1, { size: 12.5, weight: 600 })
       word(L('GT의 기억', 'Memory of GT'), map(narrow ? 136 : 122), tr + th / 2 + 4, phase(p, 112, 122), { size: 12.5 })
       word(L('GT의 기억', 'Memory of GT'), map(narrow ? 190 : 170), tl + th - 9, phase(p, 250, 330), { size: 12.5 })
       word(narrow ? L('오차 신호', 'Error signal') : L('학습 때의 오차 신호', 'Error signal in training'), map(narrow ? 496 : 500), tr + th / 2 + 4, phase(time, BACK[0] + 0.3, BACK[0] + 1), { size: 12.5, align: 'right' })
-      // 지금 읽는 자리
-      const px = map(Math.min(p, AG + 1))
-      k0.path([[px, gene], [px, tl + th]], '#000', 1)
-      k0.disc(px, gene, 5.4, C.NOW, 1)
     })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'memory-gates.wasm?v=1',
+    picture: 'memory-gates.png',
+    describe: 'Memory of a GT donor site across an intron: gone within about 20 bases in an RNN, still present at the AG acceptor in an LSTM',
+    sizes: [[722, 500], [350, 560]],
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 560] : [722, 500]),
     setup,
-    paint(pen, time, view) {
-      const { W, H } = P
+    /** 서열을 여덟 글자씩 수 하나에 담는다 */
+    needs() {
+      const out = {}
+      for (let i = 0; i < seq.length; i += 8) out[500 + i / 8] = seq.slice(i, i + 8).reduce((s, b, k) => s + 'ACGT'.indexOf(b) * 4 ** k, 0)
+      return out
+    },
+    words(pen, time, view, k) {
       const { L } = view
-      pen.globalAlpha = 1
-      pen.fillStyle = '#fff'
-      pen.fillRect(0, 0, W, H)
-      k0 = aigsParts(pen, time, view)
+      k0 = k
       const p = head(time)
       const come = phase(time, 0, 0.8)
       rnn(time, p, come, L)

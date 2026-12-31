@@ -149,7 +149,7 @@ P(형질 | 생존) ∝ P(생존 | 형질) × P(형질)
 
 모든 가설에서 주머니 크기를 구슬 네 개로 고정하는 일은 매우 중요합니다. 만약 `p = 0.50` 주머니를 구슬 두 개로 줄이면 2⁹ = 512개의 순서열을 4⁹ = 262,144개의 순서열과 비교하게 되어 `p = 0.50`의 경로 수가 잘못해서 단 1개로 축소됩니다. 구슬 네 개 주머니 다섯 개 전체에서 총 `0 + 27 + 512 + 729 + 0 = 1,268`개의 경로가 관측된 순서열 `W L W W W L W L W`와 일치합니다.
 
-<iframe src="../assets/animations/counting-paths.html?v=2" title="애니메이션: 아홉 번의 지구본 던지기와 세 구슬 주머니에서 일치하는 경로 세기" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/counting-paths.html?v=3" title="애니메이션: 아홉 번의 지구본 던지기와 세 구슬 주머니에서 일치하는 경로 세기" loading="lazy" style="display:block;width:100%;height:567px;margin:1.5em 0 1em;border:0">
 
 ![애니메이션: 아홉 번의 지구본 던지기와 세 구슬 주머니에서 일치하는 경로 세기](../assets/animations/counting-paths.png)
 
