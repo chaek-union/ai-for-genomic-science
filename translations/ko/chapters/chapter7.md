@@ -32,7 +32,7 @@
 
 **통합 주석 기반 결핍 점수**(Combined Annotation Dependent Depletion, CADD; [Kircher et al. 2014](https://doi.org/10.1038/ng.2892), [Rentzsch et al. 2019](https://doi.org/10.1093/nar/gky1016), [Schubach et al. 2024](https://doi.org/10.1093/nar/gkad989))는 유전체 머신러닝의 핵심 난제를 해결했습니다. ClinVar나 HGMD 같은 큐레이션 임상 데이터베이스는 규모가 작고 잘 연구된 코딩 유전자에 크게 치우쳐 있으며 비코딩(non-coding) DNA에서는 거의 비어 있기 때문입니다. 이에 CADD는 학습 중 임상 병원성 레이블을 배제하고 진화적 분화에서 직접 두 개의 거대한 전장 유전체 학습 집합을 구성합니다(**그림7-3a**). Proxy-neutral(중립 변이의 대리 집합, "관찰") 범주는 Ensembl EPO multiple sequence alignment(MSA)로 복원한 인간–침팬지 및 유인원의 공통 조상 서열과 비교해 현대 인간에서 고정(fixation)되었거나 거의 고정된(인간 집단 derived allele 빈도 ≥95%, 1000 Genomes 내 다형성 유지 비율 5% 미만) 인간 계통 유래 derived allele(파생 allele) 약 1,470만에서 1,500만 개로 이루어집니다. 이 치환들은 계통수의 인간 계통에서 발생해 종 전체에 고정되었으므로 고정되기 전에 강한 유해 변화는 정화 선택으로 걸러졌습니다. 대조("모의") 범주는 선택 필터 없이 CpG의 높은 mutation 발생률(CpG hypermutability), 국소 서열 맥락, 구간별 mutation rate 변동을 반영한 경험적 mutation 모델로 시뮬레이션한 동일한 수의 *de novo* variant로 구성됩니다. 선택을 거치지 않은 모의 mutation과 고정된 인간 계통 derived allele을 구분하도록 분류기(classifier)를 학습시키면 CADD는 코딩과 비코딩 DNA를 가리지 않고 가능한 약 90억 개 single-nucleotide variant(SNV) 전체와 수천만 개 indel을 모두 점수화할 수 있습니다. 다만 선택 대리 지표는 이형접합(heterozygous) 상태에서 작용하는 강한 정화 선택을 피하는 열성(recessive) 또는 생식 연령 이후에 발병하는 성인기 질환 allele에 대해서는 본질적으로 민감도가 낮습니다. 결정적으로 CADD는 변이 수준의 인간 집단 allele 빈도를 입력 특성에서 제외합니다. 덕분에 집단 유전변이 데이터베이스에 없는 신규 mutation도 점수화할 수 있으며 임상 해석 중 allele 빈도 규칙을 중복 계산하지 않습니다([Kircher et al. 2014](https://doi.org/10.1038/ng.2892), [Schubach et al. 2024](https://doi.org/10.1093/nar/gkad989)).
 
-<iframe src="../assets/animations/cadd-training.html?v=2" title="CADD가 흔한 변이와 모의 변이로부터 학습하는 과정" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cadd-training.html?v=3" title="CADD가 흔한 변이와 모의 변이로부터 학습하는 과정" loading="lazy" style="display:block;width:100%;height:538px;margin:1.5em 0 1em;border:0">
 
 ![CADD가 흔한 변이와 모의 변이로부터 학습하는 과정](../assets/animations/cadd-training.png)
 
@@ -100,7 +100,7 @@
 
 `VEST 3.0`을 `0.69`에서 `0.71`로 옮기거나 *SCN1A* `p.Met145Thr`(`PolyPhen-2 = 0.702`, `phyloP100way = 9.12`)를 평가할 때처럼 결정 분할 부근의 작은 변화만으로도 개별 트리는 이진 `0`과 `1` 예측 사이를 뒤집을 수 있는 반면 부트스트랩 트리 1,000개를 평균하면 분산이 줄어든 연속적인 앙상블 점수가 산출됩니다.
 
-<iframe src="../assets/animations/random-forest-vote.html?v=2" title="Random forest의 여러 트리가 하나의 점수로 수렴하는 과정" loading="lazy" style="display:block;width:100%;height:583px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/random-forest-vote.html?v=3" title="Random forest의 여러 트리가 하나의 점수로 수렴하는 과정" loading="lazy" style="display:block;width:100%;height:583px;margin:1.5em 0 1em;border:0">
 
 ![Random forest의 여러 트리가 하나의 점수로 수렴하는 과정](../assets/animations/random-forest-vote.png)
 

@@ -9,6 +9,7 @@
 <noscript><img src="sift-column.png" alt="Amino acids found at one insulin position in 176 vertebrates, and two variants compared with them" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 6.3절. SIFT가 정렬의 한 열을 읽어 치환을 가르는 과정.
@@ -22,20 +23,17 @@
  *         여럿이면 사람과 가장 비슷한 것을 썼고, 같은 종의 다른 품종은 하나만 남겼다. 사람과 비슷한 순서다.
  *   SIFT: Ensembl VEP, ENST00000381330 c.135A>C(p.Glu45Asp) 0.47, c.133G>A(p.Glu45Lys) 0.01.
  *         SIFT는 자체 단백질 모음으로 계산하므로 이 176종의 개수에서 바로 나온 값은 아니다.
+ *
+ * 입체 그림은 C++ 프로그램(sift-column.wasm)이 그리고 이 파일은 종마다의 아미노산을 넘기고 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part2/chapter6/sift-column-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, flash } = motion
+  const { clamp, mix, phase } = motion
   const { C } = aigsParts
   const INK = '#000000'
   const TEAL = aigsParts.light(C.CELL, -0.15)
-  const MARK = C.NOW
   const RED = C.VAR
-  // 아미노산의 전하: 음, 양, 없음
-  const ACID = C.mid.CELL
-  const BASIC = C.mid.MODEL
-  const GREY = '#E4E4E4'
   const rgba = (h, a = 1) => aigsParts.rgba(h, a)
-  const kind = (c) => ('DE'.includes(c) ? ACID : 'KRH'.includes(c) ? BASIC : GREY)
 
   const HUMAN = 'LVCGERGFF'
   const AT = 4
@@ -63,8 +61,9 @@
   let k0 // 이번 장면의 부품
   function setup({ narrow }) {
     P = narrow
-      ? { narrow, W: 350, H: 580, x0: 146, cw: 20, ch: 20, gap: 25, top: 40, read: 150, clip: [70, 236], bar: { x: 15, w: 16, base: 552, unit: 1.92 }, name: 11 }
-      : { narrow, W: 722, H: 470, x0: 160, cw: 21, ch: 22, gap: 27, top: 42, read: 226, clip: [76, 456], bar: { x: 388, w: 16, base: 426, unit: 2.75 }, name: 12 }
+      ? { narrow, W: 350, H: 580, x0: 146, cw: 20, ch: 20, gap: 25, top: 40, read: 150, clip: [70, 236], bar: { x: 15, w: 16, base: 550, unit: 1.92 }, name: 11 }
+      : { narrow, W: 722, H: 470, x0: 160, cw: 21, ch: 22, gap: 27, top: 42, read: 226, clip: [76, 456], bar: { x: 388, w: 16, base: 424, unit: 2.75 }, name: 12 }
+    return {}
   }
   const barX = (c) => P.bar.x + ORDER.indexOf(c) * P.bar.w
 
@@ -77,175 +76,96 @@
     pen.fillText(s, x, y)
   }
 
-  function protein(pen, y, seq, a, hot = 0, bad = 0) {
-    k0.faded(a, () => {
-      const top = y - P.ch / 2
-      ;[...seq].forEach((c, i) => {
-        const x = P.x0 + i * P.cw
-        const own = i === AT
-        k0.box(x, top, P.cw, P.ch, 0, own ? kind(c) : '#fff', 0.7)
-        if (own && hot > 0) k0.box(x, top, P.cw, P.ch, 0, rgba(MARK, hot), 0.7)
-        k0.letter(c, x + P.cw / 2, y, P.narrow ? 13 : 14, '#000', own ? 600 : 400)
-      })
-      if (bad > 0) k0.faded(bad, () => k0.box(P.x0 + AT * P.cw, top, P.cw, P.ch, 0, null, 2.2, RED))
-    })
+  const flying = [] // 날아가는 조각의 가운데. 그 밑의 글자는 쓰지 않는다
+  const covered = (x, y) => flying.some((q) => Math.abs(q.x - x) < 13 && Math.abs(q.y - y) < 14)
+  function protein(pen, y, seq, a, size = 1) {
+    k0.faded(a, () => [...seq].forEach((c, i) => covered(P.x0 + (i + 0.5) * P.cw, y) || k0.letter(c, P.x0 + (i + 0.5) * P.cw, y + 1, (P.narrow ? 13 : 14) * size, '#000', i === AT ? 600 : 400)))
   }
 
-  /** 곁사슬의 골격. 아미노산 칸 아래로 뻗는다. */
-  function sideChain(pen, c, y, a) {
-    if (a <= 0) return
-    const carbons = { E: 3, D: 2, K: 4 }[c]
-    const step = P.narrow ? 11 : 13
-    const x = P.x0 + (AT + 0.5) * P.cw
-    const at = (i) => [x + (i ? (i % 2 ? 7 : -7) : 0), y + P.ch / 2 + 2 + (i ? 8 + step * (i - 0.4) : 0)]
-    pen.save()
-    pen.globalAlpha *= a
-    pen.strokeStyle = '#000'
-    pen.lineWidth = 1.4
-    pen.lineCap = pen.lineJoin = 'round'
-    pen.beginPath()
-    pen.moveTo(...at(0))
-    for (let i = 1; i <= carbons; i++) pen.lineTo(...at(i))
-    const [ex, ey] = at(carbons)
-    const side = carbons % 2 ? 1 : -1
-    const atom = (label, px, py, align) => {
-      text(pen, label, px, py, { size: 12, align })
-    }
-    if (c === 'K') {
-      pen.lineTo(ex - side * 12, ey + step - 2)
-      pen.stroke()
-      atom('NH₃⁺', ex - side * 16, ey + step + 2, side < 0 ? 'left' : 'right')
-    } else {
-      // 카복실기. 이중 결합 하나와 단일 결합 하나
-      const o1 = [ex + side * 14, ey - 1]
-      const o2 = [ex - side * 4, ey + 13]
-      pen.lineTo(...o1)
-      pen.moveTo(ex, ey)
-      pen.lineTo(...o2)
-      pen.moveTo(ex + side * 2, ey + 4)
-      pen.lineTo(o1[0], o1[1] + 4)
-      pen.stroke()
-      atom('O', o1[0] + side * 7, o1[1] + 1, 'center')
-      atom('O⁻', o2[0] - side * 2, o2[1] + 7, 'center')
-    }
-    pen.restore()
-  }
-
-  function paint(pen, time, view) {
+  function words(pen, time, view, k, at) {
     const { L } = view
     P.font = aigsParts.FONT + view.font
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
+    k0 = k
     const clear = phase(time, ...CLEAR)
     const colX = P.x0 + AT * P.cw
     const now = passed(time)
 
+    flying.length = 0
+    for (const q of TILES) {
+      const e = phase((time - q.t) / FLY, 0, 1)
+      if (e <= 0 || e > 0.75) continue
+      const x = mix(colX + 1, barX(q.c) + 1.5, e) + mix(P.cw - 2, P.bar.w - 3, e) / 2
+      const y = mix(P.read - P.ch / 2 + 1, P.bar.base - (q.level + 1) * P.bar.unit, e) - (P.narrow ? 0 : 40) * Math.sin(Math.PI * e) + mix(P.ch - 2, P.bar.unit, phase(e, 0.5, 1)) / 2
+      flying.push({ x, y, c: q.c })
+    }
+
     /* 정렬 */
     if (clear < 1) {
-      pen.save()
-      pen.globalAlpha = 1 - clear
-      pen.beginPath()
-      pen.rect(0, P.clip[0], P.W, P.clip[1] - P.clip[0])
-      pen.clip()
-      // 읽는 자리
-      const on = phase(time, READ[0] - 0.8, READ[0] - 0.2)
       const y0 = P.read - now * P.gap + P.gap * 0.5
-      for (let k = Math.max(0, Math.floor(now) - 9); k < Math.min(ROWS.length, now + 10); k++) {
-        const y = y0 + k * P.gap
-        let [name, seq] = ROWS[k]
+      for (let j = Math.max(0, Math.floor(now) - 9); j < Math.min(ROWS.length, Math.floor(now) + 11); j++) {
+        const y = y0 + j * P.gap
+        const size = clamp(Math.min(y - P.clip[0] - 4, P.clip[1] - 4 - y) / 22) * (1 - clear)
+        if (size < 0.3) continue
+        let [name, seq] = ROWS[j]
         pen.font = `italic 400 ${P.name}px ${P.font}`
         if (pen.measureText(name).width > P.x0 - 15) name = name.replace(/^(.)\S+/, '$1.')
-        text(pen, name, P.x0 - 9, y, { size: P.name, align: 'right', style: 'italic' })
-        protein(pen, y, seq, 1)
+        text(pen, name, P.x0 - 9, y, { size: P.name, align: 'right', style: 'italic', a: size ** 2 })
+        protein(pen, y, seq, size ** 2, size)
       }
-      pen.strokeStyle = rgba(MARK, on)
-      pen.lineWidth = 4
-      pen.strokeRect(colX - 2, P.read - P.ch / 2 - 2, P.cw + 4, P.ch + 4)
-      // 위아래 끝을 흰색으로 흐린다
-      for (const [from, to] of [[P.clip[0], P.clip[0] + 26], [P.clip[1], P.clip[1] - 26]]) {
-        const g = pen.createLinearGradient(0, from, 0, to)
-        g.addColorStop(0, 'rgba(255,255,255,1)')
-        g.addColorStop(1, 'rgba(255,255,255,0)')
-        pen.fillStyle = g
-        pen.fillRect(0, Math.min(from, to), P.x0 + P.cw * 9 + 8, 26)
-      }
-      pen.restore()
     }
 
     /* 사람 서열 */
     text(pen, L('사람 인슐린', 'Human insulin'), P.x0 - 9, P.top, { size: P.narrow ? 12 : 13, weight: 600, align: 'right' })
     protein(pen, P.top, HUMAN, 1)
-    text(pen, '45', colX + P.cw / 2, P.top - P.ch / 2 - 9, { size: 11, align: 'center' })
+    text(pen, '45', colX + P.cw / 2, P.top - P.ch / 2 - 10, { size: 11.5, align: 'center' })
 
     /* 쌓이는 칸 */
     const { base, w, unit } = P.bar
-    pen.fillStyle = '#000'
-    pen.fillRect(P.bar.x - 2, base, w * 20 + 4, 1)
     const TESTS = [
       { c: 'D', t: TEST[0], name: 'Glu → Asp', sift: 'SIFT 0.47', verdict: L('허용', 'Tolerated'), color: TEAL },
-      { c: 'K', t: TEST[1], name: 'Glu → Lys', sift: 'SIFT 0.01', verdict: L('유해', 'Deleterious'), color: RED },
+      { c: 'K', t: TEST[1], name: 'Glu → Lys', sift: 'SIFT 0.01', verdict: L('유해', 'Deleterious'), color: '#D5402B' },
     ]
-    for (const q of TESTS) {
-      const on = phase(time, q.t + 1.3, q.t + 1.7)
-      if (on <= 0) continue
-      const top = base - COUNT[q.c] * unit - 24
-      pen.fillStyle = rgba(MARK, on)
-      pen.fillRect(barX(q.c), top, w, base - top)
-    }
-    for (const c of ORDER) text(pen, c, barX(c) + w / 2, base + 12, { size: 12.5, align: 'center' })
+    for (const c of ORDER) text(pen, c, barX(c) + w / 2, base + 16, { size: 12.5, align: 'center' })
     const landed = {}
-    TILES.forEach((q, k) => {
+    TILES.forEach((q) => {
       const u = (time - q.t) / FLY
-      if (u <= 0) return
-      const tx = barX(q.c) + 1.5
-      const ty = base - (q.level + 1) * unit
-      const e = phase(u, 0, 1)
       if (u >= 1) landed[q.c] = (landed[q.c] || 0) + 1
-      const sx = colX + 1
-      const sy = P.read - P.ch / 2 + 1
-      const x = mix(sx, tx, e)
-      const y = mix(sy, ty, e) - (P.narrow ? 0 : 40) * Math.sin(Math.PI * e)
-      const tw = mix(P.cw - 2, w - 3, e)
-      const th = mix(P.ch - 2, unit - 0.55, phase(e, 0.5, 1))
-      if (e < 1) k0.box(x, y, tw, th, 0, MARK, 0.7)
-      else k0.box(x, ty, tw, unit, 0, kind(q.c), 0.4)
-      if (e < 0.8 && th > 9) text(pen, q.c, x + tw / 2, y + th / 2, { size: 13, weight: 600, align: 'center' })
     })
-    for (const c of ORDER) {
-      if (landed[c]) text(pen, String(landed[c]), barX(c) + w / 2, base - landed[c] * unit - 10, { size: 11.5, weight: 600, align: 'center' })
-    }
-    text(pen, L('45번 자리의 아미노산', 'Amino acid at position 45'), P.bar.x + w * 20, P.narrow ? base - 222 : P.top - 6, { size: P.narrow ? 12 : 13, weight: 600, align: 'right', a: phase(time, 0.2, 0.8) })
-    text(pen, L(`한 층이 한 종 (모두 ${ROWS.length}종)`, `One layer = one species (${ROWS.length} in all)`), P.bar.x + w * 20, P.narrow ? base - 206 : P.top + 12, { size: 11, a: phase(time, 0.2, 0.8), align: 'right' })
+    flying.forEach((q, i) => flying.slice(i + 1).some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 13) || text(pen, q.c, q.x, q.y + 1, { size: 13, weight: 600, align: 'center' }))
+    for (const c of ORDER) if (landed[c]) text(pen, String(landed[c]), barX(c) + w / 2, base - landed[c] * unit - 12, { size: 11.5, weight: 600, align: 'center' })
+    text(pen, L('45번 자리의 아미노산', 'Amino acid at position 45'), P.bar.x + w * 20, P.narrow ? base - 220 : P.top - 6, { size: P.narrow ? 12 : 13, weight: 600, align: 'right', a: phase(time, 0.2, 0.8) })
+    text(pen, L(`한 층이 한 종 (모두 ${ROWS.length}종)`, `One layer = one species (${ROWS.length} in all)`), P.bar.x + w * 20, P.narrow ? base - 203 : P.top + 12, { size: 11.5, a: phase(time, 0.2, 0.8), align: 'right' })
 
     /* 두 변이 */
-    if (clear > 0) {
-      sideChain(pen, 'E', P.top, clear)
-      const ys = P.narrow ? [134, 224] : [172, 306]
-      TESTS.forEach((q, i) => {
-        const a = phase(time, q.t, q.t + 0.5)
-        if (a <= 0) return
-        const y = ys[i]
-        text(pen, L(`변이 ${i + 1}`, `Variant ${i + 1}`), P.x0 - 9, y - (P.narrow ? 0 : 8), { size: P.narrow ? 12 : 13, weight: 600, align: 'right', a })
-        text(pen, q.name, P.x0 - 9, y + (P.narrow ? 16 : 10), { size: 12, align: 'right', a })
-        protein(pen, y, HUMAN.slice(0, AT) + q.c + HUMAN.slice(AT + 1), a, 0, 1)
-        sideChain(pen, q.c, y, a)
-        // 바뀐 아미노산이 제 칸으로 날아가 견준다
-        const u = phase(time, q.t + 0.7, q.t + 1.5)
-        const top = base - COUNT[q.c] * unit
-        const x = mix(colX, barX(q.c), u)
-        const ty = mix(y - P.ch / 2, top - 42, u) - 30 * Math.sin(Math.PI * u)
-        if (u > 0) {
-          k0.box(x, ty, mix(P.cw, w, u), 18, 0, kind(q.c), 2, RED)
-          text(pen, q.c, x + mix(P.cw, w, u) / 2, ty + 9.5, { size: 12, weight: 600, align: 'center' })
-        }
-        const say = phase(time, q.t + 2, q.t + 2.5)
-        const sx = P.narrow ? P.x0 + 5.6 * P.cw + 6 : P.x0 + 6 * P.cw + 14
-        text(pen, q.sift, sx, y + P.ch / 2 + (P.narrow ? 14 : 20), { size: P.narrow ? 12.5 : 14, weight: 600, color: q.color, a: say })
-        text(pen, q.verdict, sx, y + P.ch / 2 + (P.narrow ? 30 : 38), { size: 12.5, weight: 600, color: q.color, a: say })
-        if (!COUNT[q.c]) text(pen, '0', barX(q.c) + w / 2, base - 10, { size: 11.5, weight: 600, align: 'center', a: say })
-      })
-    }
+    if (clear <= 0) return
+    const atom = (s, i, dx, a) => text(pen, s, at[i] + dx, at[i + 1], { size: 11.5, align: dx < 0 ? 'right' : 'left', a })
+    atom('O', 0, 7, clear)
+    atom('O⁻', 2, -8, clear)
+    const ys = P.narrow ? [136, 226] : [172, 306]
+    TESTS.forEach((q, i) => {
+      const a = phase(time, q.t, q.t + 0.5)
+      if (a <= 0) return
+      const y = ys[i]
+      text(pen, L(`변이 ${i + 1}`, `Variant ${i + 1}`), P.x0 - 9, y - 8, { size: P.narrow ? 12 : 13, weight: 600, align: 'right', a })
+      text(pen, q.name, P.x0 - 9, y + 9, { size: 12, align: 'right', a })
+      protein(pen, y, HUMAN.slice(0, AT) + q.c + HUMAN.slice(AT + 1), a)
+      if (i) atom('NH₃⁺', 10, 8, a)
+      else {
+        atom('O', 6, -7, a)
+        atom('O⁻', 8, 8, a)
+      }
+      // 바뀐 아미노산이 제 칸으로 날아가 견준다
+      const u = phase(time, q.t + 0.7, q.t + 1.5)
+      if (u > 0) {
+        const wide = mix(P.cw, w, u)
+        text(pen, q.c, mix(colX, barX(q.c), u) + wide / 2, mix(y - P.ch / 2, base - COUNT[q.c] * unit - 44, u) - 30 * Math.sin(Math.PI * u) + 10, { size: 12, weight: 600, align: 'center' })
+      }
+      const say = phase(time, q.t + 2, q.t + 2.5)
+      const sx = P.narrow ? P.x0 + 6.4 * P.cw : P.x0 + 6 * P.cw + 18
+      text(pen, q.sift, sx, y + P.ch / 2 + (P.narrow ? 14 : 20), { size: P.narrow ? 12.5 : 14, weight: 600, color: q.color, a: say })
+      text(pen, q.verdict, sx, y + P.ch / 2 + (P.narrow ? 30 : 38), { size: 12.5, weight: 600, color: q.color, a: say })
+      if (!COUNT[q.c]) text(pen, '0', barX(q.c) + w / 2, base - 13, { size: 11.5, weight: 600, align: 'center', a: say })
+    })
   }
 
   function caption(time, { L }) {
@@ -256,11 +176,15 @@
     return L('라이신(K)은 전하가 반대이고, 이 자리에 라이신을 쓰는 종은 없다. 같은 자리의 변이인데도 SIFT는 유해하다고 예측한다.', 'Lysine (K) carries the opposite charge, and no species here uses it. The position is the same, but SIFT predicts damage.')
   }
 
-  conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 580] : [722, 470]),
+  solidAnimation({
+    wasm: 'sift-column.wasm?v=1',
+    picture: 'sift-column.png',
+    describe: 'Amino acids found at one insulin position in 176 vertebrates, and two variants compared with them',
+    sizes: [[722, 470], [350, 580]],
     setup,
-    paint,
+    needs: () => Object.fromEntries(TILES.map((q, i) => [600 + i, ORDER.indexOf(q.c)])),
+    seconds: END,
+    words,
     caption,
     alt: ({ L }) => L('척추동물 176종의 인슐린 45번 아미노산을 쌓은 막대. 글루탐산과 아스파르트산이 대부분이고 라이신은 없다. 아스파르트산 변이의 SIFT 점수는 0.47, 라이신 변이의 점수는 0.01이다.', 'Stacked amino acids at insulin position 45 in 176 vertebrates. Most are glutamate or aspartate and none is lysine. The aspartate variant scores 0.47 in SIFT and the lysine variant scores 0.01.'),
   })

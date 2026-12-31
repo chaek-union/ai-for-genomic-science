@@ -10,6 +10,7 @@
 <script src="player.js"></script>
 <script src="aigs-art-animals.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 6.1절. 진화가 거른 자리가 종간 정렬의 보존된 열로 남는 과정.
@@ -26,12 +27,14 @@
  *   갈라진 시기의 비율: TimeTree의 429, 352, 319, 94, 87백만 년 전.
  * 예시
  *   사라지는 돌연변이의 자리와 때는 예시다. 모두 아미노산을 바꾸는 염기만 골랐다.
+ *
+ * 이 파일이 계통과 돌연변이를 정해 넘기면 C++ 프로그램(evolution-filter.wasm)이 염기 조각과 막대를 입체로 그린다.
+ * 원본 C++는 원고 저장소의 part2/chapter6/evolution-filter-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, flash, seeded } = motion
+  const { clamp, mix, phase, seeded } = motion
   const { C } = aigsParts
   const INK = '#000000'
-  const MARK = C.NOW
   const RED = C.VAR
   const rgba = (h, a = 1) => aigsParts.rgba(h, a)
 
@@ -141,6 +144,7 @@
     P.newY = P.top + P.gap * 6 + (narrow ? 4 : 6)
     P.zero = narrow ? 392 : 408
     P.unit = narrow ? 17 : 17.6
+    return {}
   }
   const colX = (i) => P.x0 + (i - P.first) * P.cw
   const shown = (i) => i >= P.first && i < P.first + P.count
@@ -157,28 +161,21 @@
     pen.fillText(s, x, y)
   }
 
-  /** 염기 한 칸. tint는 염기 색의 진하기, hot은 방금 바뀐 정도, bad는 아미노산이 바뀐 정도 */
-  function cell(pen, i, y, b, { a = 1, tint = 1, hot = 0, bad = 0 } = {}) {
-    if (!shown(i) || a <= 0) return
-    const x = colX(i)
-    k0.faded(a, () => {
-      const base = k0.blend('#ffffff', k0.TINT[b], tint)
-      k0.box(x, y, P.cw, P.ch, 0, k0.blend(base, MARK, clamp(hot)), 0.7)
-      k0.letter(b, x + P.cw / 2, y + P.ch / 2, P.size, '#000', hot > 0.05 ? 600 : 400)
-      if (bad > 0) k0.faded(bad, () => k0.box(x, y, P.cw, P.ch, 0, null, 2.2, RED))
-    })
+  /** 염기 한 글자. flat은 조각이 돌고 있을 때의 폭이다 */
+  function cell(pen, i, y, b, { a = 1, flat = 1, bold = false } = {}) {
+    if (!shown(i) || a <= 0 || flat < 0.15) return
+    pen.save()
+    pen.translate(colX(i) + P.cw / 2, y + P.ch / 2 + 1)
+    pen.scale(flat, 1)
+    k0.faded(a, () => k0.letter(b, 0, 0, P.size, '#000', bold ? 600 : 400))
+    pen.restore()
   }
 
-  function strand(pen, y, seq, opts = {}, each = () => ({}), a = 1) {
-    k0.faded(a, () => {
-      const marked = []
-      for (let i = P.first; i < P.first + P.count; i++) {
-        const o = { ...opts, ...each(i) }
-        if (o.bad) marked.push([i, o])
-        else cell(pen, i, y, seq[i], o)
-      }
-      for (const [i, o] of marked) cell(pen, i, y, seq[i], o)
-    })
+  function strand(pen, y, seq, each = () => ({}), a = 1) {
+    for (let i = P.first; i < P.first + P.count; i++) {
+      const o = each(i)
+      cell(pen, i, y, seq[i], { ...o, a: a * (o.a ?? 1) })
+    }
   }
 
   /** 코돈 하나의 아미노산 이름 */
@@ -195,27 +192,6 @@
   const stageY = () => laneY(1.4)
   const drop = () => (P.narrow ? 62 : 66)
 
-  function drawTree(pen, time) {
-    const [x0, x1] = P.tree
-    const at = (t) => mix(x0, x1, (t - SPLIT) / (TODAY - SPLIT))
-    const y = (lane) => laneY(lane) + P.ch / 2
-    const a = phase(time, SPLIT, SPLIT + 0.5)
-    if (a <= 0) return
-    pen.strokeStyle = rgba(INK, a)
-    pen.lineWidth = 1.4
-    pen.lineCap = 'round'
-    pen.lineJoin = 'round'
-    for (const n of LINES) {
-      if (time < n.from) continue
-      const go = phase(time, n.from, n.from + 0.8)
-      pen.beginPath()
-      pen.moveTo(at(n.from), y(n.up.lane))
-      pen.lineTo(at(n.from), mix(y(n.up.lane), y(n.lane), go))
-      pen.lineTo(at(Math.min(time, n.at)), mix(y(n.up.lane), y(n.lane), go))
-      pen.stroke()
-    }
-  }
-
   /** 처음에는 사본 두 줄을 크게 보여 주고, 계통이 갈라질 때 멀어진다. 막대가 설 때 정렬이 위로 올라간다. */
   function camera(pen, time) {
     const near = 1 - phase(time, SPLIT - 0.2, SPLIT + 1)
@@ -227,29 +203,20 @@
     pen.scale(s, s)
   }
 
-  function paint(pen, time, view) {
+  function words(pen, time, view, k) {
     const { L } = view
     P.font = aigsParts.FONT + view.font
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
+    k0 = k
     pen.save()
     camera(pen, time)
     const done = phase(time, TODAY, TODAY + 0.6)
     const scan = clamp((time - SCAN[0]) / (SCAN[1] - SCAN[0])) * (P.count + 1)
     const reach = (i) => clamp(scan - (i - P.first))
 
-    // 새 변이가 놓인 두 열
     const NEWS = [
       { i: 12, b: 'A', t: NEW[0], left: true },
       { i: 14, b: 'T', t: NEW[1] },
     ]
-    for (const v of NEWS) {
-      const a = phase(time, v.t + 0.5, v.t + 1)
-      if (a <= 0) continue
-      pen.fillStyle = rgba(MARK, a)
-      pen.fillRect(colX(v.i), P.top - 5, P.cw, P.zero + 9 - P.top)
-    }
 
     // 아미노산 이름
     const early = 1 - phase(time, SPLIT - 0.4, SPLIT + 0.2)
@@ -261,10 +228,8 @@
       pen.fillRect(colX(c) + 3, nameY + 10, P.cw * 3 - 6, 1)
     }
 
-    drawTree(pen, time)
-
     if (time < SPLIT) {
-      strand(pen, stageY(), ROOT, {}, () => ({}), phase(time, 0, 0.5))
+      strand(pen, stageY(), ROOT, () => ({}), phase(time, 0, 0.5))
       text(pen, L('공통 조상', 'Common ancestor'), P.x0, stageY() - 46, { size: 12, weight: 600, a: phase(time, 0.1, 0.7) * (1 - phase(time, SPLIT - 0.4, SPLIT)) })
       for (const { at, i, b, bad } of [{ at: BAD, i: 12, b: 'A', bad: true }, { at: GOOD, i: 14, b: 'A' }]) {
         if (time < at) continue
@@ -274,7 +239,8 @@
         const y = stageY() + drop() * down + 22 * gone
         const a = (1 - gone) * phase(time, at, at + 0.15)
         const seq = flip ? put(ROOT, i, b) : ROOT
-        strand(pen, y, seq, {}, (k) => (k === i && flip ? { hot: mix(0.45, 1, flash(time, at + 0.8, 1)), bad: bad ? 1 : 0 } : {}), a)
+        const turn = Math.abs(Math.cos(Math.PI * phase(time, at + 0.5, at + 1.1)))
+        strand(pen, y, seq, (j) => (j === i ? { flat: turn, bold: flip } : {}), a)
         text(pen, L('돌연변이가 생긴 자손', 'Offspring with a mutation'), P.x0, y + P.ch + (P.narrow ? 32 : 13), { size: 12, weight: 600, a: a * down * (1 - phase(time, SPLIT - 0.4, SPLIT)) })
         const say = a * phase(time, at + 0.9, at + 1.3)
         codonTag(pen, i, y + P.ch + 13, bad ? 'Ser' : 'Gly', say, bad ? RED : INK)
@@ -286,9 +252,10 @@
       if (time < n.from || (time >= n.at && n.kids.length)) continue
       const y = rowY(n, time)
       const seq = seqAt(n, time)
-      strand(pen, y, seq, {}, (i) => {
-        const m = n.muts.find((q) => q.i === i && q.t <= time)
-        return { hot: m && m.t > SPLIT ? flash(time, m.t, 1.6) : 0, tint: SAME[i] ? 1 : 1 - reach(i) }
+      const over = LOST.filter((o) => o.n === n && time > o.t && time < o.t + 0.85).map((o) => o.i - (o.i % 3)) // 떨어지기 시작한 코돈이 덮은 자리
+      strand(pen, y, seq, (i) => {
+        const m = n.muts.find((q) => q.i === i && q.t <= time && q.t > SPLIT)
+        return { flat: m ? Math.sin((Math.PI / 2) * phase(time, m.t - 0.05, m.t + 0.45)) : 1, bold: Boolean(m) && time < m.t + 1.2, a: over.some((c) => i >= c && i < c + 3) ? 0 : 1 }
       })
     }
     // 후손을 남기지 못한 돌연변이: 코돈만 떨어져 나가 사라진다
@@ -298,7 +265,7 @@
       const y = rowY(n, time) + (P.narrow ? 15 : 17) * phase(u, 0.15, 1)
       const c = i - (i % 3)
       const mutant = put(seq, i, b)
-      for (let k = c; k < c + 3; k++) cell(pen, k, y, mutant[k], { a: 1 - phase(u, 0.55, 1), bad: k === i ? 1 : 0, hot: k === i ? 0.6 : 0 })
+      for (let k = c; k < c + 3; k++) cell(pen, k, y, mutant[k], { a: 1 - phase(u, 0.55, 0.9), bold: k === i })
     }
 
     // 종 이름
@@ -322,23 +289,12 @@
     if (axis > 0) {
       text(pen, 'phyloP', P.nameX, P.zero - P.unit * 5.2, { size: P.narrow ? 12 : 13, weight: 600, a: axis, align: 'right' })
       text(pen, L('높을수록 보존', 'higher = conserved'), P.nameX, P.zero - P.unit * 5.2 + 17, { size: 11, a: axis, align: 'right' })
-      ;[[C.MODEL, L('여섯 종이 같음', 'same in all six')], [C.mid.MODEL, L('종마다 다름', 'differs')]].forEach(([color, words], i) => {
+      ;[['#5a79b4', L('여섯 종이 같음', 'same in all six')], ['#b3bfd9', L('종마다 다름', 'differs')]].forEach(([color, words], i) => {
         const y = P.zero - P.unit * 5.2 + 36 + 17 * i
         k0.faded(axis, () => k0.box(P.nameX - 11, y - 5.5, 11, 11, 0, color, 0.7))
         text(pen, words, P.nameX - 16, y, { size: 11, a: axis, align: 'right' })
       })
       text(pen, '0', P.nameX + (P.narrow ? 0 : 4), P.zero, { size: 11, a: axis, align: 'right' })
-      pen.fillStyle = rgba(INK, axis)
-      pen.fillRect(P.x0, P.zero - 0.5, P.cw * P.count, 1)
-      for (let i = P.first; i < P.first + P.count; i++) {
-        const h = PHYLOP[i] * P.unit * phase(reach(i), 0, 1)
-        if (Math.abs(h) < 0.5) continue
-        k0.box(colX(i) + 2.5, Math.min(P.zero, P.zero - h), P.cw - 5, Math.abs(h), 0, h < 0 ? C.mid.VAR : SAME[i] ? C.MODEL : C.mid.MODEL, 0.7)
-      }
-      if (time > SCAN[0] && time < SCAN[1]) {
-        const x = colX(P.first) + (scan / (P.count + 1)) * P.cw * P.count
-        k0.box(x - P.cw / 2, P.top - 5, P.cw, P.zero - P.top + 9, 0, null, 3.4, MARK)
-      }
     }
 
     // 새 변이
@@ -348,10 +304,10 @@
       const a = phase(time, v.t, v.t + 0.5)
       if (a <= 0) continue
       const x = colX(v.i)
-      cell(pen, v.i, P.newY - 16 * (1 - a), v.b, { a, bad: 1 })
+      cell(pen, v.i, P.newY - 16 * (1 - a), v.b, { a, bold: true })
       const say = phase(time, v.t + 0.5, v.t + 0.9)
       text(pen, v.left ? 'Gly → Ser' : 'Gly → Gly', v.left ? x - 6 : x + P.cw + 6, P.newY + P.ch / 2 + 0.5, { size: 12, weight: 600, a: say, align: v.left ? 'right' : 'left' })
-      text(pen, PHYLOP[v.i].toFixed(1), x + P.cw / 2, P.zero - P.unit * PHYLOP[v.i] - 9, { size: 13, weight: 600, a: say, align: 'center' })
+      text(pen, PHYLOP[v.i].toFixed(1), x + P.cw / 2, P.zero - P.unit * PHYLOP[v.i] - 16, { size: 13, weight: 600, a: say, align: 'center' })
     }
     pen.restore()
   }
@@ -366,11 +322,29 @@
     return L('두 칸 옆의 변이는 종마다 자유롭게 바뀐 자리에 있어 해가 없을 가능성이 크다. 같은 코돈에서도 자리마다 점수가 다르다.', 'Two bases away, a variant hits a position that has changed freely between species, so it is probably harmless. Scores differ even within one codon.')
   }
 
-  conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 452] : [722, 470]),
+  /** 계통과 사라지는 돌연변이를 C++에 넘긴다. 서열은 열두 염기씩 수 하나에 담는다 */
+  function needs() {
+    const code = (b) => 'ACGT'.indexOf(b)
+    const pack = (s) => [...s].reduce((v, b, i) => v + code(b) * 4 ** i, 0)
+    const table = LINES.flatMap((n) => {
+      const kind = n.up.up ? 0 : n === TREE.kids[0] ? 1 : 2
+      const muts = n.muts.flatMap((m) => [m.i, code(m.b), m.t])
+      return [n.from, n.at, n.lane, n.up.lane, kind, pack(n.seq.slice(0, 12)), pack(n.seq.slice(12)), n.muts.length, ...muts, ...Array(10 - muts.length).fill(0)]
+    })
+    for (const o of LOST) table.push(LINES.indexOf(o.n), o.t, o.i, code(o.b))
+    if (510 + table.length > 1024) throw Error('표가 넘친다')
+    return Object.assign({ 500: LINES.length, 501: LOST.length }, Object.fromEntries(table.map((v, i) => [510 + i, v])), Object.fromEntries(SAME.map((v, i) => [470 + i, v ? 1 : 0])))
+  }
+
+  solidAnimation({
+    wasm: 'evolution-filter.wasm?v=1',
+    picture: 'evolution-filter.png',
+    describe: 'Alignment of an insulin gene segment from six vertebrates with phyloP scores',
+    sizes: [[722, 470], [350, 452]],
     setup,
-    paint,
+    needs,
+    seconds: END,
+    words,
     caption,
     alt: ({ L }) => L('사람, 생쥐, 개, 닭, 개구리, 제브라피시의 인슐린 유전자 정렬과 염기마다의 phyloP 점수. 바뀌지 않은 열의 점수가 높고, 셋째 염기의 점수는 낮다.', 'Alignment of an insulin gene segment from human, mouse, dog, chicken, frog and zebrafish with a phyloP score for each base. Columns that never changed score high and third codon positions score low.'),
   })

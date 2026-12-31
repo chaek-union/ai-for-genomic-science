@@ -9,6 +9,7 @@
 <noscript><img src="lof-constraint.png" alt="Expected and observed loss-of-function variants in SCN2A, ABCA8 and INS with their LOEUF scores" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 6.6절. 기대된 LoF 변이와 관찰된 LoF 변이의 차이가 제약 점수가 되는 과정.
@@ -24,13 +25,15 @@
  * 예시
  *   gone: 사라진 변이의 위치. 정지 코돈이나 스플라이스 변화가 생길 수 있는 자리에서 CpG 전이 10, 다른 전이 2,
  *         전환 1의 비로 뽑았다. 떨어지고 발견되는 순서도 예시다.
+ *
+ * 입체 그림은 C++ 프로그램(lof-constraint.wasm)이 그리고 이 파일은 변이의 자리와 때를 넘기고 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part2/chapter6/lof-constraint-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, flash, seeded } = motion
+  const { clamp, mix, phase, seeded } = motion
   const { C } = aigsParts
   const INK = '#000000'
-  const MARK = C.NOW
-  const RED = C.VAR
+  const RED = '#D5402B'
   const rgba = (h, a = 1) => aigsParts.rgba(h, a)
   const DATA = {"SCN2A":{"len":6018,"joins":[267,386,476,605,697,970,1034,1176,1383,1671,2016,2149,2388,2562,2919,3399,3520,3675,3849,3972,4254,4308,4446,4551,4822],"seen":[477,649,823,1158,5972],"gone":[7,115,167,265,267,476,480,605,674,697,731,774,796,948,970,1014,1034,1092,1176,1333,1383,1463,1492,1495,1516,1549,1804,2016,2029,2064,2104,2217,2353,2356,2388,2454,2552,2562,2566,2769,2866,2919,2948,3094,3178,3281,3358,3399,3424,3520,3584,3585,3725,3807,3822,3849,4107,4117,4194,4254,4301,4330,4446,4543,4551,4694,4822,4854,4903,5118,5222,5353,5406,5602,5626,5644,5680,5824]},"ABCA8":{"len":4746,"joins":[96,301,466,570,797,939,1125,1273,1442,1501,1612,1788,1927,2018,2158,2278,2477,2644,2778,2916,3024,3195,3309,3429,3495,3587,3708,3826,3918,4079,4155,4250,4370,4511,4591,4647],"seen":[51,101,110,141,301,302,401,466,467,519,570,675,797,807,939,1076,1123,1273,1274,1288,1442,1442,1502,1555,1612,1612,1613,1681,1729,1771,1847,1927,2021,2032,2071,2107,2159,2200,2278,2302,2347,2404,2407,2418,2683,2778,2778,2890,2899,2916,2917,2917,2964,3025,3077,3195,3310,3429,3460,3472,3496,3532,3708,3826,3826,3827,3892,3969,4214,4243,4250,4250,4250,4339,4387,4504,4511,4597,4615,4647],"gone":[2477]},"INS":{"len":333,"joins":[187],"seen":[136],"gone":[184,187,324]}}
   const GENES = [
@@ -80,7 +83,7 @@
       swarm(g.marks, 'up')
       swarm(g.marks.filter((m) => m.seen), 'down')
     }
-    P.step = step
+    return {}
   }
   const axisX = (v) => P.axis.x + v * P.axis.w
 
@@ -93,72 +96,24 @@
     pen.fillText(s, x, y)
   }
 
-  /** 정지 표지 모양. hollow이면 테두리만 남는다. */
-  function stop(pen, x, y, r, a, hollow = 0) {
-    k0.faded(a, () => {
-      pen.beginPath()
-      for (let i = 0; i < 8; i++) {
-        const t = Math.PI / 8 + (i * Math.PI) / 4
-        pen.lineTo(x + r * 1.06 * Math.cos(t), y + r * 1.06 * Math.sin(t))
-      }
-      pen.closePath()
-      k0.fill(k0.blend(RED, '#ffffff', hollow), r > 6 ? 0.9 : 0.6, k0.blend('#000000', '#9a9a9a', hollow))
-      if (hollow < 1) {
-        pen.fillStyle = `rgba(255,255,255,${1 - hollow})`
-        pen.fillRect(x - r * 0.55, y - r * 0.16, r * 1.1, r * 0.32)
-      }
-    })
-  }
-
-  /** 유전자의 엑손을 이어 놓은 띠. cut이 있으면 그 뒤는 만들어지지 않는다 */
-  function ribbon(pen, g, y, a, cut) {
-    const ends = [0, ...g.joins, g.len]
-    k0.faded(a, () => {
-      const strip = (color) => {
-        for (let i = 1; i < ends.length; i++) {
-          k0.box(P.x0 + ends[i - 1] * P.bp, y - P.h / 2, (ends[i] - ends[i - 1]) * P.bp, P.h, 0, color, 0.7)
-        }
-      }
-      strip(C.mid.CELL)
-      if (!cut || cut.a <= 0) return
-      const x = P.x0 + cut.p * P.bp
-      pen.beginPath()
-      pen.rect(x, y - P.h, P.W, 2 * P.h)
-      pen.save()
-      pen.clip()
-      k0.faded(cut.a, () => strip('#ffffff'))
-      pen.restore()
-    })
-  }
-
   /** 서열을 읽는 사람들. 한 명이 750명을 대신한다. */
   const PEOPLE = 125748
-  const FIGURES = Math.ceil(PEOPLE / 750)
   function crowd(pen, time, L) {
     const [from, to] = GENES[0].sift
     const a = phase(time, from - 1.2, from - 0.4) * (1 - phase(time, 19, 19.6))
     if (a <= 0) return
     const read = clamp((time - from) / (to - from))
-    const { cols, dx, dy, y } = P.crowd
-    for (let i = 0; i < FIGURES; i++) {
-      const x = P.x0 + 5 + (i % cols) * dx
-      const top = y + Math.floor(i / cols) * dy
-      const k = read * FIGURES - i
-      const glow = read < 1 && k > 0 && k < 6
-      k0.faded(a, () => k0.person(x, top + 13, 13.5, glow ? MARK : k > 0 ? C.mid.CELL : '#ffffff'))
-    }
+    const { cols, dx, y } = P.crowd
     text(pen, L('서열을 읽은 사람', 'People read'), P.x0, y - 20, { size: 13, weight: 600, a })
     pen.font = `600 13px ${P.font}`
     text(pen, Math.round(read * PEOPLE).toLocaleString('en-US'), P.x0 + pen.measureText(L('서열을 읽은 사람', 'People read')).width + 7, y - 20, { size: 13, weight: 600, a })
     text(pen, L('그림 하나가 750명', 'One figure = 750 people'), P.x0 + (cols - 1) * dx + 9, y - 20, { size: 11, a, align: 'right' })
   }
 
-  function paint(pen, time, view) {
+  function words(pen, time, view, k) {
     const { L } = view
     P.font = aigsParts.FONT + view.font
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
+    k0 = k
 
     crowd(pen, time, L)
 
@@ -166,35 +121,8 @@
       const y = P.rows[n]
       const a = n === 2 ? phase(time, SMALL, SMALL + 0.6) : phase(time, 0.1, 0.7)
       if (a <= 0) return
-      const cut = n === 0 ? { p: g.lead.p, a: phase(time, FIRST + 0.7, FIRST + 1.2) * (1 - phase(time, g.rain[0] - 0.6, g.rain[0])) } : null
-      ribbon(pen, g, y, a, cut)
-      const closing = phase(time, g.sift[1] + 0.1, g.sift[1] + 0.9)
-
-      let rained = 0
-      let found = 0
-      for (const m of g.marks) {
-        const x = P.x0 + m.p * P.bp
-        const up = y - P.h / 2 - P.r - 2 - m.up * P.step
-        const u = (time - m.t) / 0.6
-        if (u <= 0) continue
-        rained++
-        const lead = m === g.lead ? 1 - phase(time, g.rain[0] - 0.9, g.rain[0] - 0.2) : 0
-        const r = mix(P.r, 9, lead)
-        // 사람에게서 찾은 변이는 유전자 아래로 내려가고 자리에는 테두리만 남는다. 끝까지 못 찾은 변이는 테두리가 된다.
-        const v = m.seen ? (time - m.met) / 0.7 : 0
-        stop(pen, x, mix(up - 44, up - lead * 7, phase(u, 0, 1)), r, a * clamp(u * 2.5), v > 0 ? 1 : m.seen ? 0 : closing)
-        if (v <= 0) continue
-        if (v > 0.5) found++
-        const glow = 1 - phase(v, 0.9, 1.6)
-        const dy = mix(up, y + P.h / 2 + P.r + 2 + m.down * P.step, phase(v, 0, 1))
-        if (glow > 0) {
-          pen.fillStyle = rgba(MARK, glow)
-          pen.beginPath()
-          pen.arc(x, dy, P.r + 3.5, 0, 7)
-          pen.fill()
-        }
-        stop(pen, x, dy, P.r, a)
-      }
+      const rained = g.marks.filter((m) => time > m.t).length
+      const found = g.marks.filter((m) => m.seen && time > m.met + 0.35).length
       // 이름과 개수
       const top = y - (n === 2 ? 48 : 64)
       text(pen, g.name, P.x0, top, { size: 14, weight: 600, a, style: 'italic' })
@@ -217,11 +145,6 @@
     const on = phase(time, GENES[0].score - 0.7, GENES[0].score - 0.1)
     if (on <= 0) return
     k0.faded(on, () => {
-      pen.fillStyle = C.pale.CELL
-      pen.fillRect(A.x, A.y, 0.35 * A.w, A.end - A.y)
-      pen.setLineDash([3, 3])
-      for (const v of [0.35, 1]) k0.path([[axisX(v), A.y], [axisX(v), A.end]], '#000', 0.8)
-      pen.setLineDash([])
       k0.axes(A.x, A.y, 1.26 * A.w, A.end - A.y)
       for (const v of [0, 0.35, 1]) k0.path([[axisX(v), A.end], [axisX(v), A.end + 4]], '#000', 1)
     })
@@ -233,26 +156,12 @@
       const a = phase(time, g.score, g.score + 0.4)
       if (a <= 0) return
       if (P.narrow) text(pen, g.name, A.x - 12, y, { size: 12, weight: 600, a, align: 'right', style: 'italic' })
-      const mid = axisX(g.obs / g.exp)
-      const grow = phase(time, g.score + 0.4, g.score + 1.2)
-      const lo = mix(mid, axisX(g.lo), grow)
-      const hi = mix(mid, axisX(g.hi), grow)
-      k0.faded(a, () => {
-        k0.path([[lo, y], [hi, y]], '#000', 1.4)
-        k0.path([[lo, y - 5], [lo, y + 5]], '#000', 1.4)
-        k0.disc(mid, y, 5, C.MODEL, 0.9)
-      })
+      const hi = axisX(g.hi)
       const end = phase(time, g.score + 1.1, g.score + 1.5)
       if (end > 0) {
-        pen.fillStyle = rgba(MARK, end)
-        pen.fillRect(hi - 4, y - 10, 8, 20)
-        k0.faded(end, () => k0.path([[hi, y - 7], [hi, y + 7]], '#000', 1.8))
         const right = g.hi > 0.7
         const tag = `LOEUF ${g.hi.toFixed(2)}`
-        const wide = k0.wide(tag, { size: 13, weight: 600 })
-        pen.fillStyle = `rgba(255,255,255,${end})`
-        if (right) pen.fillRect(hi + 2 - wide, y - 26, wide + 4, 16)
-        text(pen, tag, right ? hi + 4 : hi + 8, y - (right ? 18 : 0), { size: 13, weight: 600, a: end, align: right ? 'right' : 'left' })
+        text(pen, tag, right ? hi + 4 : hi + 10, y - (right ? 20 : 0), { size: 13, weight: 600, a: end, align: right ? 'right' : 'left' })
       }
     })
   }
@@ -266,11 +175,34 @@
     return L('인슐린 유전자 INS는 짧아서 기대가 4개뿐이다. 하나만 관찰되었어도 구간이 넓으므로 제약이 강하다고 말할 수 없다.', 'The insulin gene INS is so short that only 4 are expected. Just one is observed, but the interval is wide, so we cannot call the gene constrained.')
   }
 
-  conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 620] : [722, 470]),
+  /** 변이마다 위치와 층을 수 하나에 담아 떨어지는 때, 찾는 때와 함께 넘긴다 */
+  function needs() {
+    const out = { 389: GENES[0].marks.indexOf(GENES[0].lead), 399: GENES[0].lead.p }
+    let at = 400
+    let join = 910
+    GENES.forEach((g, n) => {
+      Object.assign(out, { [390 + n]: g.marks.length, [393 + n]: g.joins.length, [396 + n]: g.len })
+      for (const m of g.marks) {
+        if (m.up > 7 || (m.down ?? 0) > 7) throw Error('층이 여덟을 넘는다')
+        out[at++] = m.p + 8192 * ((m.seen ? 1 : 0) + 2 * m.up + 16 * (m.seen ? m.down : 0))
+        out[at++] = m.t
+        out[at++] = m.met
+      }
+      for (const j of g.joins) out[join++] = j
+    })
+    if (at > 910 || join > 1024) throw Error('표가 넘친다')
+    return out
+  }
+
+  solidAnimation({
+    wasm: 'lof-constraint.wasm?v=1',
+    picture: 'lof-constraint.png',
+    describe: 'Expected and observed loss-of-function variants in SCN2A, ABCA8 and INS with their LOEUF scores',
+    sizes: [[722, 470], [350, 620]],
     setup,
-    paint,
+    needs,
+    seconds: END,
+    words,
     caption,
     alt: ({ L }) => L('SCN2A는 LoF 변이 83개가 기대되지만 5개만 관찰되어 LOEUF가 0.13이다. ABCA8은 81개 가운데 80개가 관찰되어 1.19다. INS는 4개 가운데 1개가 관찰되었지만 구간이 넓어 1.17이다.', 'SCN2A has 83 expected and 5 observed loss-of-function variants, LOEUF 0.13. ABCA8 has 81 expected and 80 observed, LOEUF 1.19. INS has 4 expected and 1 observed, but its wide interval gives LOEUF 1.17.'),
   })

@@ -9,6 +9,7 @@
 <noscript><img src="random-forest-vote.png" alt="Three decision trees disagree about a new variant, and the average vote of 500 trees settles on one score" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 7장. REVEL의 랜덤 포레스트.
@@ -17,15 +18,15 @@
  * 추출하고 도구를 몇 개만 고른 뒤, 점수 하나를 기준으로 변이를 둘로 나누는 일을 두 번 한다. 자료가
  * 달라서 나무마다 묻는 도구와 자르는 자리가 다르다. 새 변이는 나무마다 다른 잎에 닿고, 500그루의
  * 표를 모으면 비율이 한 값에 머문다. 나무, 표, 평균은 모두 아래 코드가 실제로 계산한 값이다.
+ *
+ * 입체 그림은 C++ 프로그램(random-forest-vote.wasm)이 그리고 이 파일은 계산한 나무를 넘기고 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part2/chapter7/random-forest-vote-cpp/와 solid-cpp/에 있다.
  */
 (() => {
   const { clamp, mix, phase, seeded } = motion
-  const { C, blend } = aigsParts
+  const { C } = aigsParts
   const INK = '#000000'
   const MARK = C.NOW
-  const YES = C.VAR
-  const NO = C.CELL
-  const hue = (y) => (y ? YES : NO)
   const rgba = (h, a = 1) => aigsParts.rgba(h, a)
 
   const TOOLS = ['MutPred', 'FATHMM', 'VEST', 'PolyPhen-2', 'SIFT', 'PROVEAN', 'MutationAssessor', 'MutationTaster', 'LRT', 'GERP++', 'SiPhy', 'phyloP', 'phastCons']
@@ -106,6 +107,7 @@
       : { W: 722, H: 484, table: { x: 34, y: 124, w: 247, row: 13 }, tree: { x: [312, 14], w: [396, 340], y: [5, 5], h: 158 }, fresh: { x: 392, y: 40, w: 312 }, wood: { x: 392, y: 98, w: 312, cols: 25, h: 200 }, line: { x: 422, y: 340, w: 236, h: 100 } }
     P.small = narrow
     P.spots = FOREST.trees.slice(0, 3).map((t) => spots(t, narrow))
+    return {}
   }
 
   /** 나무 안에서 점이 놓이는 자리. 폭은 0에서 1, 겹치는 점은 위로 쌓는다. */
@@ -170,31 +172,7 @@
     pen.fillStyle = rgba(color, alpha)
     pen.fillText(words, x, y)
   }
-  function dot(pen, x, y, r, color, alpha = 1, line = 0) {
-    if (alpha <= 0) return
-    pen.beginPath()
-    pen.arc(x, y, r, 0, 7)
-    pen.fillStyle = rgba(color, alpha)
-    pen.fill()
-    if (!line) return
-    pen.strokeStyle = rgba(INK, alpha)
-    pen.lineWidth = line
-    pen.stroke()
-  }
-  function seg(pen, x0, y0, x1, y1, color, alpha, width) {
-    if (alpha <= 0) return
-    pen.beginPath()
-    pen.moveTo(x0, y0)
-    pen.lineTo(x1, y1)
-    pen.strokeStyle = rgba(color, alpha)
-    pen.lineWidth = width
-    pen.stroke()
-  }
-  const shade = (v) => blend('#ffffff', C.MODEL, v)
-
   /* ---- 점수표 ---- */
-
-  const cell = (i, k) => ({ x: P.table.x + ((k + 0.5) * P.table.w) / TOOLS.length, y: P.table.y + (i + 0.5) * P.table.row })
 
   /** 지금 자라는 나무와 그 나무 안의 시각 */
   function growing(time) {
@@ -205,14 +183,11 @@
   function drawTable(pen, time, L) {
     const gone = phase(time, SHIFT[0], SHIFT[0] + 0.7)
     if (gone >= 1) return
-    const { x, y, w, row } = P.table
+    const { x, y, w } = P.table
     const cw = w / TOOLS.length
-    const line = P.small ? 0.35 : 0.6
     const { n, t } = growing(time)
     const on = n < 0 ? 0 : phase(t, 0, 0.5) * (1 - phase(t, 5.7, 6.1))
     const picked = n < 0 ? [] : FOREST.trees[n].tools
-    const times = Array(N).fill(0)
-    if (n >= 0) FOREST.trees[n].bag.forEach((i) => times[i]++)
     pen.save()
     pen.globalAlpha = 1 - gone
     TOOLS.forEach((name, k) => {
@@ -227,17 +202,6 @@
       }
       text(pen, name, 0, 0, { size: 11.5, bold: hot > 0.5, alpha: mix(1, picked.includes(k) ? 1 : 0.4, on) })
       pen.restore()
-    })
-    FOREST.data.forEach((v, i) => {
-      const ry = y + i * row
-      const drawn = times[i] > 0
-      k0.faded(mix(1, drawn ? 1 : 0.25, on), () => k0.box(x - 12, ry, 8, row, 0, hue(v.y), line))
-      v.x.forEach((s, k) => {
-        const use = drawn && picked.includes(k)
-        k0.faded(mix(1, use ? 1 : 0.18, on), () => k0.box(x + k * cw, ry, cw, row, 0, shade(s), line))
-      })
-      // 뽑힌 횟수만큼 왼쪽에 점을 찍는다.
-      for (let q = 0; q < times[i]; q++) dot(pen, x - 18 - q * 4.4, ry + row / 2, 1.8, INK, on * phase(t, 0.1 + 0.02 * i, 0.4 + 0.02 * i))
     })
     pen.restore()
   }
@@ -256,15 +220,10 @@
     const t = (time - TREE[n][0]) * TREE[n][1]
     if (t < 0.6) return
     const tree = FOREST.trees[n]
-    const spot = P.spots[n]
     const B = treeBox(n, time)
     const level = LEVEL()
-    const r = P.small ? 2.5 : 3
     const px = (f) => B.x + f * B.w
     const seen = [phase(t, 0.6, 1.2), phase(t, 3.1, 3.5), phase(t, 5, 5.5)]
-    const cutAt = [2.55, 4.3]
-    const calm = phase(time, SHIFT[0], SHIFT[1]) // 새 변이가 지날 때 학습 변이는 옅어진다
-
     text(pen, L(`나무 ${n + 1}`, `Tree ${n + 1}`), B.x + 2, B.y + 16, { bold: true, alpha: seen[0] })
 
     const nodes = []
@@ -273,24 +232,11 @@
       node.kids?.forEach((k, i) => visit(k, depth + 1, slot * 2 + i))
     }
     visit(tree.root, 0, 0)
-    // 가지: 자른 자리에서 아래 축으로 내려간다.
-    for (const q of nodes) {
-      if (!q.node.kids) continue
-      const cx = px(mix(...q.span, q.node.cut))
-      q.node.kids.forEach((k, i) => {
-        const s = span(q.depth + 1, q.slot * 2 + i)
-        const alpha = seen[q.depth + 1]
-        const top = B.y + level[q.depth] + 4
-        const low = B.y + level[q.depth + 1] - (k.kids ? (P.small ? 28 : 35) : P.small ? 14 : 17)
-        seg(pen, cx, top, mix(cx, px((s[0] + s[1]) / 2), 1), low, INK, alpha, 0.9)
-      })
-    }
     for (const q of nodes) {
       const y = B.y + level[q.depth]
       const alpha = seen[q.depth]
       const [a, z] = q.span
       if (q.node.kids) {
-        seg(pen, px(a), y + 3.5, px(z), y + 3.5, INK, alpha, 1)
         const name = TOOLS[q.node.k]
         pen.font = `600 12px ${P.font}`
         const wide = pen.measureText(name).width
@@ -299,113 +245,22 @@
         pen.fillRect(mid - wide / 2 - 3, y - (P.small ? 29 : 36), wide + 6, 14)
         if (n === 0 && q.depth === 0) text(pen, L('해로움', 'Damaging'), px(z) + 5, y + 7, { size: 11.5, alpha })
         text(pen, name, mid, y - (P.small ? 18 : 24.5), { size: 12, bold: true, align: 'center', alpha })
-        // 자르는 자리
-        const at = cutAt[q.depth]
-        const c = phase(t, at, at + 0.12)
-        const hot = c * (1 - phase(t, at + 1.2, at + 1.7))
-        // 왼쪽부터 훑은 뒤 가장 잘 갈리는 자리로 돌아온다.
-        const f = mix(phase(t, at, at + 0.42), q.node.cut, phase(t, at + 0.44, at + 0.66))
-        const cx = px(mix(a, z, f))
-        const up = P.small ? 13 : 17
-        seg(pen, cx, y + 6, cx, y + 6 - (up + 6) * c, MARK, hot, 7)
-        seg(pen, cx, y + 6, cx, y + 6 - (up + 6) * c, INK, c, 1.6)
       } else {
         // 잎의 표
         const v = phase(t, 5.4, 5.9)
-        const reached = votes(n, time, q)
         const lx = px((a + z) / 2)
-        const w = P.small ? 74 : 78
-        const h = 15
         const ty = y + (P.small ? 5 : 6)
-        const on = Math.max(reached, 0)
-        if (on > 0) {
-          pen.fillStyle = rgba(MARK, on)
-          pen.beginPath()
-          pen.rect(lx - w / 2 - 4, ty - 4, w + 8, h + 8)
-          pen.fill()
-        }
-        k0.faded(v * mix(1, on > 0 ? 1 : 0.45, calm), () => k0.box(lx - w / 2, ty, w, h, 0, q.node.vote ? C.mid.VAR : C.mid.CELL, 0.8))
         text(pen, q.node.vote ? L('영향 있음', 'Functional') : L('중립', 'Neutral'), lx, ty + 11.5, { size: 11.5, align: 'center', alpha: v })
       }
     }
 
-    // 학습 변이
-    tree.bag.forEach((i, id) => {
-      const v = FOREST.data[i]
-      const k = tree.root.k
-      const from = cell(i, k)
-      const place = (d) => [px(spot[d][id].x), B.y + level[d] - spot[d][id].up * (2 * r + 0.2) - (spot[d][id].leaf ? 2 : 0)]
-      const e0 = phase(t, 1.2 + 0.03 * id, 1.9 + 0.03 * id)
-      if (e0 <= 0) return
-      let [x, y] = place(0)
-      x = mix(from.x, x, e0)
-      y = mix(from.y, y, e0) - 10 * Math.sin(Math.PI * e0)
-      for (const [d, at] of [[1, 3.3], [2, 5.05]]) {
-        if (!spot[d]?.[id]) break
-        const e = phase(t, at + 0.012 * id, at + 0.6 + 0.012 * id)
-        const q = place(d)
-        x = mix(x, q[0], phase(e, 0, 0.9))
-        y = mix(y, q[1], e)
-      }
-      dot(pen, x, y, r, hue(v.y), mix(1, 0.4, calm), 0.5)
-    })
   }
 
   /* ---- 새 변이 ---- */
 
-  /** 새 변이가 닿은 잎이면 0에서 1로 밝아진다. */
-  function votes(n, time, q) {
-    const route = FOREST.trees[n].route
-    if (q.depth !== route.length) return 0
-    let slot = 0
-    for (const s of route) slot = slot * 2 + s
-    if (slot !== q.slot) return 0
-    return phase(time, DROP[n] + 1.9, DROP[n] + 2.2)
-  }
-  function drawFresh(pen, time, L, under) {
+  function drawFresh(pen, time, L) {
     const a = phase(time, SHIFT[1] - 0.3, SHIFT[1] + 0.3)
-    if (a <= 0) return
-    const { x, y, w } = P.fresh
-    const cw = w / TOOLS.length
-    if (!under) {
-      text(pen, L('새 변이: 도구 13개의 점수', 'New variant: scores from 13 tools'), x, y - 9, { bold: true, alpha: a })
-      pen.fillStyle = rgba(MARK, a)
-      pen.fillRect(x - 3, y - 3, w + 6, 19)
-      FOREST.fresh.forEach((s, k) => {
-        k0.faded(a, () => k0.box(x + k * cw, y, cw, 13, 0, shade(s), 0.7))
-      })
-    }
-    // 나무를 내려가는 길
-    for (let n = 0; n < 3; n++) {
-      const t = time - DROP[n]
-      if (t <= 0) continue
-      const tree = FOREST.trees[n]
-      const B = treeBox(n, time)
-      const level = LEVEL()
-      const stops = [[x + (tree.root.k + 0.5) * cw, y + 6.5]]
-      let node = tree.root
-      let slot = 0
-      tree.route.forEach((side, d) => {
-        stops.push([B.x + mix(...span(d, slot), FOREST.fresh[node.k]) * B.w, B.y + level[d] - 1])
-        slot = slot * 2 + side
-        node = node.kids[side]
-      })
-      const s = span(tree.route.length, slot)
-      stops.push([B.x + ((s[0] + s[1]) / 2) * B.w, B.y + level[tree.route.length] - (P.small ? 3 : 4)])
-      const starts = [0, 0.8, 1.4]
-      let [cx, cy] = stops[0]
-      for (let d = 1; d < stops.length; d++) {
-        const e = phase(t, starts[d - 1], starts[d - 1] + 0.55)
-        if (e <= 0) break
-        if (d > 1 && under) seg(pen, stops[d - 1][0], stops[d - 1][1], mix(stops[d - 1][0], stops[d][0], e), mix(stops[d - 1][1], stops[d][1], e), MARK, 1, 5)
-        cx = mix(stops[d - 1][0], stops[d][0], e)
-        cy = mix(stops[d - 1][1], stops[d][1], e)
-      }
-      if (under) continue
-      for (let d = 1; d < stops.length; d++) if (t > starts[d - 1] + 0.55) dot(pen, ...stops[d], P.small ? 3 : 3.6, INK, 1)
-      dot(pen, cx, cy, P.small ? 6.5 : 7.5, MARK, 1)
-      dot(pen, cx, cy, P.small ? 3.6 : 4.4, INK, 1)
-    }
+    text(pen, L('새 변이: 도구 13개의 점수', 'New variant: scores from 13 tools'), P.fresh.x, P.fresh.y - 9, { bold: true, alpha: a })
   }
 
   /* ---- 500그루의 표 ---- */
@@ -420,47 +275,10 @@
   function drawWood(pen, time, L) {
     const a = phase(time, SHIFT[1], SHIFT[1] + 0.6)
     if (a <= 0) return
-    const { x, y, w, h, cols } = P.wood
-    const cw = w / cols
-    const ch = h / (TREES / cols)
+    const { x, y } = P.wood
     const n = counted(time)
-    // 작은 나무 하나가 결정 나무 하나다.
-    const tiny = (i, color, alpha) => {
-      const cx = x + ((i % cols) + 0.5) * cw
-      const top = y + Math.floor(i / cols) * ch + 1.2
-      const s = Math.min(cw, ch * 1.3) * 0.42
-      const g = ch - 3
-      pen.moveTo(cx, top)
-      pen.lineTo(cx - s * 0.55, top + g * 0.5)
-      pen.lineTo(cx - s, top + g)
-      pen.moveTo(cx - s * 0.55, top + g * 0.5)
-      pen.lineTo(cx - s * 0.15, top + g)
-      pen.moveTo(cx, top)
-      pen.lineTo(cx + s * 0.55, top + g * 0.5)
-      pen.lineTo(cx + s, top + g)
-      pen.moveTo(cx + s * 0.55, top + g * 0.5)
-      pen.lineTo(cx + s * 0.15, top + g)
-    }
-    for (const [pass, color, alpha, width] of [[2, INK, 0.2 * a, 0.9], [1, YES, 1, 1.5], [0, NO, 1, 1.5]]) {
-      pen.beginPath()
-      for (let i = 0; i < TREES; i++) if (pass === 2 ? i >= n : i < n && FOREST.trees[i].vote === pass) tiny(i)
-      pen.strokeStyle = rgba(color, alpha)
-      pen.lineWidth = width
-      pen.stroke()
-    }
     const word = !n ? L('작은 나무 하나 = 결정 나무 한 그루', 'One small tree = one decision tree') : n === 1 ? L('나무 1그루의 표', 'Vote of 1 tree') : L(`나무 ${n}그루의 표`, `Votes of ${n} trees`)
     text(pen, word, x, y - 8, { bold: true, alpha: a })
-    // 잎에서 숲으로 건너가는 표
-    for (let k = 0; k < 3; k++) {
-      const e = phase(time, DROP[k] + 1.95, DROP[k] + 2.45)
-      if (e <= 0 || e >= 1) continue
-      const tree = FOREST.trees[k]
-      const B = treeBox(k, time)
-      let slot = 0
-      for (const s of tree.route) slot = slot * 2 + s
-      const s = span(tree.route.length, slot)
-      dot(pen, mix(B.x + ((s[0] + s[1]) / 2) * B.w, x + (k + 0.5) * cw, e), mix(B.y + LEVEL()[tree.route.length] + 12, y + ch / 2, e), 5, hue(tree.vote), 1, 0.8)
-    }
     drawShare(pen, n, a, time, L)
   }
 
@@ -472,33 +290,21 @@
     const py = (v) => y + h - 6 - v * (h - 12)
     for (const v of [0, 1]) text(pen, String(v), x - 7, py(v) + 4, { size: 11.5, align: 'right', alpha: a })
     k0.faded(a, () => {
-      k0.path([[x, py(0.5)], [x + w, py(0.5)]], '#D9D9D9', 0.8)
       k0.axes(x, y, w, h)
     })
     for (const k of [1, 10, 100, 500]) text(pen, String(k), px(k), y + h + 15, { size: 11.5, align: 'center', alpha: a })
     text(pen, L('그루', 'trees'), px(500) + 14, y + h + 15, { size: 11.5, alpha: a })
     if (!n) return
-    pen.beginPath()
-    for (let k = 1; k <= n; k++) pen[k > 1 ? 'lineTo' : 'moveTo'](px(k), py(FOREST.share[k - 1]))
-    pen.strokeStyle = C.MODEL
-    pen.lineWidth = 1.8
-    pen.lineJoin = 'round'
-    pen.stroke()
     const v = FOREST.share[n - 1]
-    dot(pen, px(n), py(v), 7, MARK, 1)
-    dot(pen, px(n), py(v), 3.8, C.MODEL, 1, 0.8)
     const done = phase(time, CROWD[1], CROWD[1] + 0.4)
     if (done > 0) text(pen, v.toFixed(2), px(n) + 11, py(v) + 5, { size: 15, bold: true, alpha: done })
   }
 
-  function paint(pen, time, view) {
+  function words(pen, time, view, k) {
     const { L } = view
     P.font = aigsParts.FONT + view.font
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
+    k0 = k
     drawTable(pen, time, L)
-    drawFresh(pen, time, L, true)
     for (let n = 0; n < 3; n++) drawTree(pen, n, time, L)
     drawWood(pen, time, L)
     drawFresh(pen, time, L)
@@ -506,27 +312,54 @@
     const early = 1 - phase(time, SHIFT[0], SHIFT[0] + 0.6)
     if (!P.small) {
       const y = P.H - 22
-      dot(pen, 25, y - 4, 4.5, YES, early, 0.8)
       text(pen, L('영향 있음', 'Functional'), 34, y, { size: 12.5, bold: true, alpha: early })
-      dot(pen, 119, y - 4, 4.5, NO, early, 0.8)
       text(pen, L('중립', 'Neutral'), 128, y, { size: 12.5, bold: true, alpha: early })
       text(pen, L('모의 데이터', 'Simulated data'), 198, y, { size: 11.5, alpha: early })
       text(pen, L('모의 데이터', 'Simulated data'), P.W - 10, P.H - 8, { size: 11.5, alpha: 1 - early, align: 'right' })
     } else {
       const a = 1 - phase(time, TREE[0][0] + 5, TREE[0][0] + 5.6)
-      dot(pen, 24, P.H - 18, 4.5, YES, a, 0.8)
       text(pen, L('영향 있음', 'Functional'), 33, P.H - 13.5, { size: 12.5, bold: true, alpha: a })
-      dot(pen, 118, P.H - 18, 4.5, NO, a, 0.8)
       text(pen, L('중립', 'Neutral'), 127, P.H - 13.5, { size: 12.5, bold: true, alpha: a })
       text(pen, L('모의 데이터', 'Simulated data'), P.W - 8, 15, { size: 11, align: 'right' })
     }
   }
 
-  conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 630] : [722, 484]),
+  /** 나무, 뽑힌 변이, 점이 놓이는 자리, 점수표, 500그루의 표를 넘긴다 */
+  function needs() {
+    const out = {}
+    FOREST.trees.slice(0, 3).forEach((tree, n) => {
+      for (let q = 0; q < 7; q++) out[20 + 14 * n + 2 * q] = 0
+      const visit = (node, q) => {
+        out[20 + 14 * n + 2 * q] = node.kids ? 1 : node.vote ? 3 : 2
+        out[21 + 14 * n + 2 * q] = node.cut ?? 0
+        out[75 + 7 * n + q] = node.k ?? 0
+        node.kids?.forEach((kid, i) => visit(kid, 2 * q + 1 + i))
+      }
+      visit(tree.root, 0)
+      tree.bag.forEach((i, id) => {
+        out[96 + 24 * n + id] = i
+        for (let d = 0; d < 3; d++) {
+          const s = P.spots[n][d]?.[id]
+          out[170 + 72 * n + 24 * d + id] = s ? s.x + 10 * (s.up + (s.leaf ? 10 : 0)) : -1
+        }
+      })
+      tree.tools.forEach((k, j) => (out[386 + 4 * n + j] = k))
+    })
+    FOREST.fresh.forEach((v, k) => (out[62 + k] = v))
+    FOREST.data.forEach((v, i) => [v.y, ...v.x].forEach((q, k) => (out[400 + 14 * i + k] = q)))
+    for (let i = 0; i < TREES; i += 20) out[740 + i / 20] = FOREST.trees.slice(i, i + 20).reduce((s, t, k) => s + t.vote * 2 ** k, 0)
+    return out
+  }
+
+  solidAnimation({
+    wasm: 'random-forest-vote.wasm?v=1',
+    picture: 'random-forest-vote.png',
+    describe: 'Three decision trees disagree about a new variant, and the average vote of 500 trees settles on one score',
+    sizes: [[722, 484], [350, 630]],
     setup,
-    paint,
+    needs,
+    seconds: END,
+    words,
     caption(time, { L }) {
       if (time < TREE[0][0]) return L('REVEL의 학습 자료는 표와 같다. 한 줄이 답을 아는 희귀 missense variant 하나이고 한 칸이 도구 하나의 점수다. 칸이 진할수록 해롭다는 예측이다.', 'REVEL learns from a table. Each row is a rare missense variant with a known answer, and each column is one tool. A darker cell means a more damaging score.')
       if (time < TREE[0][0] + 2.4) return L('첫 나무는 줄을 무작위로 뽑고(같은 줄이 두 번 뽑히기도 한다) 도구도 몇 개만 받는다. 흔히 쓰는 랜덤 포레스트는 자를 때마다 도구를 다시 뽑는다.', 'The first tree receives a random draw of rows, some of them more than once, and only a few of the tools. A standard random forest draws new tools at every cut.')

@@ -20,7 +20,7 @@ Comparing **orthologs**—homologous genes in different species descended from a
 
 **Figure 6-1. Selection keeps the hormone more strictly than the rest of its precursor.** Top: the 110 amino acids of human preproinsulin. The B and A chains (green) form the hormone, and the other parts are cut away. Below: identity with the human sequence for the whole precursor (gray) and for the hormone (green). Mouse values are for *Ins2* in the precursor.
 
-<iframe src="../assets/animations/evolution-filter.html?v=2" title="How evolution leaves conserved columns in the insulin gene" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/evolution-filter.html?v=3" title="How evolution leaves conserved columns in the insulin gene" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![How evolution leaves conserved columns in the insulin gene](../assets/animations/evolution-filter.png)
 
@@ -70,7 +70,7 @@ Three classic phylogenetic scoring methods—phyloP, phastCons, and GERP++—ext
 
 Nucleotide conservation scores tell whether a genomic coordinate is constrained, but a missense variant changes one specific amino acid into another, and different replacements at the exact same position can have opposite biochemical consequences. **SIFT** (Sorting Intolerant From Tolerant; [Ng & Henikoff 2003](https://doi.org/10.1093/nar/gkg509)) predicts substitution impact strictly from orthologous protein sequences. Given a query protein, SIFT retrieves homologous sequences across species and weights them to correct for phylogenetic redundancy. It then computes a position-specific probability distribution over all 20 amino acids at every column (supplemented by Dirichlet mixture pseudocounts) and normalizes each amino acid's probability by the most frequent residue in that column. Substitutions with normalized probability below `0.05` are predicted deleterious, whereas scores of `0.05` or higher are predicted tolerated. A median sequence information content check (threshold `3.0`) flags protein columns that lack sufficient evolutionary diversity and yield low-confidence calls. Across classic benchmarks, SIFT achieves roughly 69% true-positive sensitivity on known disease substitutions with an ~20% false-positive rate on neutral polymorphisms ([Ng & Henikoff 2003](https://doi.org/10.1093/nar/gkg509)). As a concrete clinical example, the established hereditary breast and ovarian cancer variant *BRCA1* `c.191G>A` (`p.Cys64Tyr`, `ENST00000357654.9`, GRCh38 `chr17:43,106,477 C>T`) alters a zinc-coordinating cysteine in the RING domain (residues 24–65) that is invariant across vertebrate orthologs, yielding `SIFT = 0.00` (deleterious). SIFT runs rapidly and stays transparent to interpret, yet it ignores three-dimensional protein folding and loses power in young or primate-specific genes lacking deep ortholog sets.
 
-<iframe src="../assets/animations/sift-column.html?v=2" title="How SIFT reads one column of a protein alignment" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/sift-column.html?v=3" title="How SIFT reads one column of a protein alignment" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![How SIFT reads one column of a protein alignment](../assets/animations/sift-column.png)
 
@@ -170,7 +170,7 @@ A pervasive misconception in clinical genomics is that every famous disease gene
 | *CFTR* | Cystic fibrosis (autosomal recessive) | `77.1 / 84`; LOEUF `1.307`; pLI `0.00` | `171.6 / 181`; LOEUF `1.193`; pLI `0.00` | Unconstrained because heterozygous carriers are healthy |
 | *OR4F5* | Olfactory receptor (short gene) | `2.3 / 2`; LOEUF `1.84`; pLI `0.030` | `5.8 / 1`; LOEUF `0.820`; pLI `0.719` | Very low expected count yields noisy LOEUF/pLI |
 
-<iframe src="../assets/animations/lof-constraint.html?v=2" title="How missing loss-of-function variants reveal a constrained gene" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/lof-constraint.html?v=3" title="How missing loss-of-function variants reveal a constrained gene" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
 
 ![How missing loss-of-function variants reveal a constrained gene](../assets/animations/lof-constraint.png)
 
