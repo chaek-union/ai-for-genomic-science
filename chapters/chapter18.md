@@ -119,9 +119,9 @@ A count of 0 alone cannot tell us whether the cell expressed no RNA from a gene 
 >
 > Under a Poisson approximation with mean λ = 2, the probabilities are `P(0) = e⁻² ≈ 13.5%`, `P(1) = 2 × e⁻² ≈ 27.1%`, and `P(2) = (2² / 2!) × e⁻² ≈ 27.1%`. Even if each cell originally contains 100 molecules, about one in 7 cells would yield a count of 0 under these assumptions.
 
-<iframe src="../assets/animations/depth-fills-zeros.html" title="Deeper sequencing fills in missed counts but not genes that a cell does not express" loading="lazy" style="display:block;width:100%;height:473px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/depth-fills-zeros.html?v=2" title="Deeper sequencing fills in missed counts but not genes that a cell does not express" loading="lazy" style="display:block;width:100%;height:516px;margin:1.5em 0 1em;border:0">
 
-![Counts of twelve genes in ten cells at 50,000 UMIs per cell. Only genes that a cell does not express still have a count of 0](../assets/animations/depth-fills-zeros.png)
+![Counts of 320 genes in 240 cells at 50,000 UMIs per cell. Genes that a cell does not express form two gray blocks of zeros](../assets/animations/depth-fills-zeros.png)
 
 </iframe>
 

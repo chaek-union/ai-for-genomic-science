@@ -119,9 +119,9 @@
 >
 > 평균이 λ = 2인 포아송 근사(Poisson approximation)를 쓰면 각 확률은 `P(0) = e⁻² ≈ 13.5%`, `P(1) = 2 × e⁻² ≈ 27.1%`, `P(2) = (2² / 2!) × e⁻² ≈ 27.1%`입니다. 이 가정에서는 각 세포에 원래 분자가 100개씩 있어도 세포 약 7개 가운데 하나에서 관측값이 0일 수 있습니다.
 
-<iframe src="../assets/animations/depth-fills-zeros.html" title="깊이 읽으면 놓친 값은 채워지지만 발현하지 않는 유전자는 0으로 남는 과정" loading="lazy" style="display:block;width:100%;height:473px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/depth-fills-zeros.html?v=2" title="깊이 읽으면 놓친 값은 채워지지만 발현하지 않는 유전자는 0으로 남는 과정" loading="lazy" style="display:block;width:100%;height:516px;margin:1.5em 0 1em;border:0">
 
-![세포마다 UMI 50,000개를 읽었을 때 세포 10개와 유전자 12개의 count. 발현하지 않는 유전자만 0으로 남은 그림](../assets/animations/depth-fills-zeros.png)
+![세포마다 UMI 50,000개를 읽었을 때 세포 240개와 유전자 320개의 count. 발현하지 않는 유전자의 0이 회색 덩어리 둘로 남은 그림](../assets/animations/depth-fills-zeros.png)
 
 </iframe>
 
