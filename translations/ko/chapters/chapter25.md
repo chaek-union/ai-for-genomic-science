@@ -120,7 +120,7 @@ Karr 연구진은 모델을 맞추는 과정에서 모의 발현값과 실측값
 >
 > *수치 계산을 포함한 대사 네트워크 예제:* 네 가지 단순화 반응을 생각해 봅시다. (1) 포도당 → 2 피루브산(해당과정, glycolysis; 플럭스 `v_1`), (2) 피루브산 → 아세틸-CoA(피루브산 탈수소효소 연결 반응을 통한 미토콘드리아 산화적 호흡 경로 진입, 플럭스 `v_2`), (3) 피루브산 → 젖산(발효, 플럭스 `v_3`), (4) 아세틸-CoA → 바이오매스(플럭스 `v_4`). 포도당 흡수를 `v_1 = 10` mmol/h로 고정하면 20 mmol/h의 피루브산이 생성되므로 산소가 풍부한 조건에서 바이오매스(`v_4`)를 최대화하면 `v_2 = 20`, `v_3 = 0`, `v_4 = 20`을 얻어 순수 산화적 호흡(oxidative respiration; 이 네 가지 탄소 골격 반응식 바깥에서 외부 매개변수화한 전체 산화적 인산화의 생화학적 수율 기준 포도당당 약 30 ATP)을 예측합니다. 산소 공급을 제한하면 `v_2`의 상한이 낮아져 피루브산이 `v_3`를 통해 젖산으로 흘러가며(해당과정 화학량론 기준 포도당당 약 2 ATP) 이는 산소 공급이 제한될 때 혐기 발효 의존성이 증가하는 현상으로 **파스퇴르 효과**(Pasteur effect)를 반영합니다. 빠르게 분열하는 많은 종양 세포는 산소가 충분할 때도 포도당 탄소를 젖산으로 전환하는 호기성 해당과정(aerobic glycolysis), 즉 **바르부르크 효과**(Warburg effect)를 보입니다. 확장된 제약 기반 모델에서는 화학량론적 보존과 함께 미토콘드리아 호흡에 enzyme crowding(효소의 공간 점유에 따른 제약)이나 단백질체 배분 제약(proteome-allocation bounds)을 추가해 이 상태를 포착합니다.
 
-<iframe src="../assets/animations/oxygen-splits-pyruvate.html" title="산소에 따라 세포가 피루브산을 나누는 방식이 달라지는 과정" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/oxygen-splits-pyruvate.html?v=2" title="산소에 따라 세포가 피루브산을 나누는 방식이 달라지는 과정" loading="lazy" style="display:block;width:100%;height:501px;margin:1.5em 0 1em;border:0">
 
 ![산소가 충분할 때, 산소가 없을 때, 종양 세포일 때 미토콘드리아와 젖산으로 가는 피루브산 플럭스](../assets/animations/oxygen-splits-pyruvate.png)
 

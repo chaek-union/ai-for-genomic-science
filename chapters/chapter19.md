@@ -28,7 +28,7 @@ Most transcriptomic foundation models adapt masked language modeling into **mask
 
 **Figure 19-2. Two ways to hide a part of a cell.** (a) scBERT and scGPT keep the name of each gene and hide some amounts. The model predicts how much RNA the gene has. (b) Geneformer sorts the genes and hides the name at some ranks. The model predicts which gene belongs there. The amounts are an example.
 
-<iframe src="../assets/animations/masked-gene-prediction.html?v=2" title="Animation: a model guesses a hidden gene from the other genes in the same cell and gradually learns which genes are expressed together" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/masked-gene-prediction.html?v=3" title="Animation: a model guesses a hidden gene from the other genes in the same cell and gradually learns which genes are expressed together" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
 
 ![One cell with a hidden gene and the model's guess, next to a gene-by-gene weight matrix with three blocks: T cell, B cell and monocyte genes](../assets/animations/masked-gene-prediction.png)
 
@@ -64,7 +64,7 @@ Geneformer introduced **rank-value encoding**, dividing each detected gene's nor
 
 **Figure 19-5. Different cells can give the same ranked list.** Bars show the ratio of each gene to its corpus median. With half the sequencing depth, all ratios are halved and the order stays. This makes ranks robust. In cell 2, the genes differ much less from each other, but the order is again the same. The list does not keep this difference. The values are an example.
 
-<iframe src="../assets/animations/geneformer-rank-encoding.html?v=2" title="Animation: the genes of one regulatory T cell are divided by their typical level in a reference corpus, sorted again, and passed to Geneformer as a ranked list" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/geneformer-rank-encoding.html?v=3" title="Animation: the genes of one regulatory T cell are divided by their typical level in a reference corpus, sorted again, and passed to Geneformer as a ranked list" loading="lazy" style="display:block;width:100%;height:554px;margin:1.5em 0 1em;border:0">
 
 ![Eight genes of one regulatory T cell sorted by expression relative to the corpus median, with FOXP3 first, and the ranked list that enters the model](../assets/animations/geneformer-rank-encoding.png)
 
@@ -82,7 +82,7 @@ Contrasting corpus-median normalization against raw count ranking shows how abun
 
 **Figure 19-6. Pretraining helped to find genes that need both copies.** (a) Losing one copy lowers the amount of RNA. A cell tolerates this for some genes and not for others, which are sensitive to dosage. The numbers of molecules are an example. (b) AUC for finding dosage-sensitive transcription factors. The dashed line marks chance. Data from [Theodoris et al. 2023](https://doi.org/10.1038/s41586-023-06139-9).
 
-<iframe src="../assets/animations/in-silico-gene-deletion.html?v=2" title="Animation: genes are deleted one at a time from the ranked list of a diseased heart muscle cell, and the shift of the cell embedding is recorded for each deletion" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/in-silico-gene-deletion.html?v=3" title="Animation: genes are deleted one at a time from the ranked list of a diseased heart muscle cell, and the shift of the cell embedding is recorded for each deletion" loading="lazy" style="display:block;width:100%;height:530px;margin:1.5em 0 1em;border:0">
 
 ![The ranked genes of one cardiomyocyte from a heart with dilated cardiomyopathy and the shift of its embedding after each deletion. Deleting PLN or GSN points toward cells from non-failing hearts](../assets/animations/in-silico-gene-deletion.png)
 

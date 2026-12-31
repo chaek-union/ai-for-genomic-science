@@ -28,7 +28,7 @@
 
 **그림 19-2. 세포의 일부를 가리는 두 가지 방법.** (a) scBERT와 scGPT는 유전자의 이름을 그대로 두고 일부 유전자의 양을 가립니다. 모델은 그 유전자의 RNA 양을 예측합니다. (b) Geneformer는 유전자를 순위대로 늘어놓고 일부 순위의 이름을 가립니다. 모델은 그 자리에 어느 유전자가 오는지 예측합니다. 양은 예시입니다.
 
-<iframe src="../assets/animations/masked-gene-prediction.html?v=2" title="애니메이션: 모델이 같은 세포 안의 다른 유전자로부터 가려진 유전자를 추측하며 함께 발현되는 유전자를 점차 학습하는 과정" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/masked-gene-prediction.html?v=3" title="애니메이션: 모델이 같은 세포 안의 다른 유전자로부터 가려진 유전자를 추측하며 함께 발현되는 유전자를 점차 학습하는 과정" loading="lazy" style="display:block;width:100%;height:548px;margin:1.5em 0 1em;border:0">
 
 ![가려진 유전자 하나와 모델의 추측값을 보여 주는 세포 하나와 T세포, B세포, 단핵구 유전자의 세 블록으로 이루어진 유전자 간 가중치 행렬](../assets/animations/masked-gene-prediction.png)
 
@@ -64,7 +64,7 @@ Geneformer가 도입한 **순위값 인코딩**(rank-value encoding)은 각 세�
 
 **그림 19-5. 서로 다른 세포에서 나온 같은 순위 목록.** 막대는 각 유전자의 값을 코퍼스 중앙값으로 나눈 비율입니다. 시퀀싱 깊이가 절반이 되면(가운데) 비율이 모두 절반이 되지만 순서는 그대로입니다. 그래서 순위는 깊이의 영향을 덜 받습니다. 세포 2(아래)에서는 유전자 사이의 차이가 훨씬 작지만 순서는 역시 같습니다. 목록에는 이 차이가 남지 않습니다. 값은 예시입니다.
 
-<iframe src="../assets/animations/geneformer-rank-encoding.html?v=2" title="애니메이션: 조절 T세포 하나의 유전자들을 기준 코퍼스의 전형적인 발현 수준으로 나눈 뒤 다시 정렬하여 순위 목록으로 Geneformer에 전달하는 과정" loading="lazy" style="display:block;width:100%;height:522px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/geneformer-rank-encoding.html?v=3" title="애니메이션: 조절 T세포 하나의 유전자들을 기준 코퍼스의 전형적인 발현 수준으로 나눈 뒤 다시 정렬하여 순위 목록으로 Geneformer에 전달하는 과정" loading="lazy" style="display:block;width:100%;height:554px;margin:1.5em 0 1em;border:0">
 
 ![코퍼스 중앙값 대비 발현량으로 정렬되어 FOXP3가 맨 앞에 놓인 조절 T세포 하나의 유전자 여덟 개와 모델에 입력되는 순위 목록](../assets/animations/geneformer-rank-encoding.png)
 
@@ -82,7 +82,7 @@ Geneformer가 세포 하나를 입력으로 변환하는 과정입니다. 각 �
 
 **그림 19-6. 두 카피가 모두 필요한 유전자를 찾는 데 도움이 된 사전학습.** (a) 카피 하나를 잃으면 RNA의 양이 줄어듭니다. 이를 견디는 유전자(위)와 견디지 못하는 유전자(아래)가 있습니다. 뒤의 유전자를 dosage에 민감하다고 합니다. 분자의 수는 예시입니다. (b) dosage에 민감한 전사인자를 찾는 시험의 AUC입니다. 왼쪽부터 Geneformer, SVM, 사전학습을 하지 않은 모델이며 점선은 우연 수준입니다. 자료: [Theodoris et al. 2023](https://doi.org/10.1038/s41586-023-06139-9).
 
-<iframe src="../assets/animations/in-silico-gene-deletion.html?v=2" title="애니메이션: 병든 심근세포의 순위 목록에서 유전자를 하나씩 삭제하고 각 삭제에 따른 세포 임베딩의 이동을 기록하는 과정" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/in-silico-gene-deletion.html?v=3" title="애니메이션: 병든 심근세포의 순위 목록에서 유전자를 하나씩 삭제하고 각 삭제에 따른 세포 임베딩의 이동을 기록하는 과정" loading="lazy" style="display:block;width:100%;height:530px;margin:1.5em 0 1em;border:0">
 
 ![확장성 심근병증 심근세포 하나의 순위 유전자 목록과 각 삭제 후 임베딩 이동을 보여 주며 PLN 또는 GSN 토큰을 삭제했을 때 임베딩이 심부전이 없는 심장에서 얻은 세포들의 임베딩 방향으로 이동하는 모습](../assets/animations/in-silico-gene-deletion.png)
 

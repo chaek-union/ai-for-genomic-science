@@ -9,6 +9,7 @@
 <noscript><img src="oxygen-splits-pyruvate.png" alt="Pyruvate flux into the mitochondrion and into lactate with plenty of oxygen, without oxygen, and in a tumor cell" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 25장. 플럭스 균형 분석에서 피루브산이 갈라지는 방식.
@@ -16,13 +17,11 @@
  * 본문의 예와 같다. 포도당 10 mmol/h가 피루브산 20을 만들고, 들어온 만큼 나가야 하므로 v2 + v3 = 20이다.
  * 바이오매스를 최대로 하면 v2는 허용된 한계까지 커진다. 한계는 산소가 정하고, 종양 세포에서는 호흡 효소의 한계(예시 값 4)가 정한다.
  * 포도당당 ATP는 발효 2, 완전한 호흡 30으로 계산한다.
+ * 세포, 물길, 분자, 막대의 입체 그림은 C++ 프로그램(oxygen-splits-pyruvate.wasm)이 이 브라우저 안에서 계산하고, 이 파일은 글자를 얹는다.
+ * 물길의 너비와 분자의 수가 플럭스다. 원본 C++는 원고 저장소의 part5/chapter25/oxygen-splits-pyruvate-cpp/에 있고 시각과 셈이 이 파일과 같다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
-  let P
-  let k0 // 이번 장면의 부품
-
+  const { phase } = motion
   const T = { fall: 5, fall1: 10, hold: 13, tumor: 14, end: 21 }
   const LIMIT = 4
   const oxygen = (t) => (t < T.hold ? 1 - phase(t, T.fall, T.fall1) : phase(t, T.hold, T.tumor))
@@ -30,154 +29,67 @@
   const breath = (t) => Math.min(20 * oxygen(t), enzyme(t))
   const atp = (v) => 2 + (28 * v) / 20
 
-  function setup({ narrow }) {
-    P = narrow ? { W: 350, H: 556, s: 0.72, o: [4, 40], table: [16, 330] } : { W: 722, H: 396, s: 1, o: [8, 34], table: [512, 66] }
-    P.narrow = narrow
-  }
-  function paper(pen, time, view) {
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-  }
-  /** 굵기가 flux인 관 */
-  function pipe(pen, pts, v, hue) {
-    if (v < 0.5) return
-    pen.save()
-    pen.lineCap = 'butt'
-    pen.lineJoin = 'round'
-    const [a, b, c, d] = pts
-    for (const [col, w] of [['#000', 1.9 * v + 1.8], [hue, 1.9 * v]]) {
-      pen.strokeStyle = col
-      pen.lineWidth = w
-      pen.beginPath()
-      pen.moveTo(...a)
-      pen.bezierCurveTo(...b, ...c, ...d)
-      pen.stroke()
-    }
-    pen.restore()
-  }
-  const along = ([a, b, c, d], u) => [0, 1].map((i) => (1 - u) ** 3 * a[i] + 3 * (1 - u) ** 2 * u * b[i] + 3 * (1 - u) * u * u * c[i] + u ** 3 * d[i])
-  function paint(pen, time, view) {
-    paper(pen, time, view)
+  function words(pen, time, view, k, at, P) {
     const { L } = view
-    const { narrow, s } = P
+    const { C } = k
+    const { narrow } = P
     const v2 = breath(time)
     const v3 = 20 - v2
     const tumor = phase(time, T.hold, T.tumor)
-    const state = time < T.tumor ? (time < T.fall ? L('보통 세포, 산소 충분', 'Normal cell, plenty of oxygen') : time < T.fall1 ? L('보통 세포, 산소가 줄어듦', 'Normal cell, oxygen falls') : L('보통 세포, 산소 없음', 'Normal cell, no oxygen')) : L('종양 세포, 산소 충분', 'Tumor cell, plenty of oxygen')
-    k0.say(state, narrow ? 10 : 14, 18, 1, { size: 13, weight: 600 })
-    const text = (str, x, y, a = 1, o = {}) => k0.say(str, x, y, a, { size: 12 / s, ...o, ...(o.size ? { size: o.size / s } : {}) })
+    const bold = { size: 13, weight: 600 }
+    const state = time < T.hold + 0.4 ? (time < T.fall ? L('보통 세포, 산소 충분', 'Normal cell, plenty of oxygen') : time < T.fall1 ? L('보통 세포, 산소가 줄어듦', 'Normal cell, oxygen falls') : L('보통 세포, 산소 없음', 'Normal cell, no oxygen')) : L('종양 세포, 산소 충분', 'Tumor cell, plenty of oxygen')
+    k.say(state, narrow ? 10 : 14, 18, 1, { size: 14, weight: 600 })
 
-    /* 세포 */
-    k0.placed(P.o[0], P.o[1], s, () => {
-      k0.box(66, 8, 340, 300, 44, blend('#F4F8FC', '#FDF1EC', tumor), 1.1 / s)
-      k0.box(70, 12, 332, 292, 40, null, 0.7 / s)
-      // 미토콘드리아
-      k0.oval(306, 92, 78, 46, '#F6D9CF', 1 / s)
-      pen.save()
-      pen.beginPath()
-      pen.ellipse(306, 92, 72, 40, 0, 0, Math.PI * 2)
-      pen.clip()
-      pen.beginPath()
-      pen.ellipse(306, 92, 72, 40, 0, 0, Math.PI * 2)
-      k0.fill('#FBEDE8', 0)
-      for (let i = 0; i < 5; i++) {
-        const cx = 254 + 26 * i
-        const up = i % 2
-        k0.box(cx - 5, up ? 40 : 84, 10, 60, 5, '#F6D9CF', 0.8 / s)
-      }
-      pen.restore()
-      k0.oval(306, 92, 72, 40, null, 0.8 / s)
-      // 관
-      const pG = [[14, 170], [60, 170], [80, 170], [150, 170]]
-      const v = 20
-      const half = 0.95
-      const top = 170 - half * v
-      const p2 = [[172, top + half * v2], [205, top + half * v2], [205, 96], [250, 96]]
-      const p3 = [[172, 170 + half * v - half * v3], [240, 170 + half * v - half * v3], [240, 244], [440, 244]]
-      pipe(pen, pG, 10, '#D9D9D9')
-      pipe(pen, p3, v3, '#C9BFE3')
-      pipe(pen, p2, v2, C.mid.CELL)
-      k0.box(148, 170 - half * v - 1, 26, 2 * half * v + 2, 0, C.mid.MODEL, 0.9 / s)
-      // 움직이는 분자. 개수가 flux에 비례한다
-      const flow = (route, rate, hue, draw) => {
-        const max = 10
-        if (rate < 0.5) return
-        for (let i = 0; i < max; i++) {
-          const a = clamp((rate / 20) * max - i) // rate에 비례하는 수만 보인다
-          if (a <= 0.02) continue
-          const order = [0, 4, 8, 2, 6, 1, 5, 9, 3, 7][i]
-          const w = (((time * 0.32 + order / max) % 1) + 1) % 1
-          const [x, y] = along(route, w)
-          k0.faded(a * Math.min(1, 10 * w, 10 * (1 - w)), () => draw(x, y, hue))
-        }
-      }
-      const pyr = (x, y, hue) => { pen.beginPath(); pen.moveTo(x, y - 5.5); pen.lineTo(x + 5.5, y + 4.5); pen.lineTo(x - 5.5, y + 4.5); pen.closePath(); k0.fill(hue, 0.8 / s) }
-      const glc = (x, y, hue) => { pen.beginPath(); for (let q = 0; q < 6; q++) pen[q ? 'lineTo' : 'moveTo'](x + 7 * Math.cos((q * Math.PI) / 3), y + 7 * Math.sin((q * Math.PI) / 3)); pen.closePath(); k0.fill(hue, 0.8 / s) }
-      flow(pG, 10, '#fff', glc)
-      flow(p2, v2, C.CELL, pyr)
-      flow(p3, v3, '#8E7CC3', pyr)
-      // 산소
-      const o2 = oxygen(time)
-      for (let i = 0; i < 12; i++) {
-        const a = clamp(12 * o2 - i)
-        const u = (((time * 0.16 + i * 0.274) % 1) + 1) % 1
-        const x = 252 + 116 * ((i * 0.618) % 1) + 4 * Math.sin(time + i)
-        k0.faded(a * Math.min(1, 6 * u, 6 * (1 - u)), () => { const y = mix(-6, 58, u); k0.disc(x - 3.4, y, 3.6, '#A9CDEC', 0.7 / s); k0.disc(x + 3.4, y, 3.6, '#A9CDEC', 0.7 / s) })
-      }
-      // 이름과 값
-      const num = (q) => q.toFixed(q > 0.05 && q < 19.95 ? 0 : 0)
-      text(L('포도당', 'Glucose'), narrow ? 0 : 8, 142, 1, narrow ? { size: 11 } : {})
-      text('10', 8, 206, 1, { weight: 600, size: 13 })
-      text(L('피루브산', 'Pyruvate'), 161, 210, 1, { align: 'center' })
-      text('20', 161, 210 + 16 / s, 1, { align: 'center', weight: 600, size: 13 })
-      text(L('미토콘드리아', 'Mitochondrion'), 306, 154, 1, { align: 'center' })
-      text(num(v2), 214, 82, 1, { weight: 600, size: 13, color: '#007A67', align: 'right' })
-      text(num(v3), 330, 223 - 0.95 * v3, clamp(2 * v3 - 1), { weight: 600, size: 13, color: '#5E4FA2' })
-      text(L('젖산', 'Lactate'), 330, 282, 0.3 + 0.7 * clamp(v3), {})
-      text(`${L('산소', 'Oxygen')} ${Math.round(100 * o2)}%`, 228, 38, 1, { align: 'right', weight: 600 })
-      text(L('호흡 효소가 적다', narrow ? 'Few enzymes' : 'Few respiratory enzymes'), 306, 156 + 16 / s, tumor, { align: 'center', size: 11, color: C.VAR })
-    })
+    // 세포
+    const small = { size: narrow ? 11.5 : 12 }
+    k.say(L('포도당', 'Glucose'), narrow ? 6 : at[0] - 2, at[1] - (narrow ? 17 : 22), 1, small)
+    k.say('10', at[0] - 2, at[1] + (narrow ? 26 : 31), 1, bold)
+    k.say(L('피루브산', 'Pyruvate'), at[2], at[3] + (narrow ? 15 : 19), 1, { ...small, align: 'center' })
+    k.say('20', at[2], at[3] + (narrow ? 30 : 35), 1, { ...bold, align: 'center' })
+    k.say(L('미토콘드리아', 'Mitochondrion'), at[4], at[5] + (narrow ? 13 : 16), 1, { ...small, align: 'center' })
+    k.say(L('호흡 효소가 적다', narrow ? 'Few enzymes' : 'Few respiratory enzymes'), at[4], at[5] + (narrow ? 27 : 31), tumor, { size: narrow ? 11 : 12, weight: 600, align: 'center', color: '#007A67' })
+    k.say(v2.toFixed(0), at[6] - at[16] - 7, at[7] - 4, 1, { ...bold, align: 'right', color: '#007A67' })
+    k.say(v3.toFixed(0), at[8] - 6, at[9] + at[17] + (narrow ? 17 : 22), Math.min(1, Math.max(0, 2 * v3 - 1)), { ...bold, color: '#5E4FA2' })
+    k.say(L('젖산', 'Lactate'), at[10], at[11] + at[17] + (narrow ? 14 : 18), 0.35 + 0.65 * Math.min(1, v3), { ...small, align: 'right' })
+    k.say(`${L('산소', 'Oxygen')} ${Math.round(100 * oxygen(time))}%`, at[12] - 8, at[13] - (narrow ? 8 : 10), 1, { size: narrow ? 12 : 13, weight: 600, align: 'right' })
 
-    /* 조건마다의 결과 */
-    const [tx, ty] = P.table
-    k0.say(L('피루브산 20의 갈 곳', 'Where 20 pyruvate go'), narrow ? 10 : tx - 2, narrow ? ty - 14 : 18, 1, { size: 13, weight: 600 })
-    k0.box(tx, ty - (narrow ? 0 : 32), 11, 11, 0, C.mid.CELL, 0.8)
-    k0.say(L('호흡', 'Respiration'), tx + 16, ty + (narrow ? 10 : -22), 1, {})
-    k0.box(tx + 96, ty - (narrow ? 0 : 32), 11, 11, 0, '#C9BFE3', 0.8)
-    k0.say(L('젖산', 'Lactate'), tx + 112, ty + (narrow ? 10 : -22), 1, {})
-    const w = narrow ? 200 : 194
-    const rows = [[L('산소 충분', 'Plenty of oxygen'), 0.4, T.fall, 20], [L('산소가 0%로 줄어듦', 'Oxygen falls to 0%'), T.fall, T.hold, 0], [L('종양 세포, 산소 충분', 'Tumor cell, plenty of oxygen'), T.hold, T.end + 1, LIMIT]]
+    // 조건마다의 결과
+    const tx = narrow ? 12 : 506
+    const top = narrow ? 300 : 18
+    k.say(L('피루브산 20의 갈 곳', 'Where 20 pyruvate go'), tx, top, 1, { size: 14, weight: 600 })
+    const key = narrow ? top + 20 : top + 23
+    let x = tx
+    for (const [name, color] of [[L('호흡', 'Respiration'), C.mid.CELL], [L('젖산', 'Lactate'), '#C3B8E4'], [L('포도당 1개의 ATP', 'ATP per glucose'), C.mid.ENH]]) {
+      const second = !narrow && color === C.mid.ENH // 넓은 화면에서는 ATP를 둘째 줄에 적는다
+      if (second) x = tx
+      k.disc(x + 5, key - 4 + (second ? 17 : 0), 5, color, 0.8)
+      k.say(name, x + 14, key + (second ? 17 : 0), 1, small)
+      x += 14 + k.wide(name, small) + (narrow ? 14 : 12)
+    }
+    const rows = [[L('산소 충분', 'Plenty of oxygen'), 0.4, T.fall, 20], [L('산소가 0%로 줄어듦', 'Oxygen falls to 0%'), T.fall, T.hold, 0], [L('종양 세포, 산소 충분', narrow ? 'Tumor cell, plenty of oxygen' : 'Tumor cell, plenty of oxygen'), T.hold, T.end + 1, LIMIT]]
     rows.forEach(([name, from, to, end], i) => {
-      const y = ty + (narrow ? 34 : 14) + i * (narrow ? 58 : 92)
+      const y = narrow ? 352 + 68 * i : 94 + 103 * i
       const a = phase(time, from, from + 0.5)
       const live = time >= from && time < to
-      const v = live ? v2 : end
-      const by = y + 8
-      k0.say(name, tx, y, 0.35 + 0.65 * a, { weight: 600 })
-      k0.faded(a, () => {
-        if (v > 0.1) k0.box(tx, by, (w * v) / 20, 18, 0, C.mid.CELL, 0.9)
-        if (v < 19.9) k0.box(tx + (w * v) / 20, by, w * (1 - v / 20), 18, 0, '#C9BFE3', 0.9)
-        if (live && time < T.end - 2) k0.box(tx - 2.5, by - 2.5, w + 5, 23, 0, null, 2, C.NOW)
-      })
-      const str = L(`포도당 1개로 ATP ${Math.round(atp(v))}개`, `${Math.round(atp(v))} ATP per glucose`)
-      if (narrow) {
-        k0.say(`${Math.round(atp(v))} ATP`, tx + w + 14, by + 9, a, { weight: 600 })
-        k0.say(L('포도당마다', 'per glucose'), tx + w + 14, by + 23, a, { size: 11 })
-      } else k0.say(str, tx, by + 36, a, {})
+      const n = Math.round(atp(live ? v2 : end))
+      k.say(name, tx, y - 11, 0.35 + 0.65 * a, { size: 12.5, weight: 600 })
+      if (live && time < T.end - 2) k.faded(a, () => k.box(tx - 5, y - 5, narrow ? 181 : 209, 30, 4, null, 2, C.NOW))
+      if (narrow) k.say(`ATP ${n}`, 198, y - 6 + 14.2 * Math.ceil(n / 10) + 6, a, { size: 12, weight: 600 })
+      else k.say(`ATP ${n}`, tx + (n > 15 ? 201 : 13.4 * n + 6), y + (n > 15 ? 70 : 39), a, { size: 12.5, weight: 600, align: n > 15 ? 'right' : 'left' })
     })
-    k0.say(L('flux 단위 mmol/h, 예시 값', 'Fluxes in mmol/h, example values'), P.W - (narrow ? 14 : 16), P.H - 6, 1, { size: 11, align: 'right' })
+    k.say(L('플럭스 단위 mmol/h, 예시 값', 'Fluxes in mmol/h, example values'), P.W - 12, P.H - 6, 1, { size: 11, align: 'right' })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'oxygen-splits-pyruvate.wasm?v=1',
+    picture: 'oxygen-splits-pyruvate.png',
+    describe: 'Pyruvate flux into the mitochondrion and into lactate with plenty of oxygen, without oxygen, and in a tumor cell',
+    sizes: [[722, 404], [350, 560]],
     seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 556] : [722, 396]),
-    setup,
-    paint,
+    words,
     caption(time, { L }) {
       if (time < T.fall) return L('포도당 10개가 들어오면 피루브산 20개가 생기고, 생긴 만큼 나가야 한다. 산소가 충분하면 모두 미토콘드리아로 간다.', 'Ten glucose molecules give 20 pyruvate, and all of it must leave. With plenty of oxygen, everything goes to the mitochondrion.')
-      if (time < T.hold) return L('산소가 줄면 미토콘드리아가 받을 수 있는 양이 준다. 남은 피루브산은 젖산이 되고 ATP는 30에서 2로 떨어진다.', 'As oxygen falls, the mitochondrion can take less. The rest of the pyruvate becomes lactate, and ATP drops from 30 to 2.')
+      if (time < T.hold + 0.4) return L('산소가 줄면 미토콘드리아가 받을 수 있는 양이 준다. 남은 피루브산은 젖산이 되고 ATP는 30에서 2로 떨어진다.', 'As oxygen falls, the mitochondrion can take less. The rest of the pyruvate becomes lactate, and ATP drops from 30 to 2.')
       return L('많은 종양 세포는 산소가 충분해도 대부분을 젖산으로 보낸다. 호흡 효소의 양에 한계를 두면 모델도 이 상태를 낸다.', 'Many tumor cells send most pyruvate to lactate even with plenty of oxygen. A model reproduces this once respiratory enzymes are limited.')
     },
     alt: ({ L }) =>

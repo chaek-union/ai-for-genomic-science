@@ -9,257 +9,84 @@
 <noscript><img src="masked-gene-prediction.png" alt="A cell with one hidden gene, the model's guess, and a gene-by-gene weight matrix in which T cell, B cell and monocyte genes have formed three blocks" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
- * 16장 16.1. 가린 유전자 맞히기(masked gene prediction).
+ * 19장. 가린 유전자 맞히기(masked gene prediction).
  *
  * 세포 하나는 유전자 아홉 개의 발현값이다. 값 하나를 가리고 나머지로 맞힌 뒤 답과 견주어 가중치를 고친다.
  * 세포를 많이 읽으면 함께 켜지는 유전자끼리 가중치가 커진다. 세포 종류는 모델에 알려 주지 않는다.
- * 세포는 모의 데이터이고, 모델은 이 코드가 실제로 학습시키는 선형 모델이다. 가중치, 추정값과 오차는 모두
- * 그 계산의 결과다.
+ * 세포는 모의 데이터이고, 모델은 실제로 학습시키는 선형 모델이다. 가중치, 추정값과 오차는 모두
+ * 그 계산의 결과다. 학습과 입체 그림은 C++ 프로그램(masked-gene-prediction.wasm)이 이 브라우저 안에서 계산하고, 이 파일은
+ * 글자와 오차의 선을 얹는다. 원본 C++는 원고 저장소의 part5/chapter19/masked-gene-prediction-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba } = aigsParts
-  const MARK = C.NOW
-  const UP = C.MODEL // 추정값을 올리는 가중치
-  const DOWN = C.VAR // 내리는 가중치
-  const HUE = [C.CELL, '#8E7CC3', C.ENH]
+  const { phase } = motion
+  const { C } = aigsParts
   const GENES = ['CD3D', 'CD3E', 'CD2', 'CD19', 'CD22', 'PAX5', 'CD14', 'LYZ', 'FCN1']
   const N = GENES.length
-
-  /* ---- 모의 세포와 학습 ---- */
-
-  const random = seeded(41)
-  function cell(type) {
-    const level = 0.62 + 0.38 * random()
-    return GENES.map((_, g) => {
-      if (Math.floor(g / 3) !== type) return 0.11 * random()
-      return random() < 0.05 ? 0.03 : clamp(level * (0.86 + 0.26 * random()))
-    })
-  }
   const READ = 420 // 학습에 쓰는 세포 수
-  const cells = Array.from({ length: READ }, (_, i) => cell(i === 0 ? 0 : Math.floor(3 * random())))
-  const hidden = cells.map((_, i) => (i === 0 ? 0 : Math.floor(N * random())))
-  const fresh = Array.from({ length: 60 }, (_, i) => cell(i % 3)) // 오차를 재는 세포. 학습에 쓰지 않는다
 
-  // 처음의 가중치는 뜻이 없는 작은 값이다.
-  const W = GENES.map((_, g) => GENES.map((_, j) => (g === j ? 0 : 0.12 * (random() - 0.5))))
-  const base = GENES.map(() => 0.2)
-  const guess = (w, b, x, g) => x.reduce((sum, v, j) => sum + (j === g ? 0 : w[g][j] * v), b[g])
-  const error = () => Math.sqrt(fresh.reduce((sum, x) => sum + GENES.reduce((s, _, g) => s + (guess(W, base, x, g) - x[g]) ** 2, 0), 0) / (fresh.length * N))
-  const states = [{ w: W.map((r) => [...r]), b: [...base], e: error() }]
-  cells.forEach((x, i) => {
-    const g = hidden[i]
-    const miss = guess(W, base, x, g) - x[g]
-    for (let j = 0; j < N; j++) if (j !== g) W[g][j] -= 0.3 * (1 - (0.7 * i) / READ) * miss * x[j]
-    base[g] -= 0.12 * miss
-    states.push({ w: W.map((r) => [...r]), b: [...base], e: error() })
-  })
-  const top = Math.max(...W.flat())
-
-  // 시각(초). 앞의 세포는 천천히, 뒤의 세포는 빠르게 읽는다.
+  // 시각(초). C++와 같은 값이다. 앞의 세포는 천천히, 뒤의 세포는 빠르게 읽는다.
   const FIRST = [3, 8.2]
-  const SECOND = [8.4, 10.8]
   const RUSH = [10.8, 20.4]
   const TESTS = [[20.5, 25], [25.2, 29.4]]
   const NAMED = 29.6
-  const END = 34
-  const EACH = 0.32 // 빠르게 읽을 때 화면의 세포가 바뀌는 간격
-  // 학습을 마친 뒤 같은 유전자(CD3D)를 가린 두 세포
-  const TEST = [
-    { x: [0.86, 0.9, 0.78, 0.05, 0.03, 0.07, 0.02, 0.09, 0.04], g: 0 },
-    { x: [0.05, 0.08, 0.03, 0.84, 0.74, 0.88, 0.04, 0.06, 0.02], g: 0 },
-  ]
+  const END = 36
 
-  /** 이 시각까지 읽은 세포 수 */
-  function count(time) {
-    if (time < FIRST[1] - 0.8) return 0
-    if (time < SECOND[1] - 0.6) return 1
-    if (time < RUSH[0]) return 2
-    const u = clamp((time - RUSH[0]) / (RUSH[1] - RUSH[0]))
-    return Math.round(2 + (READ - 2) * u ** 1.7)
-  }
-  /** 지금 화면에 놓인 세포와 그 단계 */
-  function scene(time) {
-    if (time < SECOND[0]) return { x: cells[0], g: 0, from: FIRST[0], to: FIRST[1], state: 0, id: 0, slow: 1 }
-    if (time < RUSH[0]) return { x: cells[1], g: hidden[1], from: SECOND[0], to: SECOND[1], state: 1, id: 1, slow: 0.5 }
-    if (time < RUSH[1]) {
-      const k = Math.floor((time - RUSH[0]) / EACH)
-      const n = Math.min(READ - 1, count(RUSH[0] + k * EACH))
-      return { x: cells[n], g: hidden[n], state: n, id: n, rush: true }
-    }
-    const t = time < TESTS[1][0] ? 0 : 1
-    return { ...TEST[t], from: TESTS[t][0], to: TESTS[t][1], state: READ, id: READ + t, slow: 0.8 }
-  }
-
-  let P
-  let k0 // 이번 장면의 부품
-
-  function setup({ narrow }) {
-    P = narrow
-      ? { narrow, W: 350, H: 668, left: [8, 34, 334, 330], x: 15, pitch: 36, box: 31, arc: 116, names: 132, strip: 139, reply: 196, pile: 252, rows: 11, rowH: 9, right: [8, 398, 334, 262], mx: 52, my: 431, m: 21, curve: [264, 440, 64, 82] }
-      : { narrow, W: 722, H: 450, left: [18, 40, 398, 392], x: 33, pitch: 41, box: 36, arc: 128, names: 145, strip: 152, reply: 216, pile: 280, rows: 14, rowH: 10, right: [436, 40, 268, 392], mx: 482, my: 80, m: 23, curve: [482, 344, 207, 56] }
-  }
-
-  function text(pen, x, y, str, alpha, { size = 12, weight = 400, align = 'left', color = '#000', halo = 0, style = '' } = {}) {
-    k0.say(str, x, y, alpha, { size: Math.max(11, size), weight, align, color, halo, style })
-  }
-  /** 발현값 한 칸. 채워진 높이가 발현량이다 */
-  function gauge(pen, x, y, s, v, color = C.mid.CELL) {
-    k0.box(x, y, s, s, 0, '#fff', 0)
-    k0.box(x, y + s * (1 - clamp(v)), s, s * clamp(v), 0, color, 0)
-    k0.box(x, y, s, s, 0, null, 0.9)
-  }
-
-  function paint(pen, time, view) {
-    const { W: width, H, left, x, pitch, box, arc, names, strip, reply, pile, rows, rowH, right, mx, my, m, curve, narrow } = P
-    const { L } = view
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-    const now = scene(time)
-    const n = count(time)
-    const { w, b } = states[now.state]
-    const mid = (j) => x + pitch * j + box / 2
+  function words(pen, time, { L }, k, at, { narrow }) {
+    const [n, g, enter, cover, , say] = at
+    const title = { size: 13, weight: 600 }
+    const [x, pitch] = narrow ? [13, 36] : [24, 42]
 
     /* 왼쪽: 세포 하나와 가린 값 */
-    text(pen, left[0] + 2, left[1] - 14, time >= RUSH[1] ? L('처음 보는 세포', 'A new cell') : L('세포 하나', 'One cell'), 1, { size: 13, weight: 600 })
-    const span = now.rush ? 0 : now.to - now.from
-    const at = (u) => (now.rush ? 0 : now.from + u * span)
-    const enter = now.id === 0 ? phase(time, 0.2, 1) : now.rush ? 1 : mix(0.4, 1, phase(time, now.from - 0.2, now.from + 0.3))
-    const cover = now.rush ? 1 : phase(time, at(0.02), at(0.12))
-    const look = now.rush ? 1 : phase(time, at(0.18), at(0.36))
-    const say = now.rush ? 1 : phase(time, at(0.4), at(0.52))
-    const open = now.rush ? 1 : phase(time, at(0.64), at(0.76))
-    const value = guess(w, b, now.x, now.g)
-
-    // 가린 유전자로 모이는 선. 굵기가 가중치의 크기다.
-    if (look > 0)
-      for (let j = 0; j < N; j++) {
-        if (j === now.g) continue
-        const weight = w[now.g][j]
-        const size = Math.abs(weight) / top
-        const lift = 18 + 7.2 * Math.abs(j - now.g)
-        const steps = 24
-        pen.strokeStyle = weight > 0 ? UP : DOWN
-        pen.lineWidth = 0.5 + 6 * Math.min(1, size)
-        pen.beginPath()
-        for (let k = 0; k <= steps; k++) {
-          const u = (look * k) / steps
-          pen[k ? 'lineTo' : 'moveTo'](mix(mid(j), mid(now.g), u), arc - 4 * lift * u * (1 - u) * 0.95)
-        }
-        pen.stroke()
-      }
-    for (let j = 0; j < N; j++) {
-      const hide = j === now.g
-      text(pen, mid(j), names, GENES[j], enter, { size: 11, weight: hide && cover > 0.5 ? 600 : 400, align: 'center', style: 'italic' })
-      pen.save()
-      pen.globalAlpha = enter
-      gauge(pen, x + pitch * j, strip, box, now.x[j])
-      if (hide && cover > 0) {
-        const shut = cover * (1 - open)
-        if (shut > 0) {
-          k0.box(x + pitch * j, strip, box, box * shut, 0, MARK, 0.9)
-          text(pen, mid(j), strip + box / 2 + 6, '?', phase(shut, 0.6, 1), { size: 17, weight: 600, align: 'center' })
-        }
-        k0.faded(cover, () => k0.box(x + pitch * j - 2.5, strip - 2.5, box + 5, box + 5, 0, null, 2.6, MARK))
-      }
-      pen.restore()
-    }
-    // 추정값
-    if (say > 0) {
-      const gx = x + pitch * now.g
-      pen.save()
-      pen.globalAlpha = say
-      gauge(pen, gx, reply - 8 * (1 - say), box, value, C.mid.MODEL)
-      pen.restore()
-      const flip = now.g > 5
-      const tx = flip ? gx - 9 : gx + box + 9
-      text(pen, tx, reply + box / 2 + 4, L('모델의 추정', "Model's guess"), say, { align: flip ? 'right' : 'left' })
-    }
-
-    // 읽은 세포가 한 줄씩 쌓인다.
-    text(pen, x, pile - 7, L('지금까지 읽은 세포 (한 줄이 세포 하나)', 'Cells read so far (one row = one cell)'), phase(time, FIRST[1] - 1, FIRST[1] - 0.4), { weight: 600 })
-    for (let r = 0; r < rows; r++) {
-      const id = n <= rows ? n - 1 - r : n - 1 - r
-      if (id < 0) break
-      const e = r === 0 && n <= 2 ? phase(time, (n === 1 ? FIRST[1] : SECOND[1]) - 0.8, (n === 1 ? FIRST[1] : SECOND[1]) - 0.3) : 1
-      for (let j = 0; j < N; j++) {
-        k0.faded(e, () => k0.box(x + pitch * j, pile + rowH * r, box, rowH, 0, k0.blend('#ffffff', C.CELL, 0.75 * cells[id][j]), 0.4, '#8a8a8a'))
-      }
-    }
+    k.say(time >= RUSH[1] ? L('처음 보는 세포', 'A new cell') : L('세포 하나', 'One cell'), x, 22, 1, title)
+    k.say(L('모의 데이터', 'Simulated data'), x + pitch * N, 22, 1, { size: 11, align: 'right' })
+    GENES.forEach((name, j) => k.say(name, at[12 + 2 * j], at[13 + 2 * j] + 11, enter, { size: 11, weight: j === g && cover > 0.5 ? 600 : 400, align: 'center', style: 'italic' }))
+    k.say('?', at[10], at[11] + 6, phase(at[9], 0.7, 1), { size: 17, weight: 600, align: 'center' })
+    const flip = g > 5
+    k.say(L('모델의 추정', "Model's guess"), at[30] + (flip ? -pitch / 2 - 3 : pitch / 2 + 3), narrow ? 216 : 238, say, { align: flip ? 'right' : 'left' })
+    k.say(L('지금까지 읽은 세포 (한 줄이 세포 하나)', 'Cells read so far (one row = one cell)'), x, narrow ? 254 : 279, phase(time, FIRST[1] - 1, FIRST[1] - 0.4), { weight: 600 })
 
     /* 오른쪽: 학습된 가중치와 오차 */
-    text(pen, right[0] + 2, right[1] - 14, L('모델의 가중치', "The model's weights"), 1, { size: 13, weight: 600 })
-    const learned = states[n].w
-    const sign = (sx, color, str) => {
-      k0.box(sx, right[1] + 6, 11, 11, 0, color, 0.7)
-      text(pen, sx + 16, right[1] + 16, str, 1, { size: 11 })
-    }
-    sign(mx, UP, L('추정값을 올린다', 'raises the guess'))
-    sign(mx + 114, DOWN, L('내린다', 'lowers it'))
-    for (let g = 0; g < N; g++) {
-      text(pen, mx - 6, my + m * g + m / 2 + 4, GENES[g], 1, { size: 11, align: 'right', style: 'italic' })
-      for (let j = 0; j < N; j++) {
-        const px = mx + m * j
-        const py = my + m * g
-        const v = clamp(Math.abs(learned[g][j]) / top)
-        k0.box(px, py, m, m, 0, g === j ? '#E3E3E3' : k0.blend('#ffffff', learned[g][j] > 0 ? UP : DOWN, v), 0.5, '#8a8a8a')
-      }
-    }
-    text(pen, mx + m * N, my + m * N + 14, L('가로줄 = 가린 유전자, 세로줄 = 읽는 유전자', narrow ? 'Row: hidden, column: read' : 'Row = hidden gene, column = gene read'), 1, { size: 11, align: 'right' })
-    // 지금 쓰는 가중치의 줄
-    const row = now.rush ? 0 : look * (1 - phase(time, at(0.9), at(1)))
-    if (row > 0) {
-      k0.faded(row, () => k0.box(mx - 1.5, my + m * now.g - 1.5, m * N + 3, m + 3, 0, null, 3, MARK))
-    }
-    // 덩어리의 이름은 맨 끝에 사람이 붙인다.
-    const LABEL = [L('T 세포 유전자', 'T cell genes'), L('B 세포 유전자', 'B cell genes'), L('단핵구 유전자', 'Monocyte genes')]
-    LABEL.forEach((str, k) => {
-      const e = phase(time, NAMED + 0.5 * k, NAMED + 0.5 + 0.5 * k)
-      if (e <= 0) return
-      const s = 3 * m * k
-      k0.faded(e, () => k0.box(mx + s, my + s, 3 * m, 3 * m, 0, null, 2.4, HUE[k]))
-      const over = k < 2
-      const tx = over ? mx + s + 3 * m + 7 : mx + s - 8
-      text(pen, tx, my + s + 1.5 * m + 4, str, e, { size: 12, weight: 600, align: over ? 'left' : 'right', halo: 4 })
+    const [rx, ry] = narrow ? [13, 388] : [446, 22]
+    k.say(L('모델의 가중치', "The model's weights"), rx, ry, 1, title)
+    const sign = (sx, color, str) => (k.box(sx, ry + 9, 10, 10, 0, color, 0.7), k.say(str, sx + 15, ry + 18, 1, { size: 11 }))
+    sign(rx, '#4A68AD', L('추정값을 올린다', 'raises the guess'))
+    sign(rx + (narrow ? 112 : 114), C.VAR, L('내린다', 'lowers it'))
+    k.say(L('높을수록 큰 가중치', 'taller = larger'), rx + (narrow ? L(172, 184) : 176), ry + 18, 1, { size: 11 })
+    GENES.forEach((name, j) => k.say(name, at[60 + 2 * j], at[61 + 2 * j] + 4, 1 - phase(at[82], 0, 0.3), { size: 11, weight: j === g && at[32] > 0.3 ? 600 : 400, align: 'right', style: 'italic' }))
+    k.say(L('가로줄 = 가린 유전자, 세로줄 = 읽는 유전자', narrow ? 'Row: hidden, column: read' : 'Row = hidden gene, column = gene read'), at[80], at[81] + 19, 1 - phase(at[82], 0, 0.3), { size: 11, align: 'right' })
+    // 덩어리의 이름은 맨 끝에 사람이 붙인다. 가운데 것은 판 아래에 적는다
+    const HUE = ['#007A67', '#6A56A8', '#A86F00']
+    ;[L('T 세포 유전자', 'T cell genes'), L('B 세포 유전자', 'B cell genes'), L('단핵구 유전자', 'Monocyte genes')].forEach((str, i) => {
+      const a = phase(time, NAMED + 1.6 + 0.4 * i, NAMED + 2 + 0.4 * i)
+      const [px, py] = [at[50 + 2 * i] + [narrow ? -44 : -50, 0, narrow ? 34 : 50][i], at[51 + 2 * i] + (i === 1 ? (narrow ? 88 : 100) : narrow ? -86 : -84)]
+      const align = ['left', 'center', 'right'][i]
+      k.say(str, px, py, a, { weight: 600, align, color: HUE[i] })
+      k.say(GENES.slice(3 * i, 3 * i + 3).join(', '), px, py + 14, a, { size: 11, align, style: 'italic' })
     })
 
     // 처음 보는 세포에서 잰 오차
-    const [cx, cy, cw, ch] = curve
-    text(pen, narrow ? cx - 4 : cx, cy - 12, L('추정 오차', narrow ? 'Error' : 'Error on unseen cells'), 1, { weight: 600 })
-    pen.strokeStyle = '#000'
-    pen.lineWidth = 1
-    pen.beginPath()
-    pen.moveTo(cx, cy)
-    pen.lineTo(cx, cy + ch)
-    pen.lineTo(cx + cw, cy + ch)
-    pen.stroke()
-    pen.strokeStyle = C.VAR
-    pen.lineWidth = 1.8
-    pen.beginPath()
-    const high = 1.12 * Math.max(...states.map((s) => s.e))
-    const spot = (i) => [cx + (cw * i) / READ, cy + ch * (1 - states[i].e / high)]
-    for (let i = 0; i <= n; i++) pen[i ? 'lineTo' : 'moveTo'](...spot(i))
-    pen.stroke()
-    const [ex, ey] = spot(n)
-    k0.disc(ex, ey, 3.6, C.VAR, 0.8)
-    text(pen, cx + cw, cy + ch + 16, L('읽은 세포 수', 'Cells read'), 1, { size: 11, align: 'right' })
-    text(pen, narrow ? right[0] + right[2] - 10 : left[0] + left[2] - 12, narrow ? right[1] + right[3] - 11 : left[1] - 14, L('모의 데이터', 'Simulated data'), 1, { size: 11, align: 'right' })
+    const [cx, cy, cw, ch] = narrow ? [276, 460, 62, 80] : [488, 362, 216, 52]
+    k.say(L('추정 오차', narrow ? 'Error' : 'Error on unseen cells'), cx, cy - 10, 1, { weight: 600 })
+    k.path([[cx, cy], [cx, cy + ch], [cx + cw, cy + ch]], '#000', 1)
+    const high = 1.12 * Math.max(...at.slice(400, 401 + READ))
+    const spot = (i) => [cx + (cw * i) / READ, cy + ch * (1 - at[400 + i] / high)]
+    if (n > 0) k.path(Array.from({ length: n + 1 }, (_, i) => spot(i)), C.VAR, 1.8)
+    k.disc(...spot(n), 3.6, C.VAR, 0.8)
+    k.say(L('읽은 세포 수', 'Cells read'), cx + cw, cy + ch + 16, 1, { size: 11, align: 'right' })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'masked-gene-prediction.wasm?v=1',
+    picture: 'masked-gene-prediction.png',
+    describe: "A cell with one hidden gene, the model's guess, and a gene-by-gene weight matrix with three blocks",
+    sizes: [[722, 450], [350, 668]],
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 668] : [722, 450]),
-    setup(view) {
-      setup(view)
-      P.font = aigsParts.FONT + view.font
-    },
-    paint,
+    words,
     caption(time, { L }) {
-      if (time < FIRST[0]) return L('세포 하나를 유전자 아홉 개의 발현량으로 나타냈다. 많이 채워진 칸일수록 발현이 높다.', 'One cell, shown as the expression of nine genes. The fuller the box, the higher the expression.')
+      if (time < FIRST[0]) return L('세포 하나를 유전자 아홉 개의 발현량으로 나타냈다. 기둥이 높을수록 발현이 높다.', 'One cell, shown as the expression of nine genes. The taller the column, the higher the expression.')
       if (time < FIRST[1]) return L('값 하나를 가리고 나머지 여덟 유전자로 맞힌다. 아직 아무것도 배우지 않은 모델은 크게 틀린다.', 'One value is hidden, and the model guesses it from the other eight genes. Before any training, the guess is far off.')
       if (time < RUSH[0]) return L('답을 열어 틀린 만큼 가중치를 고친다. 그다음 세포에서는 다른 유전자를 가린다.', 'The answer is revealed and the weights are adjusted by the size of the miss. The next cell hides another gene.')
       if (time < TESTS[0][0]) return L('세포를 수백 개 읽는 동안 오차가 줄고, 함께 켜지는 유전자 사이의 가중치가 커진다.', 'Over hundreds of cells the error falls, and weights grow between genes that switch on together.')

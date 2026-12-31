@@ -58,7 +58,7 @@ In a preprint, the same models ranked differently on two lung cell annotation ta
 
 **Figure 20-7. A gene without a protein has no protein vector.** The RNA of *CD3E* has a part that codes for a protein, and the protein language model turns this protein into a vector. The RNA of *XIST* works without being translated. It has no protein, so a model that reads only protein vectors cannot see it.
 
-<iframe src="../assets/animations/protein-anchored-alignment.html?v=2" title="Cells from human, mouse and zebrafish group by cell type once genes are read as protein vectors" loading="lazy" style="display:block;width:100%;height:463px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/protein-anchored-alignment.html?v=3" title="Cells from human, mouse and zebrafish group by cell type once genes are read as protein vectors" loading="lazy" style="display:block;width:100%;height:497px;margin:1.5em 0 1em;border:0">
 
 ![Cells of human, mouse and zebrafish grouped by cell type after each marker gene is replaced by the vector of its protein](../assets/animations/protein-anchored-alignment.png)
 

@@ -10,31 +10,31 @@
 <script src="player.js"></script>
 <script src="aigs-art-animals.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 20장. 종이 다른 세포를 같은 자리에 놓기.
  *
- * 유전자 이름으로는 사람의 목록에서 마우스와 제브라피시의 유전자를 찾지 못한다. 유전자마다 그 단백질의
+ * 유전자 이름으로는 사람의 목록에서 생쥐와 제브라피시의 유전자를 찾지 못한다. 유전자마다 그 단백질의
  * 벡터를 쓰면 이름이 달라도 같은 일을 하는 유전자가 비슷한 벡터를 가지고, 세포는 종이 아니라 유형으로 모인다.
  * 유전자 이름은 실제 이름이다(제브라피시의 티틴은 유전자가 둘이다). 벡터와 세포는 모의 데이터다.
+ * 이름표, 벡터의 기둥, 세포의 입체 그림은 C++ 프로그램(protein-anchored-alignment.wasm)이 이 브라우저 안에서 계산하고, 이 파일은
+ * 벡터와 세포의 자리를 만들어 넘기고 글자를 얹는다. 원본 C++는 원고 저장소의 part5/chapter20/protein-anchored-alignment-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
-  let P
-  let k0 // 이번 장면의 부품
+  const { clamp, phase, seeded } = motion
+  const { C } = aigsParts
 
   const SPECIES = [
     { ko: '사람', en: 'Human', art: 'human-standing', w: 15, hue: '#F28E2B', genes: ['TF', 'CD4', 'TTN'] },
-    { ko: '마우스', en: 'Mouse', art: 'mouse', w: 50, hue: '#4E79C4', genes: ['Trf', 'Cd4', 'Ttn'] },
+    { ko: '생쥐', en: 'Mouse', art: 'mouse', w: 50, hue: '#4E79C4', genes: ['Trf', 'Cd4', 'Ttn'] },
     { ko: '제브라피시', en: 'Zebrafish', art: 'zebrafish', w: 54, hue: '#8E7CC3', genes: ['tfa', 'cd4-1', 'ttn.2'] },
   ]
   const TYPES = [
-    { ko: '간세포', en: 'Hepatocyte', at: [-0.6, -0.42] },
-    { ko: 'T 세포', en: 'T cell', at: [0.62, -0.36] },
-    { ko: '심근세포', en: 'Cardiomyocyte', at: [0.04, 0.56] },
+    { ko: '간세포', en: 'Hepatocyte' },
+    { ko: 'T 세포', en: 'T cell' },
+    { ko: '심근세포', en: 'Cardiomyocyte' },
   ]
-  const APART = [[-0.6, -0.42], [0.6, -0.36], [0.02, 0.56]] // 종끼리 모일 때의 자리
   const N = 7
   // 유전자(열)마다 바탕 벡터가 하나 있고, 종마다 조금씩 다르다
   const VECTOR = (() => {
@@ -42,118 +42,105 @@
     const base = TYPES.map(() => Array.from({ length: N }, () => rng()))
     return SPECIES.map((_, s) => base.map((b) => b.map((v) => clamp(v + (rng() - 0.5) * 0.12 * (s + 1)))))
   })()
+  // 세포마다 무리 안의 자리가 둘 있다. 처음에는 종끼리, 나중에는 세포 유형끼리 모인다. 자리는 반지름 1인 공 안이고 서로 겹치지 않게 밀어낸다
   const CELLS = (() => {
     const rng = seeded(17)
+    const spot = () => {
+      const [a, z, r] = [rng() * Math.PI * 2, rng() * 2 - 1, Math.cbrt(rng())]
+      const q = Math.sqrt(1 - z * z)
+      return [r * q * Math.cos(a), r * q * Math.sin(a), r * z]
+    }
     const out = []
-    for (let s = 0; s < 3; s++)
-      for (let c = 0; c < 3; c++)
-        for (let i = 0; i < 12; i++) {
-          const spot = ([x, y], r0) => {
-            const a = rng() * Math.PI * 2
-            const r = r0 * Math.sqrt(rng())
-            return [x + r * Math.cos(a), y + r * 0.8 * Math.sin(a)]
+    for (let s = 0; s < 3; s++) for (let c = 0; c < 3; c++) for (let i = 0; i < 12; i++) out.push({ s, c, from: spot(), to: spot(), late: rng() * 0.8 })
+    const spread = (list, key) => {
+      for (let n = 0; n < 60; n++)
+        list.forEach((a, i) => {
+          for (const b of list.slice(i + 1)) {
+            const d = a[key].map((v, j) => v - b[key][j])
+            const l = Math.hypot(...d) || 1e-6
+            if (l < 0.36) d.forEach((v, j) => ((a[key][j] += (v / l) * (0.36 - l) * 0.5), (b[key][j] -= (v / l) * (0.36 - l) * 0.5)))
           }
-          out.push({ s, c, from: spot(APART[s], 0.3), to: spot(TYPES[c].at, 0.3), late: rng() * 0.8 })
-        }
-    return out.sort((a, b) => a.late - b.late)
+          const l = Math.hypot(...a[key])
+          if (l > 0.92) a[key] = a[key].map((v) => (v / l) * 0.92)
+        })
+    }
+    for (let j = 0; j < 3; j++) spread(out.filter((o) => o.s === j), 'from'), spread(out.filter((o) => o.c === j), 'to')
+    return out
   })()
 
-  const T = { ask: 2.2, step: 0.55, vec: 9.2, col: 0.9, same: 14, move: 17.4, moved: 21.4, end: 25.5 }
+  const T = { ask: 2.2, step: 0.55, vec: 9.2, col: 0.9, same: 14, move: 17.4, moved: 22.6, end: 27 }
 
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 598, x: 92, y: 70, cw: 84, rh: 62, map: [175, 452, 120, 92], who: 42 }
-      : { W: 722, H: 366, x: 112, y: 92, cw: 92, rh: 84, map: [558, 192, 122, 112], who: 52 }
-    P.narrow = narrow
+  /** C++가 읽는 표 */
+  const needs = () => {
+    const out = {}
+    VECTOR.flat(2).forEach((v, i) => (out[60 + i] = v))
+    CELLS.forEach((c, i) => [c.s * 3 + c.c, ...c.from, ...c.to, c.late].forEach((v, j) => (out[130 + 8 * i + j] = v)))
+    return out
   }
 
-  function paint(pen, time, view) {
+  function words(pen, time, view, k, at, P) {
     const { L } = view
-    const { x, y, cw, rh, map, who, narrow } = P
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
+    const { narrow } = P
+    const left = narrow ? 8 : 12
     const names = 1 - phase(time, T.vec - 0.8, T.vec - 0.2)
+    const title = { size: 14, weight: 600 }
 
     /* 왼쪽: 종마다의 유전자 */
-    k0.say(L('유전자의 이름', 'Genes by name'), narrow ? 10 : 14, 18, names, { size: 13, weight: 600 })
-    k0.say(L('유전자가 만드는 단백질의 벡터', 'Genes by the vector of their protein'), narrow ? 10 : 14, 18, 1 - names, { size: 13, weight: 600 })
-    TYPES.forEach((t, c) => k0.say(L(t.ko, t.en), x + cw * (c + 0.5), y - 22, 1, { align: 'center', size: narrow ? 11 : 12 }))
+    k.say(L('유전자의 이름', 'Genes by name'), left, 18, names, title)
+    k.say(L('유전자가 만드는 단백질의 벡터', 'Genes by the vector of their protein'), left, 18, 1 - names, title)
+    TYPES.forEach((t, c) => k.say(L(t.ko, t.en), at[2 * c], narrow ? 44 : 54, 1, { align: 'center', size: narrow ? 11.5 : 12.5, weight: 600 }))
     SPECIES.forEach((sp, s) => {
-      const cy = y + rh * s + (narrow ? 14 : 18)
-      k0.art(sp.art, who, cy - (s ? 0 : narrow ? 6 : 7), (narrow ? 0.82 : 1) * sp.w, { line: 0.5 })
-      k0.disc(who - (narrow ? 28 : 30), cy + (narrow ? 27 : 34) - 4, 4, sp.hue, 0.8)
-      k0.say(L(sp.ko, sp.en), who - (narrow ? 21 : 22), cy + (narrow ? 27 : 34), 1, { size: narrow ? 11 : 12 })
+      const who = narrow ? 40 : 48
+      const y = at[6 * s + 1] + (narrow ? 5 : 6)
+      k.art(sp.art, who, y - (s ? 0 : narrow ? 6 : 7), (narrow ? 0.82 : 1) * sp.w, { line: 0.5 })
+      k.disc(who - (narrow ? 28 : 30), y + (narrow ? 27 : 34) - 4, 4.5, sp.hue, 0.8)
+      k.say(L(sp.ko, sp.en), who - (narrow ? 20 : 21), y + (narrow ? 27 : 34), 1, { size: narrow ? 11 : 12 })
       sp.genes.forEach((g, c) => {
-        const cx = x + cw * c + 5
-        const w = cw - 10
-        const turn = T.ask + T.step * (s * 3 + c)
-        const look = phase(time, turn, turn + 0.2) * (1 - phase(time, turn + 0.5, turn + 0.8))
+        const i = 3 * s + c
+        const [x, cy] = [at[2 * i], at[2 * i + 1]]
+        const foot = at[21 + 2 * i] + (narrow ? 11 : 13)
+        const turn = T.ask + T.step * i
         const told = phase(time, turn + 0.3, turn + 0.6) * names
-        const into = phase(time, T.vec + T.col * c + 0.25 * s, T.vec + T.col * c + 0.25 * s + 0.8)
-        // 이름표
-        k0.faded(1 - phase(into, 0, 0.4), () => {
-          const known = s === 0
-          k0.box(cx, cy - 13, w, 24, 0, blend(blend('#ffffff', known ? C.pale.CELL : '#EFEFEF', told), C.NOW, look), 0.9)
-          k0.say(g, cx + w / 2, cy + 3.5, 1, { align: 'center', style: 'italic' })
-        })
-        if (told > 0) {
-          const my = cy + 24
-          k0.say(s ? L('목록에 없음', 'Not in list') : L('목록에 있음', 'In list'), cx + w / 2, my + 1, told * (1 - into), { align: 'center', size: 11, color: s ? C.VAR : '#000' })
-        }
-        // 단백질 벡터
-        if (into > 0) {
-          const cell = w / N
-          VECTOR[s][c].forEach((v, i) => {
-            const e = clamp(3 * into - 1.2 - i * 0.12)
-            if (e > 0) k0.faded(e, () => k0.box(cx + i * cell, cy - 10, cell, 19, 0, blend('#ffffff', C.MODEL, 0.06 + 0.9 * v), 0.7))
-          })
-          k0.say(g, cx + w / 2, cy + 24, phase(into, 0.5, 1), { align: 'center', style: 'italic', size: 11 })
-        }
+        const from = T.vec + T.col * c + 0.25 * s
+        const into = phase(time, from, from + 0.8)
+        k.say(g, x, cy + 4.5, 1 - phase(into, 0, 0.12), { align: 'center', style: 'italic', size: narrow ? 13 : 14 })
+        k.say(s ? L('목록에 없음', 'Not in list') : L('목록에 있음', 'In list'), x, foot, told * (1 - into), { align: 'center', size: 11, color: s ? C.VAR : '#007A67' })
+        k.say(g, x, foot, phase(into, 0.5, 1), { align: 'center', style: 'italic', size: narrow ? 11 : 12 })
       })
     })
-    // 같은 열을 본다
-    TYPES.forEach((_, c) => {
-      const at = T.same + 0.8 * c
-      const now = phase(time, at, at + 0.3) * (1 - phase(time, at + 0.8, at + 1.2))
-      if (now > 0) k0.faded(now, () => k0.box(x + cw * c, y - 4, cw, rh * 2 + (narrow ? 52 : 60), 0, null, 2.6, C.NOW))
-    })
-    const foot = y + rh * 3 + (narrow ? 2 : 6)
-    k0.say(L('사람 유전자 이름의 목록에서 찾는다', 'Looked up in a list of human gene names'), x + 5, foot, phase(time, T.ask - 0.6, T.ask) * names, { size: 11 })
-    k0.say(L('모의 벡터, 진할수록 큰 값. TF는 transferrin', narrow ? 'Darker = larger value. TF: transferrin' : 'Simulated vectors, darker = larger. TF: transferrin'), x + 5, foot, phase(time, T.vec, T.vec + 0.8), { size: 11 })
+    const foot = at[33] + (narrow ? 30 : 36)
+    k.say(L('사람 유전자 이름의 목록에서 찾는다', 'Looked up in a list of human gene names'), narrow ? 88 : 104, foot, phase(time, T.ask - 0.6, T.ask) * names, { size: 11 })
+    k.say(L('모의 벡터, 높을수록 큰 값. TF는 transferrin', narrow ? 'Taller = larger value. TF: transferrin' : 'Simulated vectors, taller = larger. TF: transferrin'), narrow ? 88 : 104, foot, phase(time, T.vec, T.vec + 0.8), { size: 11 })
 
-    /* 오른쪽: 세포의 지도 */
-    const [mx, my, rx, ry] = map
-    const go = phase(time, T.move, T.moved)
-    k0.say(L('세포 임베딩', 'Cell embeddings'), mx - rx - (narrow ? 45 : 14), my - ry - (narrow ? 40 : 62), 1, { size: 13, weight: 600 })
-    k0.axes(mx - rx - 14, my - ry - (narrow ? 26 : 44), rx * 2 + 28, ry * 2 + (narrow ? 50 : 74))
-    for (const c of CELLS) {
-      const u = phase(time, T.move + c.late, T.moved - 0.8 + c.late)
-      const px = mix(c.from[0], c.to[0], u)
-      const py = mix(c.from[1], c.to[1], u)
-      k0.disc(mx + rx * px, my + ry * py, narrow ? 3.4 : 3.8, SPECIES[c.s].hue, 0.6)
+    /* 오른쪽: 세포 임베딩 */
+    const apart = 1 - phase(time, T.move - 0.4, T.move + 0.2)
+    const together = phase(time, T.moved - 0.6, T.moved)
+    k.say(L('세포 임베딩', 'Cell embeddings'), at[46], narrow ? 356 : 18, 1, title)
+    k.say(L('공 하나가 세포 하나, 모의 데이터', 'One ball = one cell, simulated data'), narrow ? at[48] : at[46], narrow ? 640 : 35, 1, { size: 11, align: narrow ? 'right' : 'left' })
+    for (let j = 0; j < 3; j++) {
+      const [x, y] = [at[40 + 2 * j], at[41 + 2 * j] + 14]
+      k.say(L(SPECIES[j].ko, SPECIES[j].en), x, y, apart, { align: 'center', weight: 600, size: narrow ? 12 : 13 })
+      k.say(L(TYPES[j].ko, TYPES[j].en), x, y, together, { align: 'center', weight: 600, size: narrow ? 12 : 13 })
     }
-    const tag = (who2, [ax, ay], a) => k0.say(L(who2.ko, who2.en), mx + rx * ax, my + ry * (ay > 0 ? ay + 0.42 : ay - 0.33), a, { align: 'center', weight: 600 })
-    SPECIES.forEach((sp, s) => tag(sp, APART[s], 1 - phase(go, 0.05, 0.3)))
-    TYPES.forEach((t) => tag(t, t.at, phase(go, 0.75, 1)))
-    k0.say(L('점 하나가 세포 하나, 모의 데이터', 'One dot = one cell, simulated data'), mx + rx + 14, my + ry + (narrow ? 40 : 46), 1, { align: 'right', size: 11 })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'protein-anchored-alignment.wasm?v=1',
+    picture: 'protein-anchored-alignment.png',
+    describe: 'Marker genes of three species as protein vectors, and cells of the three species grouped by cell type',
+    sizes: [[722, 400], [350, 650]],
     seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 598] : [722, 366]),
-    setup,
-    paint,
+    needs,
+    words,
     caption(time, { L }) {
       if (time < T.vec - 0.5) return L('같은 일을 하는 유전자도 종마다 이름이 다르다. 사람 유전자의 목록으로 읽으면 다른 종의 유전자를 찾지 못하고, 세포는 종끼리 모인다.', 'Genes that do the same job have different names in each species. A list of human genes cannot find them, and the cells group by species.')
       if (time < T.move - 0.2) return L('이름 대신 그 유전자가 만드는 단백질의 벡터를 쓴다. 단백질 서열이 비슷하면 벡터도 비슷하므로, 세 종의 유전자가 같은 무늬를 보인다.', 'Use the vector of the protein that each gene makes instead of its name. Similar protein sequences give similar vectors, so the three species show the same pattern.')
       if (time < T.moved + 0.3) return L('이 벡터로 읽으면 세포의 자리가 바뀐다.', 'Read through these vectors, the cells move.')
-      return L('사람, 마우스, 제브라피시의 간세포가 한곳에 모인다. T 세포와 심근세포도 종이 아니라 세포 유형으로 모인다.', 'Hepatocytes of human, mouse and zebrafish now sit together. T cells and cardiomyocytes also group by cell type, not by species.')
+      return L('사람, 생쥐, 제브라피시의 간세포가 한곳에 모인다. T 세포와 심근세포도 종이 아니라 세포 유형으로 모인다.', 'Hepatocytes of human, mouse and zebrafish now sit together. T cells and cardiomyocytes also group by cell type, not by species.')
     },
     alt: ({ L }) =>
       L(
-        '사람, 마우스, 제브라피시의 간세포, T 세포, 심근세포 유전자가 단백질 벡터로 바뀌어 있다. 같은 유전자는 세 종에서 비슷한 무늬를 보인다. 오른쪽 임베딩에서는 세 종의 세포가 세포 유형으로 모여 있다.',
+        '사람, 생쥐, 제브라피시의 간세포, T 세포, 심근세포 유전자가 단백질 벡터로 바뀌어 있다. 같은 유전자는 세 종에서 비슷한 무늬를 보인다. 오른쪽 임베딩에서는 세 종의 세포가 세포 유형으로 모여 있다.',
         'Marker genes of hepatocytes, T cells and cardiomyocytes in human, mouse and zebrafish, each shown as a protein vector. The same gene has a similar pattern in all three species. On the right, cells of the three species group by cell type.'
       ),
   })

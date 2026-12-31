@@ -58,7 +58,7 @@
 
 **그림 20-7. 단백질이 없어 단백질 벡터도 없는 유전자.** *CD3E*의 RNA에는 단백질을 암호화하는 부분이 있어 단백질 언어 모델이 그 단백질을 벡터로 바꿉니다. *XIST*의 RNA는 번역되지 않은 채 작용합니다. 단백질이 없으므로 단백질 벡터만 읽는 모델은 이 유전자를 볼 수 없습니다.
 
-<iframe src="../assets/animations/protein-anchored-alignment.html?v=2" title="유전자를 단백질 벡터로 읽으면 인간, 생쥐, 제브라피시 세포가 유형별로 모이는 과정" loading="lazy" style="display:block;width:100%;height:463px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/protein-anchored-alignment.html?v=3" title="유전자를 단백질 벡터로 읽으면 인간, 생쥐, 제브라피시 세포가 유형별로 모이는 과정" loading="lazy" style="display:block;width:100%;height:497px;margin:1.5em 0 1em;border:0">
 
 ![마커 유전자를 단백질의 벡터로 바꾼 뒤 인간, 생쥐, 제브라피시 세포가 세포 유형별로 모인 그림](../assets/animations/protein-anchored-alignment.png)
 
