@@ -36,13 +36,13 @@ Continuous word embeddings resolve the geometry failure of discrete encodings by
 
 Dense embedding spaces also encode linear relational offsets across recurring domain analogies. Beyond the classic general-language relation `king − man + woman ≈ queen`, biomedical corpora induce parallel domain regularities such as `BRCA1 − breast + ovary ≈ BRCA2` and `insulin − pancreas + liver ≈ glucose` because papers discussing hereditary ovarian cancer or hepatic glucose metabolism mirror the syntactic contexts of breast cancer and pancreatic studies. Static embeddings thus compress corpus-wide co-occurrence patterns into reusable numerical features without manual ontology engineering. At the same time, assigning each vocabulary string a single fixed coordinate creates an immediate ceiling whenever one term carries multiple distinct meanings across disciplines.
 
-<iframe src="../assets/animations/word-vectors.html?v=2" title="Animation of words finding their places in vector space as sentences are read" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/word-vectors.html?v=3" title="Animation of words finding their places in vector space as sentences are read" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
 
 ![Insulin, glucose and glucagon close together in vector space, far from umbrella](../assets/animations/word-vectors.png)
 
 </iframe>
 
-Nine words learn their vectors from nine sentences. Each time a sentence is read, one word moves toward the words around it, and words that fit the same sentences end up close together. The positions come from actually training a small two-dimensional embedding on these sentences; real embeddings use hundreds of dimensions and millions of sentences. Yellow marks the part being read.
+Nine words learn their vectors from nine sentences. Each time a sentence is read, one word moves toward the words around it, and words that fit the same sentences end up close together. The positions come from actually training a small three-dimensional embedding on these sentences; real embeddings use hundreds of dimensions and millions of sentences. Yellow marks the part being read.
 
 > **[Optional: The Math]**
 >
@@ -54,13 +54,13 @@ Nine words learn their vectors from nine sentences. Each time a sentence is read
 >
 > Here `a ⋅ b` is the element-wise dot product summed across coordinates, `‖a‖ = √(∑ a_i²)` is the Euclidean norm of vector *a*, and the score spans `−1` (opposite direction) to `+1` (identical direction). For two illustrative three-dimensional vectors `insulin = [0.8, 0.3, 0.1]` and `glucose = [0.7, 0.4, 0.2]`, the dot product equals `0.8 × 0.7 + 0.3 × 0.4 + 0.1 × 0.2 = 0.70`, the norms equal `√(0.64 + 0.09 + 0.01) = 0.860` and `√(0.49 + 0.16 + 0.04) = 0.831`, and the resulting cosine similarity is `0.70 / (0.860 × 0.831) = 0.980`, confirming close geometric proximity in embedding space.
 
-<iframe src="../assets/animations/cosine-similarity.html" title="Cosine similarity compares the angle between two word vectors, not their lengths" loading="lazy" style="display:block;width:100%;height:463px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cosine-similarity.html?v=2" title="Cosine similarity compares the angle between two word vectors, not their lengths" loading="lazy" style="display:block;width:100%;height:463px;margin:1.5em 0 1em;border:0">
 
-![Word vectors for insulin and glucagon point 9 degrees apart with a cosine of 0.99, while umbrella points 121 degrees away with a cosine of -0.51; halving a vector halves the dot product but leaves the cosine unchanged](../assets/animations/cosine-similarity.png)
+![Word vectors for insulin and glucagon point 12 degrees apart with a cosine of 0.98, while umbrella points 111 degrees away with a cosine of -0.36; halving a vector halves the dot product but leaves the cosine unchanged](../assets/animations/cosine-similarity.png)
 
 </iframe>
 
-The three vectors here are the two-dimensional positions that the small embedding above learned for `insulin`, `glucagon`, and `umbrella`. The words `insulin` and `glucagon` appear in the same kinds of sentences, so their vectors point only 9° apart and the cosine is 0.99. Halving the length of the `glucagon` vector halves the dot product from 6.83 to 3.42, yet the cosine does not change, because it depends only on the angle. The vector for `umbrella` points 121° away from `insulin`, and the cosine falls to −0.51.
+The three vectors here are the three-dimensional positions that the small embedding above learned for `insulin`, `glucagon`, and `umbrella`. The words `insulin` and `glucagon` appear in the same kinds of sentences, so their vectors point only 12° apart and the cosine is 0.98. Halving the length of the `glucagon` vector halves the dot product from 10.03 to 5.02, yet the cosine does not change, because it depends only on the angle. The vector for `umbrella` points 111° away from `insulin`, and the cosine falls to −0.36.
 
 ---
 
@@ -68,13 +68,13 @@ The three vectors here are the two-dimensional positions that the small embeddin
 
 Static embedding tables collapse distinct senses of polysemous words into a single vector, creating severe ambiguity in biological text. The noun "expression" refers to transcriptional activity in "We measured gene *expression* using RNA-seq" and to affective behavior in "Her facial *expression* suggested confusion." Similarly, the symbol `CAT` can denote the human catalase gene (*CAT*), the domestic cat (*Felis catus*), computed axial tomography, or chloramphenicol acetyltransferase. A **contextualized embedding** resolves polysemy by generating a context-dependent token vector conditioned on every surrounding word in the sentence. The **attention mechanism** supplies the differentiable routing operation for that contextual integration by comparing each token against all other tokens in the input sequence and weighting every token's Value vector by softmax-normalized Query–Key compatibility. Consider the sentence "The *TP53* gene encodes a protein that regulates cell cycle progression." When constructing the contextual vector for `protein`, attention assigns heavy weight to `TP53` (for example, 0.45 to identify the specific gene product), `regulates` (0.30 to encode molecular activity), and `cell cycle` (0.15 to anchor the biological pathway), while allocating minimal weight to grammatical words such as `The`, `a`, and `that` (around 0.02 combined). Because those weights depend on the tokens present in the current passage, the identical surface word `expression` moves toward transcription and RNA-seq neighbors in a genomics paper and toward affect and psychology neighbors in a clinical note. Computing pairwise compatibility across all tokens in parallel allows every position to gather context from both short-range modifiers and distant clauses within a single layer. Because each layer updates token vectors from the entire sentence at once, contextual models separate biological and non-biological senses reliably without manual sense dictionaries.
 
-<iframe src="../assets/animations/context-vectors.html?v=2" title="Animation of attention moving the vector of the word expression in two different sentences" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/context-vectors.html?v=3" title="Animation of attention moving the vector of the word expression in two different sentences" loading="lazy" style="display:block;width:100%;height:489px;margin:1.5em 0 1em;border:0">
 
 ![The word expression at two places in vector space, one for each sentence](../assets/animations/context-vectors.png)
 
 </iframe>
 
-Attention gives the word "expression" a different vector in each sentence. The bars and line widths show the weights, and the word moves to the weighted average of the vectors in its sentence. The starting positions are a simplified two-dimensional example, and the weights are computed from them with the scaled dot-product and softmax equations formalized next. A real model first turns each vector into its learned Query, Key, and Value.
+Attention gives the word "expression" a different vector in each sentence. The bars and line widths show the weights, and the word moves to the weighted average of the vectors in its sentence. The starting positions are a simplified three-dimensional example, and the weights are computed from them with the scaled dot-product and softmax equations formalized next. A real model first turns each vector into its learned Query, Key, and Value.
 
 > **[Optional: The Math]**
 >

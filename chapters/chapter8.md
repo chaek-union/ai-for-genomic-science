@@ -116,7 +116,7 @@ Early sequence-to-function models follow a clean feed-forward architecture from 
 
 Across the stages of this sequence-to-chromatin architecture, spatial tensor length contracts as channel depth expands, separating active enhancers, active promoters, CTCF insulators, and Polycomb-repressed loci by their distinct combinations of histone modifications, accessibility, and factor occupancy.
 
-<iframe src="../assets/animations/sequence-to-chromatin.html?v=2" title="A DNA sequence becomes a one-hot matrix and passes through network layers to three chromatin predictions" loading="lazy" style="display:block;width:100%;height:593px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/sequence-to-chromatin.html?v=3" title="A DNA sequence becomes a one-hot matrix and passes through network layers to three chromatin predictions" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![A DNA sequence becomes a one-hot matrix and passes through network layers to three chromatin predictions](../assets/animations/sequence-to-chromatin.png)
 
@@ -162,7 +162,7 @@ Predicting chromatin state across reference windows immediately enables allele-s
 
 **Figure 8-9. From scores of single bases to motifs.** (a) Contribution scores along three regulatory sequences. Taller letters matter more to the prediction. Frames mark stretches with high scores, the seqlets. (b) TF-MoDISco groups similar seqlets and averages each group into a motif. Here the groups give the motifs of GATA factors (left) and AP-1 (right). The scores are simulated.
 
-<iframe src="../assets/animations/one-base-change.html?v=2" title="Every single-base change along a DNA sequence and its predicted effect on open chromatin" loading="lazy" style="display:block;width:100%;height:518px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/one-base-change.html?v=3" title="Every single-base change along a DNA sequence and its predicted effect on open chromatin" loading="lazy" style="display:block;width:100%;height:501px;margin:1.5em 0 1em;border:0">
 
 ![Every single-base change along a DNA sequence and its predicted effect on open chromatin](../assets/animations/one-base-change.png)
 

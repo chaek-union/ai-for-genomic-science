@@ -3,31 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Changing one base at a time and comparing predictions</title>
+<title>Every single-base change and its predicted effect</title>
 </head>
 <body>
-<noscript><img src="one-base-change.png" alt="A heat map of the predicted effect of every single-base change along a DNA sequence" style="width:100%"></noscript>
+<noscript><img src="one-base-change.png" alt="On a board of position by base, a bar stands wherever a base change lowers the predicted open chromatin, and tall bars gather at the GATA motif" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 8장 8.7.4절. 염기 하나를 바꾸고 두 예측을 견준다.
  *
- * 기준 서열을 모델에 넣어 예측을 얻고, 염기 하나를 바꿔 다시 넣는다. 두 예측의 차이를 그 위치와
- * 염기의 칸에 색으로 적는다. 모든 위치와 모든 염기에 되풀이하면 예측이 기대는 자리가 드러난다.
- * 예측은 모두 아래 predict()로 실제 계산한다. GATA 모티프(AGATAAG)에 반응하는 작은 예시 모델이다.
+ * 기준 서열을 모델에 넣어 예측을 얻고, 염기 하나를 바꿔 다시 넣는다. 두 예측의 차이만큼 잘린 조각이 그 위치와 염기의 칸에 선다.
+ * 모든 위치와 모든 염기에 되풀이하면 예측이 기대는 자리에 막대가 모인다. 높이는 기둥과 판이 같은 자를 쓴다.
+ * 예측은 모두 아래 predict()로 실제 계산한다. GATA motif(AGATAAG)에 반응하는 작은 예시 모델이다.
+ * 입체 그림은 C++ 프로그램(one-base-change.wasm)이 이 브라우저 안에서 계산하고, 이 파일은 계산값을 넘기고 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part3/chapter8/one-base-change-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase } = motion
-  const { C, TINT, blend } = aigsParts
-  const INK = '#000000'
-  const MARK = C.NOW
-  const DROPS = C.VAR
-  const GAINS = C.MODEL
+  const { phase, clamp } = motion
   const BASES = 'ACGT'
-  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
-  const tint = (c, v) => blend('#ffffff', c, clamp(v))
-
   const LONG = 'CTGACCAGATAAGGCTTCAGC'
 
   /* ---- 예시 모델 ---- */
@@ -48,7 +43,7 @@
     return 1 / (1 + Math.exp(-(0.9 * Math.log(sum) - 7.4)))
   }
 
-  // 시각(초)
+  // 시각(초). C++의 같은 이름과 같다
   const RUN1 = 1.8
   const SWAP = [5.2, 6.4]
   const RUN2 = 7
@@ -57,244 +52,107 @@
   const RISE = [23.8, 25.8]
   const END = 30
 
-  let P
-  let k0 // 이번 장면의 부품
+  let Q // 화면 폭에 맞는 서열과 예측
 
-  function setup({ narrow, font }) {
+  function setup({ narrow }) {
     const seq = narrow ? LONG.slice(3, 16) : LONG
-    const n = seq.length
     const ref = predict(seq)
-    const at = seq.indexOf('GATAAG') + 2 // 먼저 바꾸어 보는 T
-    const change = [...seq].map((b, i) => [...BASES].map((q) => (q === b ? null : predict(seq.slice(0, i) + q + seq.slice(i + 1)) - ref)))
-    const steps = []
-    change.forEach((col, i) => col.forEach((d, q) => d !== null && steps.push({ i, q, d })))
-    const drop = change.map((col) => Math.max(0, -col.reduce((s, d) => s + (d || 0), 0) / 3))
-    const most = Math.max(...change.flat().map((d) => Math.abs(d || 0)))
-    P = {
-      narrow, font, seq, n, ref, at, to: BASES.indexOf('C'), change, steps, drop, most, tallest: Math.max(...drop),
-      ...(narrow
-        ? { W: 350, H: 484, x0: 40, cw: 22, tile: 30, grid: 48, row: 17, heat: 280, cell: 20, foot: 466, tall: 74 }
-        : { W: 722, H: 420, x0: 40, cw: 24, tile: 34, grid: 54, row: 20, heat: 192, cell: 21, foot: 396, tall: 96 }),
-    }
+    const change = [...seq].map((b, i) => [...BASES].map((q) => (q === b ? 0 : predict(seq.slice(0, i) + q + seq.slice(i + 1)) - ref)))
+    const drop = change.map((col) => Math.max(0, -col.reduce((s, d) => s + d, 0) / 3))
+    Q = { seq, ref, change, drop, at: seq.indexOf('GATAAG') + 2, to: BASES.indexOf('C'), most: Math.max(...change.flat().map(Math.abs)), tallest: Math.max(...drop) }
+    return {}
   }
 
-  /* ---- 그리기 ---- */
-
-  function text(pen, x, y, str, { size = 13, weight = 600, color = INK, alpha = 1, align = 'left' } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${aigsParts.FONT}${P.font}`
-    pen.textAlign = align
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(str, x, y)
-  }
-
-  function sheet(pen, x, y, w, h, alpha = 1) {
-    k0.faded(alpha, () => k0.box(x, y, w, h, 0, '#fff', 0.9))
-  }
-
-  function rules(pen, x, y, w, h, nx, ny) {
-    pen.strokeStyle = '#000'
-    pen.lineWidth = 0.4
-    pen.beginPath()
-    for (let i = 1; i < nx; i++) pen.moveTo(x + (w * i) / nx, y), pen.lineTo(x + (w * i) / nx, y + h)
-    for (let j = 1; j < ny; j++) pen.moveTo(x, y + (h * j) / ny), pen.lineTo(x + w, y + (h * j) / ny)
-    pen.stroke()
-  }
-
-  /** 훑는 동안 몇 번째 변이를 보고 있는가. 처음에는 천천히, 갈수록 빠르게 */
-  function step(time) {
-    const u = clamp((time - SCAN[0]) / (SCAN[1] - SCAN[0]))
-    return P.steps.length * (0.35 * u + 0.65 * u * u)
-  }
-
-  /** 기준 서열이 모델을 지나는 정도. 0이면 들어가기 전, 1이면 예측이 나온 뒤 */
-  const pass = (time, from) => clamp((time - from) / 1.8)
-
-  function model(pen, time) {
-    const { narrow, x0, cw, n, grid, row } = P
-    const run = time < SWAP[0] ? pass(time, RUN1) : time < SCAN[0] ? pass(time, RUN2) : 0
-    const busy = time >= SCAN[0] && time < SCAN[1]
-    // 행렬에서 멀어질수록 작아지는 층 네 장
-    for (let k = 0; k < 4; k++) {
-      const lit = busy ? 1 : run > 0 && run < 1 ? clamp(1 - 2.6 * Math.abs(run - (0.15 + 0.23 * k))) : 0
-      const long = [1, 0.76, 0.52, 0.3][k]
-      const slab = narrow
-        ? [x0 + (cw * n * (1 - long)) / 2, grid + 4 * row + 9 + 12 * k, cw * n * long, 8]
-        : [x0 + cw * n + 11 + 13 * k, grid + 2 * row * (1 - long), 9, 4 * row * long]
-      k0.box(...slab, 0, blend(C.mid.MODEL, MARK, lit), 0.9)
-    }
-  }
-
-  function paint(pen, time, view) {
-    const { narrow, W, H, seq, n, ref, at, to, steps, change, drop, most, x0, cw, tile, grid, row, heat, cell, foot } = P
-    const { L } = view
-    const size = narrow ? 12 : 13
-    const right = x0 + cw * n
-    const mid = (i) => x0 + (i + 0.5) * cw
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, W, H)
-    k0 = aigsParts(pen, time, view)
-    // 표가 나오기 전에는 서열과 모델을 가운데에 둔다
-    pen.save()
-    pen.translate(0, (narrow ? 118 : 110) * (1 - phase(time, NOTE[0] - 1.1, NOTE[0] - 0.2)))
-
-    // 지금 바뀐 염기
-    const k = step(time)
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const { seq, drop, tallest, to } = Q
+    const now = at[0]
+    const slide = at[2]
+    const cw = at[102] - at[100]
     const scanning = time >= SCAN[0] && time < SCAN[1]
-    const now = scanning ? steps[Math.min(steps.length - 1, Math.floor(k))] : time >= SWAP[0] && time < SCAN[0] - 0.6 ? { i: at, q: to, d: change[at][to] } : null
-    const slide = scanning ? 1 : phase(time, ...SWAP)
-
-    /* 서열과 원핫 행렬 */
-    k0.box(-4, tile - 16, (narrow ? W + 4 : right) + 4, 5, 0, C.DNA, 0.9)
-    sheet(pen, x0, grid, cw * n, 4 * row)
-    if (now) {
-      pen.fillStyle = MARK
-      pen.fillRect(x0 + now.i * cw - 3, tile - 20, cw + 6, grid + 4 * row - tile + 23)
-      sheet(pen, x0 + now.i * cw, grid, cw, 4 * row)
-    }
-    for (let i = 0; i < n; i++) {
-      const hit = now && now.i === i
-      const b = hit && slide > 0.5 ? BASES[now.q] : seq[i]
-      const flip = hit ? Math.max(0.06, Math.abs(1 - 2 * slide)) : 1
-      k0.box(mid(i) - (cw / 2) * flip, tile - 11, cw * flip, 22, 0, TINT[b], 0.7)
-      if (flip > 0.4) k0.letter(b, mid(i), tile, 14, '#000', 400)
-      const home = BASES.indexOf(seq[i])
-      const r = hit ? mix(home, now.q, slide) : home
-      k0.box(x0 + i * cw, grid + r * row, cw, row, 0, TINT[b], 0.7)
-      for (let q = 0; q < 4; q++) {
-        const one = Math.abs(q - r) < 0.5
-        text(pen, mid(i), grid + row * (q + 0.5) + 4.3, one ? '1' : '0', { size: 12, weight: one ? 700 : 400, alpha: one ? 1 : 0.5, align: 'center' })
-      }
-    }
-    rules(pen, x0, grid, cw * n, 4 * row, n, 4)
-    for (let r = 0; r < 4; r++) text(pen, x0 - 9, grid + row * (r + 0.5) + 4.5, BASES[r], { align: 'right' })
-
-    /* 모델과 두 예측 */
-    model(pen, time)
-    if (narrow) text(pen, x0, grid + 4 * row + 53, L('모델', 'Model'), { size: 12 })
-    else text(pen, right + 32, grid + 4 * row + 17, L('모델', 'Model'), { size: 12, align: 'center' })
-    const first = phase(time, RUN1 + 1.6, RUN1 + 2.5)
-    const second = scanning ? 1 : phase(time, RUN2 + 1.6, RUN2 + 2.5) * (1 - phase(time, SCAN[1], SCAN[1] + 0.5))
-    // 다 훑은 뒤에는 처음 바꾼 염기의 결과를 다시 보인다
     const back = phase(time, SCAN[1] + 0.5, SCAN[1] + 1)
-    const shown = now || { i: at, q: to, d: change[at][to] }
-    const value = ref + shown.d
-    const swap = `${seq[shown.i]}→${BASES[shown.q]}`
-    const told = Math.max(scanning ? 1 : phase(time, SWAP[1] - 0.4, SWAP[1]) * (1 - phase(time, SCAN[1], SCAN[1] + 0.3)), back)
-    const fresh = blend(MARK, C.MODEL, back)
-    const bars = [
-      { name: L('기준', 'Reference'), v: ref * first, color: C.mid.MODEL },
-      { name: L('변이', 'Variant'), v: value * Math.max(second, back), color: fresh },
-    ]
+    const size = narrow ? 12 : 13
+
+    ;[...seq].forEach((home, i) => {
+      const hit = now === i
+      const b = hit && slide > 0.5 ? BASES[at[1]] : home
+      const flat = hit ? Math.abs(Math.cos(Math.PI * slide)) : 1
+      if (flat > 0.15) {
+        pen.save()
+        pen.translate(at[100 + 2 * i], at[101 + 2 * i])
+        pen.scale(flat, 1)
+        k.letter(b, 0, 0, 14, '#000', 400)
+        pen.restore()
+      }
+      for (let q = 0; q < 4; q++) {
+        const one = BASES[q] === b
+        const j = 150 + 2 * (4 * i + q)
+        k.say(one ? '1' : '0', at[j], at[j + 1] + 4.3, one ? 1 : 0.5, { size: 12, weight: one ? 700 : 400, align: 'center' })
+      }
+    })
+    ;[...BASES].forEach((b, r) => k.say(b, at[330 + 2 * r], at[331 + 2 * r] + 4.5, 1, { size: 13, weight: 600, align: 'center' }))
+
+    // 모델과 두 예측의 이름
+    const name = { size: 12, weight: 600, align: 'center' }
+    k.say(L('모델', 'Model'), at[4], at[341] + (narrow ? 12 : 13), 1, name)
     const title = L('예측한 염색질 열림', 'Predicted open chromatin')
-    const gap = Math.max(phase(time, NOTE[0] - 0.4, NOTE[0]) * (1 - phase(time, SCAN[0] - 0.5, SCAN[0])), back)
-    if (narrow) {
-      const y = grid + 4 * row + 80
-      text(pen, W / 2, y - 6, title, { size, align: 'center' })
-      const bx = 100
-      const bw = W - bx - 24
-      bars.forEach((b, j) => {
-        const by = y + 4 + 22 * j
-        text(pen, bx - 8, by + 12, b.name, { size: 12, align: 'right' })
-        sheet(pen, bx, by, bw, 15)
-        if (b.v > 0) k0.box(bx, by, bw * b.v, 15, 0, b.color, 0.9)
-      })
-      if (gap > 0) {
-        k0.faded(gap, () => k0.box(bx + bw * value, y + 26, bw * (ref - value), 15, 0, C.mid.VAR, 0.9))
-      }
-      text(pen, bx + bw - 6, y + 38, swap, { size: 12, alpha: told, align: 'right' })
-    } else {
-      const top = grid - 16
-      const tall = 4 * row + 16
-      text(pen, W - 10, 22, title, { size, align: 'right' })
-      bars.forEach((b, j) => {
-        const bx = 616 + 54 * j
-        sheet(pen, bx, top, 30, tall)
-        if (b.v > 0) k0.box(bx, top + tall * (1 - b.v), 30, tall * b.v, 0, b.color, 0.9)
-        text(pen, bx + 15, top + tall + 17, b.name, { size: 12, align: 'center' })
-        if (j) text(pen, bx + 15, top + tall + 33, swap, { size: 12, alpha: told, align: 'center' })
-      })
-      if (gap > 0) {
-        k0.faded(gap, () => k0.box(670, top + tall * (1 - ref), 30, tall * (ref - value), 0, C.mid.VAR, 0.9))
-      }
-    }
+    if (narrow) k.say(title, (at[344] + at[346]) / 2, at[345] - 9, 1, name)
+    else k.say(title, P.W - 8, at[345] - 10, 1, { size: 13, weight: 600, align: 'right' })
+    k.say(L('기준', 'Reference'), at[340] - (narrow ? 4 : 2), at[341] + 13, 1, name)
+    k.say(L('변이', 'Variant'), at[342] + (narrow ? 4 : 2), at[343] + 13, 1, name)
+    const told = Math.max(scanning ? 1 : phase(time, SWAP[1] - 0.4, SWAP[1]) * (1 - phase(time, SCAN[1], SCAN[1] + 0.3)), back)
+    const [si, sq] = now >= 0 ? [now, at[1]] : [Q.at, to]
+    k.say(`${seq[si]}\u2192${BASES[sq]}`, at[342] + (narrow ? 4 : 2), at[343] + 28, told, name)
 
-    /* 위치와 염기마다 예측의 변화를 적는 표 */
-    const seen = phase(time, NOTE[0] - 0.6, NOTE[0])
+    // 꺼지는 판
+    const seen = phase(time, NOTE[0] - 0.3, NOTE[0])
     if (seen > 0) {
-      pen.globalAlpha = seen
-      text(pen, x0, heat - 10, L('염기를 바꿨을 때 예측의 변화', 'Change in prediction for each new base'), { size })
-      sheet(pen, x0, heat, cw * n, 4 * cell)
-      const color = (d) => tint(d < 0 ? DROPS : GAINS, Math.min(1, Math.abs(d) / most))
-      steps.forEach((s, j) => {
-        const early = s.i === at && s.q === to && time > NOTE[1]
-        if (!early && j >= k) return
-        pen.fillStyle = color(s.d)
-        pen.fillRect(x0 + s.i * cw, heat + s.q * cell, cw, cell)
-      })
-      rules(pen, x0, heat, cw * n, 4 * cell, n, 4)
-      for (let i = 0; i < n; i++) text(pen, mid(i), heat + cell * (BASES.indexOf(seq[i]) + 0.5) + 4.3, seq[i], { size: 12, weight: 400, alpha: seen, align: 'center' })
-      for (let r = 0; r < 4; r++) text(pen, x0 - 9, heat + cell * (r + 0.5) + 4.5, BASES[r], { align: 'right' })
-      if (scanning || back > 0) {
-        pen.strokeStyle = scanning ? MARK : rgba(INK, back)
-        pen.lineWidth = scanning ? 3.4 : 1.8
-        pen.strokeRect(x0 + shown.i * cw, heat + shown.q * cell, cw, cell)
-      }
-      // 색의 뜻
-      const [lx, ly, lw] = narrow ? [x0 + 128, heat + 4 * cell + 7, 60] : [596, heat + 24, 92]
-      for (let j = 0; j < 30; j++) {
-        const d = 1 - j / 14.5
-        pen.fillStyle = tint(d > 0 ? DROPS : GAINS, Math.abs(d))
-        pen.fillRect(lx + (lw * j) / 30, ly, lw / 30 + 0.5, 10)
-      }
-      k0.box(lx, ly, lw, 10, 0, null, 0.9)
-      if (narrow) {
-        text(pen, lx - 6, ly + 9, L('낮아짐', 'Lower'), { size: 11, weight: 400, align: 'right' })
-        text(pen, lx + lw + 6, ly + 9, L('높아짐', 'Higher'), { size: 11, weight: 400 })
-      } else {
-        text(pen, lx, ly + 25, L('낮아짐', 'Lower'), { size: 12, weight: 400 })
-        text(pen, lx + lw, ly + 25, L('높아짐', 'Higher'), { size: 12, weight: 400, align: 'right' })
-      }
-      pen.globalAlpha = 1
-      // 첫 차이가 막대에서 표의 칸으로 옮겨 간다
-      const fly = phase(time, ...NOTE)
-      if (fly > 0 && fly < 1) {
-        const from = narrow ? [100 + 226 * ((ref + value) / 2), grid + 4 * row + 113] : [685, grid + 30]
-        const s = mix(16, cell, fly)
-        k0.box(mix(from[0], mid(at), fly) - s / 2, mix(from[1], heat + (to + 0.5) * cell, fly) - s / 2, s, s, 0, color(change[at][to]), 0.9)
-      }
+      const [x0, y0] = [at[410] + 11, at[411]]
+      k.say(L('염기를 바꿨을 때 예측의 변화', 'Change in prediction for each new base'), x0, y0 - (narrow ? 62 : 58), seen, { size, weight: 600 })
+      ;[...seq].forEach((b, i) => k.say(b, at[360 + 2 * i], at[361 + 2 * i] + 4.3, seen * at[440 + i], { size: 12, align: 'center' }))
+      ;[...BASES].forEach((b, r) => k.say(b, at[410 + 2 * r], at[411 + 2 * r] + 4.5, seen, { size: 13, weight: 600, align: 'center' }))
+      const note = L(['막대의 높이가', '예측이 낮아진 정도'], ['Bar height is the', 'drop in prediction'])
+      if (!narrow) note.forEach((s, i) => k.say(s, 566, y0 + 14 + 17 * i, seen, { size: 13 }))
     }
 
-    /* 위치마다 평균 감소량만큼 큰 글자 */
+    // 위치마다 평균 감소량만큼 큰 글자
     const rise = phase(time, ...RISE)
     if (rise > 0) {
-      for (let i = 0; i < n; i++) {
-        const h = Math.max(1.5, (P.tall * drop[i]) / P.tallest) * rise
-        k0.logo(seq[i], mid(i) - cw / 2 + 1, foot, cw - 2, h)
-      }
-      pen.fillStyle = rgba(INK, rise)
-      pen.fillRect(x0, foot + 2, cw * n, 1)
+      const foot = P.H - 8
+      const tall = narrow ? 74 : 88
+      ;[...seq].forEach((b, i) => k.logo(b, at[100 + 2 * i] - cw / 2 + 1, foot, cw - 2, Math.max(1.5, (tall * drop[i]) / tallest) * rise))
+      k.faded(rise, () => {
+        pen.fillStyle = '#000'
+        pen.fillRect(at[100] - cw / 2, foot + 2, cw * seq.length, 1)
+      })
       const lines = L(['위치마다', '평균 감소량'], ['Average drop', 'at each position'])
-      if (narrow) lines.forEach((s, j) => text(pen, 8, foot - 62 + 15 * j, s, { size: 12, alpha: rise }))
-      else lines.forEach((s, j) => text(pen, 596, foot - 42 + 17 * j, s, { size, alpha: rise }))
+      if (narrow) lines.forEach((s, j) => k.say(s, 8, foot - 56 + 15 * j, rise, { size: 12, weight: 600 }))
+      else lines.forEach((s, j) => k.say(s, 566, foot - 40 + 17 * j, rise, { size: 13, weight: 600 }))
     }
-    pen.restore()
   }
 
-  conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 484] : [722, 420]),
+  solidAnimation({
+    wasm: 'one-base-change.wasm?v=1',
+    picture: 'one-base-change.png',
+    describe: 'Every single-base change and its predicted effect',
+    sizes: [[722, 404], [350, 486]],
     setup,
-    paint,
+    needs: () => {
+      const out = { 600: Q.seq.length, 730: Q.ref, 731: Q.at, 732: Q.to, 733: Q.most }
+      ;[...Q.seq].forEach((b, i) => (out[610 + i] = BASES.indexOf(b)))
+      Q.change.forEach((col, i) => col.forEach((d, q) => (out[640 + 4 * i + q] = d)))
+      return out
+    },
+    seconds: END,
+    words,
     caption(time, { L }) {
       if (time < SWAP[0]) return L('기준 서열을 모델에 넣어 예측을 얻는다. 이 값이 비교의 기준이 된다.', 'The reference sequence goes into the model. Its prediction is the baseline.')
       if (time < RUN2 + 1.6) return L('염기 하나만 바꾼다. 행렬에서는 한 열의 1이 다른 행으로 옮겨 갈 뿐이다. 이 서열을 같은 모델에 다시 넣는다.', 'One base changes. In the matrix, a single 1 moves to another row. The new sequence goes into the same model.')
-      if (time < SCAN[0]) return L('예측이 낮아졌다. 두 예측의 차이를 그 위치와 새 염기의 칸에 색으로 적는다.', 'The prediction falls. The difference is recorded as a color in the cell for that position and new base.')
+      if (time < SCAN[0]) return L('예측이 낮아졌다. 두 예측의 차이가 그 위치와 새 염기의 칸에 막대로 선다.', 'The prediction falls. The difference stands as a bar in the cell for that position and new base.')
       if (time < RISE[0]) return L('모든 위치에서 나머지 세 염기로 하나씩 바꾸며 같은 비교를 되풀이한다.', 'The same comparison is repeated at every position, for each of the three other bases.')
       return L('GATA 자리에서는 무엇으로 바꾸어도 예측이 크게 낮아진다. 모델이 기대는 자리이며 실험으로 확인할 후보이다. 작은 예시 모델의 값이다.', 'Changes within GATA lower the prediction most. The model relies on these positions, which makes them candidates to test by experiment. Values come from a small example model.')
     },
-    alt: ({ L }) => L('DNA 서열의 염기를 하나씩 바꾸어 모델의 예측을 기준과 비교한다. 모든 변화를 위치와 염기의 표에 색으로 적으면 GATA 자리에서 예측이 가장 크게 낮아진다.', 'Bases of a DNA sequence are changed one at a time and each prediction is compared with the baseline. Recorded as colors in a table of position by base, the largest drops fall within GATA.'),
+    alt: ({ L }) => L('DNA 서열의 염기를 하나씩 바꾸어 모델의 예측을 기준과 비교한다. 위치와 염기의 판에 예측이 낮아진 만큼 막대가 서고, GATA 자리에 높은 막대가 모인다.', 'Bases of a DNA sequence are changed one at a time and each prediction is compared with the baseline. On a board of position by base, a bar as tall as the drop in prediction stands in each cell, and the tall bars gather at GATA.'),
   })
 })()
 </script>

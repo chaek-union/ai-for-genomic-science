@@ -6,41 +6,32 @@
 <title>From DNA sequence to predicted chromatin features</title>
 </head>
 <body>
-<noscript><img src="sequence-to-chromatin.png" alt="A DNA sequence becomes a one-hot matrix and passes through network layers to three chromatin predictions" style="width:100%"></noscript>
+<noscript><img src="sequence-to-chromatin.png" alt="A DNA sequence becomes a one-hot matrix and passes through network layers, drawn as bars whose height is the signal, to three chromatin predictions" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
+<script src="solid-text.js"></script>
 <script>
 /*
  * 8장 8.6절. 서열에서 염색질 예측까지.
  *
- * 두 가닥 가운데 한 가닥의 염기가 하나씩 4행 행렬의 한 열로 내려간다. 확대해서 본 이 조각은 1000 bp
- * 서열의 일부이므로 4 x 1000 행렬 안의 제자리로 줄어든다. 행렬 위를 필터가 훑으면 신호가 생기고,
- * 풀링이 줄이고, 완전 연결층이 모아 세 가지 예측을 낸다. 합성곱과 풀링은 이 서열로 실제 계산한 값이다.
+ * 이중나선이 풀려 한 가닥이 남고, 그 염기가 하나씩 4행 행렬의 한 열로 내려가 눕는다. 확대해서 본 이 조각은 1000 bp
+ * 서열의 일부이므로 4 x 1000 행렬 안의 제자리로 줄어든다. 행렬 위를 필터가 훑으면 맞는 자리에 막대가 서고(높이가 신호의 세기),
+ * 풀링이 구간마다 가장 높은 막대만 남기고, 완전 연결층이 모아 세 가지 예측을 낸다. 합성곱과 풀링은 이 서열로 실제 계산한 값이다.
  * 마지막 세 예측의 크기는 인핸서다운 예시로 정했다.
+ * 입체 그림과 계산은 C++ 프로그램(sequence-to-chromatin.wasm)이 이 브라우저 안에서 하고, 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part3/chapter8/sequence-to-chromatin-cpp/와 solid-cpp/에 있다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, BASE, TINT, blend } = aigsParts
-  const INK = '#000000'
-  const MARK = C.NOW
+  const { phase, clamp } = motion
   const BASES = 'ACGT'
-  const PAIR = { A: 'T', C: 'G', G: 'C', T: 'A' }
-  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
-  const tint = (c, v) => blend('#ffffff', c, clamp(v))
-
-  const N = 1000
-  const FROM = 494 // 확대해서 보이는 조각의 첫 위치
-  const FILTERS = 6
-  const WIDE = 8 // 필터 너비(bp)
-  const BIN = 25 // 풀링 구간
-  const UNITS = 12
+  const PIECE = 'ACGTTGACCATGCAATCG' // 확대해서 보이는 조각
   const OUT = [
-    { name: 'DNase', ko: '열린 염색질', en: 'Open chromatin', value: 0.86 },
-    { name: 'H3K4me3', ko: '활성 프로모터', en: 'Active promoter', value: 0.16 },
-    { name: 'H3K27ac', ko: '활성 인핸서', en: 'Active enhancer', value: 0.74 },
+    { name: 'DNase', ko: '열린 염색질', en: 'Open chromatin' },
+    { name: 'H3K4me3', ko: '활성 프로모터', en: 'Active promoter' },
+    { name: 'H3K27ac', ko: '활성 인핸서', en: 'Active enhancer' },
   ]
-
-  // 시각(초)
+  // 시각(초). C++의 같은 이름과 같다
   const LONE = 2
   const DROP = 3.2
   const SHRINK = [11.4, 13]
@@ -51,280 +42,132 @@
   const PREDICT = [25.2, 27.4]
   const END = 30
 
-  /* ---- 서열과 계산 ---- */
-
-  const random = seeded(8)
-  const seq = Array.from({ length: N }, () => BASES[Math.floor(4 * random())])
-  ;[...'ACGTTGACCATGCAATCG'].forEach((b, i) => (seq[FROM + i] = b)) // 확대해서 보이는 조각
-  const kernels = Array.from({ length: FILTERS }, () => Array.from({ length: WIDE }, () => Array.from({ length: 4 }, () => 2 * random() - 1)))
-  const signal = kernels.map((k) => {
-    const raw = Array.from({ length: N - WIDE + 1 }, (_, i) => k.reduce((s, w, j) => s + w[BASES.indexOf(seq[i + j])], 0))
-    const top = Math.max(...raw)
-    return raw.map((v) => Math.max(0, v - 0.25 * top) / (0.75 * top))
-  })
-  const pooled = signal.map((row) => Array.from({ length: N / BIN }, (_, i) => Math.max(...row.slice(i * BIN, (i + 1) * BIN))))
-  const links = Array.from({ length: UNITS }, () => pooled[0].map(() => 2 * random() - 1))
-  const units = links.map((w) => Math.max(0, w.reduce((s, v, i) => s + v * pooled.reduce((m, r) => m + r[i], 0), 0)))
-  const most = Math.max(...units)
-  units.forEach((v, i) => (units[i] = 0.12 + (0.88 * v) / most))
-
-  /** 한 칸이 한 점인 그림. 1000열을 좁은 폭에 줄여 그릴 때 쓴다 */
-  function bitmap(w, h, color) {
-    const c = Object.assign(document.createElement('canvas'), { width: w, height: h })
-    const p = c.getContext('2d')
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      p.fillStyle = color(x, y)
-      p.fillRect(x, y, 1, 1)
-    }
-    return c
-  }
-  const strip = bitmap(N, 4, (x, y) => (seq[x] === BASES[y] ? BASE[seq[x]] : '#fff'))
-  const maps = bitmap(N - WIDE + 1, FILTERS, (x, y) => tint(C.MODEL, signal[y][x]))
-
-  let P
-  let k0 // 이번 장면의 부품
-
-  function setup({ narrow, font }) {
-    const W = narrow ? 350 : 722
+  function words(pen, time, view, k, at) {
+    const { L, narrow } = view
     const cols = narrow ? 10 : 18
-    const cell = narrow ? 28 : 30
-    const left = narrow ? 14 : 30
-    const width = W - 2 * left
-    const x0 = (W - cols * cell) / 2 + (narrow ? 6 : 0)
-    // 염기가 내려가는 시각. 처음 셋은 천천히, 나머지는 빠르게
-    const drops = Array.from({ length: cols }, (_, i) => (i < 3 ? DROP + 1.15 * i : DROP + 3.45 + ((i - 3) * 3.6) / (cols - 3)))
-    P = { W, H: 494, narrow, font, cols, cell, left, width, x0, drops, tile: 32, grid: 66, row: 20, strip: 186, conv: 236, pool: 304, units: 388, out: 446 }
-  }
+    const zoom = at[0]
+    const seq = [...PIECE].slice(0, cols)
 
-  /* ---- 그리기 ---- */
-
-  function text(pen, x, y, str, { size = 13, weight = 600, color = INK, alpha = 1, align = 'left' } = {}) {
-    if (alpha <= 0) return
-    pen.font = `${weight} ${size}px ${aigsParts.FONT}${P.font}`
-    pen.textAlign = align
-    pen.fillStyle = rgba(color, alpha)
-    pen.fillText(str, x, y)
-  }
-
-  function sheet(pen, x, y, w, h, alpha = 1) {
-    k0.faded(alpha, () => k0.box(x, y, w, h, 0, '#fff', 0.9))
-  }
-
-  function base(pen, x, y, b, alpha = 1, lit = 0) {
-    const s = P.cell
-    if (lit > 0) {
-      pen.fillStyle = rgba(MARK, lit * alpha)
-      pen.fillRect(x - s / 2 - 4, y - 15, s + 8, 30)
-    }
-    k0.faded(alpha, () => k0.tile(b, x - s / 2, y - 11, s, 22, { size: 14 }))
-  }
-
-  function paint(pen, time, view) {
-    const { W, H, narrow, cols, cell, left, width, x0, drops, tile, grid, row, conv, pool } = P
-    const { L } = view
-    const size = narrow ? 12 : 13
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, W, H)
-    k0 = aigsParts(pen, time, view)
-    const right = x0 + cols * cell
-    // 처음에는 조각을 크게 가운데에 보이고, 행렬 전체가 나올 때 제자리로 올라간다
-    const away = 1 - phase(time, SHRINK[0] - 0.9, SHRINK[0] + 0.4)
-    const zoom = mix(1, narrow ? 1.08 : 1.24, away)
-    pen.save()
-    pen.translate(W / 2, mix(0, H / 2, away))
-    pen.scale(zoom, zoom)
-    pen.translate(-W / 2, -mix(0, 84, away))
-    const mid = (i) => x0 + (i + 0.5) * cell
-
-    /* 두 가닥의 DNA. 모델은 한 가닥만 읽는다 */
-    const pair = 1 - phase(time, LONE, LONE + 0.9)
-    const back = (y, a) => k0.faded(a, () => k0.box(-60, y, W + 120, 5, 0, C.DNA, 0.9))
-    back(tile - 16, 1)
-    if (pair > 0) {
-      back(tile + 39, pair)
-      for (let i = 0; i < cols; i++) {
-        pen.fillStyle = rgba(INK, pair)
-        pen.fillRect(mid(i) - 0.5, tile + 11, 1, 7)
-        base(pen, mid(i), tile + 28, PAIR[seq[FROM + i]], pair)
+    // 염기 글자
+    seq.forEach((b, i) => {
+      const f = at[180 + i] // 염기판이 정면을 본 정도. 1이면 정면이고 0 아래면 뒷면이다
+      const size = 15 * zoom
+      const flat = (letter, x, y, a) => {
+        if (f <= 0.1 || a <= 0) return
+        pen.save()
+        pen.translate(x, y)
+        pen.scale(1, Math.min(1, f))
+        k.faded(a * clamp(4 * f - 0.4), () => k.letter(letter, 0, 0, size, '#000', 400))
+        pen.restore()
       }
-    }
-
-    /* 염기 하나가 행렬의 한 열이 된다 */
-    const open = phase(time, LONE + 0.7, DROP)
-    if (open > 0) {
-      sheet(pen, x0, grid, cols * cell, 4 * row, open)
-      for (let r = 0; r < 4; r++) text(pen, x0 - 9, grid + row * (r + 0.5) + 4.5, BASES[r], { size: 13, weight: 600, alpha: open, align: 'right' })
-      pen.strokeStyle = rgba(INK, open)
-      pen.lineWidth = 0.4
-      pen.beginPath()
-      for (let i = 1; i < cols; i++) pen.moveTo(x0 + i * cell, grid), pen.lineTo(x0 + i * cell, grid + 4 * row)
-      for (let r = 1; r < 4; r++) pen.moveTo(x0, grid + r * row), pen.lineTo(right, grid + r * row)
-      pen.stroke()
-    }
-    const pace = (i) => (i < 3 ? 0.75 : 0.45)
-    for (let i = 0; i < cols; i++) {
-      const b = seq[FROM + i]
-      const e = phase(time, drops[i], drops[i] + pace(i))
-      const lit = phase(time, drops[i] - 0.15, drops[i]) * (1 - phase(time, drops[i] + pace(i) + 0.15, drops[i] + pace(i) + 0.45))
-      if (lit > 0) {
-        pen.fillStyle = rgba(MARK, 0.6 * lit)
-        pen.fillRect(x0 + i * cell, grid, cell, 4 * row)
-      }
-      const r = BASES.indexOf(b)
-      const done = phase(time, drops[i] + 0.8 * pace(i), drops[i] + pace(i) + 0.1)
-      if (done > 0) {
-        k0.faded(done, () => k0.box(x0 + i * cell, grid + r * row, cell, row, 0, TINT[b], 0.7))
-      }
-      for (let q = 0; q < 4; q++) text(pen, mid(i), grid + row * (q + 0.5) + 4.5, q === r ? '1' : '0', { size: 13, weight: q === r ? 700 : 400, alpha: done * (q === r ? 1 : 0.5), align: 'center' })
-      base(pen, mid(i), tile, b, 1, lit)
-      if (e > 0 && e < 1) base(pen, mid(i), mix(tile, grid + row * (r + 0.5), e), b, 1 - 0.8 * phase(e, 0.7, 1))
-    }
-
-    /* 조각이 4 x 1000 행렬의 제자리로 줄어든다 */
-    const px = width / N
-    const seat = left + FROM * px
-    const seatW = Math.max(3, cols * px)
-    const small = phase(time, ...SHRINK)
-    const spread = phase(time, ...SPREAD)
-    const sy = P.strip
-    const sh = 28
-    if (small > 0) {
-      const [ax, bx] = [mix(x0, seat, small), mix(right, seat + seatW, small)]
-      const ay = mix(grid + 4 * row, sy, small)
-      pen.fillStyle = '#EEF0F4'
-      pen.beginPath()
-      pen.moveTo(x0, grid + 4 * row)
-      pen.lineTo(right, grid + 4 * row)
-      pen.lineTo(bx, ay)
-      pen.lineTo(ax, ay)
-      pen.fill()
-      if (spread > 0) {
-        const [a, b] = [mix(FROM, 0, spread), mix(FROM + cols, N, spread)]
-        sheet(pen, left + a * px, sy, (b - a) * px, sh)
-        pen.drawImage(strip, a, 0, b - a, 4, left + a * px, sy, (b - a) * px, sh)
-        k0.box(left + a * px, sy, (b - a) * px, sh, 0, null, 0.9)
-      }
-      if (small < 1) {
-        pen.imageSmoothingEnabled = false
-        pen.drawImage(strip, FROM, 0, cols, 4, ax, ay, bx - ax, mix(4 * row, sh, small))
-        pen.imageSmoothingEnabled = true
-      }
-      pen.strokeStyle = rgba(INK, small)
-      pen.lineWidth = 1.5
-      pen.strokeRect(ax - 1, ay - 1, bx - ax + 2, mix(4 * row, sh, small) + 2)
-      text(pen, left, sy - 8, L('원핫 행렬 4 × 1000', 'One-hot matrix, 4 × 1000'), { size, alpha: spread })
-    }
-
-    /* 필터가 훑으며 신호를 남긴다 */
-    const lay = 7
-    const ch = FILTERS * lay
-    const scan = phase(time, ...CONV)
-    if (scan > 0) {
-      const x = left + width * scan
-      text(pen, left, conv - 7, L('합성곱층', 'Convolutional layers'), { size, alpha: phase(time, CONV[0], CONV[0] + 0.6) })
-      sheet(pen, left, conv, width, ch, phase(time, CONV[0], CONV[0] + 0.4))
-      pen.drawImage(maps, 0, 0, maps.width * scan, FILTERS, left, conv, width * scan, ch)
-      k0.box(left, conv, width, ch, 0, null, 0.9)
-      if (scan < 1) {
-        pen.fillStyle = rgba(MARK, 0.6)
-        pen.beginPath()
-        pen.moveTo(x - 7, sy)
-        pen.lineTo(x + 7, sy)
-        pen.lineTo(x + 1.5, conv + ch)
-        pen.lineTo(x - 1.5, conv + ch)
-        pen.fill()
-        pen.strokeStyle = '#000'
-        pen.lineWidth = 1.4
-        pen.strokeRect(x - 7, sy - 2, 14, sh + 4)
-      }
-    }
-
-    /* 풀링: 구간마다 가장 큰 신호만 남긴다 */
-    const bins = N / BIN
-    const bw = width / bins
-    const kept = phase(time, ...POOL) * bins
-    if (kept > 0) {
-      text(pen, left, pool - 7, L('풀링층', 'Pooling layers'), { size, alpha: phase(time, POOL[0], POOL[0] + 0.5) })
-      sheet(pen, left, pool, width, ch, phase(time, POOL[0], POOL[0] + 0.4))
-      for (let i = 0; i < bins; i++) {
-        const v = clamp(kept - i)
-        if (v <= 0) break
-        for (let f = 0; f < FILTERS; f++) {
-          pen.fillStyle = tint(C.MODEL, pooled[f][i] * v)
-          pen.fillRect(left + i * bw + 0.4, pool + f * lay + 0.4, bw - 0.8, lay - 0.8)
-        }
-      }
-      k0.box(left, pool, width, ch, 0, null, 0.9)
-      if (kept < bins) {
-        const i = Math.floor(kept)
-        k0.box(left + i * bw - 1, conv - 2, bw + 2, pool + ch - conv + 4, 0, null, 2.6, MARK)
-      }
-    }
-
-    /* 완전 연결층과 예측 */
-    const ux = (u) => (narrow ? mix(150, W - 24, u / (UNITS - 1)) : mix(220, W - 60, u / (UNITS - 1)))
-    const join = phase(time, ...FULL)
-    const oy = P.out
-    const slot = width / OUT.length
-    const ox = (k) => left + slot * (k + 0.5)
-    const give = phase(time, PREDICT[0], PREDICT[0] + 0.9)
-    if (join > 0) {
-      for (let u = 0; u < UNITS; u++) for (let i = 0; i < bins; i++) {
-        const w = Math.abs(links[u][i])
-        if (w < 0.55) continue
-        const [ax, ay] = [left + (i + 0.5) * bw, pool + ch + 1]
-        pen.strokeStyle = rgba(C.MODEL, 0.3 * w * units[u])
-        pen.lineWidth = 0.7
-        pen.beginPath()
-        pen.moveTo(ax, ay)
-        pen.lineTo(mix(ax, ux(u), join), mix(ay, P.units - 7, join))
-        pen.stroke()
-      }
-      for (let u = 0; u < UNITS && give > 0; u++) for (let k = 0; k < OUT.length; k++) {
-        pen.strokeStyle = rgba(C.MODEL, 0.6 * units[u] * OUT[k].value)
-        pen.lineWidth = 0.9
-        pen.beginPath()
-        pen.moveTo(ux(u), P.units + 7)
-        pen.lineTo(mix(ux(u), ox(k), give), mix(P.units + 7, oy - 18, give))
-        pen.stroke()
-      }
-      const born = phase(time, FULL[1] - 0.7, FULL[1])
-      for (let u = 0; u < UNITS; u++) {
-        k0.faded(born, () => k0.neuron(ux(u), P.units, narrow ? 6.5 : 8, units[u]))
-      }
-      text(pen, left, P.units + 4, L('완전 연결층', 'Fully connected layers'), { size, alpha: phase(time, FULL[0], FULL[0] + 0.6) })
-    }
-    OUT.forEach((o, k) => {
-      const show = phase(time, PREDICT[0] + 0.6, PREDICT[0] + 1.1)
-      if (show <= 0) return
-      const w = slot - (narrow ? 12 : 40)
-      const x = ox(k) - w / 2
-      sheet(pen, x, oy, w, 12, show)
-      const cool = phase(time, PREDICT[1], PREDICT[1] + 0.8)
-      const grown = phase(time, PREDICT[0] + 0.9, PREDICT[1])
-      if (grown > 0) k0.box(x, oy, w * o.value * grown, 12, 0, blend(MARK, C.MODEL, cool), 0.9)
-      text(pen, ox(k), oy - 6, o.name, { size: narrow ? 13 : 14, weight: 600, alpha: show, align: 'center' })
-      text(pen, ox(k), oy + 28, L(o.ko, o.en), { size: 12, weight: 400, alpha: show, align: 'center' })
+      flat(b, at[100 + 4 * i], at[101 + 4 * i], 1)
+      flat('TGCA'[BASES.indexOf(b)], at[102 + 4 * i], at[103 + 4 * i], 1 - phase(time, LONE, LONE + 0.5))
+      if (at[460 + i]) k.letter(b, at[420 + 2 * i], at[421 + 2 * i], size, '#000', 400)
     })
-    pen.restore()
+
+    // 행렬의 행 이름과 숫자
+    const open = phase(time, LONE + 0.9, DROP)
+    ;[...BASES].forEach((b, r) => k.say(b, at[200 + 2 * r], at[201 + 2 * r] + 4.5, open, { size: 13, weight: 600, align: 'center' }))
+    seq.forEach((b, i) => {
+      for (let r = 0; r < 4; r++) {
+        const one = BASES[r] === b
+        const j = 210 + 2 * (4 * i + r)
+        k.say(one ? '1' : '0', at[j], at[j + 1] + 4.5, at[400 + i] * (one ? 1 : 0.5), { size: 13, weight: one ? 700 : 400, align: 'center' })
+      }
+    })
+
+    // 조각과 행렬 안의 제자리를 잇는 부채꼴
+    const small = phase(time, ...SHRINK)
+    if (small > 0) {
+      pen.globalCompositeOperation = 'multiply'
+      pen.beginPath()
+      pen.moveTo(at[484], at[485])
+      pen.lineTo(at[486], at[487])
+      const [bx, by] = small < 1 ? [at[482], at[481]] : [at[490], at[491]]
+      const [ax, ay] = small < 1 ? [at[480], at[481]] : [at[488], at[489]]
+      if (ay > at[485]) {
+        pen.lineTo(bx, by)
+        pen.lineTo(ax, ay)
+        pen.fillStyle = 'rgba(214, 221, 234, 0.45)'
+        pen.fill()
+      }
+      pen.globalCompositeOperation = 'source-over'
+    }
+
+    // 필터가 읽는 자리에서 신호가 서는 자리로
+    if (at[10]) {
+      pen.globalCompositeOperation = 'multiply'
+      pen.fillStyle = 'rgba(255, 216, 77, 0.6)'
+      pen.beginPath()
+      pen.moveTo(at[12] - 5, at[13])
+      pen.lineTo(at[12] + 5, at[13])
+      pen.lineTo(at[14] + 1.5, at[15])
+      pen.lineTo(at[14] - 1.5, at[15])
+      pen.fill()
+      pen.globalCompositeOperation = 'source-over'
+    }
+
+    // 완전 연결층의 연결선. 진할수록 가중치와 신호가 크다(C++가 넘긴 가중치와 값)
+    const [join, give, r] = [at[20], at[21], at[22]]
+    if (join > 0) {
+      const line = (x, y, tx, ty, e, alpha, wide) => {
+        pen.strokeStyle = `rgba(59, 84, 136, ${alpha})`
+        pen.lineWidth = wide
+        pen.beginPath()
+        pen.moveTo(x, y)
+        pen.lineTo(x + (tx - x) * e, y + (ty - y) * e)
+        pen.stroke()
+      }
+      for (let u = 0; u < 12; u++) {
+        const [ux, uy, v] = [at[510 + 2 * u], at[511 + 2 * u], at[40 + u]]
+        for (let i = 0; i < 40; i++) {
+          const w = Math.abs(at[544 + 40 * u + i])
+          if (w > 0.55) line(at[16] + ((at[18] - at[16]) * i) / 39, at[17], ux, uy - r, join, 0.3 * w * v, 0.7)
+        }
+        if (give > 0) [0.86, 0.16, 0.74].forEach((o, i) => line(ux, uy + r, at[500 + 2 * i], at[501 + 2 * i] - 18, give, 0.65 * v * o, 1))
+      }
+    }
+
+    // 층의 이름. 넓은 화면은 왼쪽 칸에, 휴대폰은 판 위에 쓴다
+    const name = { size: 13, weight: 600 }
+    const layers = [
+      [L(['원-핫 행렬', '4 × 1000'], ['One-hot matrix', '4 × 1000']), 188, 172, phase(time, ...SPREAD)],
+      [L(['합성곱층'], ['Convolutional', 'layers']), 270, 232, phase(time, CONV[0] - 0.4, CONV[0] + 0.2)],
+      [L(['풀링층'], ['Pooling', 'layers']), 352, 325, phase(time, POOL[0] - 0.4, POOL[0] + 0.1)],
+      [L(['완전 연결층'], ['Fully connected', 'layers']), 414, 0, phase(time, FULL[0], FULL[0] + 0.6)],
+    ]
+    for (const [lines, y, up, a] of layers) {
+      if (!narrow) lines.forEach((s, i) => k.say(s, 14, y + 5 + 17 * (i - (lines.length - 1) / 2), a, i && lines[0] !== 'Fully connected' && s === '4 × 1000' ? { size: 13 } : name))
+      else if (up) k.say(lines.join(' '), 14, up, a, name)
+      else lines.forEach((s, i) => k.say(s, 14, 433 + 15 * (i - (lines.length - 1) / 2), a, { size: 12, weight: 600 }))
+    }
+
+    // 예측
+    const show = phase(time, PREDICT[0] + 0.6, PREDICT[0] + 1.1)
+    OUT.forEach((o, i) => {
+      const [x, y] = [at[500 + 2 * i], at[501 + 2 * i]]
+      k.say(o.name, x, y - 4, show, { size: narrow ? 13 : 14, weight: 600, align: 'center' })
+      k.say(L(o.ko, o.en), x, y + 34, show, { size: 12, align: 'center' })
+    })
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'sequence-to-chromatin.wasm?v=1',
+    picture: 'sequence-to-chromatin.png',
+    describe: 'From DNA sequence to predicted chromatin features',
+    sizes: [[722, 500], [350, 528]],
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 494] : [722, 494]),
-    setup,
-    paint,
+    words,
     caption(time, { L }) {
       if (time < DROP) return L('DNA는 두 가닥이다. 모델은 그 가운데 한 가닥의 염기 서열을 입력으로 받는다.', 'DNA has two strands. The model takes the base sequence of one of them as input.')
       if (time < SHRINK[0]) return L('염기 하나가 숫자 네 개로 된 열 하나가 된다. 그 염기의 행만 1이고 나머지는 0이다.', 'Each base becomes one column of four numbers: 1 in the row of that base and 0 in the others.')
       if (time < CONV[0]) return L('확대해서 본 조각은 1000 bp 서열의 일부이다. 서열 전체는 4행 1000열의 행렬이 된다.', 'The enlarged piece is a small part of a 1000 bp sequence. The whole sequence becomes a matrix of 4 rows and 1000 columns.')
-      if (time < POOL[0]) return L('합성곱층의 필터가 행렬을 훑는다. 필터마다 자기 패턴과 맞는 자리에 진한 신호를 남긴다.', 'Filters in the convolutional layers scan the matrix. Each one leaves a dark signal where the sequence matches its pattern.')
+      if (time < POOL[0]) return L('합성곱층의 필터가 행렬을 훑는다. 필터마다 자기 패턴과 맞는 자리에 신호를 남긴다. 높을수록 강한 신호이다.', 'Filters in the convolutional layers scan the matrix. Each one leaves a signal where the sequence matches its pattern. A taller bar is a stronger signal.')
       if (time < FULL[0]) return L('풀링층은 구간마다 가장 강한 신호만 남긴다. 정확한 위치보다 패턴이 있는지가 남는다.', 'Pooling keeps only the strongest signal in each stretch: whether a pattern is present, rather than its exact position.')
       if (time < PREDICT[0]) return L('완전 연결층은 서열 전체에 흩어진 신호를 한데 모은다.', 'Fully connected layers combine the signals found across the whole sequence.')
       return L('모델은 같은 서열에서 여러 염색질 특징을 한꺼번에 예측한다. 막대의 길이는 예시 값이다.', 'From one sequence, the model predicts several chromatin features at once. Bar lengths are example values.')
     },
-    alt: ({ L }) => L('DNA 서열의 염기가 하나씩 A, C, G, T 네 행의 원핫 행렬로 바뀐다. 4 × 1000 행렬이 합성곱층, 풀링층, 완전 연결층을 지나 DNase, H3K4me3, H3K27ac 예측이 된다.', 'Bases of a DNA sequence turn one by one into a one-hot matrix with rows A, C, G and T. The 4 × 1000 matrix passes through convolutional, pooling and fully connected layers and becomes predictions for DNase, H3K4me3 and H3K27ac.'),
+    alt: ({ L }) => L('이중나선이 풀려 한 가닥이 남고, 염기가 하나씩 A, C, G, T 네 행의 원-핫 행렬로 내려간다. 4 × 1000 행렬이 합성곱층, 풀링층, 완전 연결층을 지나 DNase, H3K4me3, H3K27ac 예측이 된다. 막대의 높이가 신호의 세기이다.', 'The double helix opens and one strand stays. Its bases drop one by one into a one-hot matrix with rows A, C, G and T. The 4 × 1000 matrix passes through convolutional, pooling and fully connected layers and becomes predictions for DNase, H3K4me3 and H3K27ac. The height of each bar is the strength of the signal.'),
   })
 })()
 </script>

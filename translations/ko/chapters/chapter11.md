@@ -36,13 +36,13 @@
 
 밀집 임베딩 공간은 도메인에서 반복적으로 나타나는 유추 관계를 벡터 간 선형적인 차이(linear relational offset)로 표현하기도 합니다. 일반 언어의 고전적 관계인 `king − man + woman ≈ queen`을 넘어 의생명과학 말뭉치에서도 `BRCA1 − breast + ovary ≈ BRCA2`나 `insulin − pancreas + liver ≈ glucose` 같은 도메인 특유의 규칙적 관계가 형성됩니다. 유전성 난소암이나 간 포도당 대사를 다루는 논문들이 유방암이나 췌장 연구와 유사한 통사적 문맥(syntactic context)을 공유하기 때문입니다. 이처럼 정적 임베딩은 수작업 온톨로지(ontology) 설계 없이도 말뭉치 전반의 동시 출현(co-occurrence) 패턴을 재사용 가능한 수치 특성(feature)으로 압축합니다. 그러나 어휘의 각 문자열에 단 하나의 고정 좌표만 배정하기 때문에 한 용어가 학문 분야에 따라 여러 뜻을 지닐 때 곧바로 한계에 부딪힙니다.
 
-<iframe src="../assets/animations/word-vectors.html?v=2" title="문장을 읽어 나가며 단어가 벡터 공간에서 자리를 찾아가는 애니메이션" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/word-vectors.html?v=3" title="문장을 읽어 나가며 단어가 벡터 공간에서 자리를 찾아가는 애니메이션" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
 
 ![벡터 공간에서 서로 가까이 모인 인슐린, 포도당, 글루카곤과 멀리 떨어진 우산](../assets/animations/word-vectors.png)
 
 </iframe>
 
-아홉 개의 단어가 아홉 개의 문장에서 각자의 벡터를 학습합니다. 문장을 하나 읽을 때마다 한 단어가 주변 단어 쪽으로 이동하며 같은 문장 틀에 들어맞는 단어들은 결국 가까이 모입니다. 화면의 위치는 이 문장들로 작은 2차원 임베딩을 실제로 학습해 얻은 결과이며 실제 임베딩은 수백 차원과 수백만 문장을 사용합니다. 노란색은 현재 읽고 있는 부분을 표시합니다.
+아홉 개의 단어가 아홉 개의 문장에서 각자의 벡터를 학습합니다. 문장을 하나 읽을 때마다 한 단어가 주변 단어 쪽으로 이동하며 같은 문장 틀에 들어맞는 단어들은 결국 가까이 모입니다. 화면의 위치는 이 문장들로 작은 3차원 임베딩을 실제로 학습해 얻은 결과이며 실제 임베딩은 수백 차원과 수백만 문장을 사용합니다. 노란색은 현재 읽고 있는 부분을 표시합니다.
 
 > **[선택 심화: 수학]**
 >
@@ -54,13 +54,13 @@
 >
 > 여기서 `a ⋅ b`는 각 좌표끼리 곱해 더한 내적(dot product)이고 `‖a‖ = √(∑ a_i²)`는 벡터 *a*의 유클리드 노름(Euclidean norm)이며 점수는 `−1`(정반대 방향)부터 `+1`(동일 방향)까지 범위를 갖습니다. 예시 3차원 벡터 `insulin = [0.8, 0.3, 0.1]`과 `glucose = [0.7, 0.4, 0.2]`에서 내적은 `0.8 × 0.7 + 0.3 × 0.4 + 0.1 × 0.2 = 0.70`이고 각 노름은 `√(0.64 + 0.09 + 0.01) = 0.860`과 `√(0.49 + 0.16 + 0.04) = 0.831`이며 이에 따른 cosine similarity는 `0.70 / (0.860 × 0.831) = 0.980`으로 임베딩 공간에서 두 벡터의 방향이 매우 유사함을 보여 줍니다.
 
-<iframe src="../assets/animations/cosine-similarity.html" title="두 단어 벡터의 길이가 아니라 각도를 비교하는 cosine similarity" loading="lazy" style="display:block;width:100%;height:463px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/cosine-similarity.html?v=2" title="두 단어 벡터의 길이가 아니라 각도를 비교하는 cosine similarity" loading="lazy" style="display:block;width:100%;height:463px;margin:1.5em 0 1em;border:0">
 
-![인슐린과 글루카곤의 벡터는 9도 떨어져 cosine similarity가 0.99이고 우산은 121도 떨어져 -0.51이며, 벡터의 길이를 반으로 줄이면 내적은 반이 되지만 cosine similarity는 그대로인 그림](../assets/animations/cosine-similarity.png)
+![인슐린과 글루카곤의 벡터는 12도 떨어져 cosine similarity가 0.98이고 우산은 111도 떨어져 -0.36이며, 벡터의 길이를 반으로 줄이면 내적은 반이 되지만 cosine similarity는 그대로인 그림](../assets/animations/cosine-similarity.png)
 
 </iframe>
 
-이 세 벡터는 위의 작은 임베딩이 인슐린, 글루카곤, 우산에 대해 학습한 2차원 위치입니다. 인슐린과 글루카곤은 같은 종류의 문장에 나오므로 두 벡터의 방향은 9°만 떨어져 있고 cosine similarity는 0.99입니다. 글루카곤 벡터의 길이를 반으로 줄이면 내적은 6.83에서 3.42로 반이 되지만 cosine similarity는 각도에만 달려 있으므로 변하지 않습니다. 우산의 벡터는 인슐린에서 121° 떨어져 있어 cosine similarity가 −0.51로 낮아집니다.
+이 세 벡터는 위의 작은 임베딩이 인슐린, 글루카곤, 우산에 대해 학습한 3차원 위치입니다. 인슐린과 글루카곤은 같은 종류의 문장에 나오므로 두 벡터의 방향은 12°만 떨어져 있고 cosine similarity는 0.98입니다. 글루카곤 벡터의 길이를 반으로 줄이면 내적은 10.03에서 5.02로 반이 되지만 cosine similarity는 각도에만 달려 있으므로 변하지 않습니다. 우산의 벡터는 인슐린에서 111° 떨어져 있어 cosine similarity가 −0.36으로 낮아집니다.
 
 ---
 
@@ -68,13 +68,13 @@
 
 정적 임베딩 표는 다의어(polysemous word)의 서로 다른 뜻을 벡터 하나로 합쳐 버리므로 생물학 텍스트에서 심각한 모호성을 일으킵니다. 명사 "expression"은 "We measured gene *expression* using RNA-seq"(RNA-seq을 이용해 유전자 발현을 측정했다)에서는 전사(transcription) 활성을 뜻하지만 "Her facial *expression* suggested confusion"(그녀의 표정에서 혼란스러움이 드러났다)에서는 정서적 표정을 뜻합니다. 마찬가지로 기호 `CAT`은 인간 카탈레이스(catalase) 유전자(*CAT*), 집고양이(*Felis catus*), 컴퓨터 단층촬영(computed axial tomography), 클로람페니콜 아세틸전달효소(chloramphenicol acetyltransferase)를 모두 가리킬 수 있습니다. **문맥 의존적 임베딩**(contextualized embedding)은 문장 안의 모든 주변 단어에 조건화된 문맥 의존적 토큰 벡터를 생성해 다의성을 해결합니다. **어텐션 메커니즘**(attention mechanism)은 입력 서열에서 각 토큰의 Query를 다른 모든 토큰의 Key와 비교해 적합도 점수(compatibility score)를 계산하고 이를 소프트맥스(softmax)로 정규화한 가중치로 각 토큰의 Value 벡터를 가중합하는 미분 가능(differentiable) 라우팅(routing) 연산으로 이러한 문맥 통합을 수행합니다. "The *TP53* gene encodes a protein that regulates cell cycle progression"(*TP53* 유전자는 세포 주기 진행을 조절하는 단백질을 부호화한다)이라는 문장을 생각해 봅시다. `protein`의 문맥 벡터를 구성할 때 어텐션은 `TP53`(특정 유전자 산물인 gene product를 식별하는 데 예컨대 0.45), `regulates`(분자 활성인 molecular activity를 부호화하는 데 0.30), `cell cycle`(관련 생물학적 경로를 특정하는 데 0.15)에 높은 가중치(weight)를 배정하는 반면 `The`, `a`, `that` 같은 기능어(function word)에는 합쳐서 0.02 안팎의 미미한 가중치만 부여합니다. 이 가중치는 현재 입력 텍스트에 등장한 토큰들에 따라 달라지므로 표면상 같은 단어 `expression`이라도 유전체학 논문에서는 전사와 RNA-seq 이웃 쪽으로, 임상 기록에서는 정서와 심리 이웃 쪽으로 이동합니다. 모든 토큰 쌍의 적합도를 병렬로 계산하면 단일 층 안에서도 모든 위치가 가까운 수식어와 먼 절의 문맥을 함께 모을 수 있습니다. 각 층이 문장 전체로부터 토큰 벡터를 한꺼번에 갱신하므로 문맥 모델은 수작업 의미 사전 없이도 생물학적 의미와 비생물학적 의미를 안정적으로 분리합니다.
 
-<iframe src="../assets/animations/context-vectors.html?v=2" title="서로 다른 두 문장에서 어텐션이 단어 expression의 벡터를 이동시키는 애니메이션" loading="lazy" style="display:block;width:100%;height:493px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/context-vectors.html?v=3" title="서로 다른 두 문장에서 어텐션이 단어 expression의 벡터를 이동시키는 애니메이션" loading="lazy" style="display:block;width:100%;height:489px;margin:1.5em 0 1em;border:0">
 
 ![두 문장 각각에 따라 벡터 공간의 서로 다른 두 위치에 놓인 단어 expression](../assets/animations/context-vectors.png)
 
 </iframe>
 
-어텐션은 각 문장에서 단어 "expression"에 서로 다른 벡터를 부여합니다. 막대와 선의 굵기는 가중치를 나타내며 해당 단어는 문장 속 벡터들의 가중 평균 위치로 이동합니다. 시작 위치는 단순화한 2차원 예시이며 가중치는 이어서 정식화하는 스케일 조정 내적(scaled dot-product)과 소프트맥스 방정식으로 계산합니다. 실제 모델은 먼저 각 벡터를 학습된 Query, Key, Value로 변환합니다.
+어텐션은 각 문장에서 단어 "expression"에 서로 다른 벡터를 부여합니다. 막대와 선의 굵기는 가중치를 나타내며 해당 단어는 문장 속 벡터들의 가중 평균 위치로 이동합니다. 시작 위치는 단순화한 3차원 예시이며 가중치는 이어서 정식화하는 스케일 조정 내적(scaled dot-product)과 소프트맥스 방정식으로 계산합니다. 실제 모델은 먼저 각 벡터를 학습된 Query, Key, Value로 변환합니다.
 
 > **[선택 심화: 수학]**
 >
