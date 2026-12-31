@@ -32,6 +32,12 @@
 
 **그림 23-4. 멀리 떨어진 인핸서를 거쳐 유전자를 켜는 약물.** (a) 약물이 수용체 PXR에 결합하면 PXR이 인핸서에 붙어 DNA의 더 먼 곳에 있는 유전자를 활성화합니다. (b) 넓이는 사람 간세포의 조절 요소 후보, 리팜피신을 처리한 뒤 변한 요소, 그 가운데 PXR이 결합한 요소의 수를 나타냅니다. 변한 요소의 91%가 원거리 인핸서였습니다. 자료: [Gotoh-Saito et al. 2025](https://doi.org/10.1038/s41467-025-59132-3).
 
+<iframe src="../assets/animations/hepatocyte-drug-response.html?v=2" title="같은 약에 다르게 반응하는 네 무리의 간세포" loading="lazy" style="display:block;width:100%;height:515px;margin:1.5em 0 1em;border:0">
+
+![네 무리로 모은 간세포 100개. 세포의 높이가 약을 준 뒤 CYP3A4 RNA가 늘어난 배수인 그림](../assets/animations/hepatocyte-drug-response.png)
+
+</iframe>
+
 배양 구조는 모든 간 가상세포의 적용 범위를 규정하는 세 번째 생물학적 변수입니다. 줄기세포 유래 간세포(hiPS-Hep), HepaRG 세포, 3차원(3D) PHH 스페로이드를 비교하면 측정 유전자 17,462개 중 8,148개(47%, FDR < 0.05)에서 differential expression이 나타납니다([Bell et al. 2017](https://doi.org/10.1124/dmd.116.074369)). 기존 2차원(2D) 단층 배양(monolayer culture) PHH는 7일 이내에 ADME, CYP, 수송체 유전자 발현이 최대 1,834배까지 감소하고(**그림23-5a**) hiPS-Hep은 태아형 *CYP3A7*과 *CYP3A5* 발현 signature를 유지하며 HepaRG 세포는 2상 대사 활성 저하와 시간 경과에 따른 특성 변화(temporal drift)를 보입니다. 14일 반복 투여에서 3D PHH 스페로이드는 기전이 서로 다른 6종 간독성 약물 중 5종에서 임상적으로 유의한 독성을 검출했습니다. 트로글리타존의 14일 `IC50 = 1.5 μM`은 3D PHH에서 HepaRG(`34.6 μM`)나 hiPS-Hep(`18.7 μM`)보다 훨씬 민감했고 클로르프로마진(`4.6 μM` 대 `34.1` 및 `24.6 μM`)과 아세트아미노펜(`644 μM` 대 `1,311` 및 `9,439 μM`)에서도 같은 격차가 확인되었습니다(**그림23-5b**). 낮은 독성 수준의 `IC10`(subtoxic IC10) 전사체 분석은 아플라톡신 B1(1,520개 DEG, DNA 손상 및 p53), 아미오다론(863개 DEG, PPAR 및 지질 신호), 클로르프로마진(6,755개 DEG, 세포 사멸 2주 전에 선행하는 BSEP 및 NTCP 억제)을 구분했지만 아세트아미노펜, 트로글리타존, 시멜라가트란에서는 `IC10` 전사 변화가 나타나지 않았습니다([Bell et al. 2017](https://doi.org/10.1124/dmd.116.074369), [Proctor et al. 2017](https://doi.org/10.1007/s00204-017-2002-1)). 다기관 3D PHH 스페로이드 평가는 실험 간 `TC50` `R² = 0.98`과 공여자 3명 간 `R² = 0.89`의 재현성을 보였으며 Seahorse 대사 플럭스로 세포 사멸 이전 미토콘드리아 손상(디클로페낙 및 아미오다론 10 μM, 24시간)을 분리하고 담즙산 병용 노출로 담즙정체(cholestasis; 클로르프로마진 담즙정체 지수[cholestatic index] `CIx = 0.43`, 보센탄 `CIx = 0.49`, *ABCB11* 및 *ABCB4* 억제 매개)를 정량화했습니다. 나아가 약물 간 임상 위험도 차이(에보브루티닙 `<1× C_max` 대 톨레브루티닙 `6× C_max`, 다누글리프론 `15× C_max` 대 오르포글리프론 `>30× C_max`, 상승작용을 보이는 아젤라프라그와 티르제파타이드 병용 `ZIP = +11.33`)을 재현하고 LY3509754의 `TC50`이 PHH 단독 배양 347 μM에서 PHH-비실질세포(non-parenchymal cell, NPC) 공배양(coculture) 124 μM로 낮아지는 면역 증폭 효과까지 드러냈습니다(**그림23-6**; [Li et al. 2026e](https://doi.org/10.1016/j.dmd.2026.100346)).
 
 ![평평한 층과 스페로이드로 키운 간세포, 그리고 배양 방법 세 가지에서 약물 세 가지의 독성 용량](../assets/figures/ch23_fig05_flat_or_round.png)

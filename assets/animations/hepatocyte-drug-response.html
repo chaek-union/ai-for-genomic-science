@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One drug, four groups of hepatocytes and four responses of CYP3A4</title>
+</head>
+<body>
+<noscript><img src="hepatocyte-drug-response.png" alt="One hundred hepatocytes sorted into four groups, with the height of each cell showing how much CYP3A4 RNA rose after drugs" style="width:100%"></noscript>
+<script src="player.js"></script>
+<script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
+<script>
+/*
+ * 23장. 같은 약에 다르게 반응하는 간세포.
+ *
+ * 앞부분은 약이 유전자를 켜는 길이다. 리팜피신이 PXR에 결합하고, PXR이 멀리 있는 인핸서에 붙어 CYP3A4를 켠다(Gotoh-Saito et al. 2025).
+ * 뒷부분은 약 다섯 가지(카페인, 미다졸람, 오메프라졸, S-와파린, 메토프롤롤)를 섞어 준 간세포의 CYP3A4 RNA다(Sanchez-Quant et al. 2023).
+ * 세포 100개를 무리의 비율 38.2, 38.7, 5.4, 17.7%대로 나누었다. 배수는 보충표 S5의 log2 배수 1.99, 1.59, 0.59, 1.62, 모든 세포 1.74에서 셈했다.
+ * 무리 III의 보정한 p는 0.17이다. 앞부분의 분자와 세포의 크기는 실제 비율이 아니다.
+ * 그림은 C++ 프로그램(hepatocyte-drug-response.wasm)이 이 브라우저 안에서 그리고 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part5/chapter23/hepatocyte-drug-response-cpp/와 solid-cpp/에 있다. 시각(초)은 두 파일이 같은 값을 쓴다.
+ * at의 뜻: 0~13 앞부분의 이름 자리, 20~27 무리의 앞, 30~37 기둥의 위, 40~44 배수, 60~77 평균 높이의 양 끝, 80~99 세로축의 눈금.
+ */
+(() => {
+  const { phase } = motion
+  const T = { drug: 2.6, sit: 6.2, loop: 8.4, make: 10.7, out: 16.6, tissue: 19.8, sort: 21.2, sorted: 23.4, fall: 24.8, rise: 25.8, risen: 28.4, mean: 29.8, end: 35 }
+  const GROUPS = [['담즙산, 스테롤', 'Bile acids'], ['당', 'Sugars'], ['지질', 'Lipids'], ['발현이 준 세포', 'Low expression']]
+  const SHARE = [38, 39, 5, 18]
+
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const small = narrow ? 11 : 12
+    const left = narrow ? 10 : 14
+    const xy = (i) => [at[i], at[i + 1]]
+    // 확대한 세포가 캔버스의 맨 아랫줄에 흔적을 남기지 않게 한다
+    pen.fillStyle = '#fff'
+    pen.fillRect(0, P.H - 0.5, P.W, 3)
+    const inside = 1 - phase(time, T.out, T.out + 0.5)
+    const from = (t) => inside * phase(time, t, t + 0.4)
+    const name = (i, text, dx, dy, a, align = 'left', opts = {}) => k.say(text, at[i] + dx, at[i + 1] + dy, a, { size: small, align, halo: 3, ...opts })
+    if (inside > 0) {
+      k.say(L('간세포 하나', 'One hepatocyte'), left, 18, inside, { size: 13, weight: 600 })
+      name(0, L('핵', 'Nucleus'), 0, 24, inside, 'center')
+      name(2, 'PXR', 30 * P.s, -14 * P.s, inside * (1 - phase(time, T.sit, T.sit + 0.4)), 'left', { weight: 600 })
+      name(2, 'PXR', -22 * P.s, -30 * P.s, from(T.sit + 1.4), 'center', { weight: 600 })
+      name(4, L('인핸서', 'Enhancer'), 4, -16 * P.s, inside * (1 - phase(time, T.sit, T.sit + 0.4)), 'center')
+      name(4, L('인핸서', 'Enhancer'), 0, 28 * P.s + 8, from(T.sit + 1.4), 'center')
+      name(6, 'CYP3A4', 0, -16 * P.s, inside * (1 - phase(time, T.make, T.make + 0.4)), 'center', { style: 'italic' })
+      name(6, 'CYP3A4', 32 * P.s, -20 * P.s, from(T.make + 0.2), 'center', { style: 'italic' })
+      name(8, L('약', 'Drug'), 0, 24 * P.s + 2, from(T.drug + 2.2), 'center')
+      name(10, 'RNA', 0, 38 * P.s, from(T.make + 3.2), 'center')
+    }
+    const tissue = phase(time, T.tissue - 0.4, T.tissue)
+    const sorted = phase(time, T.sorted - 0.2, T.sorted + 0.3)
+    k.say(L('간세포 100개', '100 hepatocytes'), left, 18, tissue, { size: 13, weight: 600 })
+    if (!sorted) return
+    const risen = phase(time, T.rise, T.rise + 0.5)
+    const told = phase(time, T.risen - 0.3, T.risen + 0.2)
+    const mean = phase(time, T.mean, T.mean + 0.5)
+    k.say(L('높이: CYP3A4 RNA, 약을 주기 전의 몇 배', 'Height: CYP3A4 RNA relative to before the drugs'), left, 36, sorted, { size: small })
+    for (const row of narrow ? [0, 1] : [0]) {
+      const o = 80 + 10 * row
+      k.faded(risen, () => k.path([xy(o), xy(o + 8)], '#000', 1))
+      for (let v = 0; v <= 4; v++) {
+        const [x, y] = xy(o + 2 * v)
+        k.faded(risen, () => k.path([[x - 4, y], [x, y]], '#000', 1))
+        k.say(v ? `${v}×` : '0', x - 7, y + 4, risen, { size: 11, align: 'right' })
+      }
+    }
+    GROUPS.forEach(([ko, en], i) => {
+      const [x, y] = xy(20 + 2 * i)
+      k.say(['I', 'II', 'III', 'IV'][i], x, y + 18, sorted, { size: 13, weight: 600, align: 'center' })
+      k.say(L(ko, en), x, y + 34, sorted, { size: small, align: 'center' })
+      k.say(L(`${SHARE[i]}개`, `${SHARE[i]} cells`), x, y + 49, sorted, { size: 11, align: 'center' })
+      const [tx, ty] = xy(30 + 2 * i)
+      const n = i === 2
+      if (n) k.say(L('유의하지 않음', 'not significant'), narrow ? x : tx, narrow ? y + 63 : ty - 8, told, { size: 11, align: 'center' })
+      k.say(`${at[40 + i].toFixed(1)}×`, tx, ty - (n && !narrow ? 21 : 9), told, { size: narrow ? 13 : 14, weight: 600, align: 'center' })
+    })
+    if (mean > 0) k.faded(mean, () => {
+      pen.setLineDash([5, 4])
+      for (const [a, b] of narrow ? [[0, 1], [2, 3]] : [[0, 3]]) k.path([[at[80], at[61 + 2 * a]], xy(70 + 2 * b)], '#000', 1.6)
+      pen.setLineDash([])
+    })
+    const [mx, my] = [(at[60 + 4] + at[70 + 4]) / 2, at[60 + 5]]
+    k.say(L(`모든 세포 ${at[44].toFixed(1)}×`, `All cells ${at[44].toFixed(1)}×`), mx, my - 7, mean, { size: small, weight: 600, align: 'center' })
+  }
+
+  solidAnimation({
+    wasm: 'hepatocyte-drug-response.wasm?v=1',
+    picture: 'hepatocyte-drug-response.png',
+    describe: 'One hundred hepatocytes sorted into four groups, with the height of each cell showing how much CYP3A4 RNA rose after drugs',
+    sizes: [[722, 440], [350, 548]],
+    seconds: T.end,
+    setup: ({ narrow }) => ({ s: narrow ? 0.82 : 1 }),
+    words,
+    caption(time, { L }) {
+      if (time < T.drug) return L('핵 속의 PXR은 약과 결합하는 수용체이고, CYP3A4는 약을 분해하는 효소의 유전자다.', 'PXR is a receptor that binds drugs. CYP3A4 encodes an enzyme that breaks down drugs.')
+      if (time < T.loop - 0.2) return L('약(리팜피신)이 세포로 들어와 PXR에 결합한다. 약과 결합한 PXR은 유전자에서 떨어진 인핸서에 붙는다.', 'The drug rifampicin enters the cell and binds PXR. With the drug, PXR binds an enhancer away from the gene.')
+      if (time < T.out - 0.1) return L('DNA가 휘어 인핸서가 CYP3A4 앞에 닿는다. 유전자가 켜지고 RNA가 늘어난다.', 'The DNA bends and brings the enhancer to CYP3A4. The gene turns on and its RNA increases.')
+      if (time < T.fall - 0.2) return L('이 세포는 간세포 100개 가운데 하나다. 간세포는 유전자 발현에 따라 네 무리로 나뉜다.', 'This cell is one of 100 hepatocytes. They fall into four groups by gene expression.')
+      if (time < T.risen) return L('다른 실험에서는 약 다섯 가지를 섞어 모든 세포에 주고 CYP3A4 RNA를 쟀다.', 'In another experiment, all cells received the same mixture of five drugs, and CYP3A4 RNA was measured.')
+      return L('무리 I에서는 4배로 늘었지만 무리 III에서는 뚜렷하게 늘지 않았다. 모든 세포의 평균 3.3배에는 이 차이가 드러나지 않는다.', 'CYP3A4 rose 4-fold in group I but not significantly in group III. The 3.3-fold average hides this.')
+    },
+    alt: ({ L }) =>
+      L(
+        '약이 PXR에 결합하고 PXR이 인핸서에 붙어 CYP3A4를 켜는 간세포 하나에서 시작해, 간세포 100개가 네 무리로 나뉜다. 약 다섯 가지를 섞어 준 뒤 CYP3A4 RNA는 무리 I에서 4.0배, II에서 3.0배, IV에서 3.1배로 늘었고 III에서는 1.5배로 유의하지 않았다. 모든 세포의 평균은 3.3배다.',
+        'One hepatocyte in which a drug binds PXR and PXR on an enhancer turns on CYP3A4, then 100 hepatocytes in four groups. After a mixture of five drugs, CYP3A4 RNA rose 4.0-fold in group I, 3.0-fold in II and 3.1-fold in IV. The 1.5-fold change in III was not significant. The average of all cells was 3.3-fold.'
+      ),
+  })
+})()
+</script>
+</body>
+</html>
