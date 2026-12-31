@@ -9,235 +9,97 @@
 <noscript><img src="spatial-niche-context.png" alt="Two hepatocytes with identical RNA, one among immune cells and one among myofibroblasts, placed apart once neighbors within 50 micrometers are read" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 20장. 이웃까지 읽으면 갈라지는 두 세포.
  *
  * 간세포 A와 B는 RNA가 같다. A는 면역세포 사이에, B는 근섬유아세포 사이에 있다. 모델이 읽는 반경을 0에서
- * 20, 50 마이크로미터로 넓히면 이웃의 구성이 표현에 들어와 두 세포의 자리가 갈라진다.
+ * 20, 50 마이크로미터로 넓히면 이웃의 구성이 표현에 들어와 두 세포의 자리가 갈라진다. 모델이 읽은 세포는 위로 올라온다.
  * 자리는 반경 안에 든 이웃의 비율로 계산한다. 조직, 발현과 자리는 모의 데이터다.
+ * 조직과 자리의 계산, 입체 그림은 C++ 프로그램(spatial-niche-context.wasm)이 이 브라우저 안에서 하고, 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part5/chapter20/spatial-niche-context-cpp/와 solid-cpp/에 있다. 시각과 배치의 자리는 두 파일이 같은 값을 쓴다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, rgba, blend, light } = aigsParts
-  let P
-  let k0 // 이번 장면의 부품
+  const { phase } = motion
 
-  const GENES = [['ALB', 0.88], ['APOB', 0.76], ['CYP3A4', 0.62], ['GLUL', 0.34]]
-  const HUE = { hep: '#F6E3D3', center: '#E8A87C', tcell: C.CELL, mac: '#8E7CC3', myofib: '#4E79C4' }
+  const GENES = [['ALB', '0.88'], ['APOB', '0.76'], ['CYP3A4', '0.62'], ['GLUL', '0.34']]
+  const HUE = { hep: '#F6E3D3', tcell: '#3DBDA6', mac: '#A58FDC', myofib: '#6C94DE' }
+  const T = { rise: 0.8, bars: 1.6, drop: 3.6, near: 8, near1: 11.4, wide: 14, wide1: 18, end: 23 }
 
-  function buildTissue(seed, kind) {
-    const rng = seeded(seed)
-    const pts = [{ x: 0, y: 0, dist: 0, role: 'center' }]
-    const spacing = 19.5 // 이웃한 세포 중심 사이의 거리(마이크로미터)
-    for (let row = -3; row <= 3; row++) {
-      for (let col = -4; col <= 4; col++) {
-        if (row === 0 && col === 0) continue
-        const bx = (col + (row % 2 !== 0 ? 0.5 : 0)) * spacing
-        const by = row * spacing * 0.86
-        const x = bx + (rng() - 0.5) * 4.5
-        const y = by + (rng() - 0.5) * 4.5
-        if (Math.abs(x) > 74 || Math.abs(y) > 52) continue
-        const dist = Math.hypot(x, y)
-        let role = 'hep'
-        if (kind === 'immune') {
-          if (dist < 24 && rng() < 0.65) role = rng() < 0.58 ? 'tcell' : 'mac'
-          else if (dist >= 24 && dist < 52 && rng() < 0.56) role = rng() < 0.55 ? 'tcell' : 'mac'
-          else if (dist >= 52 && rng() < 0.25) role = 'tcell'
-        } else {
-          if (dist < 24 && rng() < 0.65) role = 'myofib'
-          else if (dist >= 24 && dist < 52 && rng() < 0.58) role = 'myofib'
-          else if (dist >= 52 && rng() < 0.3) role = 'myofib'
-        }
-        pts.push({ x, y, dist, role, angle: rng() * Math.PI * 2 })
-      }
-    }
-    // 가까운 이웃에는 그 자리를 대표하는 세포를 둔다
-    const inner = pts.filter((p) => p.role !== 'center' && p.dist <= 22)
-    if (kind === 'immune' && inner.length >= 4) {
-      inner[0].role = 'tcell'
-      inner[1].role = 'mac'
-      inner[2].role = 'tcell'
-    } else if (kind === 'fibrotic' && inner.length >= 4) {
-      inner[0].role = 'myofib'
-      inner[1].role = 'myofib'
-      inner[2].role = 'myofib'
-    }
-    // 세포마다 가까운 이웃과의 중간선으로 잘라 다각형을 만든다
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i]
-      let poly = []
-      const R0 = 13.5
-      for (let k = 0; k < 12; k++) {
-        const a = (k / 12) * Math.PI * 2
-        poly.push([p.x + R0 * Math.cos(a), p.y + R0 * Math.sin(a)])
-      }
-      for (let j = 0; j < pts.length; j++) {
-        if (i === j) continue
-        const q = pts[j]
-        const dx = q.x - p.x
-        const dy = q.y - p.y
-        const d = Math.hypot(dx, dy)
-        if (d > 38) continue
-        const mx = (p.x + q.x) / 2 - (dx / d) * 0.45
-        const my = (p.y + q.y) / 2 - (dy / d) * 0.45
-        const next = []
-        for (let k = 0; k < poly.length; k++) {
-          const a = poly[k]
-          const b = poly[(k + 1) % poly.length]
-          const da = (a[0] - mx) * dx + (a[1] - my) * dy
-          const db = (b[0] - mx) * dx + (b[1] - my) * dy
-          if (da <= 0) next.push(a)
-          if ((da <= 0) !== (db <= 0)) {
-            const t = da / (da - db)
-            next.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])])
-          }
-        }
-        poly = next
-        if (poly.length < 3) break
-      }
-      p.poly = poly
-    }
-    return pts
+  /** 세포의 색과 핵의 모양 */
+  function key(k, x, y, kind, str) {
+    const { pen } = k
+    const core = k.blend(HUE[kind], '#000000', 0.36)
+    k.disc(x + 7, y - 4, 7, HUE[kind], 0.8)
+    if (kind === 'myofib') k.oval(x + 7, y - 4, 5, 1.8, core, 0, -0.5)
+    else if (kind === 'mac') {
+      pen.beginPath()
+      pen.arc(x + 7, y - 4, 3.8, 0.1, Math.PI - 0.1)
+      pen.quadraticCurveTo(x + 7, y - 3.4, x + 7 + 3.8, y - 3.6)
+      k.fill(core, 0)
+    } else k.disc(x + 7, y - 4, kind === 'tcell' ? 4.2 : 2.5, core, 0)
+    k.say(str, x + 19, y, 1, { size: 12 })
   }
 
-  const TISSUE = [buildTissue(31, 'immune'), buildTissue(47, 'fibrotic')]
-  // 반경 안 이웃 가운데 면역세포나 근섬유아세포의 비율. 간세포뿐이면 0이다
-  const share = (cells, r) => {
-    let all = 15 // 세포 자신의 발현이 가지는 무게
-    let other = 0
-    for (const c of cells) {
-      if (c.role === 'center') continue
-      const w = clamp((r - c.dist) / 4 + 0.5) * (r > 0 ? 1 : 0)
-      all += w
-      if (c.role !== 'hep') other += w
-    }
-    return other / all
-  }
-  const FAR = TISSUE.map((t) => share(t, 50))
-  const CLOUD = [-1, 1].map((side, k) => {
-    const rng = seeded(101 + k)
-    return Array.from({ length: 34 }, () => {
-      const a = rng() * Math.PI * 2
-      const r = 0.34 * Math.sqrt(rng())
-      return [side * 0.66 + r * Math.cos(a), r * 1.3 * Math.sin(a)]
-    })
-  })
-
-  const T = { rna: 2.4, near: 8, near1: 11.4, wide: 14, wide1: 18, end: 23 }
-  const radius = (t) => 20 * phase(t, T.near, T.near1) + 30 * phase(t, T.wide, T.wide1)
-
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 572, box: [[10, 48, 160, 132], [180, 48, 160, 132]], um: 1.24, rna: 226, map: [175, 460, 140, 74] }
-      : { W: 722, H: 356, box: [[14, 48, 212, 162], [240, 48, 212, 162]], um: 1.5, rna: 260, map: [594, 176, 108, 112] }
-    P.narrow = narrow
-  }
-
-  function paint(pen, time, view) {
+  function words(pen, time, view, k, at, { W, narrow }) {
     const { L } = view
-    const { box, um, rna, map, narrow } = P
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-    const r = radius(time)
-    const grow = phase(time, T.near, T.near + 0.4) * (1 - phase(time, T.wide1, T.wide1 + 0.8))
+    const title = { size: 13, weight: 600 }
+    const mid = { align: 'center' }
+    const kinds = [['hep', L('간세포', 'Hepatocyte')], ['tcell', L('T 세포', 'T cell')], ['mac', L('대식세포', 'Macrophage')], ['myofib', L('근섬유아세포', 'Myofibroblast')]]
 
-    k0.say(L('간 조직의 두 자리', 'Two places in the liver'), box[0][0], 18, 1, { size: 13, weight: 600 })
-    k0.say(L('모의 데이터', 'Simulated data'), box[1][0] + box[1][2], 18, 1, { size: 11, align: 'right' })
-    box.forEach(([x, y, w, h], k) => {
-      const cx = x + w / 2
-      const cy = y + h / 2
-      const name = 'AB'[k]
-      k0.say(k ? L('간세포 B, 섬유화된 곳', narrow ? 'B, fibrotic area' : 'Hepatocyte B, fibrotic area') : L('간세포 A, 염증이 있는 곳', narrow ? 'A, inflamed area' : 'Hepatocyte A, inflamed area'), x, y - 8, 1, {})
-      pen.save()
-      pen.beginPath()
-      pen.rect(x, y, w, h)
-      pen.clip()
-      pen.fillStyle = '#fff'
-      pen.fill()
-      for (const c of TISSUE[k]) {
-        if (!c.poly || c.poly.length < 3) continue
-        const inside = c.role === 'center' || (r > 2 && c.dist <= r)
-        const fresh = inside && c.role !== 'center' ? clamp(1 - (r - c.dist) / 14) * grow : 0
-        const tone = HUE[c.role]
-        pen.beginPath()
-        c.poly.forEach(([px, py], i) => pen[i ? 'lineTo' : 'moveTo'](cx + px * um, cy + py * um))
-        pen.closePath()
-        k0.fill(fresh > 0.4 ? C.NOW : inside ? tone : light(tone, 0.62), 0.6, inside ? '#000' : '#8a8a8a')
-        if (c.role !== 'center') k0.disc(cx + c.x * um, cy + c.y * um, 2.3, inside ? blend(tone, '#000000', 0.4) : light(blend(tone, '#000000', 0.4), 0.5), 0)
-      }
-      if (r > 1) {
-        pen.beginPath()
-        pen.arc(cx, cy, r * um, 0, Math.PI * 2)
-        k0.fill(null, 1.8, '#000')
-      }
-      pen.restore()
-      pen.beginPath()
-      pen.rect(x, y, w, h)
-      k0.fill(null, 0.9)
-      k0.say(name, cx, cy + 4.5, 1, { align: 'center', size: 13, weight: 600 })
+    // 조직
+    k.say(L('간 조직의 두 자리', 'Two places in the liver'), narrow ? 6 : 12, 18, 1, title)
+    k.say(L('모의 데이터', 'Simulated data'), narrow ? W - 6 : 12 + k.wide(L('간 조직의 두 자리', 'Two places in the liver'), title) + 10, 18, 1, { size: 11.5, align: narrow ? 'right' : 'left' })
+    if (narrow) kinds.forEach(([kind, str], i) => key(k, 6 + 172 * (i % 2), 40 + 19 * (i >> 1), kind, str))
+    else {
+      let x = W - 12
+      ;[...kinds].reverse().forEach(([kind, str]) => key(k, (x -= k.wide(str) + 19), 18, kind, str) || (x -= 16))
+    }
+    ;[0, 1].forEach((i) => {
+      const x = narrow ? [89, 261][i] : [181, 541][i]
+      k.say(i ? L('B, 섬유화된 곳', 'B, fibrotic area') : L('A, 염증이 있는 곳', 'A, inflamed area'), x, narrow ? 82 : 42, 1, { ...mid, weight: 600 })
+      k.say('AB'[i], at[2 * i], at[2 * i + 1] + (narrow ? 4 : 5), 1, { ...mid, size: narrow ? 12 : 16, weight: 600 })
+    })
+    const sy = at[53] + 8
+    k.path([[at[52], sy], [at[54], sy]], '#000', 2)
+    k.say('20 μm', at[54] + 6, sy + 4, 1, { size: 11.5 })
+    k.say(L(`읽는 반경 ${Math.round(at[8])} μm`, `Reading radius ${Math.round(at[8])} μm`), narrow ? W - 6 : W / 2, sy + (narrow ? 5 : 8), phase(time, T.near - 0.6, T.near), { size: 13, weight: 600, align: narrow ? 'right' : 'center' })
 
-      // RNA
-      const lit = phase(time, T.rna, T.rna + 0.4) * (1 - phase(time, T.rna + 2.6, T.rna + 3.2))
-      const gx = x + (narrow ? 52 : 62)
-      GENES.forEach(([g, v], i) => {
-        const gy = rna + i * 17
-        k0.say(g, gx - 6, gy + 9, 1, { align: 'right', size: 11, style: 'italic' })
-        k0.box(gx, gy, (narrow ? 96 : 128) * v, 11, 0, blend('#BDBDBD', C.NOW, lit), 0.8)
+    // RNA
+    const ry = narrow ? 258 : 296
+    ;[0, 1].forEach((i) => {
+      const x = narrow ? [88, 262][i] : [92, 630][i]
+      k.say(L(`간세포 ${'AB'[i]}의 RNA`, `RNA of hepatocyte ${'AB'[i]}`), x, ry, 1, { ...mid, size: narrow ? 12 : 13, weight: 600 })
+      GENES.forEach(([gene, v], j) => {
+        const [n, m] = [10 + 8 * i + 2 * j, 30 + 8 * i + 2 * j]
+        k.say(gene, at[m], at[m + 1] + 14, 1, { ...mid, size: narrow ? 11 : 11.5, style: 'italic' })
+        k.say(v, at[n], at[n + 1] - 4, phase(time, T.bars + 0.8 + 0.15 * j, T.bars + 1.3 + 0.15 * j), { ...mid, size: 11.5 })
       })
-      k0.path([[gx, rna - 4], [gx, rna + 66]], '#000', 0.9)
-      k0.say(L(`간세포 ${name}의 RNA`, `RNA of hepatocyte ${name}`), x, rna - 12, 1, { weight: 600 })
-    })
-    // 축척
-    const [bx, by, , bh] = box[0]
-    const sy = by + bh + 11
-    k0.path([[bx, sy], [bx + 20 * um, sy]], '#000', 2)
-    k0.say('20 μm', bx + 20 * um + 6, sy + 4, 1, { size: 11 })
-    k0.say(L(`읽는 반경 ${Math.round(r)} μm`, `Reading radius ${Math.round(r)} μm`), box[1][0] + box[1][2], sy + 4, phase(time, T.near - 0.6, T.near), { size: 12, weight: 600, align: 'right' })
-    // 세포의 색
-    const ky = narrow ? 314 : 344
-    ;[[HUE.hep, L('간세포', 'Hepatocyte')], [HUE.tcell, L('T 세포', 'T cell')], [HUE.mac, L('대식세포', 'Macrophage')], [HUE.myofib, L('근섬유아세포', 'Myofibroblast')]].forEach(([hue, str], i) => {
-      const at = narrow ? 10 + (i % 2) * 170 : 14 + [0, 100, 180, 282][i]
-      const yy = ky + (narrow ? 18 * (i >> 1) : 0)
-      k0.box(at, yy - 9, 11, 11, 0, hue, 0.8)
-      k0.say(str, at + 16, yy, 1, { size: 11 })
     })
 
-    /* 임베딩 */
-    const [mx, my, rx, ry] = map
-    const top = narrow ? my - ry - 6 : 48
-    const low = narrow ? my + ry + 6 : 304
-    k0.say(L('세포 임베딩', 'Cell embeddings'), narrow ? 10 : mx - rx - 12, narrow ? top - 18 : 18, 1, { size: 13, weight: 600 })
-    k0.axes(mx - rx - 12, top, rx * 2 + 24, low - top)
-    const cloud = phase(time, T.near1 - 0.4, T.near1 + 0.6)
-    CLOUD.forEach((pts, k) => {
-      pts.forEach(([a, b]) => k0.faded(cloud, () => k0.disc(mx + rx * a, my + ry * b, 3, '#D2D2D2', 0.5, '#8a8a8a')))
-      const lx = mx + rx * (k ? 0.66 : -0.66)
-      const lines = k ? [L('섬유화된', 'Cells in'), L('자리의 세포', 'fibrosis')] : [L('염증이 있는', 'Cells in'), L('자리의 세포', 'inflammation')]
-      lines.forEach((s, i) => k0.say(s, lx, my + ry * 0.58 + (narrow ? 2 : 6) + 14 * i, cloud, { align: 'center', size: 11 }))
+    // 임베딩
+    k.say(L('세포 임베딩', 'Cell embeddings'), W / 2, narrow ? 412 : 296, 1, { ...mid, size: 13, weight: 600 })
+    ;[0, 1].forEach((i) => {
+      k.say('AB'[i], at[4 + 2 * i], at[5 + 2 * i] + 4.5, phase(at[70], 0.3, 0.8), { ...mid, size: 13, weight: 600 })
+      k.say(i ? L('섬유화된 자리의 세포', 'Cells in fibrotic areas') : L('염증이 있는 자리의 세포', 'Cells in inflamed areas'), at[60 + 2 * i], at[61 + 2 * i] + 15, phase(time, T.near1 - 0.2, T.near1 + 0.6), { ...mid })
     })
-    const at = [-1, 1].map((side, k) => mx + rx * 0.66 * side * (share(TISSUE[k], r) / FAR[k]))
-    const gap = at[1] - at[0]
-    const d = Math.max(0, 9 - gap / 2)
-    ;[0, 1].forEach((k) => {
-      const x = at[k] + (k ? d : -d)
-      k0.disc(x, my, 10, HUE.center, 1.1)
-      k0.say('AB'[k], x, my + 4, 1, { align: 'center', weight: 600 })
-    })
-    k0.say(L('같은 자리', 'Same place'), mx, my - 20, 1 - phase(time, T.near + 0.2, T.near + 0.9), { align: 'center' })
+    k.say(L('같은 자리', 'Same place'), at[50], at[51] + 38, phase(time, T.drop + 0.7, T.drop + 1.2) * (1 - phase(time, T.near + 0.2, T.near + 0.9)), { ...mid, weight: 600 })
+    const only = L(['RNA만', '읽은 자리'], ['RNA', 'only'])
+    only.forEach((s, i) => k.say(s, at[50], at[51] - 1 + 14 * i, phase(time, T.wide1 + 0.2, T.wide1 + 0.9), { ...mid, size: 11.5 }))
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'spatial-niche-context.wasm?v=1',
+    picture: 'spatial-niche-context.png',
+    describe: 'Two hepatocytes with identical RNA, one among immune cells and one among myofibroblasts, placed apart once neighbors within 50 micrometers are read',
+    sizes: [[722, 448], [350, 552]],
     seconds: T.end,
-    size: ({ narrow }) => (narrow ? [350, 572] : [722, 356]),
-    setup,
-    paint,
+    words,
     caption(time, { L }) {
       if (time < T.near - 0.4) return L('간세포 A와 B는 RNA의 양이 같다. 세포 하나의 RNA만 읽는 모델은 두 세포를 같은 자리에 놓는다.', 'Hepatocytes A and B have the same amounts of RNA. A model that reads only the RNA of each cell puts them in the same place.')
-      if (time < T.wide - 0.2) return L('이제 반경 20 μm 안의 이웃도 읽는다. A 옆에는 면역세포가, B 옆에는 근섬유아세포가 있다.', 'Now the model also reads the neighbors within 20 μm. Immune cells sit next to A, and myofibroblasts sit next to B.')
-      if (time < T.wide1 + 0.6) return L('반경을 50 μm까지 넓히면 이웃이 더 들어온다.', 'Widening the radius to 50 μm brings in more neighbors.')
+      if (time < T.wide - 0.2) return L('이제 반경 20\u00a0μm 안의 이웃도 읽는다. 읽은 세포는 위로 올라온다. A 옆에는 면역세포가, B 옆에는 근섬유아세포가 있다.', 'Now the model also reads the neighbors within 20\u00a0μm. The cells it reads rise. Immune cells sit next to A, and myofibroblasts sit next to B.')
+      if (time < T.wide1 + 0.6) return L('반경을 50\u00a0μm까지 넓히면 이웃이 더 들어온다.', 'Widening the radius to 50\u00a0μm brings in more neighbors.')
       return L('RNA가 같은 두 세포가 서로 다른 자리에 놓인다. 이웃을 함께 읽는 모델은 세포가 조직의 어디에 있는지도 나타낸다.', 'Two cells with the same RNA now sit in different places. A model that reads neighbors also represents where a cell is in the tissue.')
     },
     alt: ({ L }) =>

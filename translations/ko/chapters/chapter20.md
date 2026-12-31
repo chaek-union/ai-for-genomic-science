@@ -116,7 +116,7 @@
 
 실증 프로브는 Nicheformer의 경계도 함께 보여 줍니다. 사전학습에 명시적 2차원 좌표를 넣지 않으므로 뇌 영역 예측 과제에서는 많은 주성분을 사용한 PCA가 linear probe(고정된 임베딩 위에 선형 예측기를 학습해 표현을 평가하는 방법)로 평가한 Nicheformer와 대등하거나 앞섰고 CosMx 간 코호트에서는 scVI와 PCA가 linear probe로 평가한 Nicheformer를 능가했습니다. 또한 50% dropout 조건에서 임베딩의 silhouette score가 0.2 미만으로 급락했으며 평가 조직 절편 다수가 사전학습에 사용된 표본과 중복되었습니다([Tejada-Lapuerta et al. 2025a](https://doi.org/10.1038/s41592-025-02814-z)). 한편 SpatialHuman30M(시퀀싱 및 이미징 슬라이드 821장, 3,000만 개 초과 스팟 및 세포)과 Mixture-of-Experts 디코더로 scGPT를 연속 사전학습한 **scGPT-spatial**은 공간 통합 AvgBIO 0.86(PCA 0.68, Seurat v4 0.25)과 스팟 deconvolution macro-F1 0.58(Tangram 대비 +6%)을 기록했습니다([Wang et al. 2025d](https://doi.org/10.1101/2025.02.05.636714), preprint).
 
-<iframe src="../assets/animations/spatial-niche-context.html?v=2" title="RNA가 같은 두 간세포가 이웃을 읽은 뒤 갈라지는 과정" loading="lazy" style="display:block;width:100%;height:452px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/spatial-niche-context.html?v=3" title="RNA가 같은 두 간세포가 이웃을 읽은 뒤 갈라지는 과정" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
 
 ![RNA가 같은 간세포 둘 가운데 하나는 면역세포 사이에, 하나는 근섬유아세포 사이에 있고 반경 50 μm의 이웃을 읽은 임베딩에서 떨어져 있는 그림](../assets/animations/spatial-niche-context.png)
 

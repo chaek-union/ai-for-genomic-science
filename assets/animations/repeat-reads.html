@@ -6,10 +6,10 @@
 <title>Short reads and long reads crossing a repeat</title>
 </head>
 <body>
-<noscript><img src="repeat-reads.png" alt="Short reads match every repeat copy equally, while long reads span all five copies and show an insertion" style="width:100%"></noscript>
+<noscript><img src="repeat-reads.png" alt="Short reads match every repeat copy equally, while long reads span all five copies and the two extra copies loop out" style="width:100%"></noscript>
 <script src="player.js"></script>
-<script src="aigs-art-devices.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
  * 5장. 숏리드와 롱리드가 반복 서열을 지나는 차이.
@@ -17,14 +17,12 @@
  * 이 사람의 DNA에는 1,500염기 서열이 다섯 번 이어지고 참조 유전체에는 세 번뿐이다. 150염기 숏리드가
  * 반복 안에서 나오면 여러 자리에 똑같이 맞아서 몇 번 이어지는지 알 수 없다. 10,000염기가 넘는 롱리드는
  * 양쪽의 고유한 서열에 걸리므로, 참조에 자리가 없는 두 사본이 고리로 밀려 나온다(삽입). 리드의 길이와
- * 구간은 모두 같은 축척이다. 숏리드가 맞는 자리는 서열 좌표를 견주어 계산한다.
+ * 구간은 모두 같은 축척이다. 숏리드가 맞는 자리는 서열 좌표를 견주어 이 파일이 계산한다.
+ * DNA, 판, 리드의 입체 그림은 C++ 프로그램(repeat-reads.wasm)이 이 브라우저 안에서 계산하고, 이 파일은 글자를 얹는다.
+ * 원본 C++는 원고 저장소의 part2/chapter5/repeat-reads-cpp/와 solid-cpp/에 있다. 시각은 두 파일이 같은 값을 쓴다.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  // 양쪽의 고유한 서열과 반복 단위
-  const LEFT = '#D5DAE3'
-  const RIGHT = '#94A1BE'
-  const REP = '#F19C8F'
+  const { phase, seeded } = motion
 
   const UNIT = 1500 // 반복 단위의 길이(염기)
   const OWN = 5 // 이 사람의 반복 수
@@ -32,25 +30,22 @@
   const SHORT = 150
   const COVER = 3.6 // 화면에 그리는 숏리드의 평균 깊이
 
-  const ONE = 3.6 // 숏리드 하나를 따라간다
-  const RAIN = [9.6, 14.6]
+  const ZOOM = [3.3, 4.5] // 반복으로 다가간다
+  const ONE = 4.4 // 숏리드 하나를 따라간다
+  const BACK = [9, 10]
+  const RAIN = [9.8, 14.8]
+  const MOVE = [15.6, 16.9]
   const LONG = 17.4
-  const FOLD = 20.4
   const COUNT = 25
   const END = 32
 
   let P
 
-  function setup(view) {
-    const { narrow } = view
+  function setup({ narrow }) {
     const random = seeded(5)
-    const W = narrow ? 350 : 722
-    const H = narrow ? 500 : 486
     const flank = narrow ? 3000 : 4000
     const own = 2 * flank + OWN * UNIT
     const ref = 2 * flank + REF * UNIT
-    const k = (W - (narrow ? 28 : 60)) / own // 염기 하나의 너비
-    const x0 = narrow ? 14 : 30
 
     // 서열 좌표: 왼쪽 고유 서열, 반복 단위 안의 자리, 오른쪽 고유 서열
     const token = (p, n) => (p < flank ? ['L', p] : p < flank + n * UNIT ? ['R', (p - flank) % UNIT] : ['E', p - flank - n * UNIT])
@@ -75,238 +70,119 @@
       ;(piled[row] ||= []).push(q)
       return Object.assign(r, { q, row })
     }
-    // 따라가는 리드는 셋째 사본의 한가운데에서 나온다.
-    const hero = { start: flank + 2 * UNIT + 620 }
-    hero.at = places(hero.start)
     const shorts = []
     const total = Math.round((own * COVER) / SHORT)
     for (let i = 0; i < total; i++) {
       const start = Math.floor(random() * (own - SHORT))
       const at = places(start)
       // 여러 자리에 맞는 리드는 그중 하나에 무작위로 놓인다.
-      shorts.push(put({ start, at, t: mix(RAIN[0], RAIN[1] - 1, i / total) + 0.1 * random() }, at[Math.floor(random() * at.length)]))
+      shorts.push(put({ start, at, late: random() }, at[Math.floor(random() * at.length)]))
     }
-    const reach = narrow ? [[250, 11600], [1500, 10700], [700, 12200]] : [[500, 12600], [2600, 12000], [1300, 11700]]
-    const gap = narrow ? 48 : 62
-    const refs = narrow ? [214, 448] : [204, 446]
-    const longs = reach.map(([start, len], i) => ({ start, len, i, t: LONG + 0.55 * i, y: refs[1] - 22 - gap * i }))
-    P = { W, H, flank, own, ref, k, x0, shorts, hero, longs, refs, narrow, dna: narrow ? 52 : 44, thick: narrow ? 9 : 11, pitch: 5.6 }
+    return (P = { narrow, flank, own, ref, shorts })
   }
-
-  const X = (p) => P.x0 + p * P.k
-  let k0 // 이번 장면의 부품
-  function text(pen, x, y, str, alpha, { halo = false, ...opts } = {}) {
-    k0.say(str, x, y, alpha, { ...opts, halo: halo ? 4 : 0 })
-  }
-  /** 이 사람의 DNA에서 p 자리의 색 */
-  const hue = (p, n) => (p < P.flank ? LEFT : p < P.flank + n * UNIT ? REP : RIGHT)
-
-  /** 구간 하나. 반복 단위는 방향이 있는 조각이다 */
-  function strand(pen, y, h, n, count, alpha = 1) {
-    const { flank } = P
-    const total = 2 * flank + n * UNIT
-    k0.faded(alpha, () => {
-      k0.box(X(0), y - h / 2, flank * P.k, h, 0, LEFT, 0.9)
-      k0.box(X(total - flank), y - h / 2, flank * P.k, h, 0, RIGHT, 0.9)
-      for (let i = n - 1; i >= 0; i--) {
-        const a = X(flank + i * UNIT)
-        const w = UNIT * P.k
-        const tip = Math.min(7, w * 0.22)
-        pen.beginPath()
-        pen.moveTo(a, y - h / 2)
-        pen.lineTo(a + w - tip, y - h / 2)
-        pen.lineTo(a + w, y)
-        pen.lineTo(a + w - tip, y + h / 2)
-        pen.lineTo(a, y + h / 2)
-        pen.closePath()
-        k0.fill(REP, 0.9)
-        if (count) k0.say(String(i + 1), a + w / 2 - 1, y + 4.3, 1, { size: P.narrow ? 11 : 12.5, align: 'center' })
-      }
+  /** C++에 넘기는 숏리드: 나온 자리와 떨어지는 때, 놓일 자리와 층과 속이 비었는지 */
+  function table() {
+    const out = { 199: P.shorts.length }
+    P.shorts.forEach((r, i) => {
+      out[200 + 2 * i] = r.start + 16384 * Math.floor(1024 * r.late)
+      out[201 + 2 * i] = r.q + 16384 * r.row + 524288 * (r.at.length > 1 ? 1 : 0)
     })
+    return out
   }
 
-  function bar(pen, x, y, w, h, color, alpha, open) {
-    k0.faded(alpha, () => k0.box(x, y - h / 2, w, h, 0, open ? '#fff' : color, open ? 0.9 : 0.5, open ? k0.C.VAR : '#000'))
-  }
-
-  /** 롱리드의 s번째 염기가 놓이는 자리. fold가 커질수록 남는 두 사본이 고리로 밀려 나온다 */
-  function lay(read, s, fold) {
-    const { flank, k } = P
-    const p = read.start + s
-    const a = flank + 2 * UNIT // 고리가 시작되는 자리
-    const extra = (OWN - REF) * UNIT
-    const loop = extra * fold
-    if (p <= a) return [X(p), 0]
-    if (p >= a + loop) return [X(p - loop), 0]
-    // 밑이 조금 벌어진 원
-    const r = (loop * k) / (2 * Math.PI)
-    const u = (2 * Math.PI * (p - a)) / loop
-    return [X(a) - r * Math.sin(u) * 1.0, -r * (1 - Math.cos(u))]
-  }
-  function longRead(pen, r, y, fold, alpha) {
-    const { flank, k, thick, narrow } = P
-    pen.save()
-    pen.globalAlpha = alpha
-    const end = r.start + r.len
-    const cut = [r.start, flank, ...Array.from({ length: OWN - 1 }, (_, i) => flank + (i + 1) * UNIT), flank + OWN * UNIT, end]
-    pen.lineCap = 'butt'
-    pen.lineJoin = 'round'
-    const runs = []
-    for (let i = 0; i + 1 < cut.length; i++) {
-      const n = Math.max(2, Math.ceil((cut[i + 1] - cut[i]) / 40))
-      const pts = Array.from({ length: n + 1 }, (_, j) => {
-        const [x, dy] = lay(r, mix(cut[i], cut[i + 1], j / n) - r.start, fold)
-        return [x, y + dy]
-      })
-      runs.push([pts, hue(cut[i] + 1, OWN)])
-    }
-    const all = runs.flatMap(([pts]) => pts)
-    const [from, to] = [all[0], all[all.length - 1]]
-    k0.path([[from[0] - 0.9, from[1]], ...all, [to[0] + 0.9, to[1]]], '#000', thick - 0.2)
-    for (const [pts, color] of runs) k0.path(pts, color, thick - 2)
-    // 사본의 경계
-    pen.strokeStyle = '#000'
-    pen.lineWidth = 0.9
-    for (const c of cut.slice(1, -1)) {
-      const [x, dy] = lay(r, c - r.start, fold)
-      const [x2, dy2] = lay(r, c - r.start + 30, fold)
-      const d = Math.hypot(x2 - x, dy2 - dy) || 1
-      const [nx, ny] = [-(dy2 - dy) / d, (x2 - x) / d]
-      const w = thick / 2 - 0.4
-      pen.beginPath()
-      pen.moveTo(x - nx * w, y + dy - ny * w)
-      pen.lineTo(x + nx * w, y + dy + ny * w)
-      pen.stroke()
-    }
-    pen.restore()
-  }
-
-  function paint(pen, time, view) {
-    const { W, H, flank, k, shorts, hero, longs, dna, thick, pitch, narrow } = P
-    // 숏리드 차례에는 넓게 쓰고, 롱리드가 나오기 전에 위로 올라간다.
-    const refs = [P.refs[0] + (narrow ? 150 : 140) * (1 - phase(time, LONG - 2, LONG - 0.8)), P.refs[1]]
+  function words(pen, time, view, k, at) {
+    const { flank, own, ref, narrow } = P
     const { L } = view
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, W, H)
-    k0 = aigsParts(pen, time, view)
-    const { C } = k0
-    const small = { size: narrow ? 11.5 : 12, weight: 600 }
+    const { C } = k
+    const [origin, scale, dna, ref0, ref1, zoom] = at
+    const X = (p) => origin + p * scale
+    const x0 = narrow ? 14 : 30
+    const small = { size: narrow ? 11.5 : 12.5, weight: 600 }
+    const title = { size: narrow ? 13 : 14.5, weight: 600 }
+    const flat = 1 - phase(zoom, 1, 1.12) // 확대하지 않았을 때
+    const mine = X(flank + (OWN * UNIT) / 2)
+    const theirs = X(flank + (REF * UNIT) / 2)
+
+    // 다섯 사본과 세 사본이 같은 구간이다
+    const link = phase(time, 1.4, 2.2) * (1 - phase(time, ZOOM[0] - 0.2, ZOOM[0] + 0.5))
+    k.faded(link, () => {
+      const [a, b] = [dna + (narrow ? 13 : 17), ref0 - (narrow ? 13 : 16)]
+      pen.beginPath()
+      pen.moveTo(X(flank), a)
+      pen.lineTo(X(flank + OWN * UNIT), a)
+      pen.lineTo(X(flank + REF * UNIT), b)
+      pen.lineTo(X(flank), b)
+      pen.closePath()
+      k.fill('#FDEBE7', 0)
+    })
+
+    const pass = 1 - phase(time, LONG - 0.5, LONG) * (1 - phase(time, LONG + 2.5, LONG + 3)) // 롱리드가 지나가는 동안 아래의 글자를 감춘다
 
     // 이 사람의 DNA
-    text(pen, X(0), dna - thick - 6, L('이 사람의 DNA', "This person's DNA"), 1, small)
-    text(pen, X(flank + (OWN * UNIT) / 2), dna - thick - 6, L('같은 서열이 5번', narrow ? 'same sequence × 5' : 'the same sequence, 5 times in a row'), phase(time, 0.8, 1.6), { ...small, align: 'center' })
-    strand(pen, dna, thick + 4, OWN, true)
-    for (const p of [flank / 2, flank * 1.5 + OWN * UNIT]) text(pen, X(p), dna + 4, L('고유 서열', narrow ? 'unique' : 'unique sequence'), 1, { size: narrow ? 11 : 11.5, weight: 600, align: 'center' })
+    const lift = dna - (narrow ? 8 : 11) * zoom
+    k.say(L('이 사람의 DNA', "This person's DNA"), x0, lift - (narrow ? 24 : 26), 1, title)
+    k.say(L('같은 서열이 5번', narrow ? 'same sequence × 5' : 'the same sequence, 5 times in a row'), narrow ? 336 : mine, lift - (narrow ? 24 : 26), phase(time, 0.6, 1.3), { ...small, align: narrow ? 'right' : 'center' })
+    for (let i = 0; i < OWN; i++) k.say(String(i + 1), X(flank + (i + 0.5) * UNIT), lift - 6, 1, { ...small, align: 'center' })
+    for (const p of [flank / 2, own - flank / 2]) k.say(L('고유 서열', narrow ? 'unique' : 'unique sequence'), X(p), lift - 6, flat, { size: narrow ? 11 : 12, align: 'center' })
 
-    // 숏리드 줄의 참조
-    text(pen, X(0), refs[0] + 24, L('참조 유전체', 'Reference genome'), 1, small)
-    text(pen, X(flank + (REF * UNIT) / 2), refs[0] + 24, L('3번', '× 3'), phase(time, 1.6, 2.4), { ...small, align: 'center' })
-    strand(pen, refs[0], thick + 2, REF, false)
+    // 숏리드가 놓이는 참조
+    const under = ref0 + 7 * (1 + (zoom - 1) * 0.6) + (narrow ? 17 : 19)
+    k.say(L('참조 유전체', 'Reference genome'), x0, under, pass, small)
+    k.say(L('3번 반복', '× 3'), narrow ? Math.max(theirs, view.lang === 'en' ? 140 : 0) : theirs, under, pass * phase(time, 1.4, 2.2), { ...small, align: 'center' })
 
-    // 숏리드 하나가 맞는 자리를 찾는다.
-    const h = 4.6
-    const w = SHORT * k
-    const gone = 1 - phase(time, RAIN[0] - 0.4, RAIN[0] + 0.2)
-    if (time > ONE && gone > 0) {
-      const born = phase(time, ONE, ONE + 0.5)
-      const down = phase(time, ONE + 0.7, ONE + 2.2)
-      const split = phase(time, ONE + 2.3, ONE + 3.4)
-      const y = mix(dna + thick + 4, refs[0] - 70, down)
-      const x = X(hero.start)
-      pen.globalAlpha = gone
-      hero.at.forEach((q, i) => {
-        const tx = mix(x, X(q), split)
-        const ty = mix(y, refs[0] - 14, split)
-        pen.strokeStyle = k0.rgba('#000000', split)
-        pen.lineWidth = 0.9
+    // 숏리드 하나가 맞는 자리
+    if (time > ONE && time < BACK[0] + 0.5) {
+      const [hover, rest, split, x, y, born, down] = [at[7], at[8], at[9], at[10], at[11], at[12], at[13]]
+      const wide = SHORT * scale
+      for (let i = 0; i < REF; i++) {
+        const tx = X(flank + i * UNIT + 620) + wide / 2
         pen.setLineDash([3, 3])
-        pen.beginPath()
-        pen.moveTo(x + w / 2, refs[0] - 70)
-        pen.lineTo(tx + w / 2, ty)
-        pen.stroke()
+        k.faded(split, () => k.path([[x + (tx - x) * 0.08, hover + 13], [tx, rest - 30]], '#000', 1))
         pen.setLineDash([])
-        pen.fillStyle = k0.rgba(C.NOW, born * gone)
-        pen.beginPath()
-        pen.roundRect(tx - 4, ty - 7, w + 8, 14, 3)
-        pen.fill()
-        bar(pen, tx, ty, w, 7, REP, born * gone, i > 0 || split > 0.5)
-        text(pen, tx + w / 2, ty - 11, '?', split * gone, { size: 14, weight: 600, align: 'center' })
-      })
-      pen.globalAlpha = 1
-      text(pen, x + w + 10, y + 4, L('숏리드 하나, 150염기', 'One short read, 150 bases'), born * (1 - split), { ...small, halo: true })
+        k.say('?', tx, rest - 12, split, { size: narrow ? 15 : 18, weight: 600, align: 'center' })
+      }
+      const at2 = split > 0 ? hover : y
+      k.say(L('숏리드 하나, 150염기', 'One short read, 150 bases'), x + wide / 2 + (narrow ? -60 : 12), narrow ? hover - 21 : at2 + 4, born * phase(down, 0.7, 1), { ...small, halo: true })
     }
 
-    const sign = refs[0] - (narrow ? 112 : 114)
-    // 숏리드가 쌓인다. 속이 빈 막대는 둘 이상의 자리에 똑같이 맞는 리드다.
-    for (const r of shorts) {
-      if (time < r.t) continue
-      const e = clamp((time - r.t) / 0.95)
-      const s = e * e * (3 - 2 * e)
-      const y = mix(dna + thick, refs[0] - thick / 2 - 5 - pitch * r.row, s)
-      const x = mix(X(r.start), X(r.q), phase(e, 0.35, 1))
-      bar(pen, x, y, Math.max(2.6, w - 0.8), h, hue(r.start + SHORT / 2, OWN), 1, r.at.length > 1)
-    }
+    // 숏리드
     const known = phase(time, RAIN[1] - 0.2, RAIN[1] + 0.6)
-    text(pen, X(0), sign, L('숏리드', 'Short reads'), phase(time, RAIN[0], RAIN[0] + 0.6), { size: narrow ? 13 : 14, weight: 600, halo: true })
-    if (!narrow) text(pen, X(0) + 52 + (view.lang === 'en' ? 32 : 0), sign, L('150염기', '150 bases'), phase(time, RAIN[0], RAIN[0] + 0.6), { halo: true })
-    text(pen, narrow ? X(flank) + 8 : X(flank + (REF * UNIT) / 2), sign, L('몇 번 이어지는가?', narrow ? 'How many copies?' : 'How many copies in a row?'), known, { size: narrow ? 12.5 : 14, weight: 600, align: narrow ? 'left' : 'center', halo: true })
+    const side = X(ref) + (narrow ? 8 : 14)
+    const head = ref0 - (narrow ? 114 : 107) - 35 * (1 - phase(time, ...MOVE))
+    k.say(L('숏리드', 'Short reads'), x0, head, known * pass, title)
+    k.say(L('150염기', '150 bases'), x0 + k.wide(L('숏리드', 'Short reads'), title) + 9, head, known * pass, { size: narrow ? 11.5 : 12.5 })
+    const ask = L(narrow ? ['몇 번', '이어지는가?'] : ['몇 번 이어지는가?'], narrow ? ['How many', 'copies?'] : ['How many copies?'])
+    ask.forEach((s, i) => k.say(s, side, ref0 - 40 + 17 * i, known * pass, { size: narrow ? 12.5 : 14, weight: 600 }))
 
     // 롱리드
     const show = phase(time, LONG - 0.8, LONG)
-    strand(pen, refs[1], thick + 2, REF, false, show)
-    text(pen, X(0), refs[1] + 24, L('참조 유전체', 'Reference genome'), show, small)
-    text(pen, X(flank + (REF * UNIT) / 2), refs[1] + 24, L('3번', '× 3'), show, { ...small, align: 'center' })
-    const top = refs[0] + (narrow ? 52 : 50)
-    text(pen, X(0), top, L('롱리드', 'Long reads'), show, { size: narrow ? 13 : 14, weight: 600 })
-    text(pen, X(0) + (narrow ? 46 : 52) + (view.lang === 'en' ? 32 : 0), top, L('10,000염기 이상', 'over 10,000 bases'), show, { size: narrow ? 11.5 : 12 })
+    const named = phase(time, LONG + 2.5, LONG + 3)
+    const top = ref0 + (narrow ? 58 : 60)
+    k.say(L('롱리드', 'Long reads'), x0, top, named, title)
+    k.say(L('10,000염기 이상', 'over 10,000 bases'), x0 + k.wide(L('롱리드', 'Long reads'), title) + 9, top, named, { size: narrow ? 11.5 : 12.5 })
+    k.say(L('참조 유전체', 'Reference genome'), x0, ref1 + (narrow ? 24 : 27), show, small)
+    k.say(L('3번 반복', '× 3'), narrow ? Math.max(theirs, view.lang === 'en' ? 140 : 0) : theirs, ref1 + (narrow ? 24 : 27), show, { ...small, align: 'center' })
 
-    // 리드를 만드는 장비
-    const machine = X(P.ref) + (W - X(P.ref)) / 2 - (narrow ? 2 : 6)
-    k0.faded(phase(time, RAIN[0], RAIN[0] + 0.6), () => k0.art('sequencer', machine, refs[0] - (narrow ? 44 : 52), narrow ? 54 : 84, { line: 0.1 }))
-    k0.faded(show, () => k0.art('nanopore', machine, refs[1] - (narrow ? 48 : 60), narrow ? 60 : 92, { line: 0.1 }))
-    const judge = phase(time, COUNT, COUNT + 0.8)
-    // 고유한 서열에 걸린 양 끝
-    for (const r of longs) {
-      const e = clamp((time - r.t) / 1.6)
-      if (time < r.t) continue
-      const s = e * e * (3 - 2 * e)
-      const fold = phase(time, FOLD + 0.35 * r.i, FOLD + 0.35 * r.i + 2.2)
-      const y = mix(dna, r.y, s)
-      if (fold > 0 && judge < 1) {
-        // 양쪽 끝이 참조의 제자리에 맞는 순간
-        const [xa] = lay(r, 0, fold)
-        const [xb] = lay(r, r.len, fold)
-        const lit = fold * (1 - judge)
-        pen.fillStyle = k0.rgba(C.NOW, lit)
-        pen.fillRect(xa - 4, y - thick / 2 - 4, X(flank) - xa + 4, thick + 8)
-        const xr = X(flank + REF * UNIT + (1 - fold) * (OWN - REF) * UNIT)
-        pen.fillRect(xr, y - thick / 2 - 4, xb - xr + 4, thick + 8)
-      }
-      longRead(pen, r, y, fold, 1)
-    }
-
-    // 고리에 든 두 사본을 센다.
-    if (judge > 0) {
-      const lead = longs[longs.length - 1]
-      const r = ((OWN - REF) * UNIT * k) / (2 * Math.PI)
-      for (const q of longs) {
-        text(pen, X(flank + 2 * UNIT), q.y - r + 4, '+2', judge, { size: narrow ? 11 : 13, weight: 600, align: 'center' })
-      }
-      const x = narrow ? X(flank + 2 * UNIT) + r + 10 : X(flank + 2 * UNIT) + r + 16
-      text(pen, x, lead.y - r - (narrow ? 2 : 4), L('사본 2개 더: 3,000염기 삽입', narrow ? '2 extra copies' : '2 extra copies: a 3,000-base insertion'), judge, { size: narrow ? 12 : 13.5, weight: 600, halo: true })
-    }
+    // 고리에 든 두 사본을 센다
+    const judge = phase(time, COUNT + 0.2, COUNT + 0.9)
+    for (let i = 0; i < 3; i++) k.say('+2', at[20 + 2 * i] + (narrow ? 19 : 0), at[21 + 2 * i] + (narrow ? 1 : 5), judge, { size: narrow ? 12 : 14, weight: 600, align: narrow ? 'left' : 'center' })
+    const found = L(narrow ? ['사본 2개 더', '3,000염기', '삽입'] : ['사본 2개 더', '3,000염기 삽입'], narrow ? ['2 extra', 'copies:', '3,000-base', 'insertion'] : ['2 extra copies:', '3,000-base insertion'])
+    found.forEach((s, i) => k.say(s, side, at[23] + 5 + 18 * (i - (found.length - 1) / 2), judge, { size: narrow ? 12.5 : 14, weight: 600 }))
   }
 
-  conceptAnimation({
+  solidAnimation({
+    wasm: 'repeat-reads.wasm?v=1',
+    picture: 'repeat-reads.png',
+    describe: 'Short reads and long reads crossing a repeat',
+    sizes: [[722, 490], [350, 520]],
+    needs: table,
     seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 500] : [722, 486]),
     setup,
-    paint,
+    words,
     caption(time, { L }) {
-      if (time < ONE - 0.2) return L('이 사람의 DNA에는 1,500염기 서열이 다섯 번 이어진다. 참조 유전체에는 세 번뿐이다.', 'In this person, a 1,500-base sequence repeats five times in a row. The reference genome has only three copies.')
-      if (time < RAIN[0] - 0.2) return L('반복 안에서 나온 숏리드 하나를 따라간다. 세 자리에 똑같이 맞아서 어디에서 왔는지 알 수 없다.', 'Follow one short read from inside the repeat. It matches three places equally well, so its origin is unknown.')
-      if (time < LONG - 0.6) return L('숏리드를 더 모아도 마찬가지다. 속이 빈 막대는 여러 자리에 맞는 리드이고, 반복의 한쪽 끝에서 다른 쪽 끝까지 닿는 리드는 없다.', 'Adding more short reads does not settle it. Hollow bars match several places, and no read reaches from one side of the repeat to the other.')
+      if (time < ZOOM[0]) return L('이 사람의 DNA에는 1,500염기 서열이 다섯 번 이어진다. 참조 유전체에는 세 번뿐이다.', 'In this person, a 1,500-base sequence repeats five times in a row. The reference genome has only three copies.')
+      if (time < BACK[0] + 0.4) return L('반복 안에서 나온 숏리드 하나를 따라간다. 세 자리에 똑같이 맞아서 어디에서 왔는지 알 수 없다.', 'Follow one short read from inside the repeat. It matches three places equally well, so its origin is unknown.')
+      if (time < LONG - 0.6) return L('숏리드를 더 모아도 마찬가지다. 속이 빈 블록은 여러 자리에 맞는 리드이고, 반복의 한쪽 끝에서 다른 쪽 끝까지 닿는 리드는 없다.', 'Adding more short reads does not settle it. Hollow blocks match several places, and no read reaches from one side of the repeat to the other.')
       if (time < COUNT) return L('롱리드 하나는 반복 전체와 양쪽의 고유한 서열을 함께 읽는다. 양 끝을 제자리에 맞추면 참조에 자리가 없는 부분이 고리로 밀려 나온다.', 'One long read covers the whole repeat and the unique sequence on both sides. With both ends anchored, the part missing from the reference loops out.')
       return L('고리에 든 것은 사본 두 개이다. 숏리드가 놓치기 쉬운 3,000염기 삽입, 곧 구조 변이가 드러난다. 모의 예시.', 'The loop holds two extra copies: a 3,000-base insertion, a structural variant that short reads can easily miss. Simulated example.')
     },

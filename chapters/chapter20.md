@@ -116,7 +116,7 @@ Imaging-based spatial transcriptomics (MERFISH, Xenium, CosMx, *in situ* sequenc
 
 Empirical probes also bound Nicheformer's reach. Because pretraining omits explicit 2D coordinates, many-component PCA matched or beat linear-probe Nicheformer on brain-region prediction, scVI and PCA beat linear-probe Nicheformer on CosMx liver, embeddings collapsed below 0.2 silhouette under 50% dropout, and test sections often shared pretraining specimens ([Tejada-Lapuerta et al. 2025a](https://doi.org/10.1038/s41592-025-02814-z)). Extending scGPT via continual pretraining on SpatialHuman30M (>30 million spots and cells across 821 sequencing and imaging slides) with a Mixture-of-Experts decoder, **scGPT-spatial** raised spatial integration AvgBIO to 0.86 (versus PCA 0.68, Seurat v4 0.25) and spot deconvolution macro-F1 to 0.58 (+6% over Tangram; [Wang et al. 2025d](https://doi.org/10.1101/2025.02.05.636714), preprint).
 
-<iframe src="../assets/animations/spatial-niche-context.html?v=2" title="Two hepatocytes with the same RNA move apart once the model reads their neighbors" loading="lazy" style="display:block;width:100%;height:452px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/spatial-niche-context.html?v=3" title="Two hepatocytes with the same RNA move apart once the model reads their neighbors" loading="lazy" style="display:block;width:100%;height:546px;margin:1.5em 0 1em;border:0">
 
 ![Two hepatocytes with identical RNA, one among immune cells and one among myofibroblasts, placed apart once neighbors within 50 micrometers are read](../assets/animations/spatial-niche-context.png)
 

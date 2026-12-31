@@ -93,7 +93,7 @@ MAF 임계값을 `5.0%`에서 `0.01%`까지 엄격하게 낮추면 흔한 다형
 
 Illumina, Element, PacBio HiFi, Oxford Nanopore 장비 전반에서 플랫폼 선택은 대규모 코호트 SNV 발견, 약 24.5k개 SV 검출, DNA에 원래 존재하는 5mCpG 메틸화 분석, 무공백 T2T 조립 같은 연구 목적에 따라 read 길이, 염기당 정확도, 처리량, genome당 비용의 균형을 맞추는 과정입니다(**표5-2**).
 
-<iframe src="../assets/animations/repeat-reads.html?v=2" title="반복 서열을 가로지르는 숏리드와 롱리드" loading="lazy" style="display:block;width:100%;height:585px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/repeat-reads.html?v=3" title="반복 서열을 가로지르는 숏리드와 롱리드" loading="lazy" style="display:block;width:100%;height:589px;margin:1.5em 0 1em;border:0">
 
 ![반복 서열을 가로지르는 숏리드와 롱리드](../assets/animations/repeat-reads.png)
 
@@ -105,7 +105,7 @@ Illumina, Element, PacBio HiFi, Oxford Nanopore 장비 전반에서 플랫폼 �
 
 각 염기를 덮는 독립 read의 평균 개수인 시퀀싱 깊이(sequencing depth) 또는 read depth는 이형접합(heterozygous) allele에 대한 민감도와 무작위 염기 판독(base calling) 오류에 대한 저항성을 결정합니다. 평균 깊이 10×에서는 이항 표본 추출(binomial sampling)로 인해 이형접합 위치에서 부모 한쪽 염색체의 read만 뽑히는 경우가 자주 발생하며 국소 깊이가 3–4×로 떨어지면 한쪽 allele만 관측되거나 alternate allele을 놓칠 위험이 10%를 넘어설 수 있습니다. 낮은 깊이에서는 진짜 rare allele을 무작위 시퀀싱 오류와 구별하기도 어렵습니다. 따라서 임상 WGS는 양쪽 allele 모두 충분한 독립 근거를 확보하고 산발적 염기 오류는 고립된 상태로 남도록 30–40×의 평균 깊이를 목표로 합니다. 주요 집단 바이오뱅크 코호트도 이전의 10–15× 설계를 대체해 같은 약 30× 표준을 채택했습니다. UK Biobank는 genome 490,640개를 평균 32.5× 커버리지로 시퀀싱해 약 15억 개의 변이를 규명했고([UK Biobank Whole-Genome Sequencing Consortium 2025](https://doi.org/10.1038/s41586-025-09272-9)) *All of Us*는 245,388개 genome을 30× 이상으로([All of Us Research Program Genomics Investigators 2024](https://doi.org/10.1038/s41586-023-06957-x)), 확장된 1000 Genomes 코호트는 34× 깊이로 시퀀싱했습니다([Byrska-Bishop et al. 2022](https://doi.org/10.1016/j.cell.2022.08.004)). 특수 설계는 깊이 스펙트럼의 양 끝에 자리합니다. 통계적 genotype imputation(직접 관측하지 못했거나 불확실한 genotype을 주변 변이 및 참조 집단의 정보를 이용해 추정하는 과정)을 위한 low-pass WGS(저심도 전장 시퀀싱)는 0.5–4× 깊이로 운영되고 표적 임상 WES는 불균일한 hybrid capture 효율을 보완하기 위해 80–100×로 실행되며 암의 체세포(somatic) 변이 및 모자이시즘(mosaicism) 연구는 낮은 allele fraction 클론을 탐지하기 위해 100× 이상으로 깊이를 높이는 반면 단일세포 DNA 시퀀싱은 세포당 0.01–1×로 희소합니다. 30× genome 안에서도 GC 함량이 높은 첫 번째 엑손, 저복잡도 반복 서열(low-complexity repeat), paralogous region(상동성이 높은 중복 유래 영역)은 5×까지 떨어질 수 있으므로 평균 깊이만으로 커버리지 균일성(coverage uniformity)과 고른 민감도가 보장되지 않으며 변이가 없다고 단정하기 전에 국소 커버리지 품질 관리가 필수입니다. 집단 연관 연구에서는 더 적은 genome을 60–100×로 깊게 읽는 것보다 더 많은 참가자를 30×로 시퀀싱할 때 훨씬 큰 statistical power를 얻는 반면 종양의 체세포 변이 분석과 모자이시즘 검출에서는 낮은 allele fraction 클론을 규명하기 위해 100× 이상의 깊이가 필요합니다.
 
-<iframe src="../assets/animations/read-pileup.html?v=2" title="시퀀싱 깊이가 이형접합 유전변이를 드러내는 과정" loading="lazy" style="display:block;width:100%;height:591px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/read-pileup.html?v=3" title="시퀀싱 깊이가 이형접합 유전변이를 드러내는 과정" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![시퀀싱 깊이가 이형접합 유전변이를 드러내는 과정](../assets/animations/read-pileup.png)
 
