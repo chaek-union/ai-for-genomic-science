@@ -65,7 +65,7 @@ Third, evolutionary prompting steers cell-type specificity from sequence homolog
 
 **Figure 17-7. EnhancAR writes a new enhancer from the enhancers of related species.** (a) The model reads the same enhancer from several mammals and continues with a new sequence that keeps the motifs (navy and teal). The drawing is schematic. (b) Correlation of motif content between new enhancers and the relatives in their own prompt or in other prompts. (c) An enhancer of K562 cells and a shorter design, to scale, with the predicted activity (log2) at the right. The places of the motifs are schematic. Data from [Duncan et al. 2026](https://doi.org/10.64898/2026.04.13.718170) (preprint).
 
-<iframe src="../assets/animations/guided-dna-generation.html?v=2" title="Unconstrained DNA sampling compared with oracle- and prompt-guided HepG2 enhancer design" loading="lazy" style="display:block;width:100%;height:526px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/guided-dna-generation.html?v=3" title="Unconstrained DNA sampling compared with oracle- and prompt-guided HepG2 enhancer design" loading="lazy" style="display:block;width:100%;height:620px;margin:1.5em 0 1em;border:0">
 
 ![Unconstrained DNA sampling loses repeats and motif clusters while guided generation builds a HepG2 HNF4A enhancer over K562](../assets/animations/guided-dna-generation.png)
 

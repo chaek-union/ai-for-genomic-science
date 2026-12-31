@@ -3,383 +3,122 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Finding binding sites from ten examples</title>
+<title>Finding new binding sites from ten known examples</title>
 </head>
 <body>
-<noscript><img src="ten-sites-search.png" alt="Ten known CTCF sites and a genome scan ranked by similarity" style="width:100%"></noscript>
+<noscript><img src="ten-sites-search.png" alt="Ten known CTCF sites give an average vector, and the genome windows most similar to it are ranked" style="width:100%"></noscript>
 <script src="player.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
- * 12장 12.5.3. 알려진 결합 자리 10개로 새 후보를 찾는다.
+ * 12장. 알려진 결합 부위 10개로 새 후보를 찾는다.
  *
  * 서열 10개가 가중치가 고정된 모델을 지나 벡터가 되고, 벡터 10개가 평균 하나로 모인다. 이어서 19 bp
- * 창이 유전체를 훑는다. 창마다 같은 모델로 벡터를 얻어 평균과의 코사인 유사도를 그리고, 봉우리를
- * 높은 순서로 늘어놓는다. 서열은 모의 자료이고, 모델은 가중치를 난수로 정한 작은 모형이다. 층의 값,
- * 유사도와 순위는 모두 아래 forward()로 계산한다. 노란색은 지금 읽는 자리다.
+ * 창이 유전체를 훑는다. 창마다 같은 모델로 벡터를 얻어 평균과의 코사인 유사도를 높이로 쌓고, 봉우리를
+ * 높은 순서로 늘어놓는다. 서열은 모의 자료이고, 모델은 가중치를 난수로 정한 작은 모형이다.
+ * 서열, 층의 값, 유사도와 순위는 C++ 프로그램(ten-sites-search.wasm)이 이 브라우저 안에서 계산해 입체로 그리고,
+ * 이 파일은 글자를 얹는다. 원본 C++는 원고 저장소의 part4/chapter12/ten-sites-search-cpp/와 solid-cpp/에 있다.
+ * at의 뜻: 0~2 모델의 가운데와 위아래, 3~7 벡터의 왼쪽, 평균과 창의 바닥, 높이, 나타난 정도, 8 유전체, 9 능선의 바닥,
+ * 15 유사도 1의 높이, 18 염기 하나의 너비, 20부터 순위의 유사도, 30부터 봉우리 자리, 40부터 막대 길이, 99 글자 수, 100부터 글자.
  */
 (() => {
-  const { clamp, mix, phase, seeded } = motion
-  const { C, blend } = aigsParts
-  const MARK = C.NOW
-  const rgba = (h, a = 1) => aigsParts.rgba(h, a)
-
-  /* ---- 서열 ---- */
-
-  const K = 19
-  const N = 12 // 층마다 값의 수
-  const SITE = 'TGGCCACCAGGGGGCGCTA' // CTCF 모티프의 합의 서열
-  const KEEP = [0.4, 0.45, 0.5, 0.75, 0.97, 0.8, 0.93, 0.97, 0.7, 0.97, 0.85, 0.97, 0.97, 0.9, 0.97, 0.75, 0.9, 0.6, 0.5]
-  const pick = (random, gc = 0.44) => {
-    const r = random()
-    return r < gc / 2 ? 'C' : r < gc ? 'G' : r < (1 + gc) / 2 ? 'A' : 'T'
-  }
-  const siteFrom = (random, loose = 1) => [...SITE].map((b, i) => (random() < 1 - (1 - KEEP[i]) * loose ? b : pick(random))).join('')
-  const draw = seeded(12)
-  const known = Array.from({ length: 10 }, () => siteFrom(draw))
-  const genome = (() => {
-    const g = Array.from({ length: 240 }, () => pick(draw))
-    for (const [at, loose] of [[52, 1], [121, 1.2], [186, 1]]) [...siteFrom(draw, loose)].forEach((b, i) => (g[at + i] = b))
-    return g.join('')
-  })()
-  const WINDOWS = genome.length - K + 1
-
-  /* ---- 가중치가 고정된 작은 모델 ---- */
-
-  // 첫 층의 단위. 앞의 여덟은 창 안의 정해진 자리에서, 뒤의 넷은 창 어디에서든 짧은 서열을 찾는다.
-  const PIECES = [...[0, 2, 4, 6, 8, 10, 12, 14].map((at) => [SITE.slice(at, at + 5), at]), ['TATAAA'], ['CACGTG'], ['AGATAA'], ['TGACTC']]
-  const wr = seeded(125) // 순위 밖의 봉우리가 5위보다 분명히 낮은 값
-  const matrix = () => Array.from({ length: N }, () => Array.from({ length: N }, () => (wr() + wr() + wr() - 1.5) * 0.95))
-  const W1 = matrix()
-  const W2 = matrix()
-  const match = (seq, [piece, at]) => {
-    let best = 0
-    for (let i = at ?? 0; i <= (at ?? seq.length - piece.length); i++) {
-      let n = 0
-      for (let j = 0; j < piece.length; j++) n += seq[i + j] === piece[j]
-      best = Math.max(best, n)
-    }
-    return (best / piece.length) ** 2
-  }
-  const through = (W, v) => W.map((row) => Math.tanh(row.reduce((s, w, i) => s + w * v[i], 0)))
-  const usual = (() => {
-    const random = seeded(77)
-    const sum = Array(N).fill(0)
-    for (let n = 0; n < 400; n++) {
-      const s = Array.from({ length: K }, () => pick(random)).join('')
-      PIECES.forEach((p, i) => (sum[i] += match(s, p) / 400))
-    }
-    return sum
-  })()
-  /** 서열 하나를 세 층에 통과시킨다. 마지막 층의 값이 임베딩이다. */
-  const forward = (seq) => {
-    const a = PIECES.map((p, i) => 2 * (match(seq, p) - usual[i]))
-    const b = through(W1, a)
-    return [a, b, through(W2, b)]
-  }
-  const cosine = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0) / Math.hypot(...a) / Math.hypot(...b)
-
-  const knownOut = known.map(forward)
-  const average = Array.from({ length: N }, (_, i) => knownOut.reduce((s, o) => s + o[2][i], 0) / 10)
-  const scan = Array.from({ length: WINDOWS }, (_, i) => forward(genome.slice(i, i + K)))
-  const score = scan.map((o) => cosine(o[2], average))
-  const top = (() => {
-    const left = score.map((s, i) => [s, i]).sort((a, b) => b[0] - a[0])
-    const out = []
-    for (const [s, i] of left) if (out.length < 5 && out.every((o) => Math.abs(o.i - i) >= K)) out.push({ s, i })
-    return out
-  })()
-  window.sceneData = { known, top, score }
-
-  /* ---- 시각(초) ---- */
-
-  const RUN = known.map((_, i) => (i === 0 ? [1.6, 2.0] : i === 1 ? [3.8, 1.3] : [5.2 + 0.36 * (i - 2), 0.9]))
+  const { phase } = motion
+  const RUN = 1.6 // 첫 서열이 모델에 들어간다
   const MEAN = [9.2, 10.5]
   const SCAN = [11.8, 25.6]
   const RANK = 26.2
-  const BEST = 29.4 // 1위 창의 벡터를 평균 옆에 다시 놓는 때
-  const END = 32
+  const BEST = 29.4 // 1위 창의 벡터를 평균 앞에 놓는 때
 
-  // 창의 위치. 첫 봉우리를 지날 때는 천천히 간다.
-  const speed = Array.from({ length: WINDOWS }, (_, i) => 1 + 2.6 * Math.exp(-(((i - 52) / 9) ** 2)) + 2.5 * Math.exp(-((i / 5) ** 2)))
-  const clock = speed.reduce((a, v) => (a.push(a[a.length - 1] + v), a), [0])
-  const windowAt = (time) => {
-    const goal = clamp((time - SCAN[0]) / (SCAN[1] - SCAN[0])) * clock[WINDOWS - 1]
-    let i = 0
-    while (i < WINDOWS - 1 && clock[i + 1] <= goal) i++
-    return i >= WINDOWS - 1 ? WINDOWS - 1 : i + (goal - clock[i]) / speed[i]
-  }
+  const wide = { list: 18, top: 86, rank: [16, 52, 25], bar: 262, legend: 72 }
+  const slim = { list: 10, top: 144, rank: [10, 52, 22], bar: 196, legend: 40 }
 
-  /* ---- 배치 ---- */
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const { C } = k
+    const [net, up, foot, vec, avg, now, high, show, come, base] = at
+    const small = narrow ? 11 : 12
+    const bold = { size: narrow ? 12 : 13, weight: 600 }
 
-  let P
-  let k0 // 이번 장면의 부품
-  function setup({ narrow, font }) {
-    P = narrow
-      ? { W: 350, H: 504, cw: 8.8, fs: 11, list: [10, 38], rh: 14, net: [193, 38], gap: 28, cell: 9, mat: [272, 38], mc: 5.7, strand: 236, gw: 9.4, track: [18, 272, 318, 74], rank: [10, 384], rr: 20, bar: [200, 104], avgY: 62, nowY: 122 }
-      : { W: 722, H: 470, cw: 11.4, fs: 11, list: [16, 38], rh: 14, net: [300, 38], gap: 46, cell: 10, mat: [522, 38], mc: 15, strand: 226, gw: 12, track: [28, 256, 680, 70], rank: [16, 360], rr: 20, bar: [270, 380], avgY: 62, nowY: 122 }
-    P.font = aigsParts.FONT + font
-    P.narrow = narrow
-  }
-
-  /* ---- 그리기 ---- */
-
-  function label(pen, text, x, y, alpha = 1, align = 'left', weight = 600) {
-    k0.say(text, x, y, alpha, { size: 12, weight, align })
-  }
-  /** 염기 칸의 줄. y는 줄의 가운데 */
-  function bases(pen, seq, x, y, cw, fs, alpha = 1, h = 13) {
-    k0.faded(alpha, () => {
-      for (let i = 0; i < seq.length; i++) k0.tile(seq[i], x + cw * i, y - h / 2, cw, h, { size: fs, line: 0.4 })
-    })
-  }
-  /** 양수는 파랑, 음수는 빨강이고 0에 가까울수록 희다 */
-  const tint = (v) => blend('#ffffff', v >= 0 ? C.MODEL : C.VAR, Math.min(1, Math.abs(v)))
-  function strip(pen, values, x, y, cell, h, alpha = 1) {
-    k0.faded(alpha, () => values.forEach((v, i) => k0.box(x + cell * i, y, cell, h, 0, tint(v), 0.7)))
-  }
-
-  const nodeY = (i) => P.net[1] + 6 + (i * (10 * P.rh - 12)) / (N - 1)
-
-  /** 가중치 선은 처음부터 끝까지 같다. values만 서열에 따라 바뀐다. */
-  function drawNet(pen, values, reach) {
-    const [x] = P.net
-    ;[W1, W2].forEach((W, l) => {
-      const lit = clamp(reach - l)
-      W.forEach((row, to) => row.forEach((w, from) => {
-        if (Math.abs(w) < 0.52) return
-        pen.strokeStyle = rgba(w > 0 ? C.MODEL : C.VAR, 0.4 * Math.min(1, Math.abs(w)))
-        pen.lineWidth = 0.4 + 1.1 * Math.abs(w)
-        pen.beginPath()
-        pen.moveTo(x + P.gap * l, nodeY(from))
-        pen.lineTo(x + P.gap * (l + 1), nodeY(to))
-        pen.stroke()
-        if (lit > 0 && lit < 1 && values) {
-          const at = [mix(x + P.gap * l, x + P.gap * (l + 1), lit), mix(nodeY(from), nodeY(to), lit)]
-          k0.faded(Math.min(1, Math.abs(values[l][from])), () => k0.disc(at[0], at[1], 2, MARK, 0.5))
-        }
-      }))
-    })
-    for (let l = 0; l < 3; l++) for (let i = 0; i < N; i++) {
-      const on = values ? phase(reach, l - 0.25, l + 0.05) : 0
-      k0.disc(x + P.gap * l, nodeY(i), P.cell / 2, on > 0 ? tint(values[l][i] * on) : '#ffffff', 0.8)
-    }
-  }
-
-  function drawKnown(pen, time) {
-    const [x, y] = P.list
+    // 염기 글자
     pen.save()
-    known.forEach((seq, r) => {
-      const cy = y + P.rh * (r + 0.5) - 1
-      const t = (time - RUN[r][0]) / RUN[r][1]
-      const glow = phase(t, 0, 0.12) * (1 - phase(t, 0.7, 1))
-      if (glow > 0) {
-        pen.fillStyle = rgba(MARK, glow)
-        pen.fillRect(x - 5, cy - P.rh / 2 - 1.5, K * P.cw + 10, P.rh + 3)
-      }
-      bases(pen, seq, x, cy, P.cw, P.fs, phase(time, 0.1 + 0.07 * r, 0.6 + 0.07 * r))
-    })
-    pen.restore()
-  }
-
-  /** 글자들이 모델의 첫 층으로 모여 들어간다. */
-  function feed(pen, seq, x, y, t) {
-    if (t <= 0 || t >= 1) return
-    pen.save()
-    for (let i = 0; i < K; i++) {
-      const e = phase(t, 0.35 * (1 - i / K), 0.65 + 0.35 * (1 - i / K))
-      pen.globalAlpha = (1 - phase(e, 0.8, 1)) * phase(e, 0, 0.05)
-      k0.tile(seq[i], mix(x + P.cw * i, P.net[0] - 4 - P.cw / 2, e), mix(y, nodeY(i % N), e) - 6.5, P.cw, 13, { size: P.fs, line: 0.4 })
+    pen.font = `400 ${small}px ${aigsParts.FONT}${view.font}`
+    pen.textAlign = 'center'
+    pen.textBaseline = 'middle'
+    pen.fillStyle = '#000'
+    pen.globalAlpha = phase(time, 0.4, 0.9)
+    for (let i = 0; i < at[99]; i++) {
+      const base = Math.floor(at[101 + 2 * i] / 1000)
+      pen.fillText('ACGT'[base], at[100 + 2 * i], at[101 + 2 * i] - 1000 * base + 0.7)
     }
     pen.restore()
-  }
 
-  function drawVectors(pen, time) {
-    const [x, y] = P.mat
-    const go = phase(time, ...MEAN)
-    known.forEach((_, r) => {
-      const t = (time - RUN[r][0]) / RUN[r][1]
-      const e = phase(t, 0.72, 1)
-      if (e <= 0) return
-      const from = P.net[0] + 2 * P.gap
-      const row = y + P.rh * r
-      const alpha = go < 1 ? 1 : 0
-      knownOut[r][2].forEach((v, i) => {
-        pen.save()
-        pen.globalAlpha = alpha * phase(e, 0, 0.2)
-        const cx = mix(from, x + P.mc * i, e)
-        const cy = mix(mix(nodeY(i) - 5, row, e), P.avgY, go)
-        k0.box(cx, cy, P.mc, P.rh - 2, 0, tint(mix(v, average[i], go)), 0.6)
-        pen.restore()
+    // 1단계: 알려진 서열, 모델, 벡터
+    const first = 1 - phase(time, MEAN[1], MEAN[1] + 0.3)
+    const settled = phase(time, SCAN[0] - 0.3, SCAN[0] + 0.2)
+    const last = phase(time, RANK + 0.6, RANK + 1.1)
+    const scan = settled * (1 - phase(time, SCAN[1], SCAN[1] + 0.3))
+    k.say(L('알려진 CTCF 결합 부위 10개', narrow ? '10 known CTCF sites' : '10 known CTCF binding sites'), P.list, P.top, first, bold)
+    k.say(narrow ? L('모델', 'Model') : L('사전학습 모델', 'Pretrained model'), net, up - 17, Math.max(first, scan), { ...bold, align: 'center' })
+    k.say(narrow ? L('가중치 고정', 'weights fixed') : L('가중치는 바뀌지 않는다', 'weights stay fixed'), net, foot, phase(time, 2, 2.8) * Math.max(first, scan), { size: small, align: 'center' })
+    k.say(L('벡터', 'Vectors'), vec, P.top, phase(time, 2.4, 3) * (1 - phase(time, MEAN[0], MEAN[0] + 0.4)), bold)
+    k.say(L('10개의 평균', narrow && time < SCAN[0] ? 'Average' : 'Average of the 10'), vec, avg - high - 8, Math.max(first * phase(time, MEAN[1] - 0.4, MEAN[1]), scan, last), bold)
+    k.say(time > RANK ? L('1위 창', 'Rank 1 window') : L('지금 창', 'This window'), vec, now + 28, show, bold)
+    // 부호
+    const signs = (x, y, a) => k.faded(a, () => {
+      ;[[C.MODEL, L('양수', narrow && first ? '+' : 'positive')], [C.VAR, L('음수', narrow && first ? '−' : 'negative')]].forEach(([color, text], i) => {
+        const left = x + i * (narrow && !first ? 62 : P.legend)
+        k.box(left, y - 9, 9, 9, 0, k.light(color, 0.18), 0.7)
+        k.say(text, left + 13, y, 1, { size: small })
       })
     })
-    if (go >= 1) {
-      strip(pen, average, x, P.avgY, P.mc, 16)
+    signs(vec, foot, phase(time, 2.4, 3) * first)
+    signs(vec + (narrow ? 100 : 130), now + 28, Math.max(scan, last * show))
+
+    // 유전체와 능선
+    k.faded(settled, () => {
+      const one = base - at[15]
+      k.path([[8, one], [P.W - 8, one]], 'rgba(0,0,0,0.28)', 1)
+      k.say(L('평균과의 유사도 1', 'Similarity to the average = 1'), P.W - 10, one - 7, 1 - phase(time, SCAN[1] - 0.3, SCAN[1]), { size: small, weight: 600, align: 'right' })
+      k.say('1', 10, one - 6, last, { size: small, weight: 600 })
+    })
+    k.say(L('유전체 서열', 'Genome sequence'), P.list - 8, base + 45, come, bold)
+
+    // 순위
+    const [rx, ry, rr] = P.rank
+    k.say(L('평균과 가장 닮은 창', 'Windows most similar to the average'), rx, 26, last, bold)
+    for (let r = 0; r < 5; r++) {
+      const t = time - RANK - 0.9 - 0.45 * r
+      if (t <= 0) continue
+      const [px, py] = [at[30 + 2 * r], at[31 + 2 * r] - (narrow ? 13 : 15)]
+      k.faded(phase(t, 0.1, 0.5), () => {
+        k.disc(px, py, narrow ? 8 : 9, '#fff', 1)
+        k.say(r + 1, px, py + 4.3, 1, { size: 12, weight: 600, align: 'center' })
+      })
+      k.say(r + 1, rx, ry + rr * r + 4, phase(t, 0.3, 0.7), bold)
+      k.say(at[20 + r].toFixed(2), P.bar + at[40 + r] + 7, ry + rr * r + 4, phase(t, 0.9, 1.2), { size: small })
     }
   }
 
-  function drawGenome(pen, time, view) {
-    const come = phase(time, 0.2, 0.9)
-    const plot = phase(time, MEAN[1] + 0.2, SCAN[0] - 0.3) // 그래프는 훑기 직전에 나온다
-    const { L } = view
-    const back = phase(time, BEST - 1.2, BEST)
-    const at = mix(windowAt(time), top[0].i, back) // 끝에서 1위 자리로 돌아간다
-    const idx = Math.round(windowAt(time))
-    const mid = P.W / 2 - (K * P.gw) / 2 // 창은 가운데에 멈춰 있고 유전체가 지나간다
-    const [tx, ty, tw, th] = P.track
-    pen.save()
-    pen.globalAlpha = come
-    pen.fillStyle = rgba(MARK, phase(time, MEAN[1] + 0.4, SCAN[0] - 0.2) * (1 - phase(time, SCAN[1], SCAN[1] + 0.5) + back))
-    pen.fillRect(mid - 3, P.strand - 12, K * P.gw + 6, 24)
-    for (let i = Math.max(0, Math.floor(at - mid / P.gw) - 1); i < genome.length; i++) {
-      const x = mid + (i - at) * P.gw
-      if (x > P.W) break
-      k0.tile(genome[i], x, P.strand - 7.5, P.gw, 15, { size: 11, line: 0.4 })
-    }
-    // 유사도 그래프
-    pen.globalAlpha = plot
-    const px = (i) => tx + (tw * i) / (WINDOWS - 1)
-    const py = (s) => ty + th * (1 - 0.94 * clamp(s))
-    k0.axes(tx, ty, tw, th)
-    k0.say('1', tx - 4, py(1) + 4, 1, { size: 11, align: 'right' })
-    k0.say('0', tx - 4, ty + th + 4, 1, { size: 11, align: 'right' })
-    if (time > SCAN[0]) {
-      pen.beginPath()
-      pen.moveTo(px(0), ty + th)
-      for (let i = 0; i <= idx; i++) pen.lineTo(px(i), py(score[i]))
-      pen.lineTo(px(idx), ty + th)
-      pen.closePath()
-      pen.fillStyle = C.pale.MODEL
-      pen.fill()
-      pen.beginPath()
-      for (let i = 0; i <= idx; i++) pen.lineTo(px(i), py(score[i]))
-      pen.strokeStyle = C.MODEL
-      pen.lineWidth = 1.6
-      pen.lineJoin = 'round'
-      pen.stroke()
-    }
-    const live = phase(time, SCAN[0] - 0.2, SCAN[0]) * (1 - phase(time, SCAN[1], SCAN[1] + 0.4))
-    if (live > 0) {
-      pen.globalAlpha = come * live
-      pen.fillStyle = rgba(MARK, 0.45)
-      pen.beginPath()
-      pen.moveTo(mid, P.strand + 13)
-      pen.lineTo(mid + K * P.gw, P.strand + 13)
-      pen.lineTo(px(idx) + 2, ty - 4)
-      pen.lineTo(px(idx) - 2, ty - 4)
-      pen.fill()
-      k0.disc(px(idx), py(score[idx]), 4, MARK, 0.9)
-    }
-    pen.restore()
-    label(pen, L('유전체 서열', 'Genome sequence'), P.list[0], P.strand - 20, come)
-    label(pen, L('평균과의 유사도', 'Similarity to the average'), tx, ty + th + 17, plot)
-
-    // 지금 창의 벡터
-    const first = time > RANK
-    const show = first ? phase(time, BEST, BEST + 0.6) : phase(time, SCAN[0] - 0.2, SCAN[0] + 0.2) * (1 - phase(time, SCAN[1] + 0.1, SCAN[1] + 0.6))
-    if (show > 0) {
-      const [x] = P.mat
-      const now = scan[first ? top[0].i : idx][2]
-      pen.save()
-      pen.globalAlpha = show
-      now.forEach((v, i) => {
-        // 부호가 같은 칸끼리 이어진다
-        const same = Math.max(0, v * average[i])
-        if (same < 0.03) return
-        pen.strokeStyle = rgba('#8A8A8A', Math.min(1, 0.35 + 1.4 * same))
-        pen.lineWidth = Math.min(P.mc - 2, 1 + 5 * same)
-        pen.beginPath()
-        pen.moveTo(x + P.mc * (i + 0.45), P.avgY + 20)
-        pen.lineTo(x + P.mc * (i + 0.45), P.nowY - 3)
-        pen.stroke()
-      })
-      strip(pen, now, x, P.nowY, P.mc, 16)
-      k0.box(x - 2.5, P.nowY - 2.5, N * P.mc + 5, 21, 0, null, 2, MARK)
-      pen.restore()
-      label(pen, first ? L('1위 창', P.narrow ? 'Rank 1' : 'Rank 1 window') : L('지금 창', 'This window'), x, P.nowY + 33, show)
-    }
-
-    // 봉우리가 순위표로 내려온다
-    if (time > RANK - 0.4) {
-      const [rx, ry] = P.rank
-      top.forEach((hit, r) => {
-        const t = time - RANK - 0.55 * r
-        const e = phase(t, 0, 0.8)
-        const y = ry + P.rr * (r + 0.5)
-        if (t <= 0) return
-        pen.save()
-        pen.globalAlpha = phase(t, 0, 0.15)
-        k0.disc(px(hit.i), py(hit.s), 4, '#ffffff', 1.2)
-        pen.font = `600 11px ${P.font}`
-        pen.fillStyle = '#000'
-        pen.textAlign = hit.i > WINDOWS - 12 ? 'right' : 'left'
-        pen.fillText(r + 1, px(hit.i) + (hit.i > WINDOWS - 12 ? -8 : 7), py(hit.s) + 5)
-        pen.textAlign = 'left'
-        pen.fillText(r + 1, rx, y + 4)
-        const sx = rx + (P.narrow ? 14 : 20)
-        bases(pen, genome.slice(hit.i, hit.i + K), mix(px(hit.i) - (K * P.cw) / 2, sx, e), mix(py(hit.s), y, e), P.cw, P.fs)
-        const long = P.bar[1] * clamp(hit.s) * phase(t, 0.6, 1.1)
-        k0.box(P.bar[0], y - 5, long, 10, 0, C.MODEL, 0.8)
-        k0.say(hit.s.toFixed(2), P.bar[0] + long + 6, y + 4, phase(t, 1, 1.3), { size: 11 })
-        pen.restore()
-      })
-    }
-  }
-
-  conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 504] : [722, 470]),
-    setup,
-    paint(pen, time, view) {
-      const { L } = view
-      pen.globalAlpha = 1
-      pen.fillStyle = '#fff'
-      pen.fillRect(0, 0, P.W, P.H)
-      k0 = aigsParts(pen, time, view)
-      drawKnown(pen, time)
-
-      // 모델이 지금 보는 값
-      let values = null
-      let reach = 0
-      const r = Math.max(0, RUN.findLastIndex(([at, long]) => at + 0.3 * long <= time)) // 새 서열이 닿을 때까지 앞 서열의 값이 남는다
-      if (time >= SCAN[0]) {
-        values = scan[time < BEST ? Math.round(windowAt(time)) : top[0].i]
-        reach = 2.2
-      } else if (time < MEAN[0]) {
-        const t = (time - RUN[r][0]) / RUN[r][1]
-        values = knownOut[r]
-        reach = -0.3 + 2.6 * clamp((t - 0.35) / (r < 2 ? 0.4 : 0.3))
-      }
-      drawNet(pen, values, reach)
-      known.forEach((seq, i) => feed(pen, seq, P.list[0], P.list[1] + P.rh * (i + 0.5) - 1, (time - RUN[i][0]) / RUN[i][1] / 0.45))
-      drawVectors(pen, time)
-      drawGenome(pen, time, view)
-
-      const y = 22
-      label(pen, L('알려진 CTCF 자리 10개', P.narrow ? '10 known CTCF sites' : '10 known CTCF binding sites'), P.list[0] - 4, y)
-      label(pen, P.narrow ? L('모델', 'Model') : L('사전학습 모델', 'Pretrained model'), P.net[0] + P.gap, y, 1, 'center')
-      const swap = phase(time, MEAN[0] + 0.3, MEAN[1])
-      label(pen, L('벡터', 'Vectors'), P.mat[0], y, phase(time, 2.4, 3) * (1 - swap))
-      label(pen, L('10개의 평균', P.narrow ? 'Average' : 'Average of the 10'), P.mat[0], P.avgY - 9, swap)
-      label(pen, P.narrow ? L('가중치 고정', 'weights fixed') : L('가중치는 바뀌지 않는다', 'weights stay fixed'), P.net[0] + P.gap, P.net[1] + 10 * P.rh + 14, phase(time, 2, 2.8), 'center', 400)
-      const signs = phase(time, 2.4, 3)
-      ;[[C.MODEL, L('양수', P.narrow ? '+' : 'positive')], [C.VAR, L('음수', P.narrow ? '−' : 'negative')]].forEach(([color, text], i) => {
-        const x = P.mat[0] + i * (P.narrow ? 36 : 72)
-        k0.faded(signs, () => k0.box(x, P.net[1] + 10 * P.rh + 5, 9, 9, 0, color, 0.7))
-        k0.say(text, x + 12, P.net[1] + 10 * P.rh + 13.5, signs, { size: 11 })
-      })
-    },
+  solidAnimation({
+    wasm: 'ten-sites-search.wasm?v=1',
+    picture: 'ten-sites-search.png',
+    describe: 'Finding new binding sites from ten known examples',
+    sizes: [[722, 496], [350, 540]],
+    seconds: 32,
+    setup: ({ narrow }) => (narrow ? slim : wide),
+    words,
     caption(time, { L }) {
-      if (time < RUN[0][0]) return L('한 전사인자의 결합 자리를 10개만 안다. 심층 신경망을 처음부터 학습시키기에는 너무 적다. 서열은 모의 자료다.', 'Only ten binding sites of a transcription factor are known, too few to train a deep network from scratch. The sequences are simulated.')
-      if (time < MEAN[0]) return L('서열을 하나씩 사전학습 모델에 넣는다. 층마다 값이 계산되고, 마지막 층의 값이 그 서열의 벡터(임베딩)가 된다.', 'Each sequence goes through the pretrained model. Every layer computes new values, and the last layer gives the vector (embedding) of that sequence.')
-      if (time < SCAN[0]) return L('닮은 서열은 닮은 벡터를 얻는다. 벡터 10개의 평균이 찾을 자리의 본보기가 된다.', 'Similar sequences get similar vectors. The average of the ten becomes the pattern to look for.')
-      if (time < RANK) return L('같은 모델로 유전체를 19 bp 창으로 훑는다. 창의 벡터가 평균과 닮을수록 그래프가 올라간다.', 'The same model reads the genome through a 19 bp window. The curve rises when the vector of the window resembles the average.')
+      if (time < RUN) return L('한 전사인자의 결합 부위를 10개만 안다. 심층 신경망을 처음부터 학습시키기에는 너무 적다. 서열은 모의 자료다.', 'Only ten binding sites of a transcription factor are known, too few to train a deep network from scratch. The sequences are simulated.')
+      if (time < MEAN[0]) return L('서열을 하나씩 사전학습 모델에 넣는다. 마지막 층의 값 12개가 그 서열의 벡터(임베딩)가 된다. 막대가 높을수록 값이 크다.', 'Each sequence goes through the pretrained model. The 12 values of the last layer become its vector (embedding). Taller bars are larger values.')
+      if (time < SCAN[0]) return L('닮은 서열은 닮은 벡터를 얻는다. 벡터 10개의 평균이 찾을 부위의 본보기가 된다.', 'Similar sequences get similar vectors. The average of the ten becomes the pattern to look for.')
+      if (time < RANK) return L('같은 모델로 유전체를 19 bp 창으로 훑는다. 창의 벡터가 평균과 닮을수록 능선이 높이 솟는다.', 'The same model reads the genome through a 19 bp window. The ridge rises where the vector of the window resembles the average.')
       return L('가장 닮은 창부터 순위를 매긴다. 모델의 가중치는 한 번도 바뀌지 않았고, 순위는 실험으로 확인할 후보를 알려 준다.', 'Windows are ranked by similarity. The weights never changed, and the ranking tells us which candidates to test in the laboratory.')
     },
     alt: ({ L }) =>
       L(
-        '알려진 결합 자리 10개가 가중치가 고정된 모델을 지나 벡터가 되고 평균 하나로 모인다. 19 bp 창이 유전체를 훑는 동안 평균과의 유사도가 그래프로 그려지고, 높은 봉우리의 서열이 순위표에 놓인다.',
-        'Ten known binding sites pass through a model with fixed weights, become vectors and merge into one average. A 19 bp window scans a genome while its similarity to the average is plotted, and the sequences at the highest peaks fill a ranked list.'
+        '알려진 결합 부위 10개가 가중치가 고정된 모델을 지나 막대로 그린 벡터가 되고 평균 하나로 모인다. 19 bp 창이 유전체를 훑는 동안 평균과의 유사도가 능선으로 솟고, 높은 봉우리의 서열이 순위표에 놓인다.',
+        'Ten known binding sites pass through a model with fixed weights, become vectors drawn as bars and merge into one average. A 19 bp window scans a genome while its similarity to the average rises as a ridge, and the sequences at the highest peaks fill a ranked list.'
       ),
   })
 })()

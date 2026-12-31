@@ -88,7 +88,7 @@ Across network depth, regulatory representations evolve non-monotonically: coars
 
 The animation below runs this search for the transcription factor CTCF. Ten known sites pass through a model whose weights stay fixed, and each becomes a vector. The average of the ten vectors is then compared with every 19 bp window of a genome sequence, and the closest windows are listed first. The sequences are simulated, and the vectors come from a small toy model rather than a published one. Even at lower ranks, a window can score fairly high without being a real binding site, illustrating why top computational candidates still require experimental verification.
 
-<iframe src="../assets/animations/ten-sites-search.html?v=2" title="Finding new binding sites from ten known examples" loading="lazy" style="display:block;width:100%;height:569px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/ten-sites-search.html?v=3" title="Finding new binding sites from ten known examples" loading="lazy" style="display:block;width:100%;height:595px;margin:1.5em 0 1em;border:0">
 
 ![Finding new binding sites from ten known examples](../assets/animations/ten-sites-search.png)
 

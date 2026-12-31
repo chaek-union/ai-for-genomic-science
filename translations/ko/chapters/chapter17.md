@@ -65,7 +65,7 @@
 
 **그림 17-7. 관련된 종의 인핸서로 새 인핸서를 쓰는 EnhancAR.** (a) 모델은 여러 포유류에서 같은 인핸서를 읽고 motif(남색과 청록색)를 간직한 새 서열을 이어 씁니다. 모식도입니다. (b) 새 인핸서와 프롬프트로 준 근연종 인핸서 사이의 motif 구성 상관이며 왼쪽은 자기 프롬프트, 오른쪽은 다른 프롬프트입니다. (c) K562 세포의 인핸서와 더 짧은 설계를 실제 비율로 그리고 오른쪽에 예측 활성(log2)을 적었습니다. motif의 위치는 모식도입니다. 자료: [Duncan et al. 2026](https://doi.org/10.64898/2026.04.13.718170) (preprint).
 
-<iframe src="../assets/animations/guided-dna-generation.html?v=2" title="제약 없는 DNA 샘플링과 oracle 및 진화적 prompting 유도 HepG2 인핸서 설계 비교" loading="lazy" style="display:block;width:100%;height:526px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/guided-dna-generation.html?v=3" title="제약 없는 DNA 샘플링과 oracle 및 진화적 prompting 유도 HepG2 인핸서 설계 비교" loading="lazy" style="display:block;width:100%;height:620px;margin:1.5em 0 1em;border:0">
 
 ![제약 없는 DNA 샘플링에서는 반복과 motif 군집이 약화되는 반면 유도 생성은 K562 대비 HepG2 HNF4A 인핸서를 형성하는 장면](../assets/animations/guided-dna-generation.png)
 

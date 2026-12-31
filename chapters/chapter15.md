@@ -52,7 +52,7 @@ In the ascending decoder arm, *S* symmetric **upsampling** stages—using transp
 
 The animation below traces this cycle on a simulated 64-base locus with a distal enhancer upstream of a `GT` splice donor localized at 1-bp resolution. Three stride-2 stages compress 64 bases into 8 bins while saving fine features on skip paths, cutting attention pairs 64× in this toy locus (mirroring the 16,384× reduction in 128-bp models). Plain upsampling blurs the junction across 8 bases, whereas adding skip features restores a 1-bp `GT` peak; all signals shown are simulated.
 
-<iframe src="../assets/animations/unet-multiscale-dna.html?v=2" title="One-dimensional genomic U-Net downsampling, bottleneck attention, and skip-connection restoration" loading="lazy" style="display:block;width:100%;height:581px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/unet-multiscale-dna.html?v=3" title="One-dimensional genomic U-Net downsampling, bottleneck attention, and skip-connection restoration" loading="lazy" style="display:block;width:100%;height:626px;margin:1.5em 0 1em;border:0">
 
 ![One-dimensional genomic U-Net compressing a 64-base toy locus to 8 bins for 64-fold fewer attention pairs versus 16,384-fold in 128-bp models and restoring 1-bp splice-donor precision via skip connections](../assets/animations/unet-multiscale-dna.png)
 

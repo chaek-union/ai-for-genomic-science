@@ -8,197 +8,113 @@
 <body>
 <noscript><img src="guided-dna-generation.png" alt="Comparison of unconstrained Evo 2 sampling showing k-mer homogenization and low 0.18 HepG2 activity versus guided generation rewarding HepG2 HNF4A motifs and penalizing K562 GATA1::TAL1 to reach 0.89 HepG2 versus 0.12 K562 before MPRA and STARR-seq verification" style="width:100%"></noscript>
 <script src="player.js"></script>
-<script src="aigs-art-molecules.js"></script>
 <script src="aigs-art-organs.js"></script>
 <script src="aigs-art-cells.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
- * Ch 17 (sec. 4.8): guided-dna-generation
+ * 17장. 유도 없이 이어 쓴 DNA와 점수로 고르며 이어 쓴 DNA.
  *
- * Uses real cell lines and motifs from Duncan et al. (2026) EnhancAR:
- *   Target:     HepG2  (HNF4A DR1 motif: AGGTCAAAGGTCA)
- *   Off-target: K562   (GATA1::TAL1 motif: AGATAAG)
- * Contrasts unconstrained Evo 2 sampling drift documented by Tzanakakis et al. (2026)
- * (homogenized k-mer spectra, depleted non-B/repeat motifs, weakened TFBS clustering;
- * illustrative HepG2 activity 0.18) with oracle-guided beam search / evolutionary
- * prompting (objective: log P_gLM + gamma*HepG2 - gamma*K562 -> illustrative
- * HepG2 0.89 vs K562 0.12), followed by MPRA / STARR-seq verification.
+ * 세포와 motif는 Duncan et al. 2026(EnhancAR)의 것이다. 목표는 HepG2(HNF4A DR1 자리 AGGTCAAAGGTCA)이고 피할 세포는
+ * K562(GATA1::TAL1 자리 AGATAAG)다. 유도 없는 Evo 2 샘플링의 표류는 Tzanakakis et al. 2026을 따른다.
+ * 서열, 활성(0.18, 0.89, 0.12), 점수는 모의 값이다. 점수는 log P + γ (HepG2 - K562)다.
+ * 계단과 후보 카드의 입체 그림은 C++ 프로그램(guided-dna-generation.wasm)이 이 브라우저 안에서 계산하고 이 파일은 글자와 축을 얹는다.
+ * 원본 C++는 원고 저장소의 part4/chapter17/guided-dna-generation-cpp/와 solid-cpp/에 있다. 시각(초)은 두 파일이 같은 값을 쓴다.
+ * at의 뜻: 0~7과 8~15 두 계단의 축과 이름표 자리, 20~25 활성과 단계, 28~30 HNF4A, 32~43 후보, 99 글자 수, 100부터 [x, y + 1000 * 염기].
  */
 (() => {
-  const { clamp, mix, phase } = motion
-  const { C, TINT, blend } = aigsParts
+  const { phase } = motion
 
-  // Shared 5-bp seed -> 18-bp illustrative sequences
-  const SEED = 'AGCTA'
-  // Unconstrained: balanced mid-frequency dinucleotides, no HNF4A cluster, no non-B/repeat
-  const UNCON_SEQ = 'AGCTACGATCGATCGTAC'
-  // Guided winner: canonical HNF4A DR1 motif (AGGTCAAAGGTCA) assembled across positions 6..18
-  const GUIDE_SEQ = 'AGCTAAGGTCAAAGGTCA'
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const { C } = k
+    const small = narrow ? 11 : 12
+    const bold = { size: 13, weight: 600 }
 
-  // Step-by-step illustrative activity trajectories across 6 generation steps (0 = seed)
-  const UNCON_HEPG2 = [0.14, 0.16, 0.19, 0.17, 0.19, 0.18, 0.18]
-  const UNCON_K562  = [0.14, 0.15, 0.16, 0.15, 0.14, 0.15, 0.15]
-  const GUIDE_HEPG2 = [0.14, 0.28, 0.45, 0.62, 0.74, 0.83, 0.89]
-  const GUIDE_K562  = [0.14, 0.19, 0.16, 0.14, 0.13, 0.12, 0.12]
-
-  // Illustrative beam search paths (y normalized 0..1 across 6 steps; status: 'win' | 'prune')
-  const BEAMS = [
-    { ys: [0.54, 0.28, 0.24, 0.23, 0.23, 0.23, 0.23], dieAt: 7, tag: 'win' },
-    { ys: [0.54, 0.48, 0.51, 0.54, 0.54, 0.54, 0.54], dieAt: 4, tag: 'low' },
-    { ys: [0.54, 0.72, 0.78, 0.78, 0.78, 0.78, 0.78], dieAt: 3, tag: 'k562' },
-    { ys: [0.54, 0.89, 0.92, 0.92, 0.92, 0.92, 0.92], dieAt: 2, tag: 'low' },
-  ]
-
-  function interp(arr, s) {
-    const idx = clamp(s / 6) * 6
-    const lo = Math.floor(idx)
-    const hi = Math.min(6, lo + 1)
-    return mix(arr[lo], arr[hi], idx - lo)
-  }
-
-  const END = 30
-
-  let P
-  let k0 // 이번 장면의 부품
-
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 640, x: 10, u: 18.3, h: 20, seedY: 8, cells: [[126, 18], [244, 18]], a: { title: 60, seq: 70, note: 108, plot: [36, 144, 210, 66] }, b: { title: 246, score: 262, tree: [16, 276, 310, 78], tf: 392, seq: 412, plot: [36, 482, 210, 104] }, noteY: 632 }
-      : { W: 722, H: 428, x: 14, u: 22, h: 22, seedY: 8, cells: [[250, 20], [470, 20]], a: { title: 62, seq: 74, note: 116, plot: [466, 70, 146, 72] }, b: { title: 176, score: 193, tree: [22, 208, 376, 84], tf: 332, seq: 354, plot: [466, 196, 146, 176] }, noteY: 420 }
-    P.narrow = narrow
-  }
-
-  /** 만들어진 데까지의 서열. now는 방금 붙은 염기를 비추는 정도다 */
-  function sequence(seq, count, x, y, now) {
-    for (let i = 0; i < seq.length; i++) {
-      if (i < count) {
-        k0.box(x + i * P.u, y, P.u, P.h, 0, blend(TINT[seq[i]], C.NOW, i === count - 1 && i > 4 ? now : 0), 0.7)
-        k0.letter(seq[i], x + (i + 0.5) * P.u, y + P.h / 2, P.narrow ? 12 : 13, '#000', 400)
-      } else k0.box(x + i * P.u, y, P.u, P.h, 0, null, 0.5, '#B5B5B5')
+    pen.save()
+    pen.font = `400 ${narrow ? 11.5 : 13}px ${aigsParts.FONT}${view.font}`
+    pen.textAlign = 'center'
+    pen.textBaseline = 'middle'
+    pen.fillStyle = '#000'
+    for (let i = 0; i < at[99]; i++) {
+      const base = Math.floor(at[101 + 2 * i] / 1000)
+      pen.fillText('ACGT'[base], at[100 + 2 * i], at[101 + 2 * i] - 1000 * base + 0.7)
     }
-  }
+    pen.restore()
 
-  /** 단계마다의 예측 활성. 초록은 목표인 HepG2, 회색은 K562다 */
-  function activity([x, y, w, h], target, other, step, L) {
-    k0.axes(x, y, w, h)
-    for (const v of [0, 0.5, 1]) {
-      k0.path([[x - 4, y + h * (1 - v)], [x, y + h * (1 - v)]], '#000', 1)
-      k0.say(`${v}`, x - 7, y + h * (1 - v) + 4, 1, { size: 11, align: 'right' })
-    }
-    for (let s = 0; s <= 6; s += 2) k0.say(`${s}`, x + (w * s) / 6, y + h + 14, 1, { size: 11, align: 'center' })
-    k0.say(L('단계', 'Step'), x + w + 12, y + h + 14, 1, { size: 11 })
-    for (const [vals, color, art, wide, name] of [[other, '#8A8A8A', 'k562', 22, 'K562'], [target, C.CELL, 'hepatocyte', 24, 'HepG2']]) {
-      const pts = []
-      for (let s = 0; s <= 6 && s <= step; s++) pts.push([x + (w * s) / 6, y + h * (1 - vals[s])])
-      const v = interp(vals, step)
-      pts.push([x + (w * step) / 6, y + h * (1 - v)])
-      k0.path(pts, color, 2.4)
-      k0.disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 4, color, 0.9)
-      // 두 값이 가까우면 이름표를 벌려 놓는다
-      const gap = Math.abs(interp(target, step) - interp(other, step)) * h
-      const up = target === vals ? -1 : 1
-      const ly = y + h * (1 - v) + (gap < 30 ? up * (15 - gap / 2) : 0) - (gap < 30 ? 12 : 0)
-      const lx = Math.max(x + (w * step) / 6 + 20, x + 30)
-      k0.art(art, lx, ly, wide)
-      k0.say(`${name} ${v.toFixed(2)}`, lx + 15, ly + 4, 1, { size: 11, weight: 600 })
-    }
-  }
+    // 두 세포. 색은 계단의 색과 같다
+    ;[['hepatocyte', L('목표: HepG2', narrow ? 'Target: HepG2' : 'Target: HepG2 (liver)'), '#8fd8c6'], ['k562', L('피할 세포: K562', narrow ? 'Avoid: K562' : 'Avoid: K562 (blood)'), '#c9ccd4']].forEach(([art, text, color], i) => {
+      const x = P.cells[i]
+      k.art(art, x, 18, 28)
+      k.box(x + 20, 12, 12, 12, 0, color, 0.8)
+      k.say(text, x + 38, 22, 1, { size: small, weight: 600 })
+    })
 
-  /** 빔 서치. 위에 있을수록 점수가 높고 가위표에서 탈락한다 */
-  function tree([x, y, w, h], step, now, L) {
-    const X = (s) => x + (w * s) / 6
-    const Y = (v) => y + h * v
-    k0.axes(x, y, w, h)
-    k0.say(L('점수', 'Score'), x + 6, y + 9, 1, { size: 11 })
-    for (let s = 1; s <= 6; s++) k0.say(`${s}`, X(s), y + h + 14, 1, { size: 11, align: 'center' })
-    BEAMS.slice().reverse().forEach((b) => {
-      const end = Math.min(step, b.dieAt)
-      if (end <= 0) return
-      const win = b.tag === 'win'
-      const pts = []
-      for (let s = 0; s <= end; s++) pts.push([X(s), Y(b.ys[s])])
-      const last = interp(b.ys, end)
-      pts.push([X(end), Y(last)])
-      k0.path(pts, win ? C.CELL : '#8A8A8A', win ? 3 : 1.6)
-      for (let s = 1; s <= Math.floor(end); s++) {
-        const dead = !win && s === b.dieAt
-        if (!dead) k0.disc(X(s), Y(b.ys[s]), 4.4, !dead && s === Math.floor(end) && now > 0.3 ? C.NOW : win ? C.CELL : '#ffffff', 0.9)
-        if (dead) for (const d of [-1, 1]) k0.path([[X(s) - 5, Y(b.ys[s]) - 5 * d], [X(s) + 5, Y(b.ys[s]) + 5 * d]], C.VAR, 2.4)
+    // 두 계단의 축과 값
+    const titles = [L('유도 없이 이어 쓰기', 'Sampling without guidance'), L('점수로 고르며 이어 쓰기', 'Guided search')]
+    titles.forEach((title, i) => {
+      const o = 8 * i
+      const [x, y0, y1] = [at[o] - 9, at[o + 1], at[o + 3]]
+      k.say(title, x - 20, P.title[i], 1, bold)
+      k.path([[x, y0], [x, y1]], '#000', 1)
+      for (const v of [0, 0.5, 1]) {
+        const y = y0 + (y1 - y0) * v
+        k.path([[x - 4, y], [x, y]], '#000', 1)
+        k.say(`${v}`, x - 7, y + 4, 1, { size: 11, align: 'right' })
       }
-    })
-    k0.disc(X(0), Y(BEAMS[0].ys[0]), 4.4, '#ffffff', 0.9)
-    k0.say(L('HNF4A 자리를 만드는 후보', 'Builds an HNF4A site'), X(3), Y(0.23) - 9, phase(step, 2.6, 3.2), { size: P.narrow ? 11 : 12, align: 'left' })
-    k0.say(L('K562에서도 켜져 탈락', P.narrow ? 'Also active in K562' : 'Dropped: also active in K562'), X(3) + 11, Y(0.78) + 4, phase(step, 3, 3.6), { size: P.narrow ? 11 : 12 })
-  }
-
-  function paint(pen, time, view) {
-    const { L } = view
-    const { narrow, x, u, h, seedY, cells, a, b, noteY } = P
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-
-    // 공통 시작 서열과 두 세포
-    const seed = phase(time, 1, 1.5) * (1 - phase(time, 3.6, 4.2))
-    if (!narrow) k0.say(L('시작 서열', 'Starting sequence'), x, seedY + 16, 1, { size: 13, weight: 600 })
-    const sx = narrow ? x : x + 122
-    ;[...SEED].forEach((c, i) => {
-      k0.box(sx + i * u, seedY, u, h, 0, blend(TINT[c], C.NOW, seed), 0.7)
-      k0.letter(c, sx + (i + 0.5) * u, seedY + h / 2, narrow ? 12 : 13, '#000', 400)
-    })
-    ;[['hepatocyte', L('목표: HepG2', narrow ? 'Target: HepG2' : 'Target: HepG2 (liver)')], ['k562', L('피할 세포: K562', narrow ? 'Avoid: K562' : 'Avoid: K562 (blood)')]].forEach(([art, text], i) => {
-      const [cx, cy] = cells[i]
-      const ax = narrow ? cx : cx + 40
-      k0.art(art, ax, cy, 28)
-      k0.say(text, ax + 18, cy + 4, 1, { size: narrow ? 11 : 12, weight: 600 })
+      k.say(L('예측 활성', 'Predicted activity'), x + 7, y1 + 4, 1, { size: small })
+      const [hep, k562, step] = [at[20 + 2 * i], at[21 + 2 * i], at[24 + i]]
+      const onFace = i ? phase(step, 3.7, 4.1) : 0
+      k.say(`HepG2 ${hep.toFixed(2)}`, at[o + 4] - 3, at[o + 5] - P.lift, 1 - (i ? phase(step, 3.2, 3.6) : 0), { size: small, weight: 600, align: 'right' })
+      k.say(`HepG2 ${hep.toFixed(2)}`, at[o + 4] - 5, at[17], onFace, { size: narrow ? 12 : 14, weight: 700, align: 'right' })
+      k.say(`K562 ${k562.toFixed(2)}`, at[o + 6] - 5, at[o + 7] + 4, 1, { size: small, weight: 600, align: 'right' })
     })
 
-    // 유도 없이 뽑은 서열
-    const free = clamp((time - 7.2) / 4.6) * 6
-    const freeNow = phase(time, 7, 7.3) * (1 - phase(time, 11.7, 12.2))
-    const showA = phase(time, 4.2, 5)
-    k0.faded(showA, () => {
-      k0.say(L('유도 없이 이어 쓰기', 'Sampling without guidance'), x, a.title, 1, { size: 13, weight: 600 })
-      sequence(UNCON_SEQ, Math.min(18, 5 + Math.round((free / 6) * 13)), x, a.seq, freeNow)
-      k0.say(L('예측 활성', 'Predicted activity'), a.plot[0] - 24, a.plot[1] - (narrow ? 8 : 10), narrow ? 0 : 1, { weight: 600 })
-      activity(a.plot, UNCON_HEPG2, UNCON_K562, free, L)
-    })
+    // 유도 없는 서열의 특징
     const drift = phase(time, 11.6, 12.4)
-    k0.say(L('실제 유전체보다 k-mer가 고르고 반복 서열과 non-B motif가 적다.', narrow ? 'Compared with real genomes: even k-mers, few' : 'Compared with real genomes, k-mers are even, repeats and'), x, a.note, drift, { size: narrow ? 11 : 12 })
-    k0.say(L('전사인자 결합 자리도 덜 모여 있다.', narrow ? 'repeats and loosely clustered binding sites.' : 'non-B motifs are rare, and binding sites cluster less.'), x, a.note + (narrow ? 14 : 16), drift, { size: narrow ? 11 : 12 })
+    ;[L('실제 유전체와 견주면', 'Compared with real genomes'), L('k-mer가 더 고르다', 'k-mers are more even'), L('반복 서열과 non-B motif가 적다', 'repeats and non-B motifs are rarer'), L('전사인자 결합 자리가 덜 모여 있다', 'binding sites cluster less')].forEach((line, i) =>
+      k.say(line, P.note[0], P.note[1] + i * P.note[2], drift, { size: small, weight: i ? 400 : 600 })
+    )
 
-    // 점수로 고르며 쓴 서열
-    const step = clamp((time - 15.4) / 4.8) * 6
-    const now = phase(time, 15.1, 15.5) * (1 - phase(time, 20, 20.6))
-    k0.faded(phase(time, 14.4, 15.2), () => {
-      k0.say(L('점수로 고르며 이어 쓰기', 'Guided search'), x, b.title, 1, { size: 13, weight: 600 })
-      k0.say(L('점수 = log P + γ (HepG2 \u2212 K562)', 'Score = log P + γ (HepG2 \u2212 K562)'), x, b.score, 1, { size: narrow ? 11 : 12 })
-      tree(b.tree, step, now, L)
-      sequence(GUIDE_SEQ, Math.min(18, 5 + Math.round((step / 6) * 13)), x, b.seq, now)
-      activity(b.plot, GUIDE_HEPG2, GUIDE_K562, step, L)
+    // HNF4A와 결합 자리
+    const site = at[30]
+    k.faded(site, () => {
+      k.say('HNF4A', at[28] - 4, at[29], 1, { ...bold, align: 'right' })
+      const [a, b, y] = [P.x + 5 * P.u, P.x + 18 * P.u, at[9] + 11]
+      k.path([[a, y], [a, y + 5], [b, y + 5], [b, y]], '#000', 1.1)
+      k.say(L('HNF4A 결합 자리', 'HNF4A binding site'), (a + b) / 2, y + 19, 1, { size: small, align: 'center' })
     })
-    const site = phase(time, 20.4, 21.4)
-    if (site > 0) {
-      const m0 = x + 5 * u
-      const m1 = x + 18 * u
-      const y = b.seq + h
-      k0.faded(site, () => {
-        k0.art('tf-dimer', (m0 + m1) / 2, mix(b.tf - 18, b.tf + 4, site), narrow ? 38 : 42)
-        k0.say('HNF4A', (m0 + m1) / 2 + (narrow ? 30 : 34), b.tf + 6, 1, { weight: 600 })
-        k0.path([[m0 + 1, y + 4], [m0 + 1, y + 9], [m1 - 1, y + 9], [m1 - 1, y + 4]], '#000', 1.1)
-        k0.say(L('HNF4A 결합 자리', 'HNF4A binding site'), (m0 + m1) / 2, y + 23, 1, { size: 12, align: 'center' })
+
+    // 후보와 점수
+    k.say(L('후보의 점수 = log P + γ (HepG2 \u2212 K562)', 'Candidate score = log P + γ (HepG2 \u2212 K562)'), P.tree[0], P.tree[1], 1, bold)
+    const [ax, ay, bx] = P.up
+    k.path([[ax, ay + 34], [ax, ay]], '#000', 1.2)
+    k.path([[ax - 4, ay + 5], [ax, ay], [ax + 4, ay + 5]], '#000', 1.2)
+    k.say(L('높은 점수', 'Higher score'), bx, ay + 11, 1, { size: small })
+    k.say(L('시작 서열', 'Start'), P.seed[0], P.seed[1], 1, { size: small })
+    k.say(L('HNF4A 자리를 만드는 후보', 'Builds an HNF4A site'), at[32], at[33] - 8, at[34], { size: small, weight: 600 })
+    for (let j = 1; j < 4; j++) {
+      const [x, y, dead] = [at[32 + 3 * j] + 11, at[33 + 3 * j], at[34 + 3 * j]]
+      k.faded(dead, () => {
+        for (const d of [-1, 1]) k.path([[x - 5, y - 5 * d], [x + 5, y + 5 * d]], C.VAR, 2.4)
+        if (j === 2) k.say(narrow ? L('K562에서도 켜져 탈락', 'Also active in K562') : L('GATA1::TAL1 자리가 생겨 K562에서도 켜진다', 'Gains a GATA1::TAL1 site, also active in K562'), x + 11, y + 4, 1, { size: small })
       })
     }
-    k0.say(L('모의 서열과 모의 활성', 'Simulated sequences and activities'), narrow ? x : 708, noteY, 1, { size: 11, align: narrow ? 'left' : 'right' })
+    k.say(L('모의 서열과 모의 활성', 'Simulated sequences and activities'), P.W - 10, P.H - 5, 1, { size: 11, align: 'right' })
   }
 
-  conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 640] : [722, 428]),
-    setup,
-    paint,
+  solidAnimation({
+    wasm: 'guided-dna-generation.wasm?v=1',
+    picture: 'guided-dna-generation.png',
+    describe: 'Two staircases of DNA letters: a low flat one without guidance and a climbing one with guidance, above a beam search',
+    sizes: [[722, 520], [350, 634]],
+    seconds: 30,
+    setup: ({ narrow }) =>
+      narrow
+        ? { cells: [28, 190], title: [54, 238], lift: 23, note: [120, 84, 15], x: 36, u: 16.6, tree: [8, 442], up: [14, 453, 22], seed: [8, 518] }
+        : { cells: [28, 250], title: [64, 64], lift: 27, note: [150, 106, 18], x: 398, u: 17.4, tree: [13, 360], up: [20, 372, 30], seed: [24, 418] },
+    words,
     caption(time, { L }) {
       if (time < 7) {
         return L(

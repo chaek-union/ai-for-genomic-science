@@ -11,261 +11,122 @@
 <script src="aigs-art-animals.js"></script>
 <script src="aigs-art-primates.js"></script>
 <script src="aigs-parts.js?v=2"></script>
+<script src="solid.js"></script>
 <script>
 /*
- * Ch 14. Multi-species MSA retrieval, gap stripping with RoPE, and cross-species attention.
+ * 14장. 먼 종들의 정렬에서 갭을 빼고, 보존된 염기를 종간 교차 어텐션으로 사람의 가린 자리에 모은다.
  *
- * Illustrative 12-bp regulatory motif (E-box CACGTG centered at col 7 = G) across 8 species:
- *   Human (target, col 7 masked), Chimp & Gorilla (close primates excluded to stop trivial
- *   copying), and 5 distant vertebrates (Mouse, Dog, Chicken, Frog, Zebrafish) containing
- *   alignment gaps (-). Stripping gaps compacts distant rows while RoPE preserves original
- *   alignment column indices (col 7), allowing phylogenetic branch-length weighted cross-
- *   species attention to compute P(G) = 0.91, P(A) = 0.03, LLR = -3.41 live vs unaligned -0.35.
+ * 사람(가린 7번 열), 침팬지와 고릴라(베끼기를 막으려고 뺀다), 먼 척추동물 다섯 종의 12염기 예시 정렬이다. 갭을 빼면 줄이
+ * 짧아지지만 염기마다 원래 열 번호가 남는다(RoPE). 분지 길이로 정한 가중치로 G를 모으면 P(G) = 0.91, P(A) = 0.03,
+ * LLR = -3.41이 되고, 서열 하나로는 -0.35다. 앞뒤 깊이는 진화적 거리의 순서다.
+ * 입체 그림과 확률은 C++ 프로그램(msa-retrieval-cross-attention.wasm)이 이 브라우저 안에서 계산하고 이 파일은 글자와 동물을 얹는다.
+ * 원본 C++는 원고 저장소의 part4/chapter14/msa-retrieval-cross-attention-cpp/와 solid-cpp/에 있다. 시각(초)은 두 파일이 같은 값을 쓴다.
+ * at의 뜻: 0~5 확률과 점수, 10부터 가중치, 20부터 줄마다 여덟 값(그림, 이름, 막대 자리, 배율, 진하기), 90 열 번호,
+ * 94 제외, 100부터 기둥의 위와 아래, 120 점수 막대, 199 글자 수, 200부터 글자마다 [x, y + 1000 * 종류, 배율 + 10 * 열].
  */
 (() => {
-  const { clamp, mix, phase } = motion
-  const { C, TINT, blend } = aigsParts
+  const { phase } = motion
   const MINUS = '\u2212'
-
-  /* ---- Illustrative 12-bp 8-species WGA (target column = index 6 = col 7, ref G) ---- */
-  const NCOLS = 12
-  const TARGET_COL = 6 // 0-indexed (1-indexed col 7)
   const SPECIES = [
-    { en: 'Human', ko: '사람', art: 'human-standing', wide: 0.42, kind: 'target', branch: 0, seq: 'ATGCACGTGTAC' },
-    { en: 'Chimpanzee', ko: '침팬지', art: 'chimpanzee', wide: 0.8, kind: 'primate', branch: 0.01, seq: 'ATGCACGTGTAC' },
-    { en: 'Gorilla', ko: '고릴라', art: 'gorilla', wide: 0.8, kind: 'primate', branch: 0.02, seq: 'ATGCACGTGTAT' },
-    { en: 'Dog', ko: '개', art: 'dog', wide: 1, kind: 'distant', branch: 0.36, seq: '--GCACGTG--C' },
-    { en: 'Mouse', ko: '생쥐', art: 'mouse', wide: 1, kind: 'distant', branch: 0.48, seq: '-TGCACGTG-A-' },
-    { en: 'Chicken', ko: '닭', art: 'chicken', wide: 0.8, kind: 'distant', branch: 0.96, seq: '----ACGTG---' },
-    { en: 'Frog', ko: '개구리', art: 'frog', wide: 0.95, kind: 'distant', branch: 1.2, seq: '---CACGTG---' },
-    { en: 'Zebrafish', ko: '제브라피시', art: 'zebrafish', wide: 1.1, kind: 'distant', branch: 1.48, seq: '-----CGT----' },
+    { en: 'Human', ko: '사람', art: 'human-standing', wide: 0.42 },
+    { en: 'Chimpanzee', ko: '침팬지', art: 'chimpanzee', wide: 0.8 },
+    { en: 'Gorilla', ko: '고릴라', art: 'gorilla', wide: 0.8 },
+    { en: 'Dog', ko: '개', art: 'dog', wide: 1 },
+    { en: 'Mouse', ko: '생쥐', art: 'mouse', wide: 1 },
+    { en: 'Chicken', ko: '닭', art: 'chicken', wide: 0.8 },
+    { en: 'Frog', ko: '개구리', art: 'frog', wide: 0.95 },
+    { en: 'Zebrafish', ko: '제브라피시', art: 'zebrafish', wide: 1.1 },
   ]
-  const DISTANT = SPECIES.filter((s) => s.kind === 'distant')
-  const TOTAL_BRANCH = DISTANT.reduce((s, sp) => s + sp.branch, 0)
-  // Precompute packed positions (after gap stripping) and phylogenetic attention weights
-  SPECIES.forEach((sp) => {
-    sp.weight = sp.kind === 'distant' ? sp.branch / TOTAL_BRANCH : 0
-    sp.packed = []
-    let p = 0
-    for (let c = 0; c < NCOLS; c++) {
-      const ch = sp.seq[c]
-      if (ch !== '-') sp.packed.push({ ch, col: c, packedIdx: p++ })
-    }
-    sp.targetPacked = sp.packed.find((t) => t.col === TARGET_COL) || null
-  })
-  const LOCAL_GAPS = DISTANT.reduce((s, sp) => s + [...sp.seq].filter((c) => c === '-').length, 0)
-  const LOCAL_CELLS = DISTANT.length * NCOLS
-
-  /* ---- Live softmax base probabilities & LLR ---- */
-  // Unaligned single-seq prior: P_0 = { G: 0.330, A: 0.233, C: 0.219, T: 0.218 }
-  // -> unaligned LLR(G->A) = ln(0.233 / 0.330) = -0.348 -> -0.35
-  // Phylogenetic cross-attention boost beta = 3.064 weighted by branch weights w_s:
-  // -> aligned P(G) = 0.913 -> 0.91, P(A) = 0.030 -> 0.03, LLR = -3.412 -> -3.41
-  const PRIOR = { G: 0.330, A: 0.233, C: 0.219, T: 0.218 }
-  const BASES = ['G', 'A', 'C', 'T']
-  const BETA = 3.064
-  const UNALIGNED_LLR = Math.log(PRIOR.A / PRIOR.G) // -0.348 -> -0.35
-
-  function computeDistribution(attnWeights) {
-    const activeMass = DISTANT.reduce((s, sp, i) => s + sp.weight * attnWeights[i], 0)
-    const raw = {}
-    let Z = 0
-    for (const b of BASES) {
-      const boost = b === 'G' ? BETA * activeMass : 0
-      raw[b] = PRIOR[b] * Math.exp(boost)
-      Z += raw[b]
-    }
-    const probs = {}
-    for (const b of BASES) probs[b] = raw[b] / Z
-    const llr = Math.log(probs.A / probs.G)
-    return { probs, llr }
-  }
+  const FAR = 3 // 먼 종이 시작하는 줄
+  const CELLS = 60
+  const GAPS = 29
   const fmtSigned = (v) => (v < 0 ? `${MINUS}${Math.abs(v).toFixed(2)}` : `+${v.toFixed(2)}`)
 
-  const END = 32
-  let P
-  let k0 // 이번 장면의 부품
+  function words(pen, time, view, k, at, P) {
+    const { L, narrow } = view
+    const small = narrow ? 11 : 12
+    const bold = { size: narrow ? 12 : 13, weight: 600 }
+    const strip = phase(time, 9.9, 11.8)
 
-  function setup({ narrow }) {
-    P = narrow
-      ? { W: 350, H: 596, gx: 98, u: 16.8, rowY: 40, step: 38, th: 18, size: 11, icon: 24, ix: 17, name: 33, bar: 304, barW: 16, bus: 262, busStep: 7, gapY: 356, px: 10, pHead: 386, pY: 398, pRow: 20, pBar: 36, pW: 260, sHead: 498, sY: 508, sRow: 22, sX: 128, sW: 170 }
-      : { W: 722, H: 412, gx: 118, u: 24, rowY: 42, step: 42, th: 21, size: 13, icon: 30, ix: 21, name: 42, bar: 408, barW: 34, bus: 348, busStep: 8, gapY: 398, px: 506, pHead: 26, pY: 42, pRow: 30, pBar: 534, pW: 136, sHead: 206, sY: 236, sRow: 56, sX: 506, sW: 196 }
-    P.narrow = narrow
-  }
-
-  /** 다른 종의 일곱째 열에서 사람의 가린 자리로 가는 길. 줄 사이와 오른쪽 빈자리를 지나 글자를 가리지 않는다 */
-  function buildAttnPath(sx, sy, tx, ty, i, narrow) {
-    const y = sy - (narrow ? 5 : 6)
-    const x = P.bus + i * P.busStep
-    const r = narrow ? 6 : 9
-    const join = P.rowY + 2 * P.step + P.th
-    const pts = [[sx, sy], [sx, y + 2], [sx + 2, y], [x - r, y]]
-    for (let k = 1; k <= 6; k++) {
-      const t = k / 6
-      pts.push([mix(x - r, x, 1 - (1 - t) ** 2), y - r * t * t])
-    }
-    const from = Math.min(y - r, join)
-    pts.push([x, from])
-    const end = tx + (i - 2) * 2.4
-    for (let k = 1; k <= 20; k++) {
-      const t = k / 20
-      const m = 1 - t
-      pts.push([m ** 3 * x + 3 * m * m * t * x + 3 * m * t * t * (end + 6 + 4 * i) + t ** 3 * end, m ** 3 * from + 3 * m * m * t * (ty + 24 + 5 * i) + 3 * m * t * t * (ty + 22 + 4 * i) + t ** 3 * ty])
-    }
-    return pts
-  }
-
-  function samplePolyline(pts, frac) {
-    const lens = [0]
-    let total = 0
-    for (let i = 1; i < pts.length; i++) {
-      total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
-      lens.push(total)
-    }
-    const target = clamp(frac) * total
-    for (let i = 1; i < pts.length; i++) {
-      if (lens[i] >= target) {
-        const seg = lens[i] - lens[i - 1]
-        const u = seg > 1e-6 ? (target - lens[i - 1]) / seg : 0
-        return [mix(pts[i - 1][0], pts[i][0], u), mix(pts[i - 1][1], pts[i][1], u)]
-      }
-    }
-    return pts[pts.length - 1]
-  }
-
-  function paint(pen, time, view) {
-    const { L } = view
-    const { narrow, gx, u, rowY, step, th, size, icon, ix, name, bar, barW, gapY, px, pHead, pY, pRow, pBar, pW, sHead, sY, sRow, sX, sW } = P
-    pen.globalAlpha = 1
-    pen.fillStyle = '#fff'
-    pen.fillRect(0, 0, P.W, P.H)
-    k0 = aigsParts(pen, time, view)
-
-    const same = phase(time, 2.2, 3.2) * (1 - phase(time, 7.2, 7.9))
-    const mask = phase(time, 8, 9)
-    const exclude = phase(time, 8.2, 9.4)
-    const strip = phase(time, 9.6, 11.8)
-    const column = phase(time, 11.8, 12.4) * (1 - phase(time, 14.2, 14.9))
-    const seen = DISTANT.map((_, i) => phase(time, 15.2 + i * 0.95, 16.5 + i * 0.95))
-    const looking = phase(time, 15.2, 15.6) * (1 - phase(time, 21.4, 22.2))
-    const { probs, llr } = computeDistribution(seen)
-    const tile = (b, x, y, lit) => {
-      k0.box(x, y, u, th, 0, blend(TINT[b], C.NOW, lit), 0.7)
-      k0.letter(b, x + u / 2, y + th / 2, size, '#000', 400)
-    }
-
-    k0.say(L('열', 'Column'), name, rowY - 9, 1, { size: 11 })
-    for (let c = 0; c < NCOLS; c++) k0.say(`${c + 1}`, gx + (c + 0.5) * u, rowY - 9, 1, { size: 11, align: 'center', weight: c === TARGET_COL ? 600 : 400 })
-
-    const lineage = (sp, r, a) => {
-      const y = rowY + r * step + th / 2
-      k0.faded(a, () => {
-        k0.art(sp.art, ix, y, icon * sp.wide, { line: 0.25 })
-        k0.say(L(sp.ko, sp.en), name, y + 4, 1, { size: narrow ? 11 : 12, weight: 600 })
-      })
-    }
-    // 사람과 가까운 두 영장류
+    // 종의 그림과 이름
     SPECIES.forEach((sp, r) => {
-      if (sp.kind === 'distant') return
-      const y = rowY + r * step
-      const a = sp.kind === 'primate' ? mix(1, 0.3, exclude) : 1
-      lineage(sp, r, a)
-      k0.faded(a, () => sp.packed.forEach(({ ch, col }) => tile(ch, gx + col * u, y, sp.kind === 'primate' ? same : 0)))
+      const j = 20 + 8 * r
+      const s = at[j + 6]
+      k.faded(at[j + 7], () => {
+        const style = { size: narrow ? 11 : 12.5, weight: 600 }
+        const name = L(sp.ko, sp.en)
+        const icon = (narrow ? 22 : 35) * sp.wide * s
+        k.art(sp.art, at[j] - (narrow ? 5 : 8) - k.wide(name, style) - (narrow ? 3 : 7) - icon / 2, at[j + 1], icon, { line: 0.25 })
+        k.say(name, at[j] - (narrow ? 5 : 8), at[j + 1] + 4, 1, { ...style, align: 'right' })
+      })
+      if (r >= FAR) k.say(at[7 + r].toFixed(2), at[j + 4], at[j + 5] + 4, at[12 + r], { size: small, align: narrow ? 'right' : 'left' })
     })
+    const top = 20 + 8 * 7
+    k.say(L('가중치', 'Weight'), at[top + 4] + (narrow ? 0 : -42), at[top + 5] - (narrow ? 20 : 25), at[15], { size: small, weight: 600, align: narrow ? 'right' : 'left' })
 
-    // 종간 어텐션
-    const goal = [gx + (TARGET_COL + 0.5) * u, rowY + th]
-    const routes = DISTANT.map((sp, i) => {
-      const slot = mix(sp.targetPacked.col, sp.targetPacked.packedIdx, strip)
-      return buildAttnPath(gx + (slot + 0.5) * u, rowY + (3 + i) * step, goal[0], goal[1], i, narrow)
-    })
-    DISTANT.forEach((sp, i) => {
-      if (seen[i] <= 0) return
-      k0.faded(seen[i], () => {
-        pen.lineJoin = 'round'
-        k0.path(routes[i], aigsParts.C.mid.MODEL, 1 + sp.weight * (narrow ? 6 : 9))
-      })
-    })
-    k0.say(L('제외', 'Excluded'), gx + 4, rowY + 1.5 * step + th / 2 + 4, exclude, { size: narrow ? 11 : 12, weight: 600, halo: 4 })
-    const x7 = gx + TARGET_COL * u
-    k0.faded(mask, () => {
-      k0.box(x7, rowY, u, th, 0, blend(C.NEU, C.NOW, Math.max(looking, column)), 1.6)
-      k0.letter('?', x7 + u / 2, rowY + th / 2, size + 1, '#000', 600)
-    })
+    // 염기, 갭, 물음표. 갭을 뺀 뒤에는 염기 밑에 원래 열 번호가 붙는다
+    pen.save()
+    pen.textAlign = 'center'
+    pen.textBaseline = 'middle'
+    for (let i = 0; i < at[199]; i++) {
+      const kind = Math.floor(at[201 + 3 * i] / 1000)
+      const [x, y] = [at[200 + 3 * i], at[201 + 3 * i] - 1000 * kind]
+      const col = Math.floor(at[202 + 3 * i] / 10)
+      const s = at[202 + 3 * i] - 10 * col
+      const shift = col ? (narrow ? 5 : 6.5) * s : 0
+      pen.fillStyle = kind === 5 ? '#8A8A8A' : '#000'
+      pen.font = `${kind === 4 || !col ? 600 : 400} ${Math.max(small, (narrow ? 12.5 : 16) * s)}px ${aigsParts.FONT}${view.font}`
+      pen.fillText(['A', 'C', 'G', 'T', '?', MINUS][kind], x, y - shift + 0.8)
+      if (!col) continue
+      pen.font = `${col === 7 ? 700 : 400} ${small}px ${aigsParts.FONT}${view.font}`
+      pen.fillStyle = col === 7 ? '#000' : 'rgba(0,0,0,0.62)'
+      pen.fillText(col, x, y + (narrow ? 6.5 : 8.5) * s)
+    }
+    pen.restore()
+    k.say(L('제외', 'Excluded'), at[94], at[95] + 4, at[96], { size: narrow ? 11.5 : 13, weight: 600, halo: 4 })
+    k.say(L('뒤로 갈수록 사람과 먼 종', 'Farther back = more distant from human'), P.left, P.head, 1, bold)
+    k.say(L(`염기 밑의 번호는 정렬의 열`, 'Numbers are alignment columns'), P.left, P.head + 18, 1 - phase(strip, 0, 0.4), { size: small })
+    k.say(L(`${CELLS}칸 가운데 갭 ${GAPS}칸을 뺐다. 번호는 원래 열이다.`, narrow ? `${GAPS} of ${CELLS} cells were gaps. Numbers keep the column.` : `${GAPS} of ${CELLS} cells were gaps and are removed. Numbers keep the column.`), P.left, P.head + 18, phase(strip, 0.5, 1), { size: small })
 
-    // 먼 종들. 갭을 빼면 왼쪽으로 모이고 열 번호는 그대로 남는다
-    DISTANT.forEach((sp, i) => {
-      const r = 3 + i
-      const y = rowY + r * step
-      lineage(sp, r, 1)
-      k0.faded(1 - strip, () => [...sp.seq].forEach((b, c) => {
-        if (b !== '-') return
-        k0.box(gx + c * u, y, u, th, 0, '#ffffff', 0.6, '#9A9A9A')
-        k0.say(MINUS, gx + (c + 0.5) * u, y + th / 2 + 4, 1, { size: 12, align: 'center', color: '#8A8A8A' })
-      }))
-      sp.packed.forEach(({ ch, col, packedIdx }) => {
-        const x = gx + mix(col, packedIdx, strip) * u
-        const mine = col === TARGET_COL
-        const now = looking * phase(time, 15.2 + i * 0.95, 15.5 + i * 0.95) * (1 - phase(time, 16.4 + i * 0.95, 16.9 + i * 0.95))
-        tile(ch, x, y, mine ? Math.max(column, now) : 0)
-        k0.say(`${col + 1}`, x + u / 2, y + th + 11, phase(strip, 0.2, 1), { size: 11, align: 'center', weight: mine ? 600 : 400 })
-      })
-      const long = (barW * sp.weight) / 0.33
-      k0.faded(seen[i], () => {
-        if (!narrow) k0.box(bar, y + 5, long, 11, 0, C.MODEL, 0.8)
-        k0.say(sp.weight.toFixed(2), narrow ? 344 : bar + long + 5, y + 14, 1, { size: 11, align: narrow ? 'right' : 'left' })
-      })
-      const u0 = (time - (15.2 + i * 0.95)) / 1.3
-      if (u0 > 0.02 && u0 < 0.98) {
-        const [ax, ay] = samplePolyline(routes[i], u0)
-        k0.box(ax - 6, ay - 6, 12, 12, 0, C.NOW, 0.9)
-        k0.letter('G', ax, ay, 11, '#000', 600)
+    // 일곱째 열의 예측
+    k.say(L('사람 7번 열의 예측', 'Prediction for human column 7'), P.panel, P.pHead, 1, bold)
+    ;['G', 'A', 'C', 'T'].forEach((b, i) => {
+      const j = 100 + 4 * i
+      k.say(at[i].toFixed(2), at[j], at[j + 1] - 7, 1, { size: 12.5, weight: 600, align: 'center' })
+      k.say(b, at[j + 2], at[j + 3] + 17, 1, { size: 13, weight: 600, align: 'center' })
+    })
+    // 변이 점수
+    const { sx, sy, sr, sw } = P
+    k.say(narrow ? L('변이 G>A의 점수 LLR', 'Score of G>A, LLR') : L('변이 G>A의 점수 (LLR)', 'Score of G>A (LLR)'), P.panel, P.sHead, 1, bold)
+    if (!narrow) k.say(`ln P(A) ${MINUS} ln P(G)`, P.panel, P.sHead + 17, 1, { size: 12 })
+    ;[[L('서열 하나', 'One sequence'), at[5], 1], [L('정렬한 여러 종', narrow ? 'Aligned species' : 'With the aligned species'), at[4], at[15]]].forEach(([text, v, a], i) => {
+      const y = sy + i * sr
+      if (narrow) {
+        k.say(text, P.panel, y + 4, a, { size: 12 })
+        k.say(fmtSigned(v), sx + sw + 8, y + 4, a, { size: 12, weight: 600 })
+      } else {
+        k.say(text, sx + sw, y - 14, a, { size: 12, align: 'right' })
+        k.say(fmtSigned(v), sx + sw - at[120 + i] - 7, y + 5, a, { size: 13, weight: 600, align: 'right' })
       }
     })
-    k0.say(L('가중치', 'Weight'), narrow ? 344 : bar, rowY + 3 * step - 10, seen[0], { size: narrow ? 11 : 12, weight: 600, align: narrow ? 'right' : 'left' })
-    k0.say(L(`${LOCAL_CELLS}칸 가운데 갭 ${LOCAL_GAPS}칸을 뺐다. 염기 밑의 번호는 원래 열이다.`, narrow ? `${LOCAL_GAPS} of ${LOCAL_CELLS} cells were gaps. Numbers keep the column.` : `${LOCAL_GAPS} of ${LOCAL_CELLS} cells were gaps and are removed. Numbers show the original column.`), narrow ? 10 : 24, gapY, strip, { size: narrow ? 11 : 12 })
-
-    // 일곱째 열의 예측과 변이 점수
-    k0.say(L('사람 7번 열의 예측', 'Prediction for human column 7'), px, pHead, 1, { size: 13, weight: 600 })
-    BASES.forEach((b, i) => {
-      const y = pY + i * pRow
-      k0.tile(b, px, y, 18, 16, { size: 12 })
-      k0.box(pBar, y + 1, pW * probs[b], 14, 0, TINT[b], 0.8)
-      k0.say(probs[b].toFixed(2), pBar + pW * probs[b] + 6, y + 12, 1, { weight: 600 })
-    })
-    k0.path([[pBar, pY - 3], [pBar, pY + 3 * pRow + 19]], '#000', 1)
-    k0.say(L('변이 G>A의 점수 (LLR)', 'Score of G>A (LLR)'), px, sHead, 1, { size: 13, weight: 600 })
-    if (!narrow) k0.say(`ln P(A) ${MINUS} ln P(G)`, px, sHead + 17)
-    ;[[L('서열 하나', 'One sequence'), UNALIGNED_LLR, 1], [L('정렬한 여러 종', narrow ? 'Aligned species' : 'With the aligned species'), llr, seen[0]]].forEach(([text, v, a], i) => {
-      const y = sY + i * sRow
-      const long = (sW * Math.abs(v)) / 4
-      k0.faded(a, () => {
-        if (narrow) k0.say(text, px, y + 12, 1)
-        else k0.say(text, sX + sW, y + 6, 1, { align: 'right' })
-        const by = narrow ? y : y + 11
-        k0.box(sX + sW - long, by, long, 15, 0, C.VAR, 0.8)
-        if (narrow) k0.say(fmtSigned(v), sX + sW + 6, y + 12, 1, { weight: 600 })
-        else k0.say(fmtSigned(v), sX + sW - long - 6, by + 12, 1, { weight: 600, align: 'right' })
-      })
-    })
-    const low = narrow ? sY + 2 * sRow - 2 : sY + 2 * sRow - 18
-    k0.path([[sX, low], [sX + sW, low]], '#000', 1)
+    const low = sy + sr + (narrow ? 15 : 17)
+    k.path([[sx, low], [sx + sw, low]], '#000', 1)
     for (let v = 0; v <= 4; v += 2) {
-      const x = sX + sW - (sW * v) / 4
-      k0.path([[x, low], [x, low + 4]], '#000', 1)
-      k0.say(v ? `${MINUS}${v}` : '0', x, low + 16, 1, { size: 11, align: 'center' })
+      const x = sx + sw - (sw * v) / 4
+      k.path([[x, low], [x, low + 4]], '#000', 1)
+      k.say(v ? `${MINUS}${v}` : '0', x, low + 17, 1, { size: small, align: 'center' })
     }
-    k0.say(L('예시 정렬과 모의 확률', 'Example alignment, simulated probabilities'), narrow ? 10 : sX + sW, P.H - (narrow ? 8 : 14), 1, { size: 11, align: narrow ? 'left' : 'right' })
+    k.say(L('예시 정렬과 모의 확률', 'Example alignment, simulated probabilities'), narrow ? P.left : P.W - 12, P.H - 8, 1, { size: small, align: narrow ? 'left' : 'right' })
   }
 
-  conceptAnimation({
-    seconds: END,
-    size: ({ narrow }) => (narrow ? [350, 596] : [722, 412]),
-    setup(view) {
-      setup(view)
-      P.font = aigsParts.FONT + view.font
-    },
-    paint,
+  solidAnimation({
+    wasm: 'msa-retrieval-cross-attention.wasm?v=1',
+    picture: 'msa-retrieval-cross-attention.png',
+    describe: 'Attention gathers a conserved base from distant species at a hidden human position',
+    sizes: [[722, 492], [350, 606]],
+    seconds: 32,
+    setup: ({ narrow }) => (narrow ? { left: 10, head: 18, panel: 10, pHead: 364, sHead: 503, sx: 126, sy: 524, sr: 24, sw: 160 } : { left: 14, head: 24, panel: 510, pHead: 40, sHead: 284, sx: 510, sy: 330, sr: 62, sw: 190 }),
+    words,
     caption(time, { L }) {
       if (time < 8)
         return L(

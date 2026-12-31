@@ -43,7 +43,7 @@
 
 **DNABERT**는 11장에서 다룬 양방향 BERT 인코더를 유전체에 적용해 널리 채택된 첫 모델입니다([Ji et al. 2021](https://doi.org/10.1093/bioinformatics/btab083)). BERT-Base와 같은 12개 인코더 층, 768차원 은닉 상태, 12개 어텐션 헤드, 약 89M 매개변수 구조로 인간 GRCh38/hg38의 모호성 기호가 없는 염기 27.5억 개에서 최대 512개의 중첩 k-mer 토큰(*k* = 3–6)을 입력으로 사전학습했으며 6-mer 기준 토큰 어휘 크기는 4,101개였습니다. 중첩 6-mer 하나만 마스킹하면 인접 토큰을 통해 여섯 염기가 모두 노출되므로(13장) DNABERT는 **연속 구간 마스킹**(contiguous span masking)을 도입해 서로 인접한 *k*개의 중첩 토큰을 하나의 연속 구간으로 묶어 동시에 마스킹하여(처음 100,000단계는 15%, 마지막 20,000단계는 20% 마스킹) 양쪽 주변 서열의 문맥만으로 복원하도록 했습니다([Ji et al. 2021](https://doi.org/10.1093/bioinformatics/btab083)). 비지도 마스크 복원만으로 파인튜닝 이전에 프로모터, 스플라이스 부위, 반복 서열, 보존 motif가 별도 군집으로 분리되었고 어텐션 헤드가 CTCF motif 같은 결합 부위에 집중되었습니다. 파인튜닝된 DNABERT는 소규모 레이블로도 프로모터, ChIP-seq, 스플라이스 부위에서 높은 정확도를 냈으며 *MYO7A* 부근 CTCF 결합 motif 내 4-bp 결실과 *SUMF1* 부근 YY1 결합 motif 치환 같은 조절 변이를 포착했습니다([Ji et al. 2021](https://doi.org/10.1093/bioinformatics/btab083)).
 
-<iframe src="../assets/animations/masked-dna.html?v=2" title="양쪽 이웃 염기로부터 숨겨진 여섯 염기를 예측하는 두 개의 새 DNA 서열" loading="lazy" style="display:block;width:100%;height:528px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/masked-dna.html?v=3" title="양쪽 이웃 염기로부터 숨겨진 여섯 염기를 예측하는 두 개의 새 DNA 서열" loading="lazy" style="display:block;width:100%;height:599px;margin:1.5em 0 1em;border:0">
 
 ![양쪽 이웃 염기로부터 숨겨진 여섯 염기를 예측하는 두 개의 새 DNA 서열](../assets/animations/masked-dna.png)
 
@@ -139,7 +139,7 @@ CTCF 결합 부위의 염기를 하나씩 바꾸어 이러한 가설을 시험�
 
 **그림 14-10. 갭을 없애면 늘어나는 서열의 길이.** (a) 척추동물 100종의 정렬에서는 토큰 100개 가운데 평균 73개가 갭입니다. RAGenome은 갭을 버리고 각 염기의 원래 위치를 남깁니다. (b) 각 모델이 읽는 인간 서열의 길이를 같은 눈금으로 그렸습니다. (c) 가까운 종을 이용하는 세 모델의 점수입니다. 왼쪽은 유전자 찾기, 오른쪽은 ClinVar 변이입니다. 자료: [Marin et al. 2026](https://doi.org/10.48550/arxiv.2610.11761) (preprint).
 
-<iframe src="../assets/animations/msa-retrieval-cross-attention.html?v=2" title="갭을 제거한 척추동물 정렬 위 종간 교차 어텐션으로 비코딩 변이 점수의 판별력을 높이는 과정" loading="lazy" style="display:block;width:100%;height:509px;margin:1.5em 0 1em;border:0">
+<iframe src="../assets/animations/msa-retrieval-cross-attention.html?v=3" title="갭을 제거한 척추동물 정렬 위 종간 교차 어텐션으로 비코딩 변이 점수의 판별력을 높이는 과정" loading="lazy" style="display:block;width:100%;height:591px;margin:1.5em 0 1em;border:0">
 
 ![갭을 제거한 척추동물 정렬 위 종간 교차 어텐션으로 비코딩 변이 점수의 판별력을 높이는 과정](../assets/animations/msa-retrieval-cross-attention.png)
 
