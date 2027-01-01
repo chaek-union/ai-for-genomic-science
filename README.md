@@ -1,8 +1,8 @@
 # AI for Genomic Science
 
-Author: [Joon-Yong An, Korea University](https://joonanlab.github.io/team/)
+Author: [Joon-Yong An, Korea University](https://joonanlab.github.io/team/joonan)
 
-*Last updated: December 31, 2026*
+*Last updated: January 1, 2027*
 
 ![Front cover of AI for Genomic Science](assets/ai-for-genomic-science-cover-en-v2.png)
 

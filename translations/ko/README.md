@@ -1,8 +1,8 @@
 # 유전체 과학을 위한 인공지능
 
-지은이: [안준용, 고려대학교](https://joonanlab.github.io/team/)
+지은이: [안준용, 고려대학교](https://joonanlab.github.io/team/joonan)
 
-*마지막 수정: 2026년 12월 31일*
+*마지막 수정: 2027년 1월 1일*
 
 ![유전체 과학을 위한 인공지능 표지](assets/ai-for-genomic-science-cover-ko-v2.png)
 
